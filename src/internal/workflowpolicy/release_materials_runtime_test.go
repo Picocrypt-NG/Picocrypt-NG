@@ -146,6 +146,19 @@ func releaseMaterialsFixture(t *testing.T, owner, arch string) map[string]any {
 		result["go_sha256"] = goRelease.Archives["linux-"+arch]
 		result["toolchain_lock_sha256"] = hash(lock)
 		result["packages_sha256"] = hash(".github/toolchains/linux-release/os-packages-" + arch + ".lock")
+		if arch == "amd64" {
+			const nativeLock = ".github/toolchains/linux-release/native-packages.json"
+			var native struct {
+				NFPM struct {
+					SHA256 string
+				}
+			}
+			if err := json.Unmarshal([]byte(mustReadRepoFile(t, nativeLock)), &native); err != nil {
+				t.Fatal(err)
+			}
+			result["native_packages_lock_sha256"] = hash(nativeLock)
+			result["nfpm_sha256"] = native.NFPM.SHA256
+		}
 	default:
 		t.Fatalf("no fixture for %s", owner)
 	}

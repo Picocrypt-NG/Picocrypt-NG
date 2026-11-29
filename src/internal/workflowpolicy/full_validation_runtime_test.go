@@ -165,27 +165,28 @@ cat "$FIXTURE_DIR/$id.json"
 	}
 }
 
-func TestFullValidationLinuxInventoryPreservesVerifiedContextAndFiveFiles(t *testing.T) {
+func TestFullValidationLinuxInventoryPreservesVerifiedContextAndSevenFiles(t *testing.T) {
 	job := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/release.yml"), "verify-linux")
 	step := mustStepNamed(t, job, "Record verified Linux file inventory")
 	mustContainInOrder(t, mustReadWorkflow(t, ".github/workflows/release.yml"),
 		"Verify Linux payload manifests", "Record verified Linux file inventory", "Upload Linux verification manifest")
 	verify := mustStepNamed(t, job, "Verify Linux payload manifests")
 	if verify.If != "" || (verify.ContinueOnError != nil && verify.ContinueOnError != false) ||
-		verify.Run != "bash .github/actions/build-linux/verify-artifacts.sh payload" {
+		strings.TrimSpace(verify.Run) != "bash .github/actions/build-linux/verify-artifacts.sh payload\n"+
+			"bash .github/scripts/verify-native-linux-packages.sh artifacts/build-linux-amd64" {
 		t.Fatal("the coordinator must block release validation when the architecture or build materials fail verification")
 	}
 	fixture := newFullValidationRuntimeFixture(t)
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "linux-artifacts.json")
-	context := fixture.report(fixture.files[:5], true)
+	context := fixture.report(fixture.files[:7], true)
 	delete(context, "files")
 	writeLinuxJSONFixture(t, manifest, context)
 	for _, arch := range []struct {
 		name       string
 		start, end int
 	}{
-		{"amd64", 0, 3}, {"arm64", 3, 5},
+		{"amd64", 0, 5}, {"arm64", 5, 7},
 	} {
 		payloadDir := filepath.Join(dir, "artifacts", "build-linux-"+arch.name)
 		if err := os.MkdirAll(payloadDir, 0o700); err != nil {
@@ -212,7 +213,7 @@ func TestFullValidationLinuxInventoryPreservesVerifiedContextAndFiveFiles(t *tes
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	wantData, err := json.Marshal(fixture.report(fixture.files[:5], true))
+	wantData, err := json.Marshal(fixture.report(fixture.files[:7], true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,14 +240,14 @@ func TestFullValidationLinuxInventoryPreservesVerifiedContextAndFiveFiles(t *tes
 		return result
 	}
 	if !reflect.DeepEqual(files(gotFiles), files(wantFiles)) {
-		t.Fatalf("Linux inventory must retain the five exact canonical records: %s", data)
+		t.Fatalf("Linux inventory must retain the seven exact canonical records: %s", data)
 	}
 	if strings.Contains(string(data), dir) {
 		t.Fatal("Linux inventory exposed an absolute fixture path")
 	}
 }
 
-func TestFullValidationJoinRequiresExactNineteenFilesAndMatchingVerifierContexts(t *testing.T) {
+func TestFullValidationJoinRequiresExactManifestAndMatchingVerifierContexts(t *testing.T) {
 	job := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/release.yml"), "validation")
 	step := mustStepNamed(t, job, "Join complete validation manifest")
 	for _, defect := range []string{
@@ -268,8 +269,8 @@ func TestFullValidationJoinRequiresExactNineteenFilesAndMatchingVerifierContexts
 			if defect == "source differs from checkout" {
 				fixture.source = strings.Repeat("f", 40)
 			}
-			linux := fixture.report(fixture.files[:5], true)
-			platform := fixture.report(fixture.files[5:], false)
+			linux := fixture.report(fixture.files[:7], true)
+			platform := fixture.report(fixture.files[7:], false)
 			dir := t.TempDir()
 			linuxPath, platformPath := filepath.Join(dir, "linux.json"), filepath.Join(dir, "platform.json")
 			manifest := filepath.Join(dir, "validation.json")
@@ -397,7 +398,7 @@ func TestFullValidationJoinRequiresExactNineteenFilesAndMatchingVerifierContexts
 			if err := json.Unmarshal(data, &inventory); err != nil {
 				t.Fatal(err)
 			}
-			if len(inventory.Files) != 19 {
+			if len(inventory.Files) != 21 {
 				t.Fatalf("final manifest has %d files, want the exact nineteen primaries", len(inventory.Files))
 			}
 			byName := make(map[string]map[string]any)
@@ -441,6 +442,8 @@ func fullValidationRuntimeFiles(version string) ([]map[string]any, string) {
 		{"Picocrypt-NG", "build-linux.yml", "artifacts/build-linux-amd64/Picocrypt-NG", "artifacts/build-linux-amd64/Picocrypt-NG"},
 		{"Picocrypt-NG-cli", "build-linux.yml", "artifacts/build-linux-amd64/Picocrypt-NG-cli", "artifacts/build-linux-amd64/Picocrypt-NG-cli"},
 		{"Picocrypt-NG.deb", "build-linux.yml", "artifacts/build-linux-amd64/Picocrypt-NG.deb", "artifacts/build-linux-amd64/Picocrypt-NG.deb"},
+		{"Picocrypt-NG-x86_64.pkg.tar.zst", "build-linux.yml", "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.pkg.tar.zst", "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.pkg.tar.zst"},
+		{"Picocrypt-NG-x86_64.rpm", "build-linux.yml", "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.rpm", "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.rpm"},
 		{"Picocrypt-NG-arm64", "build-linux.yml", "artifacts/build-linux-arm64/Picocrypt-NG-arm64", "artifacts/build-linux-arm64/Picocrypt-NG-arm64"},
 		{"Picocrypt-NG-cli-arm64", "build-linux.yml", "artifacts/build-linux-arm64/Picocrypt-NG-cli-arm64", "artifacts/build-linux-arm64/Picocrypt-NG-cli-arm64"},
 		{"Picocrypt-NG.dmg", "build-macos.yml", "artifacts/build-macos/Picocrypt-NG.dmg", "artifacts/build-macos/Picocrypt-NG.dmg"},

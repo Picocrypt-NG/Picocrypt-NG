@@ -24,7 +24,7 @@ verify_metadata() {
 }
 
 verify_payload() {
-    local arch=$1 attempt=$2 directory expected actual_names manifest materials machine header actual name
+    local arch=$1 attempt=$2 directory expected actual_names manifest materials machine header actual name magic
     directory="$ARTIFACT_ROOT/build-linux-$arch"
     test -d "$directory" && test ! -L "$directory" || return 1
     manifest="$directory/payload-manifest.json"
@@ -61,6 +61,19 @@ verify_payload() {
             if ! dpkg-deb --fsys-tarfile "$directory/$name" |
                 tar -xOf - -- ./usr/bin/picocrypt-ng-gui | cmp -s - "$directory/Picocrypt-NG"; then
                 printf 'Debian package contains a different Picocrypt NG executable: %s\n' "$name" >&2
+                return 1
+            fi
+            continue
+        fi
+        case "$name" in
+            *.pkg.tar.zst) magic=28b52ffd ;;
+            *.rpm) magic=edabeedb ;;
+            *) magic= ;;
+        esac
+        if [[ -n $magic ]]; then
+            actual=$(od -An -tx1 -N4 "$directory/$name" | tr -d '[:space:]') || return 1
+            if [[ $actual != "$magic" ]]; then
+                printf 'Linux native package format mismatch: %s\n' "$name" >&2
                 return 1
             fi
             continue

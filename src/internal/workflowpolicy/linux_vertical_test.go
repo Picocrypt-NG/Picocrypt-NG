@@ -30,8 +30,14 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 		}
 		if active {
 			name := step["name"].(string)
+			if name == "Install and smoke test native Linux packages" &&
+				(step["shell"] != "bash" || step["if"] != "matrix.build_deb == 'true'" ||
+					step["run"] != "bash .github/scripts/check-native-linux-packages.sh out Picocrypt-NG/Picocrypt-NG/usr") {
+				t.Fatal("native package installation must use the distribution smoke containers on AMD64")
+			}
 			if name != "Prepare verified Linux build materials" && name != "Check Windows installer PowerShell syntax" &&
 				name != "Test browser PCV3 and legacy compatibility" &&
+				name != "Install and smoke test native Linux packages" &&
 				name != "Prepare to upload artifacts" && step["shell"] != "bash .github/scripts/run-linux-release-build.sh {0}" {
 				t.Fatalf("Linux production step %s must run in the prepared offline container", name)
 			}
@@ -60,9 +66,8 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Freeze the native tests, WASM compatibility, GUI smoke, binaries and DEB packaging
-	// after moving release materials into the architecture-specific preparation step.
-	const want = "f7d92cfcc4425b7231e6584fd69caca11fca8ad63a35e42ee738351ba1f0beb6"
+	// Freeze the native tests, WASM compatibility, GUI smoke and all three package formats.
+	const want = "567b29676b192c565bcf075d09c14fb4b3b148c8ae8a3d0a5cd65dbc0117f61d"
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
 		t.Fatalf("Linux release packaging steps changed: digest %s, want %s", got, want)
 	}
@@ -189,7 +194,7 @@ func TestValidationKeepsReadOnlyCeilingAndNativeLinuxSubgraph(t *testing.T) {
 		t.Fatal("Linux verification must gate artifact access on both producer results")
 	}
 	mustContain(t, requireBuilds.Run, `[[ "$AMD64_RESULT" == success && "$ARM64_RESULT" == success ]]`)
-	mustContain(t, mustStepNamed(t, verify, "Report Linux validation scope").Run, "Linux primary assets: built 5, verified 5")
+	mustContain(t, mustStepNamed(t, verify, "Report Linux validation scope").Run, "Linux primary assets: built 7, verified 7")
 }
 
 func TestLinuxUnsignedOwnerDispatchVerifiesArtifactsBeforeSigning(t *testing.T) {

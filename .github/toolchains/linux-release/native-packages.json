@@ -1,0 +1,9 @@
+{
+  "nfpm": {
+    "version": "2.49.0",
+    "sha256": "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7"
+  },
+  "arch_image": "docker.io/library/archlinux@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d",
+  "arch_snapshot": "2026/11/29",
+  "fedora_image": "docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c"
+}

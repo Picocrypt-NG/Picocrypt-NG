@@ -1,0 +1,49 @@
+name: picocrypt-ng
+arch: amd64
+version: "${LINUX_PACKAGE_VERSION}"
+version_schema: none
+release: "1"
+section: utils
+maintainer: Picocrypt-NG
+description: Picocrypt NG graphical application for local file encryption
+homepage: https://github.com/Picocrypt-NG/Picocrypt-NG
+license: GPL-3.0-only
+archlinux:
+  packager: Picocrypt-NG
+rpm:
+  buildhost: picocrypt-ng-release
+
+contents:
+  - src: "${LINUX_PACKAGE_USR}/"
+    dst: /usr
+    expand: true
+  - src: LICENSE
+    dst: /usr/share/licenses/picocrypt-ng/LICENSE
+    packager: archlinux
+  - src: LICENSE
+    dst: /usr/share/licenses/picocrypt-ng/LICENSE
+    type: license
+    packager: rpm
+
+overrides:
+  archlinux:
+    depends:
+      - glibc>=2.39
+      - gtk3
+      - libglvnd
+      - wayland
+      - shared-mime-info
+      - desktop-file-utils
+      - hicolor-icon-theme
+    conflicts:
+      - picocrypt-ng-bin
+      - picocrypt-ng-git
+  rpm:
+    depends:
+      - glibc >= 2.39
+      - gtk3
+      - libGL.so.1()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - shared-mime-info
+      - desktop-file-utils
+      - hicolor-icon-theme

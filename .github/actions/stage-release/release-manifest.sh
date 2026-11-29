@@ -9,6 +9,8 @@ cat <<EOF
 Picocrypt-NG build-linux.yml artifacts/build-linux-amd64/Picocrypt-NG
 Picocrypt-NG-cli build-linux.yml artifacts/build-linux-amd64/Picocrypt-NG-cli
 Picocrypt-NG.deb build-linux.yml artifacts/build-linux-amd64/Picocrypt-NG.deb
+Picocrypt-NG-x86_64.pkg.tar.zst build-linux.yml artifacts/build-linux-amd64/Picocrypt-NG-x86_64.pkg.tar.zst
+Picocrypt-NG-x86_64.rpm build-linux.yml artifacts/build-linux-amd64/Picocrypt-NG-x86_64.rpm
 Picocrypt-NG-arm64 build-linux.yml artifacts/build-linux-arm64/Picocrypt-NG-arm64
 Picocrypt-NG-cli-arm64 build-linux.yml artifacts/build-linux-arm64/Picocrypt-NG-cli-arm64
 Picocrypt-NG.dmg build-macos.yml artifacts/build-macos/Picocrypt-NG.dmg

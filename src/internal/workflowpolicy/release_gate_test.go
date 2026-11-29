@@ -211,7 +211,7 @@ func TestReleaseWorkflowFileSetsAreDisjointExactManifest(t *testing.T) {
 		}
 	}
 
-	expected := make(map[string]struct{}, 38)
+	expected := make(map[string]struct{}, 42)
 	for _, name := range releasePrimaryAssetNames(version) {
 		expected[name] = struct{}{}
 		expected[name+".sigstore.json"] = struct{}{}
@@ -227,7 +227,7 @@ func TestReleaseWorkflowFileSetsAreDisjointExactManifest(t *testing.T) {
 		for name := range expected {
 			missing = append(missing, name)
 		}
-		t.Fatalf("release workflows do not stage the complete 38-file manifest; missing %v", missing)
+		t.Fatalf("release workflows do not stage the complete 42-file manifest; missing %v", missing)
 	}
 }
 
@@ -569,11 +569,11 @@ func TestReleaseGatePublishesOnlyExactUploadedNonEmptyManifest(t *testing.T) {
 		if result.err != nil {
 			t.Fatalf("complete release was not published: %v\n%s", result.err, result.output)
 		}
-		if got := strings.Count(result.calls, "cosign verify-blob "); got != 19 {
-			t.Fatalf("cosign verification count = %d, want all 19 primary artifacts", got)
+		if got := strings.Count(result.calls, "cosign verify-blob "); got != 21 {
+			t.Fatalf("cosign verification count = %d, want all 21 primary artifacts", got)
 		}
-		if got := strings.Count(result.calls, "attestation verify "); got != 19 {
-			t.Fatalf("provenance verification count = %d, want all 19 primary artifacts", got)
+		if got := strings.Count(result.calls, "attestation verify "); got != 21 {
+			t.Fatalf("provenance verification count = %d, want all 21 primary artifacts", got)
 		}
 		for _, primary := range releasePrimaryAssets("2.19") {
 			identity := "https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/" +
@@ -2484,6 +2484,8 @@ func releasePrimaryAssets(version string) []releasePrimaryFixture {
 		{Name: "Picocrypt-NG-arm64", Workflow: "build-linux.yml", Path: "artifacts/build-linux-arm64/Picocrypt-NG-arm64"},
 		{Name: "Picocrypt-NG-portable.exe", Workflow: "build-windows.yml", Path: "artifacts/build-windows/Picocrypt-NG-portable.exe"},
 		{Name: "Picocrypt-NG.deb", Workflow: "build-linux.yml", Path: "artifacts/build-linux-amd64/Picocrypt-NG.deb"},
+		{Name: "Picocrypt-NG-x86_64.pkg.tar.zst", Workflow: "build-linux.yml", Path: "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.pkg.tar.zst"},
+		{Name: "Picocrypt-NG-x86_64.rpm", Workflow: "build-linux.yml", Path: "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.rpm"},
 		{Name: "Picocrypt-NG.dmg", Workflow: "build-macos.yml", Path: "artifacts/build-macos/Picocrypt-NG.dmg"},
 		{Name: "Picocrypt-NG", Workflow: "build-linux.yml", Path: "artifacts/build-linux-amd64/Picocrypt-NG"},
 		{Name: "picocrypt-ng_" + version + "_amd64.snap", Workflow: "build-snapcraft.yml", Path: "out/picocrypt-ng_" + version + "_amd64.snap"},

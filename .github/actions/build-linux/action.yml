@@ -265,6 +265,16 @@ runs:
         dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/[0-9]+x[0-9]+/mimetypes/application-x-pcv\.png' >/dev/null
         dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/scalable/mimetypes/application-x-pcv\.svg' >/dev/null
 
+    - name: Package for Arch Linux and Fedora
+      shell: bash .github/scripts/run-linux-release-build.sh {0}
+      if: inputs.build_deb == 'true'
+      run: bash .github/scripts/package-native-linux.sh Picocrypt-NG/Picocrypt-NG/usr out
+
+    - name: Install and smoke test native Linux packages
+      shell: bash
+      if: inputs.build_deb == 'true'
+      run: bash .github/scripts/check-native-linux-packages.sh out Picocrypt-NG/Picocrypt-NG/usr
+
     - name: Prepare to upload artifacts
       shell: bash
       env:
