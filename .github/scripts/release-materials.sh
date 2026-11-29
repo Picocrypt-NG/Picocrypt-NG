@@ -26,8 +26,9 @@ case "$1:$2" in
             --arg snapshot "$(jq -er .snapshot "$lock")" "$lock")
         if [[ $2 == amd64 ]]; then
             native_lock=.github/toolchains/linux-release/native-packages.json
+            native_packages_lock_sha256=$(digest "$native_lock")
             nfpm_sha256=$(jq -er '.nfpm.sha256 | select(test("^[0-9a-f]{64}$"))' "$native_lock")
-            extra=$(jq -ce --arg native_packages_lock_sha256 "$(digest "$native_lock")" \
+            extra=$(jq -ce --arg native_packages_lock_sha256 "$native_packages_lock_sha256" \
                 --arg nfpm_sha256 "$nfpm_sha256" '. + {$native_packages_lock_sha256,$nfpm_sha256}' <<<"$extra")
         fi
         ;;
