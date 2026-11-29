@@ -75,6 +75,11 @@
 # ============================================================================
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+
+# Keep the continuation parameter type stable across R8 builds.
+-keepclassmembers,allowshrinking,allowobfuscation class kotlinx.coroutines.flow.FlowKt__LimitKt {
+    private static java.lang.Object emitAbort$FlowKt__LimitKt(kotlinx.coroutines.flow.FlowCollector,java.lang.Object,java.lang.Object,kotlin.coroutines.Continuation);
+}
 -keepclassmembers class kotlinx.coroutines.** {
     volatile <fields>;
 }

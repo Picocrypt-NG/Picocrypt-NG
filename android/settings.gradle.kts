@@ -1,4 +1,13 @@
 pluginManagement {
+    buildscript {
+        repositories {
+            google()
+        }
+        dependencies {
+            // Keep the R8 reproducibility fixes until AGP bundles them.
+            classpath("com.android.tools:r8:9.5.34")
+        }
+    }
     repositories {
         google {
             content {
