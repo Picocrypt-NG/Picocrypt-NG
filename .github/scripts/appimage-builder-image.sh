@@ -25,6 +25,7 @@ recipe_files=(
     .github/toolchains/appimage-release/os-packages-amd64.lock
     .github/toolchains/linux-release/Dockerfile
     .github/scripts/prepare-debian-release-image.sh
+    .github/scripts/download-appimage-deb.sh
 )
 for file in "${recipe_files[@]}"; do
     [[ -f $file && ! -L $file && -s $file ]] || fail "Invalid builder recipe input: $file"

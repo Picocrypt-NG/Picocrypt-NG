@@ -37,15 +37,20 @@ func TestAppImagePackageSourcesKeepLockedBytes(t *testing.T) {
 			if err := os.MkdirAll(context, 0o700); err != nil {
 				t.Fatal(err)
 			}
+			scripts := filepath.Join(dir, ".github", "scripts")
+			if err := os.MkdirAll(scripts, 0o700); err != nil {
+				t.Fatal(err)
+			}
 			bin := filepath.Join(dir, "bin")
 			if err := os.Mkdir(bin, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			lock := filepath.Join(dir, "packages.lock")
 			files := map[string]string{
-				filepath.Join(context, "Dockerfile"): "FROM scratch\n",
-				lock:                                 fmt.Sprintf("fixture\t1.0\tamd64\t%x\t%s\n", sha256.Sum256([]byte("locked fixture")), packagePath),
-				filepath.Join(bin, "dpkg"):           "#!/bin/sh\nprintf 'amd64\\n'\n",
+				filepath.Join(context, "Dockerfile"):               "FROM scratch\n",
+				filepath.Join(scripts, "download-appimage-deb.sh"): mustReadRepoFile(t, ".github/scripts/download-appimage-deb.sh"),
+				lock:                       fmt.Sprintf("fixture\t1.0\tamd64\t%x\t%s\n", sha256.Sum256([]byte("locked fixture")), packagePath),
+				filepath.Join(bin, "dpkg"): "#!/bin/sh\nprintf 'amd64\\n'\n",
 				filepath.Join(bin, "dpkg-deb"): `#!/usr/bin/env bash
 if [[ $1 == --show ]]; then
     version=1.0

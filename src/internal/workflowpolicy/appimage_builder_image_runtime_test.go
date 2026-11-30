@@ -29,6 +29,7 @@ func TestAppImageBuilderImagePublishesOnlyVerifiedConfiguration(t *testing.T) {
 				".github/toolchains/appimage-release/os-packages-amd64.lock",
 				".github/toolchains/linux-release/Dockerfile",
 				".github/scripts/prepare-debian-release-image.sh",
+				".github/scripts/download-appimage-deb.sh",
 			} {
 				path := filepath.Join(dir, name)
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

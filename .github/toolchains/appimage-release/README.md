@@ -11,6 +11,8 @@ those exact package files in the Ubuntu Archive, then `fallback_snapshot`, then
 the original snapshot. It tries another endpoint when a download fails.
 Every retrieved package must match its locked SHA-256 and metadata before
 offline installation.
+The signature verifier applies the same transport policy to its own package
+lock and uses the fallback dates in `../appimage-verifier/manifest.json`.
 
 ## Publish the builder image
 
