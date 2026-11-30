@@ -7,8 +7,9 @@ import (
 	"os"
 )
 
-func privateDirectoryInfo(os.FileInfo) bool { return false }
-func trustedCleanupParent(*os.File) bool    { return false }
+func privateDirectoryInfo(os.FileInfo) bool            { return false }
+func trustedCleanupParent(*os.File) bool               { return false }
+func privateCleanupAllowed(*os.File, os.FileInfo) bool { return false }
 func createPrivateDirectory(*os.Root, *os.File, string) (*os.Root, *os.File, os.FileInfo, error) {
 	return nil, nil, nil, errors.ErrUnsupported
 }

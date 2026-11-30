@@ -13,6 +13,16 @@ func privateDirectoryInfo(info os.FileInfo) bool {
 	return ok && stat != nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 && info.Mode().Perm() == 0o700 && int64(stat.Uid) == int64(os.Geteuid())
 }
 
+// Cleanup by name requires the original directory's owner-only custody.
+func privateCleanupAllowed(parent *os.File, expected os.FileInfo) bool {
+	if parent == nil || expected == nil {
+		return false
+	}
+	info, err := parent.Stat()
+	return err == nil && info != nil && os.SameFile(expected, info) &&
+		privateDirectoryInfo(info) && directoryACLAllowsTrustedCleanup(parent)
+}
+
 func trustedCleanupParent(parent *os.File) bool {
 	if parent == nil {
 		return false

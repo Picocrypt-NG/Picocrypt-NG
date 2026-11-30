@@ -129,15 +129,15 @@ cd "$workspace"
 
 bash "$(dirname -- "${BASH_SOURCE[0]}")/release-manifest.sh" "$version" > "$work/primary-assets.txt"
 
-if [ "$(wc -l < "$work/primary-assets.txt")" -ne 19 ]; then
-  echo "release gate: internal primary manifest must contain exactly 19 assets" >&2
+if [ "$(wc -l < "$work/primary-assets.txt")" -ne 21 ]; then
+  echo "release gate: internal primary manifest must contain exactly 21 assets" >&2
   exit 1
 fi
-if [ "$(awk '{print $1}' "$work/primary-assets.txt" | sort -u | wc -l)" -ne 19 ]; then
+if [ "$(awk '{print $1}' "$work/primary-assets.txt" | sort -u | wc -l)" -ne 21 ]; then
   echo "release gate: internal primary manifest contains duplicate asset names" >&2
   exit 1
 fi
-if [ "$(awk '{print $3}' "$work/primary-assets.txt" | sort -u | wc -l)" -ne 19 ]; then
+if [ "$(awk '{print $3}' "$work/primary-assets.txt" | sort -u | wc -l)" -ne 21 ]; then
   echo "release gate: internal primary manifest contains duplicate local paths" >&2
   exit 1
 fi
@@ -147,14 +147,14 @@ awk '$2 == "build-windows.yml" || $2 == "build-windows-legacy.yml"' "$work/prima
 awk '$2 != "build-windows.yml" && $2 != "build-windows-legacy.yml"' "$work/primary-assets.txt" > "$work/core-primary.txt"
 awk '{print $1; print $1 ".sigstore.json"}' "$work/core-primary.txt" \
   | LC_ALL=C sort > "$work/core-assets.txt"
-if [ "$(wc -l < "$work/core-assets.txt")" -ne 30 ] || [ "$(wc -l < "$work/windows-primary.txt")" -ne 4 ]; then
+if [ "$(wc -l < "$work/core-assets.txt")" -ne 34 ] || [ "$(wc -l < "$work/windows-primary.txt")" -ne 4 ]; then
   echo "release gate: invalid phased release manifest" >&2
   exit 1
 fi
 awk '{print $3; print $3 ".sigstore.json"}' "$work/primary-assets.txt" \
   | LC_ALL=C sort > "$work/allowed-paths.txt"
-if [ "$(wc -l < "$work/expected-assets.txt")" -ne 38 ]; then
-  echo "release gate: internal public manifest must contain exactly 38 assets" >&2
+if [ "$(wc -l < "$work/expected-assets.txt")" -ne 42 ]; then
+  echo "release gate: internal public manifest must contain exactly 42 assets" >&2
   exit 1
 fi
 if [ "$mode" = "inspect-owner" ]; then

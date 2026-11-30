@@ -138,8 +138,9 @@ exclusive-copy output when exact rollback cannot be proven. Both legacy and
 typed extraction report `publication-indeterminate` and
 `ErrUnpackCleanupIncomplete` in that case. Public names are preserved
 when safe removal cannot be proven. A sync failure with confirmed publication
-is a distinct durability warning. Cleanup still closes stage handles and
-checks stage identities before removing the operation's staging names.
+is a distinct durability warning. Cleanup checks stage identities before
+removing the operation's staging entries. On Windows, ZIP cleanup verifies
+the staged file's identity and removes it through the same open handle.
 
 Desktop source deletion remains off by default and requires a clean PCV3
 encryption result with `SourceDeletionAllowed`. Legacy decryption keeps encrypted
@@ -163,13 +164,18 @@ identity check and leaf removal are separate effects. There is no atomic POSIX
 expected-inode unlink guarantee; a leaf substitution between those effects
 remains a risk. Endpoint trust does not eliminate this residual race.
 
-The same check/unlink window exists for ZIP staging names, sibling-directory
-and auto-unzip archive cleanup, and Linux journal recovery. A concurrent writer
-in the relevant parent can move the owned object and substitute another leaf after its final
-identity check. Cleanup can then remove the replacement and report success while
-the moved original remains. Journal recovery requires a private directory, but
-mode 0700 does not exclude another process running as the same UID. Its result
-covers the recorded names; it cannot discover plaintext moved outside them.
+The same window exists for sibling-directory and auto-unzip archive cleanup,
+Unix ZIP staging names, and Linux journal recovery. A concurrent writer in
+the relevant parent can move the owned object and substitute another leaf
+after the identity check. Cleanup can remove the replacement while the
+original remains.
+
+On Unix, live cleanup checks the held private PCV3 directory's identity,
+ownership, permissions and platform ACL before removing its stage, journal or
+directory by name. A failed check leaves those entries alone and reports
+incomplete cleanup. Mode 0700 still permits other processes with the same UID
+to change the namespace. Journal recovery covers the recorded names and
+cannot discover plaintext moved outside them.
 Source and cleanup namespaces must therefore remain quiescent during removal.
 An extra identity check alone does not provide atomic expected-object deletion.
 

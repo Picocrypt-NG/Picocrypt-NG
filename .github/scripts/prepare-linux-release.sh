@@ -25,10 +25,25 @@ fetch() {
 fetch "https://github.com/upx/upx/releases/download/v$upx_version/$upx_package.tar.xz" "$work/upx.tar.xz" "$upx_digest"
 tar -xJf "$work/upx.tar.xz" -C "$work" "$upx_package/upx"
 test -x "$work/$upx_package/upx"
+if [[ $arch == amd64 ]]; then
+    native_lock=$toolchain/native-packages.json
+    nfpm_version=$(jq -er '.nfpm.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' "$native_lock")
+    nfpm_sha256=$(jq -er '.nfpm.sha256 | select(test("^[0-9a-f]{64}$"))' "$native_lock")
+    fetch "https://github.com/goreleaser/nfpm/releases/download/v$nfpm_version/nfpm_${nfpm_version}_Linux_x86_64.tar.gz" \
+        "$work/nfpm.tar.gz" "$nfpm_sha256"
+    tar -xzf "$work/nfpm.tar.gz" -C "$work" nfpm
+    test -f "$work/nfpm"
+    test ! -L "$work/nfpm"
+    test -x "$work/nfpm"
+    printf 'RELEASE_NFPM=%s\n' "$work/nfpm" >> "$GITHUB_ENV"
+fi
 bash .github/scripts/prepare-debian-release-image.sh "$arch" "$work" "$base" "$snapshot" \
     "$toolchain/os-packages-$arch.lock"
 image=$(<"$work/image.id")
 materials=$(bash .github/scripts/release-materials.sh build-linux.yml "$arch")
 jq -ce --arg go "$(<"$work/archive.sha256")" --arg upx "$upx_digest" \
     'select(.go_sha256 == $go and .upx_sha256 == $upx)' <<<"$materials" > "$work/materials.json"
+if [[ $arch == amd64 ]]; then
+    jq -e --arg nfpm "$nfpm_sha256" '.nfpm_sha256 == $nfpm' "$work/materials.json" >/dev/null
+fi
 printf 'RELEASE_LINUX_IMAGE=%s\nRELEASE_UPX=%s\n' "$image" "$work/$upx_package/upx" >> "$GITHUB_ENV"

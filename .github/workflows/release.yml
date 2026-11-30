@@ -378,7 +378,9 @@ jobs:
 
     - name: Verify Linux payload manifests
       shell: bash
-      run: bash .github/actions/build-linux/verify-artifacts.sh payload
+      run: |
+        bash .github/actions/build-linux/verify-artifacts.sh payload
+        bash .github/scripts/verify-native-linux-packages.sh artifacts/build-linux-amd64
 
     - name: Record verified Linux file inventory
       id: report
@@ -389,7 +391,7 @@ jobs:
           --slurpfile arm64 "$ARTIFACT_ROOT/build-linux-arm64/payload-manifest.json" \
           '[$amd64[0].files[] | {name,sha256,owner:"build-linux.yml",path:("artifacts/build-linux-amd64/" + .name)}]
             + [$arm64[0].files[] | {name,sha256,owner:"build-linux.yml",path:("artifacts/build-linux-arm64/" + .name)}] | sort_by(.name)')
-        jq -e 'length == 5 and ([.[].name]|unique|length) == 5' <<< "$files" >/dev/null
+        jq -e 'length == 7 and ([.[].name]|unique|length) == 7' <<< "$files" >/dev/null
         temporary=$(mktemp "$LINUX_MANIFEST.XXXXXX")
         trap 'rm -f -- "$temporary"' EXIT
         jq --argjson files "$files" '. + {files:$files}' "$LINUX_MANIFEST" > "$temporary"
@@ -409,8 +411,8 @@ jobs:
     - name: Report Linux validation scope
       shell: bash
       run: |
-        echo 'Linux primary assets: built 5, verified 5; production signing not requested.' >> "$GITHUB_STEP_SUMMARY"
-        echo 'The complete 19-asset result is reported by the final validation gate.' >> "$GITHUB_STEP_SUMMARY"
+        echo 'Linux primary assets: built 7, verified 7; production signing not requested.' >> "$GITHUB_STEP_SUMMARY"
+        echo 'The complete 21-asset result is reported by the final validation gate.' >> "$GITHUB_STEP_SUMMARY"
 
   verify-platforms:
     needs: [prepare, build-appimage, build-snapcraft, build-macos, build-android, build-windows, build-windows-legacy]
@@ -628,7 +630,7 @@ jobs:
         test "${actual%% *}" = "$CANONICAL_MANIFEST_SHA256"
         for kind in linux platforms; do
           if [[ $kind == linux ]]; then
-            report=$LINUX_REPORT count=5
+            report=$LINUX_REPORT count=7
           else
             report=$PLATFORM_REPORT count=14
           fi
@@ -645,7 +647,7 @@ jobs:
         done
         files=$(jq -nc --slurpfile linux "$LINUX_REPORT" --slurpfile platforms "$PLATFORM_REPORT" \
             '$linux[0].files + $platforms[0].files | sort_by(.name)')
-        jq -e 'length == 19 and ([.[].name]|unique|length) == 19' <<< "$files" >/dev/null
+        jq -e 'length == 21 and ([.[].name]|unique|length) == 21' <<< "$files" >/dev/null
         expected=$(awk '{path=$3; if ($2 != "build-linux.yml") path="artifacts/" substr($2,1,length($2)-4) "/" $1; print $1 "\t" $2 "\t" path}' <<< "$canonical" | LC_ALL=C sort)
         actual=$(jq -r '.[] | [.name,.owner,.path] | @tsv' <<< "$files" | LC_ALL=C sort)
         test "$actual" = "$expected"
@@ -677,7 +679,7 @@ jobs:
       shell: bash
       run: |
         cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-        Full validation: 19 canonical primary assets built and verified.
+        Full validation: 21 canonical primary assets built and verified.
         This report covers only the validation phase. The stage mode signs and stages the validated candidate.
         macOS packaging retains its ad-hoc bundle seal; this is not Developer ID signing or notarization.
         EOF

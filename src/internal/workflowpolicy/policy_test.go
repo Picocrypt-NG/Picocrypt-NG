@@ -1878,6 +1878,7 @@ func TestCurrentReleaseBodyContract(t *testing.T) {
 	mustContain(t, body, "source_commit="+sourceSHA)
 	for artifact, owner := range map[string]string{
 		"Picocrypt-NG": "build-linux.yml", "Picocrypt-NG-cli": "build-linux.yml", "Picocrypt-NG.deb": "build-linux.yml",
+		"Picocrypt-NG-x86_64.pkg.tar.zst": "build-linux.yml", "Picocrypt-NG-x86_64.rpm": "build-linux.yml",
 		"Picocrypt-NG-arm64": "build-linux.yml", "Picocrypt-NG-cli-arm64": "build-linux.yml",
 		"Picocrypt-NG.dmg": "build-macos.yml", "Picocrypt-NG-cli-macos": "build-macos.yml",
 		"Picocrypt-NG-portable.exe": "build-windows.yml", "Picocrypt-NG-cli.exe": "build-windows.yml", "Picocrypt-NG-Setup.exe": "build-windows.yml",

@@ -17,6 +17,11 @@ before loading signing credentials.
   resolves against a generated local index with networking disabled. The
   native test, GUI and CLI build, UPX compression and DEB steps then use the
   resulting local image with networking disabled.
+- On AMD64, the offline build packages the same installed GUI, desktop entry,
+  icons and MIME metadata for Arch and Fedora. The Linux payload records the
+  digest of the nFPM archive and the native-package lock. Before upload, the
+  same runner installs the packages in digest-pinned Arch and Fedora containers,
+  compares the installed files with the shared tree, and smoke tests the GUI.
 - The Linux, macOS, Android and Snap preparation steps verify the matching Go
   archive against `.github/toolchains/release-go.json`, download modules into
   a fresh cache and run `go mod verify`. The build uses the local toolchain,
@@ -251,7 +256,7 @@ gh attestation verify <artifact> \
 | Artifact(s) | `<workflow>` |
 |---|---|
 | `*.AppImage`, `*.AppImage.zsync` | `build-appimage` |
-| `Picocrypt-NG`, `Picocrypt-NG-cli`, `Picocrypt-NG.deb`, `Picocrypt-NG-arm64`, `Picocrypt-NG-cli-arm64` | `build-linux` |
+| `Picocrypt-NG`, `Picocrypt-NG-cli`, `Picocrypt-NG.deb`, `Picocrypt-NG-x86_64.pkg.tar.zst`, `Picocrypt-NG-x86_64.rpm`, `Picocrypt-NG-arm64`, `Picocrypt-NG-cli-arm64` | `build-linux` |
 | `Picocrypt-NG-portable.exe`, `Picocrypt-NG-cli.exe`, `Picocrypt-NG-Setup.exe` | `build-windows` |
 | `Picocrypt-NG-cli-Legacy.exe` | `build-windows-legacy` |
 | `Picocrypt-NG.dmg`, `Picocrypt-NG-cli-macos` | `build-macos` |
@@ -281,15 +286,15 @@ The `release-coordinator` workflow (`.github/workflows/release.yml`) checks out 
 dispatch commit. In validation and staging it builds that commit and binds root
 `VERSION` and the canonical ownership manifest to every owner call.
 
-- `validation` (default) builds and verifies all 19 canonical primary assets
+- `validation` (default) builds and verifies all 21 canonical primary assets
   without production signing, staging or publication.
 - `stage` runs full unsigned validation, then the seven owners sign and stage
   their sets. With `early_publish` enabled (the default), a separate protected
   verification job checks the Linux, macOS,
   Android, AppImage and Snapcraft assets as soon as those owners finish. It
-  records a core receipt for the 15 primary assets and 15 Sigstore bundles while
-  Windows signing can still be pending. The full stage checks all 19 primary
-  assets and 19 bundles and records a full receipt. Each receipt binds the
+  records a core receipt for the 17 primary assets and 17 Sigstore bundles while
+  Windows signing can still be pending. The full stage checks all 21 primary
+  assets and 21 bundles and records a full receipt. Each receipt binds the
   release ID, original source SHA and candidate digest. Set `early_publish`
   to false to stage the complete release before publishing.
 - `publish` takes the approved `stage_receipt_id`. It authenticates the receipt
@@ -340,8 +345,8 @@ provenance, exact asset ownership and the source-bound tag before publication.
 
 Read back the public release ID, tag, target SHA, `draft=false`, `prerelease=false`
 and the approved inventory. When using a core receipt, expect at least the
-30 verified core assets. After Windows staging completes, verify the entire
-38-asset set on the same release ID.
+34 verified core assets. After Windows staging completes, verify the entire
+42-asset set on the same release ID.
 Keep the approved draft untouched during publication. The shared queue serializes
 workflow writes, and the finalizer checks the approved inventory before and after
 publication. GitHub's editor is outside that queue. If publication fails after

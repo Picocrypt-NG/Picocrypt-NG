@@ -51,6 +51,39 @@ func TestAndroidReleaseMaterialsRejectsMissingGradleInput(t *testing.T) {
 	}
 }
 
+func TestLinuxReleaseMaterialsRejectsSymlinkedNativePackageLock(t *testing.T) {
+	const script = ".github/scripts/release-materials.sh"
+	const nativeLock = ".github/toolchains/linux-release/native-packages.json"
+	dir := t.TempDir()
+	for _, path := range []string{
+		script,
+		".github/toolchains/linux-release/manifest.json",
+		".github/toolchains/linux-release/os-packages-amd64.lock",
+		".github/toolchains/release-go.json",
+		"src/go.mod",
+		"src/go.sum",
+		nativeLock,
+	} {
+		destination := filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(destination), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if path == nativeLock {
+			if err := os.Symlink(filepath.Base(nativeLock)+".target", destination); err != nil {
+				t.Fatal(err)
+			}
+			destination += ".target"
+		}
+		if err := os.WriteFile(destination, []byte(mustReadRepoFile(t, path)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output, err := exec.Command("bash", filepath.Join(dir, script), "build-linux.yml", "amd64").Output()
+	if err == nil || len(output) != 0 {
+		t.Fatalf("symlinked native lock must stop release material generation without JSON: %v, %s", err, output)
+	}
+}
+
 func releaseMaterialsFixture(t *testing.T, owner, arch string) map[string]any {
 	t.Helper()
 	hash := func(path string) string {
@@ -146,6 +179,19 @@ func releaseMaterialsFixture(t *testing.T, owner, arch string) map[string]any {
 		result["go_sha256"] = goRelease.Archives["linux-"+arch]
 		result["toolchain_lock_sha256"] = hash(lock)
 		result["packages_sha256"] = hash(".github/toolchains/linux-release/os-packages-" + arch + ".lock")
+		if arch == "amd64" {
+			const nativeLock = ".github/toolchains/linux-release/native-packages.json"
+			var native struct {
+				NFPM struct {
+					SHA256 string
+				}
+			}
+			if err := json.Unmarshal([]byte(mustReadRepoFile(t, nativeLock)), &native); err != nil {
+				t.Fatal(err)
+			}
+			result["native_packages_lock_sha256"] = hash(nativeLock)
+			result["nfpm_sha256"] = native.NFPM.SHA256
+		}
 	default:
 		t.Fatalf("no fixture for %s", owner)
 	}

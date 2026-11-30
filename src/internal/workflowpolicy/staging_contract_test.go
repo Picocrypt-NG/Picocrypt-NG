@@ -573,7 +573,7 @@ func stagingRequireReadOnly(t *testing.T, result releaseGateResult) {
 
 func stagingRequireAllVerifications(t *testing.T, result releaseGateResult) {
 	t.Helper()
-	if strings.Count(result.calls, "cosign verify-blob ") != 19 || strings.Count(result.calls, "attestation verify ") != 19 {
+	if strings.Count(result.calls, "cosign verify-blob ") != 21 || strings.Count(result.calls, "attestation verify ") != 21 {
 		t.Fatalf("strict finalize must verify all nineteen artifact/bundle pairs:\n%s", result.calls)
 	}
 }

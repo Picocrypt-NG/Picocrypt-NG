@@ -126,18 +126,8 @@ func (entry *stagedUnpackEntry) cleanup(root *os.Root) (bool, error) {
 	if root == nil || entry.info == nil {
 		return false, errors.Join(closeErr, ErrUnpackCleanupIncomplete)
 	}
-	current, err := root.Lstat(entry.stageName)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, errors.Join(closeErr, fmt.Errorf("%w: staged extraction output missing during cleanup: %s", ErrUnpackCleanupIncomplete, entry.outPath))
-	}
-	if err != nil {
-		return false, errors.Join(closeErr, fmt.Errorf("inspect staged extraction output %s during cleanup: %w", entry.outPath, err))
-	}
-	if !current.Mode().IsRegular() || !os.SameFile(entry.info, current) {
-		return false, errors.Join(closeErr, fmt.Errorf("%w: staged extraction output changed during cleanup: %s", ErrUnpackCleanupIncomplete, entry.outPath))
-	}
-	if err := root.Remove(entry.stageName); err != nil {
-		return false, errors.Join(closeErr, fmt.Errorf("remove staged extraction output %s: %w", entry.outPath, err))
+	if err := entry.removeStage(root); err != nil {
+		return false, errors.Join(ErrUnpackCleanupIncomplete, closeErr, err)
 	}
 	entry.stageName = ""
 	return true, closeErr

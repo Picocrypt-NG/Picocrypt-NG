@@ -24,6 +24,13 @@ case "$1:$2" in
         extra=$(jq -ce --arg arch "$2" --arg packages_sha256 "$packages" \
             '.architectures[$arch] + {snapshot:$ARGS.named.snapshot,packages_sha256:$packages_sha256}' \
             --arg snapshot "$(jq -er .snapshot "$lock")" "$lock")
+        if [[ $2 == amd64 ]]; then
+            native_lock=.github/toolchains/linux-release/native-packages.json
+            native_packages_lock_sha256=$(digest "$native_lock")
+            nfpm_sha256=$(jq -er '.nfpm.sha256 | select(test("^[0-9a-f]{64}$"))' "$native_lock")
+            extra=$(jq -ce --arg native_packages_lock_sha256 "$native_packages_lock_sha256" \
+                --arg nfpm_sha256 "$nfpm_sha256" '. + {$native_packages_lock_sha256,$nfpm_sha256}' <<<"$extra")
+        fi
         ;;
     build-appimage.yml:amd64)
         lock=.github/toolchains/appimage-release/manifest.json

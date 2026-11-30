@@ -21,7 +21,7 @@ func TestSignedGenerationRetainsWholeOwnerAndRefusesRestoreMismatch(t *testing.T
 		t.Fatal(err)
 	}
 	manifestHash := fmt.Sprintf("%x", sha256.Sum256(canonical))
-	paths := []string{"artifacts/build-linux-amd64/Picocrypt-NG", "artifacts/build-linux-amd64/Picocrypt-NG-cli", "artifacts/build-linux-amd64/Picocrypt-NG.deb", "artifacts/build-linux-arm64/Picocrypt-NG-arm64", "artifacts/build-linux-arm64/Picocrypt-NG-cli-arm64"}
+	paths := []string{"artifacts/build-linux-amd64/Picocrypt-NG", "artifacts/build-linux-amd64/Picocrypt-NG-cli", "artifacts/build-linux-amd64/Picocrypt-NG.deb", "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.pkg.tar.zst", "artifacts/build-linux-amd64/Picocrypt-NG-x86_64.rpm", "artifacts/build-linux-arm64/Picocrypt-NG-arm64", "artifacts/build-linux-arm64/Picocrypt-NG-cli-arm64"}
 	for _, defect := range []string{"none", "identical existing", "different existing", "record crypto failure", "expired", "wrong metadata ID", "wrong metadata name", "wrong metadata digest", "wrong metadata source", "wrong metadata run", "hash mismatch", "missing bundle", "extra archive file", "wrong source", "wrong owner", "wrong producing attempt", "archive symlink", "restore crypto failure", "wrong caller"} {
 		t.Run(defect, func(t *testing.T) {
 			dir := t.TempDir()
@@ -105,7 +105,7 @@ func TestSignedGenerationRetainsWholeOwnerAndRefusesRestoreMismatch(t *testing.T
 			if err := json.Unmarshal(data, &manifest); err != nil {
 				t.Fatal(err)
 			}
-			if len(manifest.Files) != 10 {
+			if len(manifest.Files) != 14 {
 				t.Fatal("FILES subset must not narrow the retained full Linux owner")
 			}
 			for _, file := range manifest.Files {

@@ -7,6 +7,11 @@ image=${RELEASE_LINUX_IMAGE:?}
 workspace=$(pwd -P)
 step=$(realpath "${1:?workflow step script}")
 arch=$(dpkg --print-architecture)
+native_tools=()
+if [[ $arch == amd64 ]]; then
+    test "${RELEASE_NFPM:?}" = "$work/nfpm"
+    native_tools=(--mount "type=bind,source=$RELEASE_NFPM,target=$RELEASE_NFPM,readonly" --env RELEASE_NFPM)
+fi
 
 exec docker run --rm --init --pull never --network none --platform "linux/$arch" --cap-drop ALL \
     --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
@@ -16,6 +21,7 @@ exec docker run --rm --init --pull never --network none --platform "linux/$arch"
     --mount "type=bind,source=$work/buildcache,target=$work/buildcache" \
     --mount "type=bind,source=$work/home,target=$work/home" \
     --mount "type=bind,source=${RELEASE_UPX:?},target=$RELEASE_UPX,readonly" \
+    "${native_tools[@]}" \
     --mount "type=bind,source=$step,target=/workflow-step.sh,readonly" \
     --env "HOME=$work/home" --env "PATH=$work/go/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     --env GOENV=off --env GOTOOLCHAIN=local --env GOWORK=off --env GOFLAGS=-mod=readonly \

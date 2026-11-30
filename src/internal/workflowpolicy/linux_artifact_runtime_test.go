@@ -57,7 +57,7 @@ func TestLinuxArtifactVerifierRejectsSourceArchiveAndPayloadSubstitution(t *test
 		t.Fatal(err)
 	}
 	manifestDigest := fmt.Sprintf("%x", sha256.Sum256(canonical))
-	for _, defect := range []string{"none", "missing ID", "duplicate ID", "wrong ZIP digest", "wrong name", "wrong source", "wrong run", "expired", "wrong payload hash", "missing file", "unexpected file", "symlink", "matching manifest symlink", "matching payload symlink", "wrong payload source", "duplicate payload file", "missing build materials", "wrong build materials", "wrong ELF architecture", "wrong deb architecture", "wrong deb executable"} {
+	for _, defect := range []string{"none", "missing ID", "duplicate ID", "wrong ZIP digest", "wrong name", "wrong source", "wrong run", "expired", "wrong payload hash", "missing file", "unexpected file", "symlink", "matching manifest symlink", "matching payload symlink", "wrong payload source", "duplicate payload file", "missing build materials", "wrong build materials", "wrong ELF architecture", "wrong deb architecture", "wrong deb executable", "wrong Arch package format", "wrong RPM package format"} {
 		t.Run(defect, func(t *testing.T) {
 			dir := t.TempDir()
 			bin := filepath.Join(dir, "bin")
@@ -110,6 +110,12 @@ func TestLinuxArtifactVerifierRejectsSourceArchiveAndPayloadSubstitution(t *test
 					binary.LittleEndian.PutUint32(data[20:], 1)
 					binary.LittleEndian.PutUint16(data[52:], 64)
 					copy(data[64:], name)
+					switch {
+					case strings.HasSuffix(name, ".pkg.tar.zst") && defect != "wrong Arch package format":
+						data = []byte{0x28, 0xb5, 0x2f, 0xfd}
+					case strings.HasSuffix(name, ".rpm") && defect != "wrong RPM package format":
+						data = []byte{0xed, 0xab, 0xee, 0xdb}
+					}
 					if err := os.WriteFile(filepath.Join(payloadDir, name), data, 0o600); err != nil {
 						t.Fatal(err)
 					}

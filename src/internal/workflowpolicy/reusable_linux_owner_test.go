@@ -150,7 +150,7 @@ func TestLinuxReusableOwnerPreservesDirectRecipes(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(mustReadWorkflow(t, ".github/workflows/build-linux.yml")), &workflow); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"prepare": "60ce177cd27c86877c79f8f46eed1d37ee28b371fa406484639159de6bcbad71", "build-amd64": "6203c93b10fbed9ff1315d7ce86a421ee802231e59611148328283c5c8942267", "build-arm64": "81d9f087516561d4ba2f4d344d613610499402894ff3edc13ae99b5a4c8a4225", "verify-linux": "c217b34845692279d4d9abf6591ab376330da292c7aa055536896352871bf153", "release": "2791cb407021d7c0bcbbbfae06f224cc51ff1dfc26457db6b30093945c836298"} {
+	for name, want := range map[string]string{"prepare": "60ce177cd27c86877c79f8f46eed1d37ee28b371fa406484639159de6bcbad71", "build-amd64": "6203c93b10fbed9ff1315d7ce86a421ee802231e59611148328283c5c8942267", "build-arm64": "81d9f087516561d4ba2f4d344d613610499402894ff3edc13ae99b5a4c8a4225", "verify-linux": "c2eea3ad27abfdc0250c17e18c89201303f2f1339818324ea1d380f0f08efb25", "release": "7679ac1a9d543d97ea286d9ce532589644f7c1bfe07252e9c952dd6435c0be1a"} {
 		job := workflow.Jobs[name]
 		switch name {
 		case "verify-linux":
@@ -165,7 +165,7 @@ func TestLinuxReusableOwnerPreservesDirectRecipes(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
-			t.Fatalf("direct %s recipe changed beyond invocation gating: %s want%s", name, got, want)
+			t.Errorf("direct %s recipe changed beyond invocation gating: %s want %s", name, got, want)
 		}
 	}
 }
