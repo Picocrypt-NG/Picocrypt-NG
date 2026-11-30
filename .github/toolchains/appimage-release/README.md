@@ -6,6 +6,12 @@ compiler, GTK and X11 libraries, and the desktop and image packaging tools.
 The independent `../appimage-build.json` lock pins linuxdeploy, appimagetool,
 and the AppImage runtime.
 
+The signed indexes from `snapshot` define the lock. The downloader looks for
+those exact package files in the Ubuntu Archive, then `fallback_snapshot`, then
+the original snapshot. It tries another endpoint when a download fails.
+Every retrieved package must match its locked SHA-256 and metadata before
+offline installation.
+
 ## Publish the builder image
 
 Dispatch **Publish AppImage builder image** on `main` with the full reviewed

@@ -6,10 +6,24 @@ work=${2:?prepared work directory}
 base=${3:?digest-pinned Ubuntu base image}
 snapshot=${4:?Ubuntu archive snapshot}
 package_rows=${5:?package lock path}
+appimage_fallback_snapshot=${6:-}
 [[ $arch == amd64 || $arch == arm64 ]]
 [[ $base =~ ^ubuntu@sha256:[a-f0-9]{64}$ && $snapshot =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
 test "$(dpkg --print-architecture)" = "$arch"
 [[ -f $package_rows && ! -L $package_rows && -s $package_rows ]]
+
+package_sources=("https://snapshot.ubuntu.com/ubuntu/$snapshot")
+retry_options=(--retry 3)
+if [[ -n $appimage_fallback_snapshot ]]; then
+    [[ $arch == amd64 && $appimage_fallback_snapshot =~ ^[0-9]{8}T[0-9]{6}Z$ &&
+       $appimage_fallback_snapshot != "$snapshot" ]]
+    package_sources=(
+        "https://archive.ubuntu.com/ubuntu"
+        "https://snapshot.ubuntu.com/ubuntu/$appimage_fallback_snapshot"
+        "${package_sources[@]}"
+    )
+    retry_options=(--retry 1 --retry-max-time 45)
+fi
 
 mkdir -- "$work/container" "$work/container/packages"
 cp -- .github/toolchains/linux-release/Dockerfile "$work/container/Dockerfile"
@@ -21,10 +35,20 @@ fetch_package() (
     [[ $name =~ ^[a-z0-9.+-]+$ && $version =~ ^[a-zA-Z0-9.+:~_-]+$ && $digest =~ ^[a-f0-9]{64}$ ]]
     [[ $path =~ ^pool/(main|universe)/[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_~%-]+[.]deb$ ]]
     [[ $package_arch == "$arch" || $package_arch == all ]]
-    local file="$package_dir/$digest.deb" actual
-    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-        --retry 3 --connect-timeout 20 --max-time 300 --output "$file" \
-        "https://snapshot.ubuntu.com/ubuntu/$snapshot/$path"
+    local file="$package_dir/$digest.deb" actual source status=0
+    for source in "${package_sources[@]}"; do
+        if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            "${retry_options[@]}" --connect-timeout 20 --max-time 300 --output "$file" "$source/$path"; then
+            status=0
+            break
+        else
+            status=$?
+        fi
+    done
+    if (( status != 0 )); then
+        printf 'Failed to download locked package %s %s (%s)\n' "$name" "$version" "$package_arch" >&2
+        exit "$status"
+    fi
     printf '%s  %s\n' "$digest" "$file" | sha256sum --check --strict --status
     # shellcheck disable=SC2016 # dpkg-deb expands the format fields.
     actual=$(dpkg-deb --show --showformat='${Package}\t${Version}\t${Architecture}' "$file")
