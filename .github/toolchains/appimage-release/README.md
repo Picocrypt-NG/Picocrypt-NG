@@ -1,14 +1,16 @@
 # AppImage build package lock
 
-The shared AppImage producer uses the digest-pinned Ubuntu 22.04 amd64 base and
-the Jammy snapshot in `manifest.json`. The package closure includes the CGO
+The shared AppImage producer uses the digest-pinned Ubuntu 22.04 amd64 base in
+`manifest.json`. The package closure includes the CGO
 compiler, GTK and X11 libraries, and the desktop and image packaging tools.
 The independent `../appimage-build.json` lock pins linuxdeploy, appimagetool,
 and the AppImage runtime.
 
-The signed indexes from `snapshot` define the lock. The downloader looks for
-those exact package files in the Ubuntu Archive, then `fallback_snapshot`, then
-the original snapshot. It tries another endpoint when a download fails.
+The lock records package files resolved against authenticated Ubuntu Jammy
+indexes. The downloader looks for those exact files on the Ubuntu mirror at
+`mirrors.edge.kernel.org`, the Ubuntu Archive, and the dated Snapshot
+endpoints. Snapshot timestamps in the manifests identify download locations.
+The downloader tries another endpoint when a download fails.
 Every retrieved package must match its locked SHA-256 and metadata before
 offline installation.
 The signature verifier applies the same transport policy to its own package
@@ -48,6 +50,9 @@ directory. It configures APT to verify the Ubuntu snapshot's signed indexes
 using the archive keyring from the pinned base. Checking the index expiry is
 disabled for the explicitly selected historical snapshot. Signature and package
 hash checks remain enabled.
+
+When resolving from current Ubuntu mirrors, keep the expiry check enabled and
+record the authenticated InRelease hashes with the lock review.
 
 ```bash
 set -euo pipefail

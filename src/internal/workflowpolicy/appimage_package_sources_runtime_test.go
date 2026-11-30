@@ -15,6 +15,7 @@ import (
 
 func TestAppImagePackageSourcesKeepLockedBytes(t *testing.T) {
 	const packagePath = "pool/main/f/fixture/fixture_1.0_amd64.deb"
+	const mirror = "https://mirrors.edge.kernel.org/ubuntu/" + packagePath
 	const archive = "https://archive.ubuntu.com/ubuntu/" + packagePath
 	const alternate = "https://snapshot.ubuntu.com/ubuntu/20261120T000000Z/" + packagePath
 	const original = "https://snapshot.ubuntu.com/ubuntu/20261126T170000Z/" + packagePath
@@ -24,12 +25,13 @@ func TestAppImagePackageSourcesKeepLockedBytes(t *testing.T) {
 		reachesDocker            bool
 	}{
 		{"native", "", "valid", []string{original}, true},
-		{"archive", "20261120T000000Z", "valid", []string{archive}, true},
-		{"alternate on HTTP error", "20261120T000000Z", "archive-error", []string{archive, alternate}, true},
-		{"original after both errors", "20261120T000000Z", "alternate-error", []string{archive, alternate, original}, true},
-		{"all sources unavailable", "20261120T000000Z", "unavailable", []string{archive, alternate, original}, false},
-		{"corrupt archive", "20261120T000000Z", "corrupt", []string{archive}, false},
-		{"wrong package metadata", "20261120T000000Z", "wrong-metadata", []string{archive}, false},
+		{"mirror", "20261120T000000Z", "valid", []string{mirror}, true},
+		{"archive after mirror failure", "20261120T000000Z", "mirror-error", []string{mirror, archive}, true},
+		{"alternate on HTTP error", "20261120T000000Z", "archive-error", []string{mirror, archive, alternate}, true},
+		{"original after alternate error", "20261120T000000Z", "alternate-error", []string{mirror, archive, alternate, original}, true},
+		{"all sources unavailable", "20261120T000000Z", "unavailable", []string{mirror, archive, alternate, original}, false},
+		{"corrupt package", "20261120T000000Z", "corrupt", []string{mirror}, false},
+		{"wrong package metadata", "20261120T000000Z", "wrong-metadata", []string{mirror}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -67,6 +69,9 @@ file=$2
 url=$3
 printf '%s\n' "$url" >> "$FIXTURE_CALLS"
 if [[ $FIXTURE_DOWNLOAD == unavailable ]]; then exit 22; fi
+if [[ $FIXTURE_DOWNLOAD == mirror-error || $FIXTURE_DOWNLOAD == archive-error || $FIXTURE_DOWNLOAD == alternate-error ]]; then
+    [[ $url != https://mirrors.edge.kernel.org/* ]] || exit 22
+fi
 if [[ $FIXTURE_DOWNLOAD == archive-error || $FIXTURE_DOWNLOAD == alternate-error ]]; then
     [[ $url != https://archive.ubuntu.com/* ]] || exit 22
 fi

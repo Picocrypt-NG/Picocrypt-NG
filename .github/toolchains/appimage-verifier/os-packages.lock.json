@@ -11,27 +11,27 @@
     },
     {
       "package": "binutils-common",
-      "version": "2.38-4ubuntu2.12",
+      "version": "2.38-4ubuntu2.14",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/b/binutils/binutils-common_2.38-4ubuntu2.12_amd64.deb",
-      "sha256": "53df914b289b688a0f75cbb6c26c5982f31f7ed951785fff2010ad8450249175",
-      "file": "53df914b289b688a0f75cbb6c26c5982f31f7ed951785fff2010ad8450249175.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/b/binutils/binutils-common_2.38-4ubuntu2.14_amd64.deb",
+      "sha256": "d60c3ebcb14a4880f607f667ef900f8cb9d13412e14efe4ba0fd2807443f9238",
+      "file": "d60c3ebcb14a4880f607f667ef900f8cb9d13412e14efe4ba0fd2807443f9238.deb"
     },
     {
       "package": "binutils-x86-64-linux-gnu",
-      "version": "2.38-4ubuntu2.12",
+      "version": "2.38-4ubuntu2.14",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/b/binutils/binutils-x86-64-linux-gnu_2.38-4ubuntu2.12_amd64.deb",
-      "sha256": "6752566855c79448f8173e61eacde2ef582299480f1abcf4c2ba7ce84718ef32",
-      "file": "6752566855c79448f8173e61eacde2ef582299480f1abcf4c2ba7ce84718ef32.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/b/binutils/binutils-x86-64-linux-gnu_2.38-4ubuntu2.14_amd64.deb",
+      "sha256": "e9f3c478451b96bdea13c7010332e497f7c30f9d8fafa169ec735802ccdf3ac4",
+      "file": "e9f3c478451b96bdea13c7010332e497f7c30f9d8fafa169ec735802ccdf3ac4.deb"
     },
     {
       "package": "binutils",
-      "version": "2.38-4ubuntu2.12",
+      "version": "2.38-4ubuntu2.14",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/b/binutils/binutils_2.38-4ubuntu2.12_amd64.deb",
-      "sha256": "7da8d527d9a4ba9b6fea5fe6126a98f81f538db3a4aaa4ced32d2a26761a4707",
-      "file": "7da8d527d9a4ba9b6fea5fe6126a98f81f538db3a4aaa4ced32d2a26761a4707.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/b/binutils/binutils_2.38-4ubuntu2.14_amd64.deb",
+      "sha256": "69673e17c725e6434f4221fa60a2643a4f5d3407aa95c50371af8a846e154e6b",
+      "file": "69673e17c725e6434f4221fa60a2643a4f5d3407aa95c50371af8a846e154e6b.deb"
     },
     {
       "package": "build-essential",
@@ -51,11 +51,11 @@
     },
     {
       "package": "ca-certificates",
-      "version": "20260816ubuntu0.22.04.1",
+      "version": "20260816ubuntu0.22.04.2",
       "architecture": "all",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.22.04.1_all.deb",
-      "sha256": "29ca037f49f7a4b41d67ad72946c2e541f3ae52d8f6ab1495d2af09aa391144b",
-      "file": "29ca037f49f7a4b41d67ad72946c2e541f3ae52d8f6ab1495d2af09aa391144b.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.22.04.2_all.deb",
+      "sha256": "f99e8375d35bdde4800d4842df777be3dafe38bca4d178429fa929de200bf821",
+      "file": "f99e8375d35bdde4800d4842df777be3dafe38bca4d178429fa929de200bf821.deb"
     },
     {
       "package": "cmake-data",
@@ -291,11 +291,11 @@
     },
     {
       "package": "libbinutils",
-      "version": "2.38-4ubuntu2.12",
+      "version": "2.38-4ubuntu2.14",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/b/binutils/libbinutils_2.38-4ubuntu2.12_amd64.deb",
-      "sha256": "c5a7c354cf986126edc80ec615c0041c19e5b554433857cc66858803d4552296",
-      "file": "c5a7c354cf986126edc80ec615c0041c19e5b554433857cc66858803d4552296.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/b/binutils/libbinutils_2.38-4ubuntu2.14_amd64.deb",
+      "sha256": "f07f596cd688422fb9b57a140f24687f6266dba0f428586f4ee8971e53fdcb6a",
+      "file": "f07f596cd688422fb9b57a140f24687f6266dba0f428586f4ee8971e53fdcb6a.deb"
     },
     {
       "package": "libbrotli1",
@@ -315,19 +315,19 @@
     },
     {
       "package": "libc-dev-bin",
-      "version": "2.35-0ubuntu3.15",
+      "version": "2.35-0ubuntu3.18",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/g/glibc/libc-dev-bin_2.35-0ubuntu3.15_amd64.deb",
-      "sha256": "cd3e9a91ac20fbd978fa40be4e93716736c29a4619dcc1398343c2c1d1f67e10",
-      "file": "cd3e9a91ac20fbd978fa40be4e93716736c29a4619dcc1398343c2c1d1f67e10.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/g/glibc/libc-dev-bin_2.35-0ubuntu3.18_amd64.deb",
+      "sha256": "855720b1ecc0030382b27019e561d574540aaa7575629dfb2c55aeaa9cacec0d",
+      "file": "855720b1ecc0030382b27019e561d574540aaa7575629dfb2c55aeaa9cacec0d.deb"
     },
     {
       "package": "libc6-dev",
-      "version": "2.35-0ubuntu3.15",
+      "version": "2.35-0ubuntu3.18",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/g/glibc/libc6-dev_2.35-0ubuntu3.15_amd64.deb",
-      "sha256": "ce51ae233a9f800a040de2d0cd5983ef86f558c623b342c80942301d7f453f48",
-      "file": "ce51ae233a9f800a040de2d0cd5983ef86f558c623b342c80942301d7f453f48.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/g/glibc/libc6-dev_2.35-0ubuntu3.18_amd64.deb",
+      "sha256": "4f1ca098ff488496629324ffcd8a5ad2b4dc5763078f3a511a2918fca0119d74",
+      "file": "4f1ca098ff488496629324ffcd8a5ad2b4dc5763078f3a511a2918fca0119d74.deb"
     },
     {
       "package": "libcc1-0",
@@ -347,19 +347,19 @@
     },
     {
       "package": "libctf-nobfd0",
-      "version": "2.38-4ubuntu2.12",
+      "version": "2.38-4ubuntu2.14",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/b/binutils/libctf-nobfd0_2.38-4ubuntu2.12_amd64.deb",
-      "sha256": "3e4ce8f782bb8dc6f53f7fb6100d1278d5f68949a47cd62455399e576e35dae8",
-      "file": "3e4ce8f782bb8dc6f53f7fb6100d1278d5f68949a47cd62455399e576e35dae8.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/b/binutils/libctf-nobfd0_2.38-4ubuntu2.14_amd64.deb",
+      "sha256": "02c5f8c37bd1ce4b345fa079ba20e4eba1d95f68d9c54b4050c11463729dc55e",
+      "file": "02c5f8c37bd1ce4b345fa079ba20e4eba1d95f68d9c54b4050c11463729dc55e.deb"
     },
     {
       "package": "libctf0",
-      "version": "2.38-4ubuntu2.12",
+      "version": "2.38-4ubuntu2.14",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/b/binutils/libctf0_2.38-4ubuntu2.12_amd64.deb",
-      "sha256": "fc893da8cdbbb5770eb382a0e63fde1e7aafdc948addefe80f285fb213307c5c",
-      "file": "fc893da8cdbbb5770eb382a0e63fde1e7aafdc948addefe80f285fb213307c5c.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/b/binutils/libctf0_2.38-4ubuntu2.14_amd64.deb",
+      "sha256": "6323a429311d2bd29b134b96ec8133a92b90ea72d3acdae35f08f5c635a1c57c",
+      "file": "6323a429311d2bd29b134b96ec8133a92b90ea72d3acdae35f08f5c635a1c57c.deb"
     },
     {
       "package": "libcurl3-gnutls",
@@ -403,11 +403,11 @@
     },
     {
       "package": "libexpat1",
-      "version": "2.4.7-1ubuntu0.9",
+      "version": "2.4.7-1ubuntu0.10",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/e/expat/libexpat1_2.4.7-1ubuntu0.9_amd64.deb",
-      "sha256": "0ee31596316d2275ab351d11290c63e7547fff0ecd7f431e56855cb7c5f18588",
-      "file": "0ee31596316d2275ab351d11290c63e7547fff0ecd7f431e56855cb7c5f18588.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/e/expat/libexpat1_2.4.7-1ubuntu0.10_amd64.deb",
+      "sha256": "65789c607e73a6932b1a6e63d162b1cd6e6795771860f57c27214a1f42089079",
+      "file": "65789c607e73a6932b1a6e63d162b1cd6e6795771860f57c27214a1f42089079.deb"
     },
     {
       "package": "libgcc-11-dev",
@@ -587,11 +587,11 @@
     },
     {
       "package": "libperl5.34",
-      "version": "5.34.0-3ubuntu1.9",
+      "version": "5.34.0-3ubuntu1.10",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/p/perl/libperl5.34_5.34.0-3ubuntu1.9_amd64.deb",
-      "sha256": "d942dfda30abea6d621cdd25df1d4bd0a800dcc61718bd4e4fbbd5f30b39e93b",
-      "file": "d942dfda30abea6d621cdd25df1d4bd0a800dcc61718bd4e4fbbd5f30b39e93b.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/p/perl/libperl5.34_5.34.0-3ubuntu1.10_amd64.deb",
+      "sha256": "f2b9f60733dc27cd4760f4f79a212b220f87b034ff579883a0c79d51bc1f3bdf",
+      "file": "f2b9f60733dc27cd4760f4f79a212b220f87b034ff579883a0c79d51bc1f3bdf.deb"
     },
     {
       "package": "libpsl5",
@@ -667,11 +667,11 @@
     },
     {
       "package": "libssh-4",
-      "version": "0.9.6-2ubuntu0.22.04.8",
+      "version": "0.9.6-2ubuntu0.22.04.9",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/libs/libssh/libssh-4_0.9.6-2ubuntu0.22.04.8_amd64.deb",
-      "sha256": "ebeff6b7c3777c5ae0a2fd4200c3a946f3e866d102d7c56d46c997af8ebc2138",
-      "file": "ebeff6b7c3777c5ae0a2fd4200c3a946f3e866d102d7c56d46c997af8ebc2138.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/libs/libssh/libssh-4_0.9.6-2ubuntu0.22.04.9_amd64.deb",
+      "sha256": "de4023daec5267757c5cb9ba8208c727e3f48e5df626c23f58f350f31459a36f",
+      "file": "de4023daec5267757c5cb9ba8208c727e3f48e5df626c23f58f350f31459a36f.deb"
     },
     {
       "package": "libssl-dev",
@@ -819,11 +819,11 @@
     },
     {
       "package": "linux-libc-dev",
-      "version": "5.15.0-202.212",
+      "version": "5.15.0-204.214",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/l/linux/linux-libc-dev_5.15.0-202.212_amd64.deb",
-      "sha256": "3af9a45f616e3676827c31a9b7c43b78ea5c92f37af23d1c09db2a8f5ce294b2",
-      "file": "3af9a45f616e3676827c31a9b7c43b78ea5c92f37af23d1c09db2a8f5ce294b2.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/l/linux/linux-libc-dev_5.15.0-204.214_amd64.deb",
+      "sha256": "c0a5e8f8714df4956ad4b90d4a611ed5fb0ff5493d23469a4628c09b9740214f",
+      "file": "c0a5e8f8714df4956ad4b90d4a611ed5fb0ff5493d23469a4628c09b9740214f.deb"
     },
     {
       "package": "lto-disabled-list",
@@ -867,19 +867,19 @@
     },
     {
       "package": "perl-modules-5.34",
-      "version": "5.34.0-3ubuntu1.9",
+      "version": "5.34.0-3ubuntu1.10",
       "architecture": "all",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/p/perl/perl-modules-5.34_5.34.0-3ubuntu1.9_all.deb",
-      "sha256": "2a8600951e595a55f8b7517fe1124ca117ef85f3e4e864593bb25c698248e6fc",
-      "file": "2a8600951e595a55f8b7517fe1124ca117ef85f3e4e864593bb25c698248e6fc.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/p/perl/perl-modules-5.34_5.34.0-3ubuntu1.10_all.deb",
+      "sha256": "162f35b3c7ab07f286c52b13816332a6e8e1467de02c4099d6fd76a0543d6ccc",
+      "file": "162f35b3c7ab07f286c52b13816332a6e8e1467de02c4099d6fd76a0543d6ccc.deb"
     },
     {
       "package": "perl",
-      "version": "5.34.0-3ubuntu1.9",
+      "version": "5.34.0-3ubuntu1.10",
       "architecture": "amd64",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/p/perl/perl_5.34.0-3ubuntu1.9_amd64.deb",
-      "sha256": "61e0413ec4f1f934b8bed40ffdd8c361beae9b9ab7f6e669559e8b493cc8c423",
-      "file": "61e0413ec4f1f934b8bed40ffdd8c361beae9b9ab7f6e669559e8b493cc8c423.deb"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/p/perl/perl_5.34.0-3ubuntu1.10_amd64.deb",
+      "sha256": "4bc96cfd34641abe262b9a5f4342c65ab68b05e04d2c164ca465b28651553339",
+      "file": "4bc96cfd34641abe262b9a5f4342c65ab68b05e04d2c164ca465b28651553339.deb"
     },
     {
       "package": "pinentry-curses",
@@ -952,6 +952,22 @@
       "url": "https://snapshot.ubuntu.com/ubuntu/20261105T000000Z/pool/main/z/zlib/zlib1g-dev_1.2.11.dfsg-2ubuntu9.2_amd64.deb",
       "sha256": "679f94589586a433c31fa9f705a6fd2e3bfa2407542ba06227ce14f821647764",
       "file": "679f94589586a433c31fa9f705a6fd2e3bfa2407542ba06227ce14f821647764.deb"
+    },
+    {
+      "package": "libc6",
+      "version": "2.35-0ubuntu3.18",
+      "architecture": "amd64",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/g/glibc/libc6_2.35-0ubuntu3.18_amd64.deb",
+      "sha256": "cbed4dfa159019c759edae73ece1af67817e163686ad8925a26c90849ba1660a",
+      "file": "cbed4dfa159019c759edae73ece1af67817e163686ad8925a26c90849ba1660a.deb"
+    },
+    {
+      "package": "perl-base",
+      "version": "5.34.0-3ubuntu1.10",
+      "architecture": "amd64",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261130T130000Z/pool/main/p/perl/perl-base_5.34.0-3ubuntu1.10_amd64.deb",
+      "sha256": "a6465f2f76c78b088a5f328fd423a7dd5d83e36f2e34e3bfcf7994ee9bbe34d6",
+      "file": "a6465f2f76c78b088a5f328fd423a7dd5d83e36f2e34e3bfcf7994ee9bbe34d6.deb"
     }
   ]
 }

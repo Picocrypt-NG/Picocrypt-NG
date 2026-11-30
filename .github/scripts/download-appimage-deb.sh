@@ -7,7 +7,10 @@ shift 2
 [[ $original =~ ^https://snapshot[.]ubuntu[.]com/ubuntu/[0-9]{8}T[0-9]{6}Z/(pool/(main|universe)/[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_~%-]+[.]deb)$ ]]
 path=${BASH_REMATCH[1]}
 
-urls=("https://archive.ubuntu.com/ubuntu/$path")
+urls=(
+    "https://mirrors.edge.kernel.org/ubuntu/$path"
+    "https://archive.ubuntu.com/ubuntu/$path"
+)
 for snapshot in "$@"; do
     [[ $snapshot =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
     url="https://snapshot.ubuntu.com/ubuntu/$snapshot/$path"
