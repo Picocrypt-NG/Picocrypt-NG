@@ -252,7 +252,7 @@ class AppImageSignatureTests(unittest.TestCase):
         toolchain = scripts.parent / "toolchains/appimage-verifier"
         toolchain.parent.mkdir(parents=True)
         shutil.copytree(TOOLCHAIN, toolchain)
-        for name in ("install-appimage-verifier.sh", "verify-appimage.sh"):
+        for name in ("download-appimage-deb.sh", "install-appimage-verifier.sh", "verify-appimage.sh"):
             shutil.copyfile(SCRIPTS / name, scripts / name)
         return scripts, toolchain / "manifest.json"
 

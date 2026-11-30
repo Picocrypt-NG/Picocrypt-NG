@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
   "base_image": "ubuntu@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11",
-  "snapshot": "20261126T170000Z",
+  "snapshot": "20261130T130000Z",
+  "fallback_snapshot": "20261120T000000Z",
   "glibc": "2.35",
   "root_packages": [
     "curl",
