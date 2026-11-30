@@ -159,7 +159,7 @@ func (stage *Stage) persistCleanupJournal(version int) error {
 			_ = tempFile.Close()
 			tempClosed = true
 		}
-		removed := removeExactJournalEntry(stage.sourceRoot, tempName, tempInfo, stage.operations.removeStage)
+		removed := stage.removePrivateEntry(tempName, tempInfo)
 		return removed && stage.operations.syncDirectory(stage.sourceParent) == nil
 	}
 
@@ -189,26 +189,29 @@ func (stage *Stage) persistCleanupJournal(version int) error {
 	journalProbe := probeIdentity(stage.sourceRoot, cleanupJournalName, tempInfo)
 	installed := journalProbe == identityExpected && tempProbe == identityMissing
 	if !installed {
+		failure := errCleanupJournalPersist
+		if installErr != nil && journalProbe == identityOther {
+			failure = errCleanupJournalExists
+		}
+		if !privateCleanupAllowed(stage.sourceParent, stage.sourceInfo) {
+			return errors.Join(failure, ErrCleanupIncomplete)
+		}
 		cleanupProven := true
 		removed := false
 		if tempProbe == identityExpected {
 			removed = true
-			cleanupProven = removeExactJournalEntry(stage.sourceRoot, tempName, tempInfo, stage.operations.removeStage)
+			cleanupProven = stage.removePrivateEntry(tempName, tempInfo) && cleanupProven
 		} else if tempProbe != identityMissing {
 			cleanupProven = false
 		}
 		if journalProbe == identityExpected {
 			removed = true
-			cleanupProven = removeExactJournalEntry(stage.sourceRoot, cleanupJournalName, tempInfo, stage.operations.removeStage) && cleanupProven
+			cleanupProven = stage.removePrivateEntry(cleanupJournalName, tempInfo) && cleanupProven
 		} else if journalProbe == identityUnknown {
 			cleanupProven = false
 		}
 		if removed && stage.operations.syncDirectory(stage.sourceParent) != nil {
 			cleanupProven = false
-		}
-		failure := errCleanupJournalPersist
-		if installErr != nil && journalProbe == identityOther {
-			failure = errCleanupJournalExists
 		}
 		if cleanupProven {
 			if errors.Is(failure, errCleanupJournalExists) {
@@ -235,13 +238,8 @@ func (stage *Stage) persistCleanupJournal(version int) error {
 }
 
 func (stage *Stage) rollbackInstalledJournal(expected os.FileInfo) error {
-	cleanupProven := removeExactJournalEntry(
-		stage.sourceRoot,
-		cleanupJournalName,
-		expected,
-		stage.operations.removeStage,
-	)
-	if cleanupProven && stage.operations.syncDirectory(stage.sourceParent) == nil {
+	if stage.removePrivateEntry(cleanupJournalName, expected) &&
+		stage.operations.syncDirectory(stage.sourceParent) == nil {
 		return errCleanupJournalPersist
 	}
 	return errors.Join(errCleanupJournalPersist, ErrCleanupIncomplete)
@@ -295,6 +293,11 @@ func removeExactJournalEntry(
 	return removeErr == nil && probeIdentity(root, name, expected) == identityMissing
 }
 
+func (stage *Stage) removePrivateEntry(name string, expected os.FileInfo) bool {
+	return privateCleanupAllowed(stage.sourceParent, stage.sourceInfo) &&
+		removeExactJournalEntry(stage.sourceRoot, name, expected, stage.operations.removeStage)
+}
+
 func (stage *Stage) cleanupJournaledOwned(cleanupFailed *bool) {
 	if stage.sourceRoot == nil || stage.parent == nil || stage.stageName == "" ||
 		stage.stageInfo == nil || stage.journalInfo == nil || !stage.hasPinnedIdentity() ||
@@ -315,13 +318,7 @@ func (stage *Stage) cleanupJournaledOwned(cleanupFailed *bool) {
 		return
 	}
 
-	stageRemoved := removeExactJournalEntry(
-		stage.sourceRoot,
-		stage.stageName,
-		stage.stageInfo,
-		stage.operations.removeStage,
-	)
-	if !stageRemoved {
+	if !stage.removePrivateEntry(stage.stageName, stage.stageInfo) {
 		*cleanupFailed = true
 		return
 	}
@@ -332,13 +329,7 @@ func (stage *Stage) cleanupJournaledOwned(cleanupFailed *bool) {
 	if retiredWriteJournal {
 		return
 	}
-	journalRemoved := removeExactJournalEntry(
-		stage.sourceRoot,
-		cleanupJournalName,
-		stage.journalInfo,
-		stage.operations.removeStage,
-	)
-	if !journalRemoved {
+	if !stage.removePrivateEntry(cleanupJournalName, stage.journalInfo) {
 		*cleanupFailed = true
 		return
 	}
@@ -351,7 +342,7 @@ func (stage *Stage) retireCleanupJournal() bool {
 	if stage == nil || !stage.journaled || stage.journalInfo == nil ||
 		stage.sourceRoot == nil || stage.parent == nil || stage.operations.removeStage == nil ||
 		stage.operations.syncDirectory == nil ||
-		!removeExactJournalEntry(stage.sourceRoot, cleanupJournalName, stage.journalInfo, stage.operations.removeStage) {
+		!stage.removePrivateEntry(cleanupJournalName, stage.journalInfo) {
 		return false
 	}
 	stage.journalRemoved = true
@@ -368,7 +359,7 @@ func (stage *Stage) retireCleanupJournal() bool {
 func (stage *Stage) cleanupPublishedJournaledOwned(cleanupFailed *bool) {
 	if !trustedCleanupParent(stage.parent) || stage.sourceRoot == nil || stage.parent == nil || stage.targetName == "" ||
 		stage.stageInfo == nil || !stage.hasPinnedIdentity() || stage.operations.removeStage == nil ||
-		stage.operations.syncDirectory == nil {
+		stage.operations.syncDirectory == nil || !privateCleanupAllowed(stage.sourceParent, stage.sourceInfo) {
 		*cleanupFailed = true
 		return
 	}
@@ -407,12 +398,7 @@ func (stage *Stage) cleanupPublishedJournaledOwned(cleanupFailed *bool) {
 			if probeIdentity(stage.sourceRoot, cleanupJournalName, stage.journalInfo) != identityMissing {
 				*cleanupFailed = true
 			}
-		} else if stage.journalInfo != nil && removeExactJournalEntry(
-			stage.sourceRoot,
-			cleanupJournalName,
-			stage.journalInfo,
-			stage.operations.removeStage,
-		) {
+		} else if stage.journalInfo != nil && stage.removePrivateEntry(cleanupJournalName, stage.journalInfo) {
 			stage.journalRemoved = true
 		} else {
 			*cleanupFailed = true

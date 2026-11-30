@@ -74,6 +74,35 @@ func TestRetainedRemovalRefusesSharedWritableParent(t *testing.T) {
 	requireFileBytes(t, filepath.Join(parent, "output"), []byte("preserved published bytes"))
 }
 
+func TestStageCleanupRefusesLostPrivateCustody(t *testing.T) {
+	parent := t.TempDir()
+	target := filepath.Join(parent, "output")
+	stage, err := Create(target, nil, PolicyNoReplace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stage.Cleanup()
+	payload := []byte("unpublished stage bytes")
+	if _, err := stage.File().Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := stage.sourceParent.Chmod(0o750); err != nil {
+		t.Fatal(err)
+	}
+	stage.operations.removeStage = func(_ *os.Root, name string) error {
+		t.Errorf("attempted to remove %q after losing private directory custody", name)
+		return os.ErrPermission
+	}
+
+	if err := stage.Cleanup(); !errors.Is(err, ErrCleanupIncomplete) {
+		t.Errorf("cleanup after private permission loss = %v", err)
+	}
+	requireFileBytes(t, stage.stagePath, payload)
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cleanup created output: %v", err)
+	}
+}
+
 func TestCapabilityProbeRefusesUnsafeParentWithoutExternalEffects(t *testing.T) {
 	parent := t.TempDir()
 	if err := os.Chmod(parent, 0o777); err != nil {

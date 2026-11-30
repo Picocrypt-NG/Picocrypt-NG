@@ -4,6 +4,7 @@ package fileops
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -47,6 +48,48 @@ func createUnpackCopyTarget(_ *os.Root, directory *os.File, name string) (*os.Fi
 }
 
 func removeUnpackCopyTarget(file *os.File) error { return RemoveFileByHandleWindows(file) }
+
+func (entry *stagedUnpackEntry) removeStage(root *os.Root) (retErr error) {
+	directory, err := root.Open(".")
+	if err != nil {
+		return fmt.Errorf("open staged extraction directory for %s during cleanup: %w", entry.outPath, err)
+	}
+	defer func() {
+		if err := directory.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close staged extraction directory for %s: %w", entry.outPath, err))
+		}
+	}()
+
+	// Verify and remove through the same handle, which denies delete sharing.
+	stage, err := openUnpackWindowsLeaf(directory, entry.stageName, 0, windows.FILE_OPEN)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("staged extraction output missing during cleanup: %s", entry.outPath)
+	}
+	if err != nil {
+		return fmt.Errorf("open staged extraction output %s during cleanup: %w", entry.outPath, err)
+	}
+	defer func() {
+		if err := stage.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close staged extraction output %s: %w", entry.outPath, err))
+		}
+		if retErr == nil {
+			if _, err := root.Lstat(entry.stageName); !errors.Is(err, os.ErrNotExist) {
+				retErr = errors.Join(err, fmt.Errorf("staged extraction output absence unproven: %s", entry.outPath))
+			}
+		}
+	}()
+	info, err := stage.Stat()
+	if err != nil {
+		return fmt.Errorf("inspect staged extraction output %s during cleanup: %w", entry.outPath, err)
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(entry.info, info) {
+		return fmt.Errorf("staged extraction output changed during cleanup: %s", entry.outPath)
+	}
+	if err := RemoveFileByHandleWindows(stage); err != nil {
+		return fmt.Errorf("remove staged extraction output %s: %w", entry.outPath, err)
+	}
+	return nil
+}
 
 // Open a basename relative to the pinned directory. The final-component
 // reparse flag also works on Windows versions without OBJ_DONT_REPARSE.

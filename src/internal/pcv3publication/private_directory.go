@@ -16,7 +16,8 @@ func (stage *Stage) retirePrivateDirectory() error {
 	clean := true
 	if runtime.GOOS == "windows" {
 		clean = removePrivateDirectoryHandle(stage.sourceParent) == nil
-	} else if (stage.journaled && stage.cleanupDisposition == cleanupUncertain) || stage.sourceRoot == nil || stage.sourceParent == nil || stage.root == nil || !trustedCleanupParent(stage.parent) {
+	} else if (stage.journaled && stage.cleanupDisposition == cleanupUncertain) || stage.sourceRoot == nil || stage.root == nil ||
+		!privateCleanupAllowed(stage.sourceParent, stage.sourceInfo) || !trustedCleanupParent(stage.parent) {
 		clean = false
 	} else {
 		current, err := stage.root.Lstat(stage.sourceName)

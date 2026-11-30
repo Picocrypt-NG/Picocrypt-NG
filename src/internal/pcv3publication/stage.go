@@ -864,7 +864,7 @@ func (stage *Stage) Cleanup() error {
 		// while a protected alias may still retain it.
 		stage.protectedStageAliasUncertain()
 		if stage.root == nil || stage.stageName == "" || stage.stageInfo == nil || !stage.hasPinnedIdentity() ||
-			stage.operations.removeStage == nil {
+			stage.operations.removeStage == nil || !privateCleanupAllowed(stage.sourceParent, stage.sourceInfo) {
 			cleanupFailed = true
 		} else {
 			switch probeIdentity(stage.sourceRoot, stage.stageName, stage.stageInfo) {

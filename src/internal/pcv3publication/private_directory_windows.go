@@ -52,6 +52,9 @@ func createPrivateStage(_ *os.Root, parent *os.File, name string) (*os.File, err
 	return createWindowsPrivateObject(parent, name, false)
 }
 
+// Windows removes the staged object through its original deletion handle.
+func privateCleanupAllowed(parent *os.File, _ os.FileInfo) bool { return parent != nil }
+
 func establishPrivateStageAccess(file *os.File) error {
 	if !privateWindowsHandle(file) {
 		return os.ErrPermission

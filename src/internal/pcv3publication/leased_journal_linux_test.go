@@ -71,3 +71,35 @@ func TestLeasedPublicationSyncFailurePreservesRequestedOutput(t *testing.T) {
 		})
 	}
 }
+
+func TestJournaledStageCleanupRefusesLostPrivateCustody(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "output")
+	payload := []byte("unpublished stage bytes")
+	stage, err := createRetainedTestStage(t, target, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stage.Cleanup()
+	persistLeasedTestJournal(t, stage)
+	journal := filepath.Join(filepath.Dir(stage.stagePath), cleanupJournalName)
+	record, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stage.sourceParent.Chmod(0o750); err != nil {
+		t.Fatal(err)
+	}
+	stage.operations.removeStage = func(_ *os.Root, name string) error {
+		t.Errorf("attempted to remove %q after losing private directory custody", name)
+		return os.ErrPermission
+	}
+
+	if err := stage.Cleanup(); !errors.Is(err, ErrCleanupIncomplete) {
+		t.Errorf("journaled cleanup after private permission loss = %v", err)
+	}
+	requireFileBytes(t, stage.stagePath, payload)
+	requireFileBytes(t, journal, record)
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("journaled cleanup created output: %v", err)
+	}
+}
