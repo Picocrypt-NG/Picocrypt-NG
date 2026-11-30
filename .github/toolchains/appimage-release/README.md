@@ -6,6 +6,31 @@ compiler, GTK and X11 libraries, and the desktop and image packaging tools.
 The independent `../appimage-build.json` lock pins linuxdeploy, appimagetool,
 and the AppImage runtime.
 
+## Publish the builder image
+
+Dispatch **Publish AppImage builder image** on `main` with the full reviewed
+commit SHA. The default run builds and smoke-tests an unsigned AppImage.
+Select `publish_image` to archive that tested environment and publish it to
+`ghcr.io/picocrypt-ng/appimage-builder`. The publishing job verifies the
+same-run archive and matches the registry manifest to the tested image
+configuration before recording its provenance.
+
+The run summary records the immutable registry reference, source commit and
+recipe hash. For the first publication, a package administrator must make the
+GHCR package public before fork PRs can pull the image. After the publication
+run succeeds, use a fresh Docker configuration to verify an anonymous pull of
+the exact digest. Verify its GitHub provenance before pinning it in the build.
+Use the image reference and source SHA from the run summary.
+
+```sh
+gh attestation verify "oci://$image" --repo Picocrypt-NG/Picocrypt-NG \
+    --signer-workflow Picocrypt-NG/Picocrypt-NG/.github/workflows/publish-appimage-builder.yml \
+    --source-ref refs/heads/main --source-digest "$source_sha" \
+    --deny-self-hosted-runners
+```
+
+Retain previously pinned digests for retries of releases that use them.
+
 ## Refresh the lock
 
 Run from the repository root on Linux amd64 with Docker and jq. Review the new
