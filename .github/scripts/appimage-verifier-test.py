@@ -38,6 +38,27 @@ def fetch_fixture(variable, url, digest, destination):
         raise AssertionError(f"Required fixture SHA-256 mismatch: {destination}")
 
 
+def without_fixture_signature(contents):
+    unsigned = bytearray(contents)
+    unsigned[0xE3D10:0xE4110] = bytes(0x400)
+    return unsigned
+
+
+def smoke_image(image_id):
+    command = [BASH, str(SCRIPTS / "run-appimage-verifier.sh"), image_id]
+    with tempfile.TemporaryDirectory(prefix="picocrypt-verifier-smoke-") as temporary:
+        directory = Path(temporary)
+        fixture = directory / "published-2.18.AppImage"
+        fetch_fixture("PICOCRYPT_APPIMAGE_TEST_FIXTURE", FIXTURE_URL, FIXTURE_SHA, fixture)
+        subprocess.run([*command, str(fixture)], timeout=60, check=True)
+        unsigned = directory / "unsigned-2.18.AppImage"
+        unsigned.write_bytes(without_fixture_signature(fixture.read_bytes()))
+        refused = subprocess.run([*command, str(unsigned)], capture_output=True, text=True, timeout=60, check=False)
+        if refused.returncode != 1 or "Error: AppImage not signed" not in refused.stderr:
+            raise RuntimeError(f"Verifier did not refuse unsigned fixture: {refused.stdout}{refused.stderr}")
+        print("Verifier rejected the unsigned fixture")
+
+
 class AppImageArchiveTests(unittest.TestCase):
     def test_directory_filter_reentry_accepts_one_header_and_refuses_real_duplicates(self):
         for duplicate in ("", "AppDir/usr", "AppDir//usr", "AppDir/./usr"):
@@ -170,9 +191,7 @@ class AppImageSignatureTests(unittest.TestCase):
         self.reject("tampered-payload", changed)
 
     def test_empty_signature_is_rejected(self):
-        changed = bytearray(self.original)
-        changed[0xE3D10:0xE4110] = bytes(0x400)
-        self.reject("empty-signature", changed, "Error: AppImage not signed")
+        self.reject("empty-signature", without_fixture_signature(self.original), "Error: AppImage not signed")
 
     def test_corrupt_signature_with_an_ambiguous_verifier_error_is_a_tool_fault(self):
         changed = bytearray(self.original)
@@ -252,7 +271,7 @@ class AppImageSignatureTests(unittest.TestCase):
         toolchain = scripts.parent / "toolchains/appimage-verifier"
         toolchain.parent.mkdir(parents=True)
         shutil.copytree(TOOLCHAIN, toolchain)
-        for name in ("download-appimage-deb.sh", "install-appimage-verifier.sh", "verify-appimage.sh"):
+        for name in ("download-appimage-deb.sh", "install-appimage-verifier.sh", "run-appimage-verifier.sh", "verify-appimage.sh"):
             shutil.copyfile(SCRIPTS / name, scripts / name)
         return scripts, toolchain / "manifest.json"
 
@@ -441,4 +460,7 @@ class AppImageSignatureTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    if len(sys.argv) == 3 and sys.argv[1] == "--smoke-image":
+        smoke_image(sys.argv[2])
+    else:
+        unittest.main(verbosity=2)

@@ -19,14 +19,23 @@ verify_digest() {
 transfer() {
     local name=$1 expected=$2 url=$3
     if [[ $mode == fetch ]]; then
-        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --retry 3 --connect-timeout 20 --max-time 300 --output "$bundle/$name" "$url"
+        if [[ $name == packages/*.deb ]]; then
+            bash "$scripts/download-appimage-deb.sh" "$url" "$bundle/$name" "${package_fallback_snapshots[@]}"
+        else
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+                --retry 3 --connect-timeout 20 --max-time 300 --output "$bundle/$name" "$url"
+        fi
     fi
     verify_digest "$bundle/$name" "$expected"
 }
 
 case "$mode" in
-    fetch) mkdir -- "$bundle"; mkdir -- "$bundle/packages" ;;
+    fetch)
+        fallbacks=$(jq -er '.package_fallback_snapshots | select(type == "array" and length > 0) | .[]' "$verifier/manifest.json")
+        mapfile -t package_fallback_snapshots <<< "$fallbacks"
+        mkdir -- "$bundle"
+        mkdir -- "$bundle/packages"
+        ;;
     verify|build) ;;
     *) fail 'invalid command' ;;
 esac

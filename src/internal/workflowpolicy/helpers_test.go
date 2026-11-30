@@ -36,10 +36,11 @@ type workflowDispatch struct {
 }
 
 type workflowDispatchInput struct {
-	Description string `yaml:"description"`
-	Required    bool   `yaml:"required"`
-	Type        string `yaml:"type"`
-	Default     any    `yaml:"default"`
+	Description string   `yaml:"description"`
+	Required    bool     `yaml:"required"`
+	Type        string   `yaml:"type"`
+	Default     any      `yaml:"default"`
+	Options     []string `yaml:"options"`
 }
 
 type workflowJob struct {
