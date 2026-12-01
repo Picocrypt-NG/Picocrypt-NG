@@ -245,7 +245,19 @@ func TestAppImageSigningToolsPulledBeforeReleaseCredentials(t *testing.T) {
 		t.Fatal("release signing must use pinned images without a source tool carrier")
 	}
 	sign := mustJob(t, workflow, "sign")
+	provenance := mustStepNamed(t, sign, "Verify AppImage signing image provenance")
 	pull := mustStepNamed(t, sign, "Pull pinned AppImage signing and verification images")
+	pack := mustStepNamed(t, sign, "Build signed AppImage")
+	mustEffectivePermission(t, workflow, sign, "attestations", "read")
+	whenSigning := "${{ (" + appimageDirectInvocation + ") || steps.inventory.outputs.state == 'missing' }}"
+	if provenance.If != whenSigning || pull.If != whenSigning || pack.If != whenSigning ||
+		(provenance.ContinueOnError != nil && provenance.ContinueOnError != false) {
+		t.Fatal("provenance failure must block fresh signing, and complete owner reuse must skip the same steps")
+	}
+	if provenance.Shell != "bash" || provenance.Run != "bash .github/scripts/verify-appimage-image-provenance.sh signer verifier" ||
+		len(provenance.Env) != 1 || provenance.Env["GH_TOKEN"] != "${{ github.token }}" || sign.Env["GH_TOKEN"] != "" {
+		t.Fatal("signing provenance must verify the two pinned images with a step-scoped read token")
+	}
 	if len(pull.Env) != 0 || strings.Contains(pull.Run, "secrets.") || (pull.ContinueOnError != nil && pull.ContinueOnError != false) {
 		t.Fatal("the image pull must run without secrets and block signing on failure")
 	}
@@ -256,13 +268,20 @@ func TestAppImageSigningToolsPulledBeforeReleaseCredentials(t *testing.T) {
 		`printf 'APPIMAGE_SIGNER_IMAGE=%s\n' "$signer"`,
 		`printf 'APPIMAGE_VERIFIER_IMAGE=%s\n' "$verifier"`,
 		`>> "$GITHUB_ENV"`)
-	pulled := false
+	verified, pulled := false, false
 	for _, step := range sign.Steps {
-		if step.Name == pull.Name {
+		switch step.Name {
+		case provenance.Name:
+			verified = true
+		case pull.Name:
+			if !verified {
+				t.Fatal("image pull must follow the blocking role provenance check")
+			}
 			pulled = true
-		}
-		if step.Name == "Build signed AppImage" && !pulled {
-			t.Fatal("both images must be available before the signing step receives the key")
+		case pack.Name:
+			if !pulled {
+				t.Fatal("both attested images must be available before the signing step receives the key")
+			}
 		}
 		for _, forbidden := range []string{"sudo apt", "prepare-appimage-signer.sh", "install-appimage-verifier.sh", "appimage-signing-bundle"} {
 			if strings.Contains(step.Run, forbidden) {

@@ -214,6 +214,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      attestations: read
     concurrency:
       group: ${{ github.repository }}-release-publication
       queue: max
@@ -348,6 +349,13 @@ jobs:
         echo "$EXPECTED_SHA256  AppDir.tar" | sha256sum --check --strict --status
         cd ..
         python3 .github/scripts/extract-appimage-appdir.py signing-input/AppDir.tar signing-work
+
+    - name: Verify AppImage signing image provenance
+      if: ${{ (github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref)) || steps.inventory.outputs.state == 'missing' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash .github/scripts/verify-appimage-image-provenance.sh signer verifier
 
     - name: Pull pinned AppImage signing and verification images
       if: ${{ (github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref)) || steps.inventory.outputs.state == 'missing' }}

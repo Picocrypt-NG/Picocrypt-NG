@@ -62,7 +62,7 @@ func TestAppImageReusableOwnerSeparatesNativeSigningAttestationAndStage(t *testi
 		t.Fatal("successful signing/attest dependencies must be retained for failed-only stage retry")
 	}
 	for name, want := range map[string]map[string]string{
-		"inspect": {"contents": "read"}, "sign": {"contents": "read", "actions": "read"},
+		"inspect": {"contents": "read"}, "sign": {"contents": "read", "actions": "read", "attestations": "read"},
 		"attest": {"contents": "read", "actions": "read", "id-token": "write", "attestations": "write"},
 		"stage":  {"contents": "write", "actions": "read"},
 	} {
@@ -97,7 +97,7 @@ func TestAppImageReusableOwnerSeparatesNativeSigningAttestationAndStage(t *testi
 			t.Fatal("GPG and OIDC each require fresh full-owner inspection under publication lock")
 		}
 	}
-	for _, name := range []string{"Verify immutable AppImage raw metadata", "Download AppImage raw artifact", "Verify AppImage raw payload", "Verify AppImage signing-input metadata", "Download same-run signing input", "Check and extract signing input", "Pull pinned AppImage signing and verification images", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage", "Upload signed artifacts"} {
+	for _, name := range []string{"Verify immutable AppImage raw metadata", "Download AppImage raw artifact", "Verify AppImage raw payload", "Verify AppImage signing-input metadata", "Download same-run signing input", "Check and extract signing input", "Verify AppImage signing image provenance", "Pull pinned AppImage signing and verification images", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage", "Upload signed artifacts"} {
 		if mustStepNamed(t, sign, name).If != "${{ ("+appimageDirectInvocation+") || steps.inventory.outputs.state == 'missing' }}" {
 			t.Fatalf("%s must cover both direct signing and a missing reusable owner", name)
 		}

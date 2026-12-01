@@ -55,7 +55,7 @@ func TestAppImageSharedBuildPreservesProductionStepsAndSigningBoundary(t *testin
 		names []string
 		want  string
 	}{
-		{"sign", []string{"Check and extract signing input", "Pull pinned AppImage signing and verification images", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage"}, "7c6e46721cf24a189e10d36e51f07b0de73ab067135c881ddf88556dae8fcc7b"},
+		{"sign", []string{"Check and extract signing input", "Verify AppImage signing image provenance", "Pull pinned AppImage signing and verification images", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage"}, "daffd5083b51919de257a4426efb96d9e1061b1e76a0d2f728d0322fc70aca9f"},
 		{"release", []string{"Get version tag", "Sign and attest artifacts", "Generate release notes", "Stage release assets"}, "9ef0b33106724f81330a6791c46dfbc2b2b6b8db2eaf3fa1cbb8e6dea86cc813"},
 	} {
 		var selected []map[string]any

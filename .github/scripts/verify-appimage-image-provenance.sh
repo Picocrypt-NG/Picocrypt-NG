@@ -8,7 +8,15 @@ docker_config=$(mktemp -d)
 trap 'rm -rf -- "$docker_config"' EXIT
 export DOCKER_CONFIG="$docker_config"
 
-for role in builder verifier signer; do
+if (( $# == 0 )); then
+    set -- builder verifier signer
+fi
+
+for role in "$@"; do
+    case "$role" in
+        builder|verifier|signer) ;;
+        *) printf 'Invalid AppImage image role\n' >&2; exit 1 ;;
+    esac
     reference=$(jq -er --arg role "$role" '.[$role].reference' <<< "$pins")
     source_sha=$(jq -er --arg role "$role" '.[$role].source_sha' <<< "$pins")
     attestation=$(gh attestation verify "oci://$reference" --repo "$repository" \

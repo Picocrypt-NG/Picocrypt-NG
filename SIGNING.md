@@ -148,8 +148,9 @@ signature acceptance, rejection, and the isolated runtime on the pinned verifier
 
 With `publish_release=true` on `main`, the build hands its AppDir to a separate
 job through an immutable same-run artifact ID and checked archive SHA-256.
-The signing job verifies and extracts the archive, then pulls the signer and
-verifier using the exact digests in `.github/toolchains/appimage-images.json`.
+The signing job verifies and extracts the archive. It checks the publisher
+attestations for the signer and verifier, then pulls the exact digests in
+`.github/toolchains/appimage-images.json`.
 The isolated signing step imports the key inside a network-disabled container
 with a temporary in-memory GPG home.
 Production signing selects the full expected fingerprint from the verifier
