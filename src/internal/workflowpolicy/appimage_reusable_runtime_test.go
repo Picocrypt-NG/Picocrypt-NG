@@ -175,10 +175,32 @@ func TestAppImageReusableCarrierMetadataRejectsWrongIDSourceDigestAttemptAndExpi
 	}
 }
 
-func TestAppImageReusableCarrierOptionRejectsNonBooleanBeforeProducer(t *testing.T) {
+func TestAppImageSourcePreparationRequiresUnsignedUpstreamAuthority(t *testing.T) {
 	step := mustCompositeStepNamed(t, mustReadCompositeActionDoc(t, ".github/actions/build-appimage/action.yml"), "Assert prepared AppImage source")
-	for _, option := range []string{"true", "false", "", "TRUE", "1"} {
-		t.Run("option="+option, func(t *testing.T) {
+	const repository = "Picocrypt-NG/Picocrypt-NG"
+	const publisher = repository + "/.github/workflows/publish-appimage-builder.yml@refs/heads/main"
+	const mergeRef = "refs/pull/42/merge"
+	const prWorkflow = repository + "/.github/workflows/pr-test-build-appimage.yml@" + mergeRef
+	pr := []string{"GITHUB_EVENT_NAME=pull_request", "GITHUB_REF=" + mergeRef, "GITHUB_WORKFLOW_REF=" + prWorkflow}
+	for _, test := range []struct {
+		name, mode string
+		env        []string
+	}{
+		{"pinned signing carrier", "pinned", []string{"RETAIN_SIGNING_INPUT=true"}},
+		{"pinned unsigned", "pinned", nil},
+		{"missing carrier option", "", []string{"RETAIN_SIGNING_INPUT="}},
+		{"non-boolean carrier option", "", []string{"RETAIN_SIGNING_INPUT=1"}},
+		{"non-boolean verifier option", "", []string{"TEST_VERIFIER_FROM_SOURCE=TRUE"}},
+		{"publisher source builds", "bootstrap", []string{"BOOTSTRAP_BUILDER=true", "TEST_VERIFIER_FROM_SOURCE=true"}},
+		{"publisher verifier-only source build", "", []string{"TEST_VERIFIER_FROM_SOURCE=true"}},
+		{"PR builder source", "bootstrap", append(append([]string{}, pr...), "BOOTSTRAP_BUILDER=true")},
+		{"PR verifier source", "pinned", append(append([]string{}, pr...), "TEST_VERIFIER_FROM_SOURCE=true")},
+		{"PR with signing input", "", append(append([]string{}, pr...), "BOOTSTRAP_BUILDER=true", "RETAIN_SIGNING_INPUT=true")},
+		{"PR head instead of merge", "", append(append([]string{}, pr...), "BOOTSTRAP_BUILDER=true", "GITHUB_REF=refs/pull/42/head")},
+		{"PR different workflow", "", append(append([]string{}, pr...), "TEST_VERIFIER_FROM_SOURCE=true", "GITHUB_WORKFLOW_REF="+repository+"/.github/workflows/release.yml@"+mergeRef)},
+		{"PR wrong workflow source", "", append(append([]string{}, pr...), "BOOTSTRAP_BUILDER=true", "GITHUB_WORKFLOW_SHA="+strings.Repeat("b", 40))},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
 			source := strings.Repeat("a", 40)
 			if err := os.WriteFile(filepath.Join(dir, "VERSION"), []byte("3.0\n"), 0o600); err != nil {
@@ -201,15 +223,23 @@ func TestAppImageReusableCarrierOptionRejectsNonBooleanBeforeProducer(t *testing
 			outputPath := filepath.Join(dir, "output")
 			command := exec.Command("bash", "-euo", "pipefail", "-c", step.Run)
 			command.Dir = dir
-			command.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "SOURCE_SHA="+source, "GITHUB_SHA="+source, "SOURCE_VERSION=3.0", "CANONICAL_MANIFEST_SHA256="+fmt.Sprintf("%x", sha256.Sum256(canonical)), "GITHUB_OUTPUT="+outputPath, "GITHUB_RUN_ATTEMPT=1", "BOOTSTRAP_BUILDER=false", "RETAIN_SIGNING_INPUT="+option)
+			command.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "SOURCE_SHA="+source, "GITHUB_SHA="+source, "SOURCE_VERSION=3.0",
+				"CANONICAL_MANIFEST_SHA256="+fmt.Sprintf("%x", sha256.Sum256(canonical)), "GITHUB_OUTPUT="+outputPath, "GITHUB_RUN_ATTEMPT=1",
+				"BOOTSTRAP_BUILDER=false", "TEST_VERIFIER_FROM_SOURCE=false", "RETAIN_SIGNING_INPUT=false",
+				"GITHUB_REPOSITORY="+repository, "GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_REF=refs/heads/main",
+				"GITHUB_WORKFLOW_REF="+publisher, "GITHUB_WORKFLOW_SHA="+source)
+			command.Env = append(command.Env, test.env...)
 			output, err := command.CombinedOutput()
-			wantOK := option == "true" || option == "false"
+			wantOK := test.mode != ""
 			if (err == nil) != wantOK {
-				t.Fatalf("retention flag %q err=%v: %s", option, err, output)
+				t.Fatalf("source preparation err=%v: %s", err, output)
 			}
 			data, _ := os.ReadFile(outputPath)
 			if !wantOK && len(data) != 0 {
-				t.Fatal("invalid retention flag advertised a source output")
+				t.Fatal("unapproved source preparation advertised a source output")
+			}
+			if wantOK && string(data) != "run-attempt=1\nbuilder-mode="+test.mode+"\n" {
+				t.Fatalf("source outputs=%q, want builder mode %s", data, test.mode)
 			}
 		})
 	}

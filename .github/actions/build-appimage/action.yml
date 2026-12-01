@@ -16,7 +16,11 @@ inputs:
     required: false
     default: "false"
   bootstrap-builder:
-    description: Build the builder image from its locked recipe in the manual publisher.
+    description: Build the builder image from its locked recipe for validation or publication.
+    required: false
+    default: "false"
+  test-verifier-from-source:
+    description: Build and test the verifier from its locked inputs.
     required: false
     default: "false"
 
@@ -52,6 +56,7 @@ runs:
       env:
         RETAIN_SIGNING_INPUT: ${{ inputs.retain-signing-input }}
         BOOTSTRAP_BUILDER: ${{ inputs.bootstrap-builder }}
+        TEST_VERIFIER_FROM_SOURCE: ${{ inputs.test-verifier-from-source }}
         SOURCE_SHA: ${{ inputs.source-sha }}
         SOURCE_VERSION: ${{ inputs.version }}
         CANONICAL_MANIFEST_SHA256: ${{ inputs.manifest-digest }}
@@ -61,39 +66,46 @@ runs:
           true|false) ;;
           *) echo 'retain-signing-input must be true or false' >&2; exit 1 ;;
         esac
-        case "$BOOTSTRAP_BUILDER" in
-          false) ;;
-          true)
+        case "$BOOTSTRAP_BUILDER:$TEST_VERIFIER_FROM_SOURCE" in
+          false:false) ;;
+          true:false|true:true|false:true)
             if [[ $RETAIN_SIGNING_INPUT != false ||
                   $GITHUB_REPOSITORY != Picocrypt-NG/Picocrypt-NG ||
-                  $GITHUB_REF != refs/heads/main ||
-                  $GITHUB_EVENT_NAME != workflow_dispatch ||
-                  $GITHUB_WORKFLOW_REF != Picocrypt-NG/Picocrypt-NG/.github/workflows/publish-appimage-builder.yml@refs/heads/main ||
                   $GITHUB_WORKFLOW_SHA != "$SOURCE_SHA" ]]; then
-              echo 'Builder bootstrap requires its manual upstream main workflow without signing input' >&2
+              echo 'AppImage source preparation requires the reviewed upstream workflow without signing input' >&2
+              exit 1
+            fi
+            if ! [[ $GITHUB_EVENT_NAME == pull_request &&
+                    $GITHUB_REF =~ ^refs/pull/[1-9][0-9]*/merge$ &&
+                    $GITHUB_WORKFLOW_REF == "Picocrypt-NG/Picocrypt-NG/.github/workflows/pr-test-build-appimage.yml@$GITHUB_REF" ]] &&
+               ! [[ $BOOTSTRAP_BUILDER == true &&
+                    $GITHUB_EVENT_NAME == workflow_dispatch &&
+                    $GITHUB_REF == refs/heads/main &&
+                    $GITHUB_WORKFLOW_REF == Picocrypt-NG/Picocrypt-NG/.github/workflows/publish-appimage-builder.yml@refs/heads/main ]]; then
+              echo 'AppImage source preparation requires the upstream PR validation or builder publisher workflow' >&2
               exit 1
             fi
             ;;
-          *) echo 'bootstrap-builder must be true or false' >&2; exit 1 ;;
+          *) echo 'bootstrap-builder and test-verifier-from-source must be true or false' >&2; exit 1 ;;
         esac
         test "$SOURCE_SHA" = "$GITHUB_SHA"
         test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
         test "$(cat VERSION)" = "$SOURCE_VERSION"
         actual=$(bash .github/actions/stage-release/release-manifest.sh "$SOURCE_VERSION" | sha256sum)
         test "${actual%% *}" = "$CANONICAL_MANIFEST_SHA256"
-        echo "run-attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+        mode=pinned
+        if [[ $BOOTSTRAP_BUILDER == true ]]; then mode=bootstrap; fi
+        printf 'run-attempt=%s\nbuilder-mode=%s\n' "$GITHUB_RUN_ATTEMPT" "$mode" >> "$GITHUB_OUTPUT"
 
     - name: Prepare verified AppImage build materials
       shell: bash
       env:
-        BOOTSTRAP_BUILDER: ${{ inputs.bootstrap-builder }}
+        BUILDER_MODE: ${{ steps.source.outputs.builder-mode }}
       run: |
         set -euo pipefail
         work="$RUNNER_TEMP/picocrypt-release-materials"
-        mode=pinned
-        if [[ $BOOTSTRAP_BUILDER == true ]]; then mode=bootstrap; fi
         bash .github/scripts/prepare-release-go.sh linux-amd64 "$work"
-        bash .github/scripts/prepare-appimage-release.sh "$work" "$mode"
+        bash .github/scripts/prepare-appimage-release.sh "$work" "$BUILDER_MODE"
         mkdir -- "$work/appimage-build" "$work/appimage-tools"
 
     - name: Fetch and verify AppImage tooling
@@ -115,17 +127,17 @@ runs:
         enable-cache: false
 
     - name: Test AppImage signature verifier with public fixtures
-      if: ${{ inputs.bootstrap-builder == 'true' }}
+      if: ${{ inputs.test-verifier-from-source == 'true' }}
       shell: bash
       run: uv run --no-project python .github/scripts/appimage-verifier-test.py
 
-    - name: Smoke-test pinned AppImage verifier
-      if: ${{ inputs.bootstrap-builder == 'false' }}
+    - name: Test pinned AppImage verifier
+      if: ${{ inputs.test-verifier-from-source == 'false' }}
       shell: bash
       run: |
         set -euo pipefail
         image=$(bash .github/scripts/pull-appimage-image.sh verifier)
-        uv run --no-project python .github/scripts/appimage-verifier-test.py --smoke-image "$image"
+        uv run --no-project python .github/scripts/appimage-verifier-test.py --test-image "$image"
 
     - name: Build AppImage
       env:
@@ -216,12 +228,13 @@ runs:
         SOURCE_VERSION: ${{ inputs.version }}
         CANONICAL_MANIFEST_SHA256: ${{ inputs.manifest-digest }}
         RETAIN_SIGNING_INPUT: ${{ inputs.retain-signing-input }}
+        BUILDER_MODE: ${{ steps.source.outputs.builder-mode }}
         SIGNING_INPUT_SHA256: ${{ steps.prepare-signing-input.outputs.sha256 }}
       run: |
         set -euo pipefail
         materials_file="$RUNNER_TEMP/picocrypt-release-materials/appimage-materials.json"
         test -f "$materials_file" && test ! -L "$materials_file" && test -s "$materials_file" || exit 1
-        expected_materials=$(bash .github/scripts/release-materials.sh build-appimage.yml amd64)
+        expected_materials=$(bash .github/scripts/release-materials.sh build-appimage.yml amd64 "$BUILDER_MODE")
         materials=$(jq -ce --argjson expected "$expected_materials" 'select(. == $expected)' "$materials_file")
         case "$RETAIN_SIGNING_INPUT" in
           true) [[ $SIGNING_INPUT_SHA256 =~ ^[0-9a-f]{64}$ ]] ;;

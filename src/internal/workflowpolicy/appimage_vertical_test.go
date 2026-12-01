@@ -17,17 +17,20 @@ func TestAppImageSharedBuildPreservesProductionStepsAndSigningBoundary(t *testin
 	prepare := mustCompositeStepNamed(t, action, "Prepare verified AppImage build materials")
 	mustContainInOrder(t, prepare.Run,
 		`bash .github/scripts/prepare-release-go.sh linux-amd64 "$work"`,
-		`bash .github/scripts/prepare-appimage-release.sh "$work" "$mode"`,
+		`bash .github/scripts/prepare-appimage-release.sh "$work" "$BUILDER_MODE"`,
 	)
-	if prepare.Env["BOOTSTRAP_BUILDER"] != "${{ inputs.bootstrap-builder }}" {
-		t.Fatal("only the publisher may request a source-built image")
+	record := mustCompositeStepNamed(t, action, "Record AppImage payload manifest")
+	const approvedMode = "${{ steps.source.outputs.builder-mode }}"
+	if prepare.Env["BUILDER_MODE"] != approvedMode || record.Env["BUILDER_MODE"] != approvedMode {
+		t.Fatal("builder preparation and payload metadata must use the same validated mode")
 	}
-	smoke := mustCompositeStepNamed(t, action, "Smoke-test pinned AppImage verifier")
+	mustContain(t, record.Run, `release-materials.sh build-appimage.yml amd64 "$BUILDER_MODE"`)
+	verifier := mustCompositeStepNamed(t, action, "Test pinned AppImage verifier")
 	sourceTests := mustCompositeStepNamed(t, action, "Test AppImage signature verifier with public fixtures")
-	if smoke.If != "${{ inputs.bootstrap-builder == 'false' }}" || sourceTests.If != "${{ inputs.bootstrap-builder == 'true' }}" {
-		t.Fatal("normal builds must only smoke-test the pinned verifier; the publisher tests fresh source builds")
+	if verifier.If != "${{ inputs.test-verifier-from-source == 'false' }}" || sourceTests.If != "${{ inputs.test-verifier-from-source == 'true' }}" {
+		t.Fatal("pinned verifier tests must be independent of builder bootstrap")
 	}
-	mustContainInOrder(t, smoke.Run, `pull-appimage-image.sh verifier`, `--smoke-image "$image"`)
+	mustContainInOrder(t, verifier.Run, `pull-appimage-image.sh verifier`, `--test-image "$image"`)
 	for _, name := range []string{"Build GUI", "Build AppImage"} {
 		step := mustCompositeStepNamed(t, action, name)
 		if step.Shell != "bash .github/scripts/run-appimage-release-build.sh {0}" || step.If != "" ||

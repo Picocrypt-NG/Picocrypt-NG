@@ -2,6 +2,9 @@ package workflowpolicy
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -32,9 +35,98 @@ func TestAppImageLockUpdatePRUsesUnsignedSharedProducer(t *testing.T) {
 	job := mustJob(t, workflow, "pr-test-build-appimage")
 	producer := mustHaveStepUsingPrefix(t, job, "./.github/actions/build-appimage")
 	if len(workflow.Permissions) != 1 || workflow.Permissions["contents"] != "read" ||
-		job.Environment != nil || len(job.Permissions) != 0 ||
+		job.Environment != nil || len(job.Permissions) != 2 ||
+		job.Permissions["contents"] != "read" || job.Permissions["attestations"] != "read" ||
 		producer.With["retain-signing-input"] != "false" || producer.With["source-sha"] != "${{ steps.source.outputs.source-sha }}" {
 		t.Fatal("lock update validation must build the exact PR checkout without signing authority")
+	}
+	checkout := mustHaveStepUsingPrefix(t, job, "actions/checkout@")
+	if checkout.With["ref"] != "${{ github.sha }}" || checkout.With["fetch-depth"] != 2 || checkout.With["persist-credentials"] != false {
+		t.Fatal("recipe change detection must compare the exact checkout and its first parent without persisted credentials")
+	}
+	if producer.With["bootstrap-builder"] != "${{ steps.toolchain.outputs.bootstrap-builder }}" ||
+		producer.With["test-verifier-from-source"] != "${{ steps.toolchain.outputs.test-verifier-from-source }}" {
+		t.Fatal("source validation must be selected independently by recipe changes")
+	}
+	provenance := mustStepNamed(t, job, "Verify AppImage image provenance")
+	if provenance.If != "${{ steps.toolchain.outputs.pins-changed == 'true' }}" ||
+		provenance.Run != "bash .github/scripts/verify-appimage-image-provenance.sh" ||
+		provenance.Env["GH_TOKEN"] != "${{ github.token }}" || job.Env["GH_TOKEN"] != "" {
+		t.Fatal("pin changes must verify provenance with a step-scoped read token")
+	}
+}
+
+func TestAppImagePRClassifiesToolchainChangesAgainstMergeParent(t *testing.T) {
+	job := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-appimage.yml"), "pr-test-build-appimage")
+	step := mustStepNamed(t, job, "Detect AppImage toolchain changes")
+	for _, candidate := range []struct {
+		path, builder, verifier, pins string
+	}{
+		{"src/example.go", "false", "false", "false"},
+		{".github/toolchains/appimage-release/os-packages-amd64.lock", "true", "false", "false"},
+		{".github/toolchains/appimage-verifier/os-packages.lock.json", "false", "true", "false"},
+		{".github/scripts/download-appimage-deb.sh", "true", "true", "false"},
+		{".github/toolchains/appimage-images.json", "false", "false", "true"},
+		{".github/scripts/read-appimage-image-pins.sh", "false", "false", "true"},
+		{".github/scripts/verify-appimage-image-provenance.sh", "false", "false", "true"},
+	} {
+		t.Run(candidate.path, func(t *testing.T) {
+			dir := t.TempDir()
+			git := func(args ...string) string {
+				t.Helper()
+				cmd := exec.Command("git", append([]string{"-c", "user.name=AppImage fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+				result, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("fixture git %v: %v: %s", args, err, result)
+				}
+				return strings.TrimSpace(string(result))
+			}
+			git("init", "-q", "-b", "main")
+			git("commit", "-q", "--allow-empty", "-m", "base fixture")
+			git("switch", "-qc", "candidate")
+			path := filepath.Join(dir, candidate.path)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("candidate fixture"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			git("add", "--", candidate.path)
+			git("commit", "-qm", "candidate fixture")
+			git("switch", "-q", "main")
+			git("merge", "-q", "--no-ff", "--no-edit", "candidate")
+			source := git("rev-parse", "HEAD")
+			for _, valid := range []bool{true, false} {
+				outputPath := filepath.Join(dir, "valid-output")
+				if !valid {
+					tree := git("rev-parse", "HEAD^{tree}")
+					if err := os.Remove(filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
+						t.Fatal(err)
+					}
+					outputPath = filepath.Join(dir, "invalid-output")
+				}
+				cmd := exec.Command("bash", "-euo", "pipefail", "-c", step.Run)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "GITHUB_SHA="+source, "GITHUB_OUTPUT="+outputPath)
+				result, err := cmd.CombinedOutput()
+				if (err == nil) != valid {
+					t.Fatalf("recipe classification (valid=%t): %v: %s", valid, err, result)
+				}
+				data, err := os.ReadFile(outputPath)
+				if !valid {
+					if !os.IsNotExist(err) {
+						t.Fatal("Git failure advertised a toolchain route")
+					}
+					continue
+				}
+				want := "bootstrap-builder=" + candidate.builder + "\ntest-verifier-from-source=" + candidate.verifier + "\npins-changed=" + candidate.pins + "\n"
+				if err != nil || string(data) != want {
+					t.Fatalf("route=%q err=%v, want %q", data, err, want)
+				}
+			}
+		})
 	}
 }
 

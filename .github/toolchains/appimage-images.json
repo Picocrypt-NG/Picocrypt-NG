@@ -1,5 +1,14 @@
 {
-  "builder": "ghcr.io/picocrypt-ng/appimage-builder@sha256:75605b33b7e7a99efbf152c0d97f48a783b94ad58c204c422adda9c27743bdec",
-  "verifier": "ghcr.io/picocrypt-ng/appimage-verifier@sha256:78b5c382daa06b1c0365a7134771fbeb37ea7622aebb6ad95e15f73a3d341a57",
-  "signer": "ghcr.io/picocrypt-ng/appimage-signer@sha256:056b849f4af9fdd39e0d62f2f0769e2f7bbdf927ade8443419e47c76822baa08"
+  "builder": {
+    "reference": "ghcr.io/picocrypt-ng/appimage-builder@sha256:75605b33b7e7a99efbf152c0d97f48a783b94ad58c204c422adda9c27743bdec",
+    "source_sha": "a2c0429a8702b62e434bf5796ef494b09092ad8c"
+  },
+  "verifier": {
+    "reference": "ghcr.io/picocrypt-ng/appimage-verifier@sha256:78b5c382daa06b1c0365a7134771fbeb37ea7622aebb6ad95e15f73a3d341a57",
+    "source_sha": "e5cfdc5d29e714293739dbb583371bf5719c129b"
+  },
+  "signer": {
+    "reference": "ghcr.io/picocrypt-ng/appimage-signer@sha256:056b849f4af9fdd39e0d62f2f0769e2f7bbdf927ade8443419e47c76822baa08",
+    "source_sha": "e5cfdc5d29e714293739dbb583371bf5719c129b"
+  }
 }

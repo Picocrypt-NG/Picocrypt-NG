@@ -1,7 +1,8 @@
 # AppImage build package lock
 
-PR and release builds pull the builder and verifier by digest from
+Regular PR and release builds pull the builder and verifier by digest from
 `../appimage-images.json`. The release signing job also pulls the signer.
+Release materials record these references and their publisher source commits.
 Image publication builds the builder from the digest-pinned Ubuntu 22.04
 amd64 base in `manifest.json`. The package closure includes the CGO compiler,
 GTK and X11 libraries, and the desktop and image packaging tools.
@@ -18,7 +19,11 @@ offline installation.
 The signature verifier applies the same transport policy to its own package
 lock and uses the fallback dates in `../appimage-verifier/manifest.json`.
 
-## Publish a toolchain image
+## Update a published toolchain
+
+Submit recipe and package-lock changes for review first. The AppImage PR check
+builds the proposed builder or verifier from source when its inputs change.
+Release jobs continue to use the active pins during recipe review and publication.
 
 Dispatch **Publish AppImage toolchain image** on `main` with the full reviewed
 commit SHA. Choose the `image_kind` to build and test:
@@ -39,15 +44,13 @@ The run summary records the immutable registry reference, source commit and
 recipe hash. For the first publication, a package administrator must make the
 GHCR package public before fork PRs can pull the image. After the publication
 run succeeds, use a fresh Docker configuration to verify an anonymous pull of
-the exact digest. Verify its GitHub provenance before updating the matching
-entry in `../appimage-images.json`.
-Use the image reference and source SHA from the run summary.
+the exact digest. Submit the image reference and source SHA from the run summary
+as one update to `../appimage-images.json`. The PR verifies the attestation
+against the upstream publisher and the exact image name, digest, and source
+commit. To run the same check locally:
 
 ```sh
-gh attestation verify "oci://$image" --repo Picocrypt-NG/Picocrypt-NG \
-    --signer-workflow Picocrypt-NG/Picocrypt-NG/.github/workflows/publish-appimage-builder.yml \
-    --source-ref refs/heads/main --source-digest "$source_sha" \
-    --deny-self-hosted-runners
+bash .github/scripts/verify-appimage-image-provenance.sh
 ```
 
 Retain previously pinned digests for retries of releases that use them.

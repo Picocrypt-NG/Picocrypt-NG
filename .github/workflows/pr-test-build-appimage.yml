@@ -35,10 +35,14 @@ jobs:
   pr-test-build-appimage:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      attestations: read
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ github.sha }}
+        fetch-depth: 2
         persist-credentials: false
 
     - name: Bind AppImage source and canonical manifest
@@ -57,10 +61,53 @@ jobs:
           echo "manifest-digest=${digest%% *}"
         } >> "$GITHUB_OUTPUT"
 
+    - name: Detect AppImage toolchain changes
+      id: toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        parent=$(git rev-parse --verify "$GITHUB_SHA^1")
+        changed() {
+          local status
+          if git diff --quiet "$parent" "$GITHUB_SHA" -- "$@"; then
+            printf false
+            return
+          else
+            status=$?
+          fi
+          if [[ $status == 1 ]]; then
+            printf true
+          else
+            return "$status"
+          fi
+        }
+        builder=$(changed .github/toolchains/appimage-release/manifest.json \
+          .github/toolchains/appimage-release/os-packages-amd64.lock \
+          .github/toolchains/linux-release/Dockerfile .github/scripts/prepare-debian-release-image.sh \
+          .github/scripts/download-appimage-deb.sh)
+        verifier=$(changed .github/toolchains/appimage-verifier .github/scripts/install-appimage-verifier.sh \
+          .github/scripts/download-appimage-deb.sh)
+        pins=$(changed .github/toolchains/appimage-images.json .github/scripts/read-appimage-image-pins.sh \
+          .github/scripts/verify-appimage-image-provenance.sh)
+        {
+          printf 'bootstrap-builder=%s\n' "$builder"
+          printf 'test-verifier-from-source=%s\n' "$verifier"
+          printf 'pins-changed=%s\n' "$pins"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Verify AppImage image provenance
+      if: ${{ steps.toolchain.outputs.pins-changed == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash .github/scripts/verify-appimage-image-provenance.sh
+
     - name: Build and smoke-test unsigned AppImage
       uses: ./.github/actions/build-appimage
       with:
         retain-signing-input: "false"
+        bootstrap-builder: ${{ steps.toolchain.outputs.bootstrap-builder }}
+        test-verifier-from-source: ${{ steps.toolchain.outputs.test-verifier-from-source }}
         source-sha: ${{ steps.source.outputs.source-sha }}
         version: ${{ steps.source.outputs.version }}
         manifest-digest: ${{ steps.source.outputs.manifest-digest }}

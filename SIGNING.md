@@ -144,7 +144,7 @@ The default `build-appimage` dispatch (`publish_release=false`) builds and smoke
 tests unsigned packaging, then uploads a `validate-appimage-amd64` workflow
 artifact. This path has no release environment, production GPG key, keyless
 signing, or release publication. Public, independently signed fixtures exercise
-the verifier without private signing keys.
+signature acceptance, rejection, and the isolated runtime on the pinned verifier.
 
 With `publish_release=true` on `main`, the build hands its AppDir to a separate
 job through an immutable same-run artifact ID and checked archive SHA-256.

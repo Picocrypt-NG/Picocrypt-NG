@@ -3,6 +3,7 @@
 package workflowpolicy
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,6 +16,7 @@ func TestAppImagePinnedToolchainPull(t *testing.T) {
 	id := "sha256:" + strings.Repeat("a", 64)
 	reference := "ghcr.io/picocrypt-ng/appimage-verifier@sha256:" + strings.Repeat("b", 64)
 	script := mustReadRepoFile(t, ".github/scripts/pull-appimage-image.sh")
+	reader := mustReadRepoFile(t, ".github/scripts/read-appimage-image-pins.sh")
 	for _, tc := range []struct {
 		name, role, pin, platform string
 		pullFails, wantDocker     bool
@@ -23,6 +25,7 @@ func TestAppImagePinnedToolchainPull(t *testing.T) {
 		{"mutable tag", "verifier", "ghcr.io/picocrypt-ng/appimage-verifier:latest", "linux/amd64", false, false},
 		{"wrong role", "signer", reference, "linux/amd64", false, false},
 		{"unknown role", "other", reference, "linux/amd64", false, false},
+		{"missing source commit", "verifier", reference, "linux/amd64", false, false},
 		{"wrong architecture", "verifier", reference, "linux/arm64", false, true},
 		{"failed pull", "verifier", reference, "linux/amd64", true, true},
 	} {
@@ -34,8 +37,26 @@ func TestAppImagePinnedToolchainPull(t *testing.T) {
 				}
 			}
 			scriptPath := filepath.Join(dir, "scripts/pull-appimage-image.sh")
+			readerPath := filepath.Join(dir, "scripts/read-appimage-image-pins.sh")
 			pinPath := filepath.Join(dir, "toolchains/appimage-images.json")
-			lock := fmt.Sprintf(`{"verifier": %q, "signer": %q, "other": %q}`, tc.pin, tc.pin, tc.pin)
+			pins := make(map[string]map[string]string)
+			for _, role := range []string{"builder", "verifier", "signer"} {
+				record := map[string]string{
+					"reference":  "ghcr.io/picocrypt-ng/appimage-" + role + "@sha256:" + strings.Repeat("b", 64),
+					"source_sha": strings.Repeat("c", 40),
+				}
+				if tc.role == role {
+					record["reference"] = tc.pin
+					if tc.name == "missing source commit" {
+						delete(record, "source_sha")
+					}
+				}
+				pins[role] = record
+			}
+			lock, err := json.Marshal(pins)
+			if err != nil {
+				t.Fatal(err)
+			}
 			const docker = `#!/usr/bin/env bash
 set -euo pipefail
 
@@ -59,7 +80,7 @@ case "$1" in
 esac
 `
 			for path, content := range map[string]string{
-				scriptPath: script, pinPath: lock, filepath.Join(dir, "docker"): docker,
+				scriptPath: script, readerPath: reader, pinPath: string(lock), filepath.Join(dir, "docker"): docker,
 			} {
 				if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
 					t.Fatal(err)

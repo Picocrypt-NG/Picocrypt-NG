@@ -118,7 +118,9 @@ class AppImageArchiveTests(unittest.TestCase):
                 self.assertFalse((work / "outside").exists(), "Archive wrote outside AppDir")
 
 
-class AppImageSignatureTests(unittest.TestCase):
+class AppImageRuntimeCases:
+    fixture_scripts = ("run-appimage-verifier.sh",)
+
     @classmethod
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory(prefix="picocrypt-appimage-tests-")
@@ -126,18 +128,6 @@ class AppImageSignatureTests(unittest.TestCase):
         cls.base = Path(cls.temporary.name)
         cls.fixture = cls.base / "published-2.18.AppImage"
         fetch_fixture("PICOCRYPT_APPIMAGE_TEST_FIXTURE", FIXTURE_URL, FIXTURE_SHA, cls.fixture)
-        cls.seed_cache = cls.base / "seed-cache"
-        if cache := os.environ.get("PICOCRYPT_APPIMAGE_TEST_CACHE"):
-            shutil.copytree(cache, cls.seed_cache, symlinks=True)
-        cls.seed_env = os.environ | {"XDG_CACHE_HOME": str(cls.seed_cache)}
-        installed = subprocess.run([BASH, str(SCRIPTS / "install-appimage-verifier.sh")],
-                                   env=cls.seed_env, capture_output=True, text=True, timeout=1200, check=False)
-        if installed.returncode != 0:
-            raise AssertionError(installed.stdout + installed.stderr)
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}\n", installed.stdout):
-            raise AssertionError(f"Installer returned unexpected output: {installed.stdout}")
-        cls.image_id = installed.stdout.strip()
-        cls.source_lock = json.loads((TOOLCHAIN / "sources.lock.json").read_text())
         cls.original = cls.fixture.read_bytes()
         # Frozen offsets belong to the hash-pinned public fixture, not a local signing algorithm.
         assert cls.original[0xE3D10:].startswith(b"-----BEGIN PGP SIGNATURE-----")
@@ -145,23 +135,24 @@ class AppImageSignatureTests(unittest.TestCase):
         assert cls.original[0xE69F8:0xE69FC] == b"hsqs"
 
     def setUp(self):
-        self.assertTrue((SCRIPTS / "verify-appimage.sh").is_file(), "AppImage signature wrapper is missing")
         self.case = tempfile.TemporaryDirectory(dir=self.base)
         self.addCleanup(self.case.cleanup)
         self.directory = Path(self.case.name)
-        shutil.copytree(self.seed_cache, self.directory / "cache", symlinks=True)
-        self.cache = self.directory / "cache/picocrypt-ng/appimage-verifier"
-        self.cached_blob = self.cache / "blobs" / f"{self.source_lock['archives'][0]['sha256']}.blob"
         self.runtime = self.directory / "runtime"
         self.runtime.mkdir(mode=0o700)
-        self.env = os.environ | {
-            "XDG_CACHE_HOME": str(self.directory / "cache"),
-            "TMPDIR": str(self.runtime),
-        }
+        self.env = os.environ | {"TMPDIR": str(self.runtime)}
 
-    def invoke(self, fixture=None, *, scripts=SCRIPTS, env=None, extra=()):
+    def verifier_command(self, scripts):
+        return [BASH, str(scripts / "run-appimage-verifier.sh"), self.image_id]
+
+    def invoke(self, fixture=None, *, scripts=SCRIPTS, env=None, extra=(), image_id=None):
+        command = (
+            [BASH, str(scripts / "run-appimage-verifier.sh"), image_id]
+            if image_id is not None
+            else self.verifier_command(scripts)
+        )
         result = subprocess.run(
-            [BASH, str(scripts / "verify-appimage.sh"), str(fixture or self.fixture), *extra],
+            [*command, str(fixture or self.fixture), *extra],
             env=env or self.env, capture_output=True, text=True, timeout=1200, check=False,
         )
         self.assertEqual(list(self.runtime.iterdir()), [], "Verifier left temporary code/keyring behind")
@@ -271,7 +262,7 @@ class AppImageSignatureTests(unittest.TestCase):
         toolchain = scripts.parent / "toolchains/appimage-verifier"
         toolchain.parent.mkdir(parents=True)
         shutil.copytree(TOOLCHAIN, toolchain)
-        for name in ("download-appimage-deb.sh", "install-appimage-verifier.sh", "run-appimage-verifier.sh", "verify-appimage.sh"):
+        for name in self.fixture_scripts:
             shutil.copyfile(SCRIPTS / name, scripts / name)
         return scripts, toolchain / "manifest.json"
 
@@ -283,6 +274,158 @@ class AppImageSignatureTests(unittest.TestCase):
         result = self.invoke(scripts=scripts)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("does not match expected", result.stderr)
+
+    def test_missing_docker_is_a_failure(self):
+        commands = self.directory / "bin"
+        commands.mkdir()
+        for name in ("bash", "dirname", "realpath", "jq", "timeout", "sha256sum", "mktemp", "cp", "chmod", "rm", "awk", "uname", "mkdir", "curl", "mv", "cat", "grep"):
+            path = shutil.which(name)
+            if path:
+                command = commands / name
+                command.write_text(
+                    f"#!{BASH}\nexport PATH={shlex.quote(os.environ['PATH'])}\n"
+                    f'exec {shlex.quote(path)} "$@"\n'
+                )
+                command.chmod(0o700)
+        result = self.invoke(env=self.env | {"PATH": str(commands)})
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("docker", result.stderr)
+
+    def test_input_cannot_override_the_trusted_fingerprint_or_verifier(self):
+        result = self.invoke(extra=(OTHER_FINGERPRINT,))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("Usage:", result.stderr)
+
+    def test_missing_input_fails_instead_of_being_skipped(self):
+        result = self.invoke(self.directory / "missing.AppImage")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def docker_observer(self, *, fail_start=False):
+        commands = self.directory / "observe-docker"
+        commands.mkdir()
+        record = self.directory / "container-created.json"
+        real_docker = shlex.quote(shutil.which("docker"))
+        observer = commands / "docker"
+        transport_failure = (f"elif [[ $1 == start ]]; then exec {real_docker} --host "
+                             f"{shlex.quote('unix://' + str(self.directory / 'missing-engine.sock'))} \"$@\"; "
+                             if fail_start else "")
+        observer.write_text(
+            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            f"if [[ $1 == create ]]; then\n  cid=$({real_docker} \"$@\")\n"
+            f"  {real_docker} inspect \"$cid\" > {shlex.quote(str(record))}\n"
+            "  printf '%s\\n' \"$cid\"\n"
+            + transport_failure + f"else exec {real_docker} \"$@\"; fi\n"
+        )
+        observer.chmod(0o700)
+        return self.env | {"PATH": str(commands) + os.pathsep + os.environ["PATH"]}, record
+
+    def test_docker_transport_failure_is_not_a_signature_refusal(self):
+        positive = self.invoke()
+        self.assertEqual(positive.returncode, 0, positive.stdout + positive.stderr)
+        env, record = self.docker_observer(fail_start=True)
+        result = self.invoke(env=env)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertNotIn("Verified AppImage signer:", result.stdout)
+        cid = json.loads(record.read_text())[0]["Id"]
+        remaining = subprocess.run(["docker", "inspect", cid], capture_output=True, text=True, check=False)
+        self.assertNotEqual(remaining.returncode, 0, "Failed transport left its owned container")
+
+    def test_runtime_isolates_the_untrusted_image_parser(self):
+        env, record = self.docker_observer()
+        result = self.invoke(env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        container = json.loads(record.read_text())[0]
+        host = container["HostConfig"]
+        self.assertEqual(container["Config"]["User"], "65532:65532")
+        self.assertTrue(host["ReadonlyRootfs"])
+        self.assertEqual(host["NetworkMode"], "none")
+        self.assertEqual(host["CapDrop"], ["ALL"])
+        self.assertIn("no-new-privileges", host["SecurityOpt"])
+        self.assertEqual((host["Memory"], host["MemorySwap"]), (536870912, 536870912))
+        self.assertEqual(host["PidsLimit"], 64)
+        self.assertEqual(host["NanoCpus"], 1000000000)
+        self.assertEqual(container["Config"]["Entrypoint"], ["/usr/local/bin/validate"])
+        self.assertEqual(container["Config"]["Cmd"], ["/input/AppImage"])
+        self.assertEqual(len(container["Mounts"]), 1)
+        self.assertEqual(container["Mounts"][0]["Destination"], "/input/AppImage")
+        self.assertFalse(container["Mounts"][0]["RW"])
+        for option in ("noexec", "nosuid", "nodev", "mode=0700", "uid=65532", "gid=65532"):
+            self.assertIn(option, host["Tmpfs"]["/tmp"])
+
+    def test_runtime_timeout_removes_the_owned_container(self):
+        env, record = self.docker_observer()
+        result = self.invoke_hanging_verifier(env)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertNotIn("Verified AppImage signer:", result.stdout)
+        self.assertIn("validator timed out", result.stderr)
+        cid = json.loads(record.read_text())[0]["Id"]
+        remaining = subprocess.run(["docker", "inspect", cid], capture_output=True, text=True, check=False)
+        try:
+            self.assertNotEqual(remaining.returncode, 0, "Timed-out parser container was left behind")
+        finally:
+            if remaining.returncode == 0:
+                subprocess.run(["docker", "rm", "--force", cid], capture_output=True, check=False)
+
+    def invoke_hanging_verifier(self, env):
+        executable = self.directory / "validate"
+        subprocess.run(
+            ["cc", "-static", "-x", "c", "-o", str(executable), "-"],
+            input="#include <unistd.h>\nint main(void) { for (;;) pause(); }\n",
+            text=True, timeout=30, check=True,
+        )
+        archive = self.directory / "timeout-verifier.tar"
+        with tarfile.open(archive, "w") as payload:
+            payload.add(executable, arcname="usr/local/bin/validate")
+        tag = f"picocrypt-verifier-timeout:{self.directory.name}"
+        image_id = subprocess.check_output(
+            ["docker", "image", "import", "--platform", "linux/amd64", str(archive), tag],
+            text=True, timeout=60,
+        ).strip()
+        self.addCleanup(subprocess.run, ["docker", "image", "rm", tag], capture_output=True, timeout=30, check=True)
+        self.assertRegex(image_id, r"^sha256:[0-9a-f]{64}$")
+        return self.invoke(env=env, image_id=image_id)
+
+
+class AppImageSignatureTests(AppImageRuntimeCases, unittest.TestCase):
+    fixture_scripts = (
+        "download-appimage-deb.sh", "install-appimage-verifier.sh",
+        "run-appimage-verifier.sh", "verify-appimage.sh",
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.seed_cache = cls.base / "seed-cache"
+        if cache := os.environ.get("PICOCRYPT_APPIMAGE_TEST_CACHE"):
+            shutil.copytree(cache, cls.seed_cache, symlinks=True)
+        cls.seed_env = os.environ | {"XDG_CACHE_HOME": str(cls.seed_cache)}
+        installed = subprocess.run([BASH, str(SCRIPTS / "install-appimage-verifier.sh")],
+                                   env=cls.seed_env, capture_output=True, text=True, timeout=1200, check=False)
+        if installed.returncode != 0:
+            raise AssertionError(installed.stdout + installed.stderr)
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}\n", installed.stdout):
+            raise AssertionError(f"Installer returned unexpected output: {installed.stdout}")
+        cls.image_id = installed.stdout.strip()
+        cls.source_lock = json.loads((TOOLCHAIN / "sources.lock.json").read_text())
+
+    def setUp(self):
+        super().setUp()
+        self.assertTrue((SCRIPTS / "verify-appimage.sh").is_file(), "AppImage signature wrapper is missing")
+        shutil.copytree(self.seed_cache, self.directory / "cache", symlinks=True)
+        self.cache = self.directory / "cache/picocrypt-ng/appimage-verifier"
+        self.cached_blob = self.cache / "blobs" / f"{self.source_lock['archives'][0]['sha256']}.blob"
+        self.env["XDG_CACHE_HOME"] = str(self.directory / "cache")
+
+    def verifier_command(self, scripts):
+        return [BASH, str(scripts / "verify-appimage.sh")]
+
+    def invoke_hanging_verifier(self, env):
+        scripts, manifest = self.configured_copy()
+        build_script = manifest.parent / "build.sh"
+        build_script.write_text(build_script.read_text() +
+                               "\nprintf '%s\\n' '#include <unistd.h>' 'int main(void) { for (;;) pause(); }' "
+                               "| cc -x c -o /runtime/usr/local/bin/validate -\n")
+        return self.invoke(scripts=scripts, env=env)
 
     def test_missing_source_lock_pin_fails_closed(self):
         scripts, manifest_path = self.configured_copy()
@@ -335,26 +478,6 @@ class AppImageSignatureTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(marker.exists(), "Cached extracted code ran")
 
-    def test_missing_docker_is_a_failure(self):
-        commands = self.directory / "bin"
-        commands.mkdir()
-        for name in ("bash", "dirname", "realpath", "jq", "timeout", "sha256sum", "mktemp", "cp", "chmod", "rm", "awk", "uname", "mkdir", "curl", "mv", "cat", "grep"):
-            path = shutil.which(name)
-            if path:
-                (commands / name).symlink_to(path)
-        result = self.invoke(env=self.env | {"PATH": str(commands)})
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("docker", result.stderr)
-
-    def test_input_cannot_override_the_trusted_fingerprint_or_verifier(self):
-        result = self.invoke(extra=(OTHER_FINGERPRINT,))
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("Usage:", result.stderr)
-
-    def test_missing_input_fails_instead_of_being_skipped(self):
-        result = self.invoke(self.directory / "missing.AppImage")
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-
     def test_installer_returns_a_scratch_image_id_with_the_fixed_runtime(self):
         result = subprocess.run(
             [BASH, str(SCRIPTS / "install-appimage-verifier.sh")], env=self.env,
@@ -378,36 +501,6 @@ class AppImageSignatureTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("not a regular file", result.stderr)
 
-    def docker_observer(self, *, fail_start=False):
-        commands = self.directory / "observe-docker"
-        commands.mkdir()
-        record = self.directory / "container-created.json"
-        real_docker = shlex.quote(shutil.which("docker"))
-        observer = commands / "docker"
-        transport_failure = (f"elif [[ $1 == start ]]; then exec {real_docker} --host "
-                             f"{shlex.quote('unix://' + str(self.directory / 'missing-engine.sock'))} \"$@\"; "
-                             if fail_start else "")
-        observer.write_text(
-            "#!/usr/bin/env bash\nset -euo pipefail\n"
-            f"if [[ $1 == create ]]; then\n  cid=$({real_docker} \"$@\")\n"
-            f"  {real_docker} inspect \"$cid\" > {shlex.quote(str(record))}\n"
-            "  printf '%s\\n' \"$cid\"\n"
-            + transport_failure + f"else exec {real_docker} \"$@\"; fi\n"
-        )
-        observer.chmod(0o700)
-        return self.env | {"PATH": str(commands) + os.pathsep + os.environ["PATH"]}, record
-
-    def test_docker_transport_failure_is_not_a_signature_refusal(self):
-        positive = self.invoke()
-        self.assertEqual(positive.returncode, 0, positive.stdout + positive.stderr)
-        env, record = self.docker_observer(fail_start=True)
-        result = self.invoke(env=env)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertNotIn("Verified AppImage signer:", result.stdout)
-        cid = json.loads(record.read_text())[0]["Id"]
-        remaining = subprocess.run(["docker", "inspect", cid], capture_output=True, text=True, check=False)
-        self.assertNotEqual(remaining.returncode, 0, "Failed transport left its owned container")
-
     def test_build_failure_is_not_a_signature_refusal(self):
         scripts, manifest = self.configured_copy()
         dockerfile = manifest.parent / "Dockerfile"
@@ -417,50 +510,22 @@ class AppImageSignatureTests(unittest.TestCase):
         self.assertIn("verifier setup failed", result.stderr)
         self.assertNotIn("Verified AppImage signer:", result.stdout)
 
-    def test_runtime_isolates_the_untrusted_image_parser(self):
-        env, record = self.docker_observer()
-        result = self.invoke(env=env)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        container = json.loads(record.read_text())[0]
-        host = container["HostConfig"]
-        self.assertEqual(container["Config"]["User"], "65532:65532")
-        self.assertTrue(host["ReadonlyRootfs"])
-        self.assertEqual(host["NetworkMode"], "none")
-        self.assertEqual(host["CapDrop"], ["ALL"])
-        self.assertIn("no-new-privileges", host["SecurityOpt"])
-        self.assertEqual((host["Memory"], host["MemorySwap"]), (536870912, 536870912))
-        self.assertEqual(host["PidsLimit"], 64)
-        self.assertEqual(host["NanoCpus"], 1000000000)
-        self.assertEqual(container["Config"]["Entrypoint"], ["/usr/local/bin/validate"])
-        self.assertEqual(container["Config"]["Cmd"], ["/input/AppImage"])
-        self.assertEqual(len(container["Mounts"]), 1)
-        self.assertEqual(container["Mounts"][0]["Destination"], "/input/AppImage")
-        self.assertFalse(container["Mounts"][0]["RW"])
-        for option in ("noexec", "nosuid", "nodev", "mode=0700", "uid=65532", "gid=65532"):
-            self.assertIn(option, host["Tmpfs"]["/tmp"])
 
-    def test_runtime_timeout_removes_the_owned_container(self):
-        scripts, manifest = self.configured_copy()
-        build_script = manifest.parent / "build.sh"
-        build_script.write_text(build_script.read_text() +
-                               "\nprintf '%s\\n' '#include <unistd.h>' 'int main(void) { for (;;) pause(); }' "
-                               "| cc -x c -o /runtime/usr/local/bin/validate -\n")
-        env, record = self.docker_observer()
-        result = self.invoke(scripts=scripts, env=env)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertNotIn("Verified AppImage signer:", result.stdout)
-        self.assertIn("validator timed out", result.stderr)
-        cid = json.loads(record.read_text())[0]["Id"]
-        remaining = subprocess.run(["docker", "inspect", cid], capture_output=True, text=True, check=False)
-        try:
-            self.assertNotEqual(remaining.returncode, 0, "Timed-out parser container was left behind")
-        finally:
-            if remaining.returncode == 0:
-                subprocess.run(["docker", "rm", "--force", cid], capture_output=True, check=False)
+def test_pinned_image(selected_image):
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", selected_image):
+        raise SystemExit("--test-image requires a local sha256 image ID")
+
+    class PinnedAppImageSignatureTests(AppImageRuntimeCases, unittest.TestCase):
+        image_id = selected_image
+
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(PinnedAppImageSignatureTests)
+    return unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--smoke-image":
         smoke_image(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--test-image":
+        raise SystemExit(0 if test_pinned_image(sys.argv[2]) else 1)
     else:
         unittest.main(verbosity=2)

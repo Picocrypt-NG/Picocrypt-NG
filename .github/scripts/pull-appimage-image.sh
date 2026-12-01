@@ -11,9 +11,8 @@ case "$role" in
 esac
 
 scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-reference=$(jq -er --arg role "$role" '.[$role] | select(type == "string")' "$scripts/../toolchains/appimage-images.json")
-[[ $reference =~ ^ghcr[.]io/picocrypt-ng/appimage-$role@sha256:[0-9a-f]{64}$ ]] ||
-    fail "Expected an immutable Picocrypt NG $role image reference"
+pins=$(bash "$scripts/read-appimage-image-pins.sh")
+reference=$(jq -er --arg role "$role" '.[$role].reference' <<< "$pins")
 
 docker_config=$(mktemp -d)
 trap 'rm -rf -- "$docker_config"' EXIT
