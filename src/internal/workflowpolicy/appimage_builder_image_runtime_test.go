@@ -13,6 +13,52 @@ import (
 )
 
 func TestAppImageBuilderImagePublishesOnlyVerifiedConfiguration(t *testing.T) {
+	testAppImageImagePublication(t, "builder", []string{
+		".github/toolchains/appimage-release/manifest.json",
+		".github/toolchains/appimage-release/os-packages-amd64.lock",
+		".github/toolchains/linux-release/Dockerfile",
+		".github/scripts/prepare-debian-release-image.sh",
+		".github/scripts/download-appimage-deb.sh",
+	})
+}
+
+func TestAppImageVerifierImagePublishesOnlyVerifiedConfiguration(t *testing.T) {
+	testAppImageImagePublication(t, "verifier", []string{
+		".github/toolchains/appimage-verifier/Dockerfile",
+		".github/toolchains/appimage-verifier/build.sh",
+		".github/toolchains/appimage-verifier/manifest.json",
+		".github/toolchains/appimage-verifier/sources.lock.json",
+		".github/toolchains/appimage-verifier/os-packages.lock.json",
+		".github/toolchains/appimage-verifier/nul-terminate-mkdtemp-template.patch",
+		".github/scripts/install-appimage-verifier.sh",
+		".github/scripts/download-appimage-deb.sh",
+	})
+}
+
+func TestAppImageSignerImagePublishesOnlyVerifiedConfiguration(t *testing.T) {
+	testAppImageImagePublication(t, "signer", []string{
+		".github/toolchains/appimage-signer/Dockerfile",
+		".github/toolchains/appimage-signer/sign.sh",
+		".github/toolchains/appimage-signer/os-packages.lock.json",
+		".github/toolchains/appimage-build.json",
+		".github/toolchains/appimage-verifier/manifest.json",
+		".github/toolchains/appimage-verifier/os-packages.lock.json",
+		".github/scripts/prepare-appimage-signer.sh",
+		".github/scripts/download-appimage-deb.sh",
+	})
+}
+
+func TestAppImageImagePublicationRejectsUnknownKind(t *testing.T) {
+	script := filepath.Join(repoRoot(t), ".github/scripts/appimage-builder-image.sh")
+	result, err := exec.Command("bash", script, "publish", "image.tar.gz", "other/repository").CombinedOutput()
+	if err == nil || !strings.Contains(string(result), "Unknown AppImage image kind") {
+		t.Fatalf("unknown image kind: %v\n%s", err, result)
+	}
+}
+
+func testAppImageImagePublication(t *testing.T, kind string, recipeFiles []string) {
+	t.Helper()
+	repository := "ghcr.io/picocrypt-ng/appimage-" + kind
 	for _, defect := range []string{"none", "workflow ref", "workflow SHA", "checkout", "recipe", "archive", "symlink", "platform", "registry config"} {
 		t.Run(defect, func(t *testing.T) {
 			dir := t.TempDir()
@@ -24,13 +70,7 @@ func TestAppImageBuilderImagePublishesOnlyVerifiedConfiguration(t *testing.T) {
 			config := "sha256:" + strings.Repeat("b", 64)
 			digest := "sha256:" + strings.Repeat("c", 64)
 			var recipe strings.Builder
-			for _, name := range []string{
-				".github/toolchains/appimage-release/manifest.json",
-				".github/toolchains/appimage-release/os-packages-amd64.lock",
-				".github/toolchains/linux-release/Dockerfile",
-				".github/scripts/prepare-debian-release-image.sh",
-				".github/scripts/download-appimage-deb.sh",
-			} {
+			for _, name := range recipeFiles {
 				path := filepath.Join(dir, name)
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 					t.Fatal(err)
@@ -68,7 +108,7 @@ case "$1 $2" in
     if [[ $5 == --format ]]; then
       printf '%s\n' "$FIXTURE_DIGEST"
     else
-      test "$4" = "ghcr.io/picocrypt-ng/appimage-builder@$FIXTURE_DIGEST"
+      test "$4" = "$FIXTURE_REPOSITORY@$FIXTURE_DIGEST"
       printf '{"schemaVersion":2,"config":{"digest":"%s"},"mediaType":"application/vnd.oci.image.manifest.v1+json"}\n' "$FIXTURE_REGISTRY_CONFIG"
     fi ;;
   *) exit 90 ;;
@@ -88,11 +128,11 @@ esac
 				"APPIMAGE_BUILDER_IMAGE_ID": config, "APPIMAGE_BUILDER_ARCHIVE_SHA256": fmt.Sprintf("%x", sha256.Sum256(payload)),
 				"APPIMAGE_BUILDER_RECIPE_SHA256": fmt.Sprintf("%x", sha256.Sum256([]byte(recipe.String()))),
 				"FIXTURE_CHECKOUT":               source, "FIXTURE_PLATFORM": "linux/amd64", "FIXTURE_DIGEST": digest,
-				"FIXTURE_REGISTRY_CONFIG": config, "DOCKER_CALLS": calls,
+				"FIXTURE_REGISTRY_CONFIG": config, "FIXTURE_REPOSITORY": repository, "DOCKER_CALLS": calls,
 			}
 			switch defect {
 			case "workflow ref":
-				values["GITHUB_WORKFLOW_REF"] = "Picocrypt-NG/Picocrypt-NG/.github/workflows/other.yml@refs/heads/main"
+				values["GITHUB_WORKFLOW_REF"] = "Picocrypt-NG/Picocrypt-NG/.github/workflows/publish-appimage-verifier.yml@refs/heads/main"
 			case "workflow SHA":
 				values["GITHUB_WORKFLOW_SHA"] = strings.Repeat("d", 40)
 			case "checkout":
@@ -108,6 +148,9 @@ esac
 			}
 			script := filepath.Join(repoRoot(t), ".github/scripts/appimage-builder-image.sh")
 			cmd := exec.Command("bash", script, "publish", archive)
+			if kind != "builder" {
+				cmd.Args = append(cmd.Args, kind)
+			}
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
 			for key, value := range values {
@@ -121,9 +164,9 @@ esac
 			results, _ := os.ReadFile(outputs)
 			switch defect {
 			case "none":
-				mustContain(t, string(args), "image tag "+config+" ghcr.io/picocrypt-ng/appimage-builder:")
+				mustContain(t, string(args), "image tag "+config+" "+repository+":")
 				mustContain(t, string(results), "digest="+digest)
-				mustContain(t, string(results), "image=ghcr.io/picocrypt-ng/appimage-builder@"+digest)
+				mustContain(t, string(results), "image="+repository+"@"+digest)
 			case "registry config":
 				if len(results) != 0 || !strings.Contains(string(args), "image push") {
 					t.Fatal("a manifest pointing to a different configuration must not yield attestation inputs")

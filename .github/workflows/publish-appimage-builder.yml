@@ -1,4 +1,4 @@
-name: Publish AppImage builder image
+name: Publish AppImage toolchain image
 
 on:
   workflow_dispatch:
@@ -7,8 +7,17 @@ on:
         description: Reviewed full main commit SHA
         required: true
         type: string
+      image_kind:
+        description: Toolchain image to build
+        required: true
+        type: choice
+        default: builder
+        options:
+          - builder
+          - verifier
+          - signer
       publish_image:
-        description: Publish the smoke-tested builder to GHCR
+        description: Publish the smoke-tested image to GHCR
         type: boolean
         default: false
 
@@ -23,6 +32,7 @@ jobs:
       contents: read
     env:
       APPIMAGE_SOURCE_SHA: ${{ inputs.source_sha }}
+      APPIMAGE_IMAGE_KIND: ${{ inputs.image_kind }}
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       archive_sha256: ${{ steps.archive.outputs.archive_sha256 }}
@@ -35,13 +45,25 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Bind source and release manifest
-        id: source
+      - name: Bind reviewed source
         shell: bash
         run: |
           set -euo pipefail
+          [[ $APPIMAGE_SOURCE_SHA =~ ^[0-9a-f]{40}$ ]]
           test "$APPIMAGE_SOURCE_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$APPIMAGE_IMAGE_KIND" in
+            builder|verifier|signer) ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Bind release manifest
+        id: source
+        if: ${{ inputs.image_kind == 'builder' }}
+        shell: bash
+        run: |
+          set -euo pipefail
           version=$(cat VERSION)
           manifest=$(bash .github/actions/stage-release/release-manifest.sh "$version" | sha256sum)
           {
@@ -50,6 +72,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Build and smoke-test unsigned AppImage
+        if: ${{ inputs.image_kind == 'builder' }}
         uses: ./.github/actions/build-appimage
         with:
           retain-signing-input: "false"
@@ -57,19 +80,66 @@ jobs:
           version: ${{ steps.source.outputs.version }}
           manifest-digest: ${{ steps.source.outputs.manifest }}
 
+      - name: Setup uv for toolchain controls
+        if: ${{ inputs.image_kind == 'verifier' || inputs.image_kind == 'signer' }}
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          checksum: "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
+          require-checksums: true
+          enable-cache: false
+
+      - name: Build locked verifier image
+        id: verifier
+        if: ${{ inputs.image_kind == 'verifier' || inputs.image_kind == 'signer' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=$(bash .github/scripts/install-appimage-verifier.sh)
+          config=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Config.User}} {{json .Config.Entrypoint}} {{json .Config.Cmd}}' "$image")
+          test "$config" = 'linux/amd64 65532:65532 ["/usr/local/bin/validate"] ["/input/AppImage"]'
+          printf 'image_id=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke-test verifier image
+        if: ${{ inputs.image_kind == 'verifier' }}
+        shell: bash
+        env:
+          APPIMAGE_VERIFIER_IMAGE_ID: ${{ steps.verifier.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          uv run --no-project python .github/scripts/appimage-verifier-test.py --smoke-image "$APPIMAGE_VERIFIER_IMAGE_ID"
+          printf 'RELEASE_APPIMAGE_IMAGE=%s\n' "$APPIMAGE_VERIFIER_IMAGE_ID" >> "$GITHUB_ENV"
+
+      - name: Build and smoke-test signer image
+        if: ${{ inputs.image_kind == 'signer' }}
+        shell: bash
+        env:
+          APPIMAGE_VERIFIER_IMAGE_ID: ${{ steps.verifier.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/appimage-signing-bundle"
+          work="$RUNNER_TEMP/appimage-signing-image"
+          bash .github/scripts/prepare-appimage-signer.sh fetch "$bundle"
+          bash .github/scripts/prepare-appimage-signer.sh build "$bundle" "$work"
+          signer_id=$(<"$work/image.id")
+          config=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Config.User}} {{json .Config.Entrypoint}}' "$signer_id")
+          test "$config" = 'linux/amd64 65532:65532 ["/bin/bash","/tools/sign.sh"]'
+          uv run --no-project python .github/scripts/smoke-appimage-signer.py "$signer_id" "$APPIMAGE_VERIFIER_IMAGE_ID"
+          printf 'RELEASE_APPIMAGE_IMAGE=%s\n' "$signer_id" >> "$GITHUB_ENV"
+
       - name: Archive tested image
         id: archive
         if: ${{ inputs.publish_image }}
         shell: bash
-        run: bash .github/scripts/appimage-builder-image.sh archive "$RUNNER_TEMP/appimage-builder.tar.gz"
+        run: bash .github/scripts/appimage-builder-image.sh archive "$RUNNER_TEMP/appimage-toolchain.tar.gz" "$APPIMAGE_IMAGE_KIND"
 
       - name: Upload tested image
         id: upload
         if: ${{ inputs.publish_image }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: appimage-builder-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/appimage-builder.tar.gz
+          name: appimage-toolchain-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/appimage-toolchain.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -102,18 +172,19 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
-          path: ${{ runner.temp }}/tested-appimage-builder
+          path: ${{ runner.temp }}/tested-appimage-toolchain
 
       - name: Publish tested image
         id: registry
         shell: bash
         env:
           APPIMAGE_SOURCE_SHA: ${{ inputs.source_sha }}
+          APPIMAGE_IMAGE_KIND: ${{ inputs.image_kind }}
           APPIMAGE_BUILDER_ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
           APPIMAGE_BUILDER_IMAGE_ID: ${{ needs.build.outputs.image_id }}
           APPIMAGE_BUILDER_RECIPE_SHA256: ${{ needs.build.outputs.recipe_sha256 }}
           APPIMAGE_REGISTRY_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/appimage-builder-image.sh publish "$RUNNER_TEMP/tested-appimage-builder/appimage-builder.tar.gz"
+        run: bash .github/scripts/appimage-builder-image.sh publish "$RUNNER_TEMP/tested-appimage-toolchain/appimage-toolchain.tar.gz" "$APPIMAGE_IMAGE_KIND"
 
       - name: Attest registry digest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

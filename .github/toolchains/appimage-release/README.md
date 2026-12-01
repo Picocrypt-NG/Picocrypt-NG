@@ -16,12 +16,20 @@ offline installation.
 The signature verifier applies the same transport policy to its own package
 lock and uses the fallback dates in `../appimage-verifier/manifest.json`.
 
-## Publish the builder image
+## Publish a toolchain image
 
-Dispatch **Publish AppImage builder image** on `main` with the full reviewed
-commit SHA. The default run builds and smoke-tests an unsigned AppImage.
-Select `publish_image` to archive that tested environment and publish it to
-`ghcr.io/picocrypt-ng/appimage-builder`. The publishing job verifies the
+Dispatch **Publish AppImage toolchain image** on `main` with the full reviewed
+commit SHA. Choose the `image_kind` to build and test:
+
+- `builder` is the default and smoke-tests an unsigned AppImage.
+- `verifier` tests the image on the pinned public signed AppImage and an
+  unsigned copy.
+- `signer` tests signing with a disposable key and checks the signed fixture
+  with a locally built verifier.
+
+Select `publish_image` to archive and publish the tested image to
+`ghcr.io/picocrypt-ng/appimage-builder`, `ghcr.io/picocrypt-ng/appimage-verifier`,
+or `ghcr.io/picocrypt-ng/appimage-signer`. The publishing job verifies the
 same-run archive and matches the registry manifest to the tested image
 configuration before recording its provenance.
 
