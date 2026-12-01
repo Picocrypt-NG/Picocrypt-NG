@@ -15,6 +15,10 @@ inputs:
     description: Retain the AppDir tar only when production signing is requested.
     required: false
     default: "false"
+  bootstrap-builder:
+    description: Build the builder image from its locked recipe in the manual publisher.
+    required: false
+    default: "false"
 
 outputs:
   artifact-id:
@@ -47,6 +51,7 @@ runs:
       shell: bash
       env:
         RETAIN_SIGNING_INPUT: ${{ inputs.retain-signing-input }}
+        BOOTSTRAP_BUILDER: ${{ inputs.bootstrap-builder }}
         SOURCE_SHA: ${{ inputs.source-sha }}
         SOURCE_VERSION: ${{ inputs.version }}
         CANONICAL_MANIFEST_SHA256: ${{ inputs.manifest-digest }}
@@ -55,6 +60,21 @@ runs:
         case "$RETAIN_SIGNING_INPUT" in
           true|false) ;;
           *) echo 'retain-signing-input must be true or false' >&2; exit 1 ;;
+        esac
+        case "$BOOTSTRAP_BUILDER" in
+          false) ;;
+          true)
+            if [[ $RETAIN_SIGNING_INPUT != false ||
+                  $GITHUB_REPOSITORY != Picocrypt-NG/Picocrypt-NG ||
+                  $GITHUB_REF != refs/heads/main ||
+                  $GITHUB_EVENT_NAME != workflow_dispatch ||
+                  $GITHUB_WORKFLOW_REF != Picocrypt-NG/Picocrypt-NG/.github/workflows/publish-appimage-builder.yml@refs/heads/main ||
+                  $GITHUB_WORKFLOW_SHA != "$SOURCE_SHA" ]]; then
+              echo 'Builder bootstrap requires its manual upstream main workflow without signing input' >&2
+              exit 1
+            fi
+            ;;
+          *) echo 'bootstrap-builder must be true or false' >&2; exit 1 ;;
         esac
         test "$SOURCE_SHA" = "$GITHUB_SHA"
         test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
@@ -65,11 +85,15 @@ runs:
 
     - name: Prepare verified AppImage build materials
       shell: bash
+      env:
+        BOOTSTRAP_BUILDER: ${{ inputs.bootstrap-builder }}
       run: |
         set -euo pipefail
         work="$RUNNER_TEMP/picocrypt-release-materials"
+        mode=pinned
+        if [[ $BOOTSTRAP_BUILDER == true ]]; then mode=bootstrap; fi
         bash .github/scripts/prepare-release-go.sh linux-amd64 "$work"
-        bash .github/scripts/prepare-appimage-release.sh "$work"
+        bash .github/scripts/prepare-appimage-release.sh "$work" "$mode"
         mkdir -- "$work/appimage-build" "$work/appimage-tools"
 
     - name: Fetch and verify AppImage tooling
@@ -91,8 +115,17 @@ runs:
         enable-cache: false
 
     - name: Test AppImage signature verifier with public fixtures
+      if: ${{ inputs.bootstrap-builder == 'true' }}
       shell: bash
       run: uv run --no-project python .github/scripts/appimage-verifier-test.py
+
+    - name: Smoke-test pinned AppImage verifier
+      if: ${{ inputs.bootstrap-builder == 'false' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        image=$(bash .github/scripts/pull-appimage-image.sh verifier)
+        uv run --no-project python .github/scripts/appimage-verifier-test.py --smoke-image "$image"
 
     - name: Build AppImage
       env:

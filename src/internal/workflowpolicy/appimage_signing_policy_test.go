@@ -17,7 +17,7 @@ func TestAppImageLockUpdatePRUsesUnsignedSharedProducer(t *testing.T) {
 	if !ok {
 		t.Fatal("AppImage PR validation must cover the dependency-lock paths")
 	}
-	for _, want := range []string{".github/toolchains/appimage-release/**", ".github/toolchains/appimage-build.json", ".github/toolchains/release-go.json"} {
+	for _, want := range []string{".github/toolchains/appimage-release/**", ".github/toolchains/appimage-build.json", ".github/toolchains/appimage-images.json", ".github/toolchains/release-go.json"} {
 		found := false
 		for _, actual := range paths {
 			if actual == want {
@@ -63,7 +63,7 @@ func TestAppImageValidationHasNoSigningOrPublicationAuthority(t *testing.T) {
 		}
 	}
 	sign := mustJob(t, workflow, "sign")
-	if sign.If != "${{ always() && !cancelled() && needs.prepare-signing-tools.result == 'success' && (("+appimageDirectInvocation+" && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release && needs.build.result == 'success') || (! ("+appimageDirectInvocation+") && needs.inspect.result == 'success' && needs.inspect.outputs.state != 'complete')) }}" {
+	if sign.If != nativeSigningGuard("build-appimage") {
 		t.Fatalf("production signing guard = %q", sign.If)
 	}
 	if releaseEnvironmentName(sign.Environment) != "release" {
@@ -113,7 +113,8 @@ func TestAppImageProductionTrustPrecedesArtifactPublication(t *testing.T) {
 		(verify.ContinueOnError != nil && verify.ContinueOnError != false) {
 		t.Fatal("cryptographic AppImage verification must block every fresh signing and upload; complete-owner reuse skips them together")
 	}
-	mustContain(t, verify.Run, `bash .github/scripts/verify-appimage.sh "$APP"`)
+	mustContain(t, verify.Run, `bash .github/scripts/run-appimage-verifier.sh "$APPIMAGE_VERIFIER_IMAGE" "$APP"`)
+	mustContain(t, verify.Run, `bash .github/scripts/verify-appimage-zsync.sh "$APPIMAGE_SIGNER_IMAGE" "$APP"`)
 	rawVerified, inputChecked, verified := false, false, false
 	for _, step := range sign.Steps {
 		switch step.Name {
@@ -146,20 +147,35 @@ func TestAppImageProductionTrustPrecedesArtifactPublication(t *testing.T) {
 	mustContain(t, documentation, manifest.ExpectedFingerprint)
 }
 
-func TestAppImageSigningToolsPreparedWithoutReleaseCredentials(t *testing.T) {
+func TestAppImageSigningToolsPulledBeforeReleaseCredentials(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/build-appimage.yml")
-	prepare := mustJob(t, workflow, "prepare-signing-tools")
-	if prepare.Environment != nil {
-		t.Fatal("tool preparation must not enter the release environment")
+	if _, exists := workflow.Jobs["prepare-signing-tools"]; exists {
+		t.Fatal("release signing must use pinned images without a source tool carrier")
 	}
 	sign := mustJob(t, workflow, "sign")
-	download := mustStepNamed(t, sign, "Download locked AppImage signing tools")
-	if download.With["artifact-ids"] != "${{ needs.prepare-signing-tools.outputs.artifact-id }}" || download.With["digest-mismatch"] != "error" {
-		t.Fatal("signing tools must arrive in the exact immutable carrier")
+	pull := mustStepNamed(t, sign, "Pull pinned AppImage signing and verification images")
+	if len(pull.Env) != 0 || strings.Contains(pull.Run, "secrets.") || (pull.ContinueOnError != nil && pull.ContinueOnError != false) {
+		t.Fatal("the image pull must run without secrets and block signing on failure")
 	}
+	mustContainInOrder(t, pull.Run,
+		"set -euo pipefail",
+		`signer=$(bash .github/scripts/pull-appimage-image.sh signer)`,
+		`verifier=$(bash .github/scripts/pull-appimage-image.sh verifier)`,
+		`printf 'APPIMAGE_SIGNER_IMAGE=%s\n' "$signer"`,
+		`printf 'APPIMAGE_VERIFIER_IMAGE=%s\n' "$verifier"`,
+		`>> "$GITHUB_ENV"`)
+	pulled := false
 	for _, step := range sign.Steps {
-		if strings.Contains(step.Run, "sudo apt") {
-			t.Fatal("release signer must not install packages on the host")
+		if step.Name == pull.Name {
+			pulled = true
+		}
+		if step.Name == "Build signed AppImage" && !pulled {
+			t.Fatal("both images must be available before the signing step receives the key")
+		}
+		for _, forbidden := range []string{"sudo apt", "prepare-appimage-signer.sh", "install-appimage-verifier.sh", "appimage-signing-bundle"} {
+			if strings.Contains(step.Run, forbidden) {
+				t.Fatalf("release signing step %q reacquires source tools via %q", step.Name, forbidden)
+			}
 		}
 	}
 }

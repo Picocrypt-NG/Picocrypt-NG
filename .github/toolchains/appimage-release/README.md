@@ -1,8 +1,10 @@
 # AppImage build package lock
 
-The shared AppImage producer uses the digest-pinned Ubuntu 22.04 amd64 base in
-`manifest.json`. The package closure includes the CGO
-compiler, GTK and X11 libraries, and the desktop and image packaging tools.
+PR and release builds pull the builder and verifier by digest from
+`../appimage-images.json`. The release signing job also pulls the signer.
+Image publication builds the builder from the digest-pinned Ubuntu 22.04
+amd64 base in `manifest.json`. The package closure includes the CGO compiler,
+GTK and X11 libraries, and the desktop and image packaging tools.
 The independent `../appimage-build.json` lock pins linuxdeploy, appimagetool,
 and the AppImage runtime.
 
@@ -37,7 +39,8 @@ The run summary records the immutable registry reference, source commit and
 recipe hash. For the first publication, a package administrator must make the
 GHCR package public before fork PRs can pull the image. After the publication
 run succeeds, use a fresh Docker configuration to verify an anonymous pull of
-the exact digest. Verify its GitHub provenance before pinning it in the build.
+the exact digest. Verify its GitHub provenance before updating the matching
+entry in `../appimage-images.json`.
 Use the image reference and source SHA from the run summary.
 
 ```sh

@@ -58,7 +58,7 @@ func TestAppImageReusableOwnerSeparatesNativeSigningAttestationAndStage(t *testi
 	if inspect.If != "${{ ! ("+appimageDirectInvocation+") }}" {
 		t.Fatal("all non-direct callers must reach readonly source rejection")
 	}
-	if fmt.Sprint(sign.Needs) != "[build inspect prepare-signing-tools]" || fmt.Sprint(attest.Needs) != "sign" || fmt.Sprint(stage.Needs) != "attest" {
+	if fmt.Sprint(sign.Needs) != "[build inspect]" || fmt.Sprint(attest.Needs) != "sign" || fmt.Sprint(stage.Needs) != "attest" {
 		t.Fatal("successful signing/attest dependencies must be retained for failed-only stage retry")
 	}
 	for name, want := range map[string]map[string]string{
@@ -97,7 +97,7 @@ func TestAppImageReusableOwnerSeparatesNativeSigningAttestationAndStage(t *testi
 			t.Fatal("GPG and OIDC each require fresh full-owner inspection under publication lock")
 		}
 	}
-	for _, name := range []string{"Verify immutable AppImage raw metadata", "Download AppImage raw artifact", "Verify AppImage raw payload", "Verify AppImage signing-input metadata", "Download same-run signing input", "Check and extract signing input", "Download locked AppImage signing tools", "Build AppImage signing image before loading secrets", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage", "Upload signed artifacts"} {
+	for _, name := range []string{"Verify immutable AppImage raw metadata", "Download AppImage raw artifact", "Verify AppImage raw payload", "Verify AppImage signing-input metadata", "Download same-run signing input", "Check and extract signing input", "Pull pinned AppImage signing and verification images", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage", "Upload signed artifacts"} {
 		if mustStepNamed(t, sign, name).If != "${{ ("+appimageDirectInvocation+") || steps.inventory.outputs.state == 'missing' }}" {
 			t.Fatalf("%s must cover both direct signing and a missing reusable owner", name)
 		}
@@ -169,7 +169,7 @@ func TestAppImageReusableOwnerPreservesGPGRecipe(t *testing.T) {
 	sign := mustJob(t, w, "sign")
 	for name, want := range map[string]string{
 		"Build signed AppImage":     "ecb8e81484bc55fd3cdb70229b6272be2591c6b86ac682ea5f9daee8f78a8d78",
-		"Verify AppImage signature": "d7e37d010ac32bf811404fc8071c268d61aed94129ccff894592337f15a090a0",
+		"Verify AppImage signature": "02ef28c31cc55dc7c3617bfa89206c9c905ae97402423f333123ec3d1b09aadd",
 		"Smoke test AppImage":       "a46d2d682d44b4005dba51eb2465ba1c5c0544dc32b7042bb08145a4691a3f3c",
 	} {
 		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(mustStepNamed(t, sign, name).Run))); got != want {

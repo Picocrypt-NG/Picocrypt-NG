@@ -17,8 +17,17 @@ func TestAppImageSharedBuildPreservesProductionStepsAndSigningBoundary(t *testin
 	prepare := mustCompositeStepNamed(t, action, "Prepare verified AppImage build materials")
 	mustContainInOrder(t, prepare.Run,
 		`bash .github/scripts/prepare-release-go.sh linux-amd64 "$work"`,
-		`bash .github/scripts/prepare-appimage-release.sh "$work"`,
+		`bash .github/scripts/prepare-appimage-release.sh "$work" "$mode"`,
 	)
+	if prepare.Env["BOOTSTRAP_BUILDER"] != "${{ inputs.bootstrap-builder }}" {
+		t.Fatal("only the publisher may request a source-built image")
+	}
+	smoke := mustCompositeStepNamed(t, action, "Smoke-test pinned AppImage verifier")
+	sourceTests := mustCompositeStepNamed(t, action, "Test AppImage signature verifier with public fixtures")
+	if smoke.If != "${{ inputs.bootstrap-builder == 'false' }}" || sourceTests.If != "${{ inputs.bootstrap-builder == 'true' }}" {
+		t.Fatal("normal builds must only smoke-test the pinned verifier; the publisher tests fresh source builds")
+	}
+	mustContainInOrder(t, smoke.Run, `pull-appimage-image.sh verifier`, `--smoke-image "$image"`)
 	for _, name := range []string{"Build GUI", "Build AppImage"} {
 		step := mustCompositeStepNamed(t, action, name)
 		if step.Shell != "bash .github/scripts/run-appimage-release-build.sh {0}" || step.If != "" ||
@@ -43,7 +52,7 @@ func TestAppImageSharedBuildPreservesProductionStepsAndSigningBoundary(t *testin
 		names []string
 		want  string
 	}{
-		{"sign", []string{"Check and extract signing input", "Download locked AppImage signing tools", "Build AppImage signing image before loading secrets", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage"}, "3e3f41a2cddd2ca6f125debc17b5d73e80557fe0b468626533d2721d55bb934c"},
+		{"sign", []string{"Check and extract signing input", "Pull pinned AppImage signing and verification images", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage"}, "7c6e46721cf24a189e10d36e51f07b0de73ab067135c881ddf88556dae8fcc7b"},
 		{"release", []string{"Get version tag", "Sign and attest artifacts", "Generate release notes", "Stage release assets"}, "9ef0b33106724f81330a6791c46dfbc2b2b6b8db2eaf3fa1cbb8e6dea86cc813"},
 	} {
 		var selected []map[string]any

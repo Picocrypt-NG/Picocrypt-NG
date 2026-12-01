@@ -352,7 +352,7 @@ func TestAppImageSigningSecretsRequireReleaseEnvironment(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/build-appimage.yml")
 	signJob := mustJob(t, workflow, "sign")
 
-	if signJob.If != strings.Replace(nativeSigningGuard("build-appimage"), "!cancelled() &&", "!cancelled() && needs.prepare-signing-tools.result == 'success' &&", 1) {
+	if signJob.If != nativeSigningGuard("build-appimage") {
 		t.Fatalf("AppImage signing job if = %q, want explicit publication on main", signJob.If)
 	}
 	if got := releaseEnvironmentName(signJob.Environment); got != "release" {

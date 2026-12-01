@@ -16,6 +16,7 @@ on:
       - .github/scripts/prepare-release-go.sh
       - .github/scripts/release-materials.sh
       - .github/toolchains/appimage-build.json
+      - .github/toolchains/appimage-images.json
       - .github/toolchains/appimage-release/**
       - .github/toolchains/appimage-verifier/**
       - .github/toolchains/linux-release/Dockerfile

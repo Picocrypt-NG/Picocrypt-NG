@@ -201,7 +201,7 @@ func TestAppImageReusableCarrierOptionRejectsNonBooleanBeforeProducer(t *testing
 			outputPath := filepath.Join(dir, "output")
 			command := exec.Command("bash", "-euo", "pipefail", "-c", step.Run)
 			command.Dir = dir
-			command.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "SOURCE_SHA="+source, "GITHUB_SHA="+source, "SOURCE_VERSION=3.0", "CANONICAL_MANIFEST_SHA256="+fmt.Sprintf("%x", sha256.Sum256(canonical)), "GITHUB_OUTPUT="+outputPath, "GITHUB_RUN_ATTEMPT=1", "RETAIN_SIGNING_INPUT="+option)
+			command.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "SOURCE_SHA="+source, "GITHUB_SHA="+source, "SOURCE_VERSION=3.0", "CANONICAL_MANIFEST_SHA256="+fmt.Sprintf("%x", sha256.Sum256(canonical)), "GITHUB_OUTPUT="+outputPath, "GITHUB_RUN_ATTEMPT=1", "BOOTSTRAP_BUILDER=false", "RETAIN_SIGNING_INPUT="+option)
 			output, err := command.CombinedOutput()
 			wantOK := option == "true" || option == "false"
 			if (err == nil) != wantOK {
