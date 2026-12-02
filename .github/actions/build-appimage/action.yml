@@ -97,6 +97,13 @@ runs:
         if [[ $BOOTSTRAP_BUILDER == true ]]; then mode=bootstrap; fi
         printf 'run-attempt=%s\nbuilder-mode=%s\n' "$GITHUB_RUN_ATTEMPT" "$mode" >> "$GITHUB_OUTPUT"
 
+    - name: Verify AppImage builder provenance
+      if: ${{ inputs.retain-signing-input == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash .github/scripts/verify-appimage-image-provenance.sh builder
+
     - name: Prepare verified AppImage build materials
       shell: bash
       env:

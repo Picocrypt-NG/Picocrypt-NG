@@ -1,7 +1,9 @@
 # AppImage build package lock
 
 Regular PR and release builds pull the builder and verifier by digest from
-`../appimage-images.json`. The release signing job also pulls the signer.
+`../appimage-images.json`. A build prepared for signing verifies the builder's
+attestation before pulling it. The release signing job verifies the signer and
+verifier attestations before pulling either.
 Release materials record these references and their publisher source commits.
 Image publication builds the builder from the digest-pinned Ubuntu 22.04
 amd64 base in `manifest.json`. The package closure includes the CGO compiler,

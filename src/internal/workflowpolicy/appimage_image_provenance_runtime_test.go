@@ -30,8 +30,10 @@ func TestAppImageImageProvenanceChecksSelectedRoles(t *testing.T) {
 		wantError   bool
 	}{
 		{name: "all pins in PR", verifyRoles: []string{"builder", "verifier", "signer"}},
+		{name: "builder pin in release", roles: []string{"builder"}, verifyRoles: []string{"builder"}},
 		{name: "signing pins in release", roles: []string{"signer", "verifier"}, verifyRoles: []string{"signer", "verifier"}},
 		{name: "unknown role", roles: []string{"other"}, wantError: true},
+		{name: "builder verification fails", roles: []string{"builder"}, verifyRoles: []string{"builder"}, failedRole: "builder", wantError: true},
 		{name: "signer verification fails", roles: []string{"signer", "verifier"}, verifyRoles: []string{"signer"}, failedRole: "signer", wantError: true},
 		{name: "verifier attestation names another role", roles: []string{"signer", "verifier"}, verifyRoles: []string{"signer", "verifier"}, wrongName: "verifier", wantError: true},
 	} {

@@ -11,6 +11,42 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func TestAppImageRetainedCarrierRequiresBuilderProvenance(t *testing.T) {
+	action := mustReadCompositeActionDoc(t, ".github/actions/build-appimage/action.yml")
+	provenance := mustCompositeStepNamed(t, action, "Verify AppImage builder provenance")
+	if provenance.If != "${{ inputs.retain-signing-input == 'true' }}" ||
+		(provenance.ContinueOnError != nil && provenance.ContinueOnError != false) {
+		t.Fatal("builder provenance must block signing-input production on failure and skip unsigned validation")
+	}
+	if provenance.Shell != "bash" || provenance.Run != "bash .github/scripts/verify-appimage-image-provenance.sh builder" ||
+		len(provenance.Env) != 1 || provenance.Env["GH_TOKEN"] != "${{ github.token }}" {
+		t.Fatal("builder provenance must verify the pinned builder with a step-scoped token")
+	}
+	steps := action.Runs.Steps
+	if len(steps) < 3 || steps[0].Name != "Assert prepared AppImage source" || steps[1].Name != provenance.Name ||
+		steps[2].Name != "Prepare verified AppImage build materials" || steps[2].If != "" {
+		t.Fatal("source checks and provenance must precede the default-success builder preparation")
+	}
+	for _, caller := range []struct{ file, job, retention string }{
+		{".github/workflows/build-appimage.yml", "build", "${{ inputs.publish_release }}"},
+		{".github/workflows/release.yml", "build-appimage", "${{ inputs.mode == 'stage' }}"},
+		{".github/workflows/pr-test-build-appimage.yml", "pr-test-build-appimage", "false"},
+		{".github/workflows/publish-appimage-builder.yml", "build", "false"},
+	} {
+		workflow := mustReadWorkflowDoc(t, caller.file)
+		job := mustJob(t, workflow, caller.job)
+		producer := mustHaveStepUsingPrefix(t, job, "./.github/actions/build-appimage")
+		if producer.With["retain-signing-input"] != caller.retention {
+			t.Fatalf("%s must request the expected carrier and provenance gate", caller.file)
+		}
+		if caller.retention != "false" &&
+			(!reflect.DeepEqual(job.Permissions, map[string]string{"contents": "read", "attestations": "read"}) ||
+				job.Environment != nil || producer.With["bootstrap-builder"] != nil || job.Env["GH_TOKEN"] != "") {
+			t.Fatalf("%s carrier producer requires only read access and the pinned builder", caller.file)
+		}
+	}
+}
+
 // These checks cover the shared production path and signing authority boundaries.
 func TestAppImageSharedBuildPreservesProductionStepsAndSigningBoundary(t *testing.T) {
 	action := mustReadCompositeActionDoc(t, ".github/actions/build-appimage/action.yml")

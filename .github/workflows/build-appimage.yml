@@ -79,6 +79,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      attestations: read
     outputs:
       source-sha: ${{ steps.source.outputs.source-sha }}
       version: ${{ steps.source.outputs.version }}
