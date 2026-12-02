@@ -170,6 +170,7 @@ class HkIntegrationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if finding is None else 1, result.stderr + result.stdout)
         steps = json.loads(result.stdout)["steps"]
         self.assertEqual([entry["name"] for entry in steps], [step])
+        self.assertFalse(steps[0].get("parse_warnings"), steps[0])
         diagnostics = steps[0].get("diagnostics", [])
         if finding is None:
             self.assertEqual(diagnostics, [])
