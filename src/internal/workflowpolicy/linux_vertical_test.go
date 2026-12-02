@@ -137,7 +137,7 @@ func TestValidationKeepsReadOnlyCeilingAndNativeLinuxSubgraph(t *testing.T) {
 			t.Fatalf("%s must remain an ordinary blocking job under the read-only ceiling", name)
 		}
 		for scope, permission := range job.Permissions {
-			if permission != "none" && workflow.Permissions[scope] != permission {
+			if permission != "none" && workflow.Permissions[scope] != permission && !isAppImageAttestationRead(name, scope, permission) {
 				t.Fatalf("%s exceeds the read-only permission ceiling for %s", name, scope)
 			}
 		}

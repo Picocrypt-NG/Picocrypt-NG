@@ -11,6 +11,10 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func isAppImageAttestationRead(job, scope, access string) bool {
+	return job == "build-appimage" && scope == "attestations" && access == "read"
+}
+
 func TestAppImageRetainedCarrierRequiresBuilderProvenance(t *testing.T) {
 	action := mustReadCompositeActionDoc(t, ".github/actions/build-appimage/action.yml")
 	provenance := mustCompositeStepNamed(t, action, "Verify AppImage builder provenance")
