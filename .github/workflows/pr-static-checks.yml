@@ -88,9 +88,9 @@ jobs:
 
     - name: Test tooling integration
       env:
-        MISE_ENABLE_TOOLS: go,golangci-lint,hk,jouet,jactionlint,shellcheck,ruff
+        MISE_ENABLE_TOOLS: go,golangci-lint,hk,jactionlint,shellcheck,ruff
       run: |
-        mise install go golangci-lint hk jouet
+        mise install go golangci-lint hk
         go_bin_dir="$(go env GOPATH)/bin"
         export PATH="$PATH:$go_bin_dir"
         mise run tooling:test
