@@ -35,7 +35,7 @@ class HkIntegrationTests(unittest.TestCase):
             "GOTOOLCHAIN": "local",
         }
         tools = tomllib.loads((ROOT / "mise.toml").read_text())["tools"]
-        for tool in ("go", "golangci-lint", "hk", "jouet", "jactionlint", "shellcheck", "ruff"):
+        for tool in ("go", "golangci-lint", "hk", "jactionlint", "shellcheck", "ruff"):
             self.env[f"MISE_{tool.upper().replace('-', '_')}_VERSION"] = tools[tool]
 
     def run_command(self, args, *, cwd=ROOT, input=None):
@@ -162,6 +162,28 @@ class HkIntegrationTests(unittest.TestCase):
         self.assertNotEqual(broken.returncode, 0, broken.stderr + broken.stdout)
         self.assertIn(".github/actions/check/action.yml", broken.stderr + broken.stdout)
 
+    def assert_hook_diagnostics(self, fixture, step, finding=None):
+        result = self.run_command(
+            ["hk", "run", "check", "--safe", "--step", step, "--all", "--format", "json"],
+            cwd=fixture,
+        )
+        self.assertEqual(result.returncode, 0 if finding is None else 1, result.stderr + result.stdout)
+        steps = json.loads(result.stdout)["steps"]
+        self.assertEqual([entry["name"] for entry in steps], [step])
+        diagnostics = steps[0].get("diagnostics", [])
+        if finding is None:
+            self.assertEqual(diagnostics, [])
+            return
+
+        path, line = finding
+        self.assertTrue(any(
+            diagnostic.get("path")
+            and (fixture / diagnostic["path"]).resolve() == (fixture / path).resolve()
+            and diagnostic.get("range", {}).get("start", {}).get("line") == line
+            and diagnostic.get("message")
+            for diagnostic in diagnostics
+        ), diagnostics)
+
     def test_real_analyzers_report_and_clear_go_and_workflow_findings(self):
         fixture = self.fixture()
         bad_go = fixture / "src/main.go"
@@ -172,31 +194,17 @@ class HkIntegrationTests(unittest.TestCase):
         workflow = fixture / ".github/workflows/check.yml"
         good_workflow = workflow.read_text()
         workflow.write_text(good_workflow.replace("branches: [main]", "branch: main"))
-        bad = self.run_command(["jouet", "--json", "diag", "check"], cwd=fixture)
-        self.assertEqual(bad.returncode, 1, bad.stderr + bad.stdout)
-        report = json.loads(bad.stdout)
-        raw = json.loads(Path(report["log_path"]).read_text())
-        for step in raw["steps"]:
-            self.assertFalse(step.get("parse_warnings"), step)
         for step, path, line in (
             ("go-lint", "src/main.go", 5),
             ("workflows", ".github/workflows/check.yml", 4),
         ):
             with self.subTest(step=step):
-                self.assertTrue(
-                    any(finding["source_step"] == step and finding["file"] == path
-                        and finding.get("line") == line and finding.get("message")
-                        for finding in report.get("findings", [])),
-                    report,
-                )
+                self.assert_hook_diagnostics(fixture, step, (path, line))
         bad_go.write_text("package fixture\n\nfunc Value() int { return tagged() }\n")
         workflow.write_text(good_workflow)
-        clean = self.run_command(["jouet", "--json", "diag", "check"], cwd=fixture)
-        self.assertEqual(clean.returncode, 0, clean.stderr + clean.stdout)
-        report = json.loads(clean.stdout)
-        self.assertEqual(report["status"], "clean")
-        for step in json.loads(Path(report["log_path"]).read_text())["steps"]:
-            self.assertFalse(step.get("parse_warnings"), step)
+        for step in ("go-lint", "workflows"):
+            with self.subTest(step=step):
+                self.assert_hook_diagnostics(fixture, step)
 
     def test_tooling_static_analysis_uses_linux_target_on_other_hosts(self):
         fixture = self.fixture()
@@ -240,24 +248,9 @@ class HkIntegrationTests(unittest.TestCase):
             'package main\n\nimport "fmt"\n\n'
             'func main() { fmt.Printf("%d", "wrong") }\n'
         )
-        bad = self.run_command(["jouet", "--json", "diag", "check"], cwd=fixture)
-        self.assertEqual(bad.returncode, 1, bad.stderr + bad.stdout)
-        report = json.loads(bad.stdout)
-        for step in json.loads(Path(report["log_path"]).read_text())["steps"]:
-            self.assertFalse(step.get("parse_warnings"), step)
-        self.assertTrue(any(
-            finding["source_step"] == "tooling-lint"
-            and finding["file"] == ".github/scripts/production-kdf.go"
-            and finding.get("line") == 5 and finding.get("message")
-            for finding in report.get("findings", [])
-        ), report)
+        self.assert_hook_diagnostics(fixture, "tooling-lint", (".github/scripts/production-kdf.go", 5))
         source.write_text("package main\n\nfunc main() {}\n")
-        clean = self.run_command(["jouet", "--json", "diag", "check"], cwd=fixture)
-        self.assertEqual(clean.returncode, 0, clean.stderr + clean.stdout)
-        report = json.loads(clean.stdout)
-        self.assertEqual(report["status"], "clean")
-        for step in json.loads(Path(report["log_path"]).read_text())["steps"]:
-            self.assertFalse(step.get("parse_warnings"), step)
+        self.assert_hook_diagnostics(fixture, "tooling-lint")
 
     def test_failing_commit_check_preserves_worktree_index_and_stash(self):
         fixture = self.fixture()
