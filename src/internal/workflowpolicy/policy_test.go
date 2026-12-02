@@ -69,10 +69,11 @@ func TestStaticChecksWorkflowEnforcesToolingIntegration(t *testing.T) {
 	if step.If != "" || (step.ContinueOnError != nil && step.ContinueOnError != false) {
 		t.Fatal("tooling integration must run unconditionally and propagate failures")
 	}
-	if step.Env["MISE_ENABLE_TOOLS"] != "go,golangci-lint,hk,jouet,jactionlint,shellcheck,ruff" {
+	if step.Env["MISE_ENABLE_TOOLS"] != "go,golangci-lint,hk,jactionlint,shellcheck,ruff" {
 		t.Fatalf("tooling installation scope = %q", step.Env["MISE_ENABLE_TOOLS"])
 	}
-	mustContain(t, step.Run, "mise install go golangci-lint hk jouet")
+	mustContain(t, step.Run, "mise install go golangci-lint hk\n")
+	mustNotContain(t, step.Run, "jouet")
 	mustContain(t, step.Run, "mise run tooling:test")
 	mustNotContain(t, step.Run, "|| true")
 }
