@@ -50,30 +50,17 @@ func mustReadFile(t *testing.T, relPath string) []byte {
 	return data
 }
 
-// TestActiveReleaseMetadataVersions is a version-desync tripwire: every distribution
-// artifact's version field must equal the canonical root VERSION file. Expectations
-// are DERIVED from VERSION (like the sibling TestMetainfoCurrentReleaseMatchesVersion)
-// — NOT hardcoded — so a release bump edits VERSION + the artifacts and this test
-// needs no per-release edit. Mutation caught: any single artifact (FyneApp.toml,
-// snapcraft.yaml, versioninfo.rc numeric or string fields) drifting from root VERSION.
-// The numeric Windows form is the dotted version with each component as a regex token,
-// so "2.16" -> "2,16,0,0"; regexes are built with regexp.QuoteMeta on the derived
-// values so the dots/commas can never be mistaken for regex metacharacters.
+// TestActiveReleaseMetadataVersions checks that package metadata matches VERSION.
+// Windows uses four numeric components, with missing components padded with zero.
 func TestActiveReleaseMetadataVersions(t *testing.T) {
 	want := strings.TrimSpace(string(mustReadFile(t, "VERSION")))
 
-	// Well-formedness: the derived expectation must be a dotted M.N version. If VERSION
-	// is malformed the derived numeric form below would be garbage, so guard up front.
-	if !regexp.MustCompile(`^\d+\.\d+$`).MatchString(want) {
-		t.Fatalf("root VERSION = %q is not well-formed (want ^\\d+\\.\\d+$)", want)
+	if !regexp.MustCompile(`^\d+\.\d+(\.\d+)?$`).MatchString(want) {
+		t.Fatalf("root VERSION = %q, want M.N or M.N.P", want)
 	}
 
-	// Numeric Windows form: "2.16" -> "2,16,0,0".
 	parts := strings.Split(want, ".")
-	if len(parts) != 2 {
-		t.Fatalf("root VERSION = %q did not split into exactly 2 parts", want)
-	}
-	wantNumeric := parts[0] + "," + parts[1] + ",0,0"
+	wantNumeric := strings.Join(parts, ",") + strings.Repeat(",0", 4-len(parts))
 
 	t.Run("fyne_details_version", func(t *testing.T) {
 		var app struct {

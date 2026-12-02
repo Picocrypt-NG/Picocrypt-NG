@@ -185,10 +185,8 @@ SignPath Foundation production certificate against this SHA-256 fingerprint:
 E4ED1CAE2D8E8F94C13BD7805E2F8BB54D690BEA7133CECC1979CC6A60207D5B
 ```
 
-This describes the configured production pipeline. The latest published release,
-[2.18](https://github.com/Picocrypt-NG/Picocrypt-NG/releases/tag/2.18), predates
-this Authenticode requirement. Neither 2.19 nor the current 3.0 development
-version has been published.
+Windows downloads from [2.18](https://github.com/Picocrypt-NG/Picocrypt-NG/releases/tag/2.18)
+predate this Authenticode requirement.
 
 For an executable produced by this pipeline, verify it in PowerShell:
 

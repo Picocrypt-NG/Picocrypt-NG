@@ -1,4 +1,4 @@
-// Picocrypt NG v3.0
+// Picocrypt NG v3.0.1
 // Copyright (c) Picocrypt NG developers
 // Released under GPL-3.0-only
 // https://github.com/Picocrypt-NG/Picocrypt-NG
@@ -22,8 +22,7 @@ package main
 import "Picocrypt-NG/internal/processsecurity"
 
 // version is the application version displayed in About and CLI version output.
-// Format: "vMAJOR.MINOR" (e.g., "v3.0")
-const version = "v3.0"
+const version = "v3.0.1"
 
 func main() {
 	run(processsecurity.RestrictDumps())
