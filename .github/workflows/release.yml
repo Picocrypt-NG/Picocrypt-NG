@@ -147,6 +147,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      attestations: read
     outputs:
       artifact-id: ${{ steps.build.outputs.artifact-id }}
       artifact-digest: ${{ steps.build.outputs.artifact-digest }}

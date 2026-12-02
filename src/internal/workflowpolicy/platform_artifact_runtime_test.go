@@ -52,6 +52,7 @@ func TestPlatformArtifactConsumerBindsFourteenPrimariesAndRejectsSubstitution(t 
 		{defect: "single AppImage with bound carrier"},
 		{"AppImage missing build materials", "payload", false},
 		{"AppImage wrong build-tool lock", "payload", false},
+		{"AppImage wrong builder image digest", "payload", false},
 		{"AppImage malformed carrier hash", "payload", false},
 		{"non-AppImage carrier hash", "payload", false},
 		{defect: "single Snap"},
@@ -160,7 +161,7 @@ cat "$FIXTURE_DIR/${4##*/}.json"
 				}
 				target := "build-windows.yml"
 				switch tc.defect {
-				case "single AppImage with bound carrier", "AppImage missing build materials", "AppImage wrong build-tool lock", "AppImage malformed carrier hash":
+				case "single AppImage with bound carrier", "AppImage missing build materials", "AppImage wrong build-tool lock", "AppImage wrong builder image digest", "AppImage malformed carrier hash":
 					target = "build-appimage.yml"
 				case "macOS missing build materials", "macOS wrong build materials":
 					target = "build-macos.yml"
@@ -214,6 +215,9 @@ cat "$FIXTURE_DIR/${4##*/}.json"
 				delete(targetManifest, "materials")
 			case "AppImage wrong build-tool lock":
 				targetManifest["materials"].(map[string]any)["appimage_build_tools_sha256"] = strings.Repeat("f", 64)
+			case "AppImage wrong builder image digest":
+				images := targetManifest["materials"].(map[string]any)["appimage_images"].(map[string]any)
+				images["builder"].(map[string]any)["reference"] = "ghcr.io/picocrypt-ng/appimage-builder@sha256:" + strings.Repeat("f", 64)
 			case "single AppImage with bound carrier", "non-AppImage carrier hash":
 				targetManifest["signing_input_sha256"] = strings.Repeat("b", 64)
 			case "AppImage malformed carrier hash":

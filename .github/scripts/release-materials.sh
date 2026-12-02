@@ -33,14 +33,25 @@ case "$1:$2" in
         fi
         ;;
     build-appimage.yml:amd64)
-        lock=.github/toolchains/appimage-release/manifest.json
         platform=linux-amd64
-        packages=$(digest .github/toolchains/appimage-release/os-packages-amd64.lock)
         appimage_build_tools=$(digest .github/toolchains/appimage-build.json)
-        dockerfile=$(digest .github/toolchains/linux-release/Dockerfile)
-        extra=$(jq -ce --arg packages_sha256 "$packages" --arg appimage_build_tools_sha256 "$appimage_build_tools" \
-            --arg dockerfile_sha256 "$dockerfile" \
-            '{base_image,snapshot} + {$packages_sha256,$appimage_build_tools_sha256,$dockerfile_sha256}' "$lock")
+        case "${3:-pinned}" in
+            pinned)
+                lock=.github/toolchains/appimage-images.json
+                images=$(bash .github/scripts/read-appimage-image-pins.sh)
+                extra=$(jq -ce --arg appimage_build_tools_sha256 "$appimage_build_tools" \
+                    '{appimage_images:.,$appimage_build_tools_sha256}' <<< "$images")
+                ;;
+            bootstrap)
+                lock=.github/toolchains/appimage-release/manifest.json
+                packages=$(digest .github/toolchains/appimage-release/os-packages-amd64.lock)
+                dockerfile=$(digest .github/toolchains/linux-release/Dockerfile)
+                extra=$(jq -ce --arg packages_sha256 "$packages" --arg appimage_build_tools_sha256 "$appimage_build_tools" \
+                    --arg dockerfile_sha256 "$dockerfile" \
+                    '{base_image,snapshot} + {$packages_sha256,$appimage_build_tools_sha256,$dockerfile_sha256}' "$lock")
+                ;;
+            *) printf 'Invalid AppImage materials mode\n' >&2; exit 1 ;;
+        esac
         ;;
     build-snapcraft.yml:amd64)
         lock=.github/toolchains/snap-release/manifest.json

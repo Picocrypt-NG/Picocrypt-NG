@@ -11,14 +11,66 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func isAppImageAttestationRead(job, scope, access string) bool {
+	return job == "build-appimage" && scope == "attestations" && access == "read"
+}
+
+func TestAppImageRetainedCarrierRequiresBuilderProvenance(t *testing.T) {
+	action := mustReadCompositeActionDoc(t, ".github/actions/build-appimage/action.yml")
+	provenance := mustCompositeStepNamed(t, action, "Verify AppImage builder provenance")
+	if provenance.If != "${{ inputs.retain-signing-input == 'true' }}" ||
+		(provenance.ContinueOnError != nil && provenance.ContinueOnError != false) {
+		t.Fatal("builder provenance must block signing-input production on failure and skip unsigned validation")
+	}
+	if provenance.Shell != "bash" || provenance.Run != "bash .github/scripts/verify-appimage-image-provenance.sh builder" ||
+		len(provenance.Env) != 1 || provenance.Env["GH_TOKEN"] != "${{ github.token }}" {
+		t.Fatal("builder provenance must verify the pinned builder with a step-scoped token")
+	}
+	steps := action.Runs.Steps
+	if len(steps) < 3 || steps[0].Name != "Assert prepared AppImage source" || steps[1].Name != provenance.Name ||
+		steps[2].Name != "Prepare verified AppImage build materials" || steps[2].If != "" {
+		t.Fatal("source checks and provenance must precede the default-success builder preparation")
+	}
+	for _, caller := range []struct{ file, job, retention string }{
+		{".github/workflows/build-appimage.yml", "build", "${{ inputs.publish_release }}"},
+		{".github/workflows/release.yml", "build-appimage", "${{ inputs.mode == 'stage' }}"},
+		{".github/workflows/pr-test-build-appimage.yml", "pr-test-build-appimage", "false"},
+		{".github/workflows/publish-appimage-builder.yml", "build", "false"},
+	} {
+		workflow := mustReadWorkflowDoc(t, caller.file)
+		job := mustJob(t, workflow, caller.job)
+		producer := mustHaveStepUsingPrefix(t, job, "./.github/actions/build-appimage")
+		if producer.With["retain-signing-input"] != caller.retention {
+			t.Fatalf("%s must request the expected carrier and provenance gate", caller.file)
+		}
+		if caller.retention != "false" &&
+			(!reflect.DeepEqual(job.Permissions, map[string]string{"contents": "read", "attestations": "read"}) ||
+				job.Environment != nil || producer.With["bootstrap-builder"] != nil || job.Env["GH_TOKEN"] != "") {
+			t.Fatalf("%s carrier producer requires only read access and the pinned builder", caller.file)
+		}
+	}
+}
+
 // These checks cover the shared production path and signing authority boundaries.
 func TestAppImageSharedBuildPreservesProductionStepsAndSigningBoundary(t *testing.T) {
 	action := mustReadCompositeActionDoc(t, ".github/actions/build-appimage/action.yml")
 	prepare := mustCompositeStepNamed(t, action, "Prepare verified AppImage build materials")
 	mustContainInOrder(t, prepare.Run,
 		`bash .github/scripts/prepare-release-go.sh linux-amd64 "$work"`,
-		`bash .github/scripts/prepare-appimage-release.sh "$work"`,
+		`bash .github/scripts/prepare-appimage-release.sh "$work" "$BUILDER_MODE"`,
 	)
+	record := mustCompositeStepNamed(t, action, "Record AppImage payload manifest")
+	const approvedMode = "${{ steps.source.outputs.builder-mode }}"
+	if prepare.Env["BUILDER_MODE"] != approvedMode || record.Env["BUILDER_MODE"] != approvedMode {
+		t.Fatal("builder preparation and payload metadata must use the same validated mode")
+	}
+	mustContain(t, record.Run, `release-materials.sh build-appimage.yml amd64 "$BUILDER_MODE"`)
+	verifier := mustCompositeStepNamed(t, action, "Test pinned AppImage verifier")
+	sourceTests := mustCompositeStepNamed(t, action, "Test AppImage signature verifier with public fixtures")
+	if verifier.If != "${{ inputs.test-verifier-from-source == 'false' }}" || sourceTests.If != "${{ inputs.test-verifier-from-source == 'true' }}" {
+		t.Fatal("pinned verifier tests must be independent of builder bootstrap")
+	}
+	mustContainInOrder(t, verifier.Run, `pull-appimage-image.sh verifier`, `--test-image "$image"`)
 	for _, name := range []string{"Build GUI", "Build AppImage"} {
 		step := mustCompositeStepNamed(t, action, name)
 		if step.Shell != "bash .github/scripts/run-appimage-release-build.sh {0}" || step.If != "" ||
@@ -43,7 +95,7 @@ func TestAppImageSharedBuildPreservesProductionStepsAndSigningBoundary(t *testin
 		names []string
 		want  string
 	}{
-		{"sign", []string{"Check and extract signing input", "Download locked AppImage signing tools", "Build AppImage signing image before loading secrets", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage"}, "3e3f41a2cddd2ca6f125debc17b5d73e80557fe0b468626533d2721d55bb934c"},
+		{"sign", []string{"Check and extract signing input", "Verify AppImage signing image provenance", "Pull pinned AppImage signing and verification images", "Build signed AppImage", "Verify AppImage signature", "Smoke test AppImage"}, "daffd5083b51919de257a4426efb96d9e1061b1e76a0d2f728d0322fc70aca9f"},
 		{"release", []string{"Get version tag", "Sign and attest artifacts", "Generate release notes", "Stage release assets"}, "9ef0b33106724f81330a6791c46dfbc2b2b6b8db2eaf3fa1cbb8e6dea86cc813"},
 	} {
 		var selected []map[string]any

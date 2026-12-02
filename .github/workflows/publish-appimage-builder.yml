@@ -76,6 +76,8 @@ jobs:
         uses: ./.github/actions/build-appimage
         with:
           retain-signing-input: "false"
+          bootstrap-builder: "true"
+          test-verifier-from-source: "true"
           source-sha: ${{ github.sha }}
           version: ${{ steps.source.outputs.version }}
           manifest-digest: ${{ steps.source.outputs.manifest }}

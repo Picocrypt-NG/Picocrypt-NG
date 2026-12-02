@@ -62,8 +62,9 @@ func TestAppImageBuilderImagePublicationRequiresExplicitTrustedDispatch(t *testi
 	mustContain(t, source.Run, `test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"`)
 	smoke := mustStepNamed(t, build, "Build and smoke-test unsigned AppImage")
 	mustContain(t, smoke.If, "inputs.image_kind == 'builder'")
-	if smoke.Uses != "./.github/actions/build-appimage" || smoke.With["retain-signing-input"] != "false" {
-		t.Fatal("builder image must pass the normal unsigned AppImage path")
+	if smoke.Uses != "./.github/actions/build-appimage" || smoke.With["retain-signing-input"] != "false" ||
+		smoke.With["bootstrap-builder"] != "true" {
+		t.Fatal("publication must smoke-test a freshly built builder without a signing carrier")
 	}
 	verifier := mustStepNamed(t, build, "Build locked verifier image")
 	mustContain(t, verifier.If, "inputs.image_kind == 'verifier'")

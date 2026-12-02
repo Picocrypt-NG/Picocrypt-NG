@@ -3,6 +3,7 @@
 package workflowpolicy
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -84,6 +85,69 @@ func TestLinuxReleaseMaterialsRejectsSymlinkedNativePackageLock(t *testing.T) {
 	}
 }
 
+func TestAppImageReleaseMaterialsRemainStableDuringRecipeRefresh(t *testing.T) {
+	const script = ".github/scripts/release-materials.sh"
+	const packageLock = ".github/toolchains/appimage-release/os-packages-amd64.lock"
+	dir := t.TempDir()
+	for _, path := range []string{
+		script,
+		".github/scripts/read-appimage-image-pins.sh",
+		".github/toolchains/appimage-images.json",
+		".github/toolchains/appimage-build.json",
+		".github/toolchains/appimage-release/manifest.json",
+		".github/toolchains/linux-release/Dockerfile",
+		".github/toolchains/release-go.json",
+		packageLock,
+		"src/go.mod",
+		"src/go.sum",
+	} {
+		target := filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte(mustReadRepoFile(t, path)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(mode string) []byte {
+		t.Helper()
+		out, err := exec.Command("bash", filepath.Join(dir, script), "build-appimage.yml", "amd64", mode).CombinedOutput()
+		if err != nil {
+			t.Fatalf("release materials (%s): %v: %s", mode, err, out)
+		}
+		return out
+	}
+	pinned := run("pinned")
+	var actual map[string]any
+	if err := json.Unmarshal(pinned, &actual); err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(releaseMaterialsFixture(t, "build-appimage.yml", "amd64"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(actual)
+	if err != nil || !bytes.Equal(want, got) {
+		t.Fatalf("pinned release materials = %s, want %s: %v", got, want, err)
+	}
+
+	newRecipe := []byte("proposed Ubuntu package update\n")
+	if err := os.WriteFile(filepath.Join(dir, packageLock), newRecipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if after := run("pinned"); !bytes.Equal(pinned, after) {
+		t.Fatal("changing the candidate recipe altered the active image materials")
+	}
+	var candidate map[string]any
+	if err := json.Unmarshal(run("bootstrap"), &candidate); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := candidate["appimage_images"]; exists ||
+		candidate["packages_sha256"] != fmt.Sprintf("%x", sha256.Sum256(newRecipe)) {
+		t.Fatalf("source-built payload must record its own package lock, got %v", candidate)
+	}
+}
+
 func releaseMaterialsFixture(t *testing.T, owner, arch string) map[string]any {
 	t.Helper()
 	hash := func(path string) string {
@@ -102,21 +166,15 @@ func releaseMaterialsFixture(t *testing.T, owner, arch string) map[string]any {
 	}
 	switch owner {
 	case "build-appimage.yml":
-		const lock = ".github/toolchains/appimage-release/manifest.json"
-		var appImage struct {
-			BaseImage string `json:"base_image"`
-			Snapshot  string `json:"snapshot"`
-		}
-		if err := json.Unmarshal([]byte(mustReadRepoFile(t, lock)), &appImage); err != nil {
+		const lock = ".github/toolchains/appimage-images.json"
+		var images map[string]any
+		if err := json.Unmarshal([]byte(mustReadRepoFile(t, lock)), &images); err != nil {
 			t.Fatal(err)
 		}
-		result["base_image"] = appImage.BaseImage
-		result["snapshot"] = appImage.Snapshot
+		result["appimage_images"] = images
 		result["go_sha256"] = goRelease.Archives["linux-amd64"]
 		result["toolchain_lock_sha256"] = hash(lock)
-		result["packages_sha256"] = hash(".github/toolchains/appimage-release/os-packages-amd64.lock")
 		result["appimage_build_tools_sha256"] = hash(".github/toolchains/appimage-build.json")
-		result["dockerfile_sha256"] = hash(".github/toolchains/linux-release/Dockerfile")
 	case "build-android.yml":
 		const lock = ".github/toolchains/android-release.json"
 		var android struct {

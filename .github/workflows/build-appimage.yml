@@ -79,6 +79,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      attestations: read
     outputs:
       source-sha: ${{ steps.source.outputs.source-sha }}
       version: ${{ steps.source.outputs.version }}
@@ -205,44 +206,16 @@ jobs:
         esac
         printf 'state=%s\nstaged=%s\nreused=%s\n' "$state" "$staged" "$reused" >> "$GITHUB_OUTPUT"
 
-  prepare-signing-tools:
+  sign:
     needs: [build, inspect]
     if: ${{ always() && !cancelled() && ((github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref) && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release && needs.build.result == 'success') || (! (github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref)) && needs.inspect.result == 'success' && needs.inspect.outputs.state != 'complete')) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    outputs:
-      artifact-id: ${{ steps.upload-tools.outputs.artifact-id }}
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        ref: ${{ github.sha }}
-        persist-credentials: false
-
-    - name: Fetch digest-locked AppImage signing tools
-      run: bash .github/scripts/prepare-appimage-signer.sh fetch "$RUNNER_TEMP/appimage-signing-bundle"
-
-    - name: Upload locked AppImage signing tools
-      id: upload-tools
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: appimage-signing-tools-attempt-${{ github.run_attempt }}
-        path: ${{ runner.temp }}/appimage-signing-bundle/
-        if-no-files-found: error
-        compression-level: 0
-        retention-days: 7
-        overwrite: false
-
-  sign:
-    needs: [build, inspect, prepare-signing-tools]
-    if: ${{ always() && !cancelled() && needs.prepare-signing-tools.result == 'success' && ((github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref) && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release && needs.build.result == 'success') || (! (github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref)) && needs.inspect.result == 'success' && needs.inspect.outputs.state != 'complete')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     environment: release
     permissions:
       contents: read
       actions: read
+      attestations: read
     concurrency:
       group: ${{ github.repository }}-release-publication
       queue: max
@@ -378,22 +351,24 @@ jobs:
         cd ..
         python3 .github/scripts/extract-appimage-appdir.py signing-input/AppDir.tar signing-work
 
-    - name: Download locked AppImage signing tools
+    - name: Verify AppImage signing image provenance
       if: ${{ (github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref)) || steps.inventory.outputs.state == 'missing' }}
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        artifact-ids: ${{ needs.prepare-signing-tools.outputs.artifact-id }}
-        path: ${{ runner.temp }}/appimage-signing-bundle
-        digest-mismatch: error
-        merge-multiple: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash .github/scripts/verify-appimage-image-provenance.sh signer verifier
 
-    - name: Build AppImage signing image before loading secrets
+    - name: Pull pinned AppImage signing and verification images
       if: ${{ (github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref)) || steps.inventory.outputs.state == 'missing' }}
+      shell: bash
       run: |
         set -euo pipefail
-        work="$RUNNER_TEMP/appimage-signing-tools"
-        bash .github/scripts/prepare-appimage-signer.sh build "$RUNNER_TEMP/appimage-signing-bundle" "$work"
-        printf 'APPIMAGE_SIGNER_IMAGE=%s\n' "$(<"$work/image.id")" >> "$GITHUB_ENV"
+        signer=$(bash .github/scripts/pull-appimage-image.sh signer)
+        verifier=$(bash .github/scripts/pull-appimage-image.sh verifier)
+        {
+          printf 'APPIMAGE_SIGNER_IMAGE=%s\n' "$signer"
+          printf 'APPIMAGE_VERIFIER_IMAGE=%s\n' "$verifier"
+        } >> "$GITHUB_ENV"
 
     - name: Build signed AppImage
       if: ${{ (github.workflow_ref == format('{0}/.github/workflows/build-appimage.yml@{1}', github.repository, github.ref)) || steps.inventory.outputs.state == 'missing' }}
@@ -413,7 +388,7 @@ jobs:
       run: |
         VERSION=$(cat VERSION)
         APP="signed-appimage/Picocrypt-NG-${VERSION}-x86_64.AppImage"
-        bash .github/scripts/verify-appimage.sh "$APP"
+        bash .github/scripts/run-appimage-verifier.sh "$APPIMAGE_VERIFIER_IMAGE" "$APP"
         bash .github/scripts/verify-appimage-zsync.sh "$APPIMAGE_SIGNER_IMAGE" "$APP"
         mv -- "$APP" "$APP.zsync" .
 

@@ -25,9 +25,10 @@ func TestAppImagePayloadManifestRejectsIncompleteOrSubstitutedPair(t *testing.T)
 	digest := fmt.Sprintf("%x", sha256.Sum256(canonical))
 	source := strings.Repeat("1", 40)
 	const image = "Picocrypt-NG-2.19-x86_64.AppImage"
-	const materialJSON = `{"profile":"pinned-fixture"}`
+	const pinnedMaterials = `{"profile":"pinned-fixture"}`
+	const bootstrapMaterials = `{"profile":"bootstrap-fixture"}`
 	for _, defect := range []string{
-		"none", "retained carrier", "missing materials", "wrong materials", "missing carrier hash",
+		"none", "bootstrap", "wrong bootstrap materials", "retained carrier", "missing materials", "wrong materials", "missing carrier hash",
 		"missing index", "symlink", "unexpected file",
 	} {
 		t.Run(defect, func(t *testing.T) {
@@ -43,10 +44,17 @@ func TestAppImagePayloadManifestRejectsIncompleteOrSubstitutedPair(t *testing.T)
 			if err := os.MkdirAll(filepath.Dir(materialsPath), 0o700); err != nil {
 				t.Fatal(err)
 			}
+			mode, materialJSON := "pinned", pinnedMaterials
+			if defect == "bootstrap" || defect == "wrong bootstrap materials" {
+				mode, materialJSON = "bootstrap", bootstrapMaterials
+			}
 			if defect != "missing materials" {
 				observed := materialJSON
 				if defect == "wrong materials" {
 					observed = `{"profile":"substituted-fixture"}`
+				}
+				if defect == "wrong bootstrap materials" {
+					observed = pinnedMaterials
 				}
 				if err := os.WriteFile(materialsPath, []byte(observed), 0o600); err != nil {
 					t.Fatal(err)
@@ -56,7 +64,7 @@ func TestAppImagePayloadManifestRejectsIncompleteOrSubstitutedPair(t *testing.T)
 			if err := os.MkdirAll(filepath.Dir(lockReader), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(lockReader, []byte("test \"$*\" = 'build-appimage.yml amd64' && printf '%s\\n' '"+materialJSON+"'\n"), 0o600); err != nil {
+			if err := os.WriteFile(lockReader, []byte("test \"$*\" = 'build-appimage.yml amd64 "+mode+"' && printf '%s\\n' '"+materialJSON+"'\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			out := filepath.Join(dir, "out")
@@ -96,10 +104,10 @@ func TestAppImagePayloadManifestRejectsIncompleteOrSubstitutedPair(t *testing.T)
 			command.Env = append(os.Environ(), "SOURCE_SHA="+source, "SOURCE_VERSION=2.19",
 				"CANONICAL_MANIFEST_SHA256="+digest, "GITHUB_REPOSITORY=Picocrypt-NG/Picocrypt-NG",
 				"GITHUB_RUN_ID=local-fixture", "GITHUB_RUN_ATTEMPT=1", "RUNNER_TEMP="+dir,
-				fmt.Sprintf("RETAIN_SIGNING_INPUT=%t", retain), "SIGNING_INPUT_SHA256="+carrierHash)
+				fmt.Sprintf("RETAIN_SIGNING_INPUT=%t", retain), "BUILDER_MODE="+mode, "SIGNING_INPUT_SHA256="+carrierHash)
 			output, err := command.CombinedOutput()
 			manifest := filepath.Join(out, "payload-manifest.json")
-			if defect != "none" && defect != "retained carrier" {
+			if defect != "none" && defect != "bootstrap" && defect != "retained carrier" {
 				if err == nil {
 					t.Fatalf("%s must prevent manifest publication: %s", defect, output)
 				}
@@ -123,7 +131,7 @@ func TestAppImagePayloadManifestRejectsIncompleteOrSubstitutedPair(t *testing.T)
 				"schema_version": float64(1), "repository": "Picocrypt-NG/Picocrypt-NG",
 				"source_sha": source, "version": "2.19", "canonical_manifest_sha256": digest,
 				"owner_workflow": "build-appimage.yml", "arch": "amd64", "run_id": "local-fixture",
-				"run_attempt": "1", "files": files, "materials": map[string]any{"profile": "pinned-fixture"},
+				"run_attempt": "1", "files": files, "materials": map[string]any{"profile": mode + "-fixture"},
 			}
 			if retain {
 				want["signing_input_sha256"] = carrierHash

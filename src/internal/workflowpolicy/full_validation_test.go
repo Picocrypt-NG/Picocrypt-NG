@@ -101,7 +101,8 @@ func TestFullValidationCoordinatorKeepsValidationReadOnlyAndProductionExplicit(t
 			permissions = job.Permissions
 		}
 		for _, permission := range []string{"id-token", "attestations", "packages"} {
-			if permissions[permission] != "" && permissions[permission] != "none" {
+			access := permissions[permission]
+			if access != "" && access != "none" && !isAppImageAttestationRead(name, permission, access) {
 				t.Fatalf("coordinator job %s has %s authority", name, permission)
 			}
 		}

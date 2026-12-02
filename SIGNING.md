@@ -144,14 +144,15 @@ The default `build-appimage` dispatch (`publish_release=false`) builds and smoke
 tests unsigned packaging, then uploads a `validate-appimage-amd64` workflow
 artifact. This path has no release environment, production GPG key, keyless
 signing, or release publication. Public, independently signed fixtures exercise
-the verifier without private signing keys.
+signature acceptance, rejection, and the isolated runtime on the pinned verifier.
 
 With `publish_release=true` on `main`, the build hands its AppDir to a separate
 job through an immutable same-run artifact ID and checked archive SHA-256.
-The archive is safely extracted before the release GPG key is imported. A
-separate job prepares the signing dependencies without credentials. The
-signing job checks their repository-pinned hashes and imports the key only
-inside a network-disabled container with a temporary in-memory GPG home.
+The signing job verifies and extracts the archive. It checks the publisher
+attestations for the signer and verifier, then pulls the exact digests in
+`.github/toolchains/appimage-images.json`.
+The isolated signing step imports the key inside a network-disabled container
+with a temporary in-memory GPG home.
 Production signing selects the full expected fingerprint from the verifier
 manifest, rather than the first key in the keyring. The signing key is removed
 before signature verification and payload smoke testing. External cryptographic

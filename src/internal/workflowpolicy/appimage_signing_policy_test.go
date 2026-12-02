@@ -2,6 +2,9 @@ package workflowpolicy
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -17,7 +20,7 @@ func TestAppImageLockUpdatePRUsesUnsignedSharedProducer(t *testing.T) {
 	if !ok {
 		t.Fatal("AppImage PR validation must cover the dependency-lock paths")
 	}
-	for _, want := range []string{".github/toolchains/appimage-release/**", ".github/toolchains/appimage-build.json", ".github/toolchains/release-go.json"} {
+	for _, want := range []string{".github/toolchains/appimage-release/**", ".github/toolchains/appimage-build.json", ".github/toolchains/appimage-images.json", ".github/toolchains/release-go.json"} {
 		found := false
 		for _, actual := range paths {
 			if actual == want {
@@ -32,9 +35,98 @@ func TestAppImageLockUpdatePRUsesUnsignedSharedProducer(t *testing.T) {
 	job := mustJob(t, workflow, "pr-test-build-appimage")
 	producer := mustHaveStepUsingPrefix(t, job, "./.github/actions/build-appimage")
 	if len(workflow.Permissions) != 1 || workflow.Permissions["contents"] != "read" ||
-		job.Environment != nil || len(job.Permissions) != 0 ||
+		job.Environment != nil || len(job.Permissions) != 2 ||
+		job.Permissions["contents"] != "read" || job.Permissions["attestations"] != "read" ||
 		producer.With["retain-signing-input"] != "false" || producer.With["source-sha"] != "${{ steps.source.outputs.source-sha }}" {
 		t.Fatal("lock update validation must build the exact PR checkout without signing authority")
+	}
+	checkout := mustHaveStepUsingPrefix(t, job, "actions/checkout@")
+	if checkout.With["ref"] != "${{ github.sha }}" || checkout.With["fetch-depth"] != 2 || checkout.With["persist-credentials"] != false {
+		t.Fatal("recipe change detection must compare the exact checkout and its first parent without persisted credentials")
+	}
+	if producer.With["bootstrap-builder"] != "${{ steps.toolchain.outputs.bootstrap-builder }}" ||
+		producer.With["test-verifier-from-source"] != "${{ steps.toolchain.outputs.test-verifier-from-source }}" {
+		t.Fatal("source validation must be selected independently by recipe changes")
+	}
+	provenance := mustStepNamed(t, job, "Verify AppImage image provenance")
+	if provenance.If != "${{ steps.toolchain.outputs.pins-changed == 'true' }}" ||
+		provenance.Run != "bash .github/scripts/verify-appimage-image-provenance.sh" ||
+		provenance.Env["GH_TOKEN"] != "${{ github.token }}" || job.Env["GH_TOKEN"] != "" {
+		t.Fatal("pin changes must verify provenance with a step-scoped read token")
+	}
+}
+
+func TestAppImagePRClassifiesToolchainChangesAgainstMergeParent(t *testing.T) {
+	job := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-appimage.yml"), "pr-test-build-appimage")
+	step := mustStepNamed(t, job, "Detect AppImage toolchain changes")
+	for _, candidate := range []struct {
+		path, builder, verifier, pins string
+	}{
+		{"src/example.go", "false", "false", "false"},
+		{".github/toolchains/appimage-release/os-packages-amd64.lock", "true", "false", "false"},
+		{".github/toolchains/appimage-verifier/os-packages.lock.json", "false", "true", "false"},
+		{".github/scripts/download-appimage-deb.sh", "true", "true", "false"},
+		{".github/toolchains/appimage-images.json", "false", "false", "true"},
+		{".github/scripts/read-appimage-image-pins.sh", "false", "false", "true"},
+		{".github/scripts/verify-appimage-image-provenance.sh", "false", "false", "true"},
+	} {
+		t.Run(candidate.path, func(t *testing.T) {
+			dir := t.TempDir()
+			git := func(args ...string) string {
+				t.Helper()
+				cmd := exec.Command("git", append([]string{"-c", "user.name=AppImage fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+				result, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("fixture git %v: %v: %s", args, err, result)
+				}
+				return strings.TrimSpace(string(result))
+			}
+			git("init", "-q", "-b", "main")
+			git("commit", "-q", "--allow-empty", "-m", "base fixture")
+			git("switch", "-qc", "candidate")
+			path := filepath.Join(dir, candidate.path)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("candidate fixture"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			git("add", "--", candidate.path)
+			git("commit", "-qm", "candidate fixture")
+			git("switch", "-q", "main")
+			git("merge", "-q", "--no-ff", "--no-edit", "candidate")
+			source := git("rev-parse", "HEAD")
+			for _, valid := range []bool{true, false} {
+				outputPath := filepath.Join(dir, "valid-output")
+				if !valid {
+					tree := git("rev-parse", "HEAD^{tree}")
+					if err := os.Remove(filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
+						t.Fatal(err)
+					}
+					outputPath = filepath.Join(dir, "invalid-output")
+				}
+				cmd := exec.Command("bash", "-euo", "pipefail", "-c", step.Run)
+				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "GITHUB_SHA="+source, "GITHUB_OUTPUT="+outputPath)
+				result, err := cmd.CombinedOutput()
+				if (err == nil) != valid {
+					t.Fatalf("recipe classification (valid=%t): %v: %s", valid, err, result)
+				}
+				data, err := os.ReadFile(outputPath)
+				if !valid {
+					if !os.IsNotExist(err) {
+						t.Fatal("Git failure advertised a toolchain route")
+					}
+					continue
+				}
+				want := "bootstrap-builder=" + candidate.builder + "\ntest-verifier-from-source=" + candidate.verifier + "\npins-changed=" + candidate.pins + "\n"
+				if err != nil || string(data) != want {
+					t.Fatalf("route=%q err=%v, want %q", data, err, want)
+				}
+			}
+		})
 	}
 }
 
@@ -63,7 +155,7 @@ func TestAppImageValidationHasNoSigningOrPublicationAuthority(t *testing.T) {
 		}
 	}
 	sign := mustJob(t, workflow, "sign")
-	if sign.If != "${{ always() && !cancelled() && needs.prepare-signing-tools.result == 'success' && (("+appimageDirectInvocation+" && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release && needs.build.result == 'success') || (! ("+appimageDirectInvocation+") && needs.inspect.result == 'success' && needs.inspect.outputs.state != 'complete')) }}" {
+	if sign.If != nativeSigningGuard("build-appimage") {
 		t.Fatalf("production signing guard = %q", sign.If)
 	}
 	if releaseEnvironmentName(sign.Environment) != "release" {
@@ -113,7 +205,8 @@ func TestAppImageProductionTrustPrecedesArtifactPublication(t *testing.T) {
 		(verify.ContinueOnError != nil && verify.ContinueOnError != false) {
 		t.Fatal("cryptographic AppImage verification must block every fresh signing and upload; complete-owner reuse skips them together")
 	}
-	mustContain(t, verify.Run, `bash .github/scripts/verify-appimage.sh "$APP"`)
+	mustContain(t, verify.Run, `bash .github/scripts/run-appimage-verifier.sh "$APPIMAGE_VERIFIER_IMAGE" "$APP"`)
+	mustContain(t, verify.Run, `bash .github/scripts/verify-appimage-zsync.sh "$APPIMAGE_SIGNER_IMAGE" "$APP"`)
 	rawVerified, inputChecked, verified := false, false, false
 	for _, step := range sign.Steps {
 		switch step.Name {
@@ -146,20 +239,54 @@ func TestAppImageProductionTrustPrecedesArtifactPublication(t *testing.T) {
 	mustContain(t, documentation, manifest.ExpectedFingerprint)
 }
 
-func TestAppImageSigningToolsPreparedWithoutReleaseCredentials(t *testing.T) {
+func TestAppImageSigningToolsPulledBeforeReleaseCredentials(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/build-appimage.yml")
-	prepare := mustJob(t, workflow, "prepare-signing-tools")
-	if prepare.Environment != nil {
-		t.Fatal("tool preparation must not enter the release environment")
+	if _, exists := workflow.Jobs["prepare-signing-tools"]; exists {
+		t.Fatal("release signing must use pinned images without a source tool carrier")
 	}
 	sign := mustJob(t, workflow, "sign")
-	download := mustStepNamed(t, sign, "Download locked AppImage signing tools")
-	if download.With["artifact-ids"] != "${{ needs.prepare-signing-tools.outputs.artifact-id }}" || download.With["digest-mismatch"] != "error" {
-		t.Fatal("signing tools must arrive in the exact immutable carrier")
+	provenance := mustStepNamed(t, sign, "Verify AppImage signing image provenance")
+	pull := mustStepNamed(t, sign, "Pull pinned AppImage signing and verification images")
+	pack := mustStepNamed(t, sign, "Build signed AppImage")
+	mustEffectivePermission(t, workflow, sign, "attestations", "read")
+	whenSigning := "${{ (" + appimageDirectInvocation + ") || steps.inventory.outputs.state == 'missing' }}"
+	if provenance.If != whenSigning || pull.If != whenSigning || pack.If != whenSigning ||
+		(provenance.ContinueOnError != nil && provenance.ContinueOnError != false) {
+		t.Fatal("provenance failure must block fresh signing, and complete owner reuse must skip the same steps")
 	}
+	if provenance.Shell != "bash" || provenance.Run != "bash .github/scripts/verify-appimage-image-provenance.sh signer verifier" ||
+		len(provenance.Env) != 1 || provenance.Env["GH_TOKEN"] != "${{ github.token }}" || sign.Env["GH_TOKEN"] != "" {
+		t.Fatal("signing provenance must verify the two pinned images with a step-scoped read token")
+	}
+	if len(pull.Env) != 0 || strings.Contains(pull.Run, "secrets.") || (pull.ContinueOnError != nil && pull.ContinueOnError != false) {
+		t.Fatal("the image pull must run without secrets and block signing on failure")
+	}
+	mustContainInOrder(t, pull.Run,
+		"set -euo pipefail",
+		`signer=$(bash .github/scripts/pull-appimage-image.sh signer)`,
+		`verifier=$(bash .github/scripts/pull-appimage-image.sh verifier)`,
+		`printf 'APPIMAGE_SIGNER_IMAGE=%s\n' "$signer"`,
+		`printf 'APPIMAGE_VERIFIER_IMAGE=%s\n' "$verifier"`,
+		`>> "$GITHUB_ENV"`)
+	verified, pulled := false, false
 	for _, step := range sign.Steps {
-		if strings.Contains(step.Run, "sudo apt") {
-			t.Fatal("release signer must not install packages on the host")
+		switch step.Name {
+		case provenance.Name:
+			verified = true
+		case pull.Name:
+			if !verified {
+				t.Fatal("image pull must follow the blocking role provenance check")
+			}
+			pulled = true
+		case pack.Name:
+			if !pulled {
+				t.Fatal("both attested images must be available before the signing step receives the key")
+			}
+		}
+		for _, forbidden := range []string{"sudo apt", "prepare-appimage-signer.sh", "install-appimage-verifier.sh", "appimage-signing-bundle"} {
+			if strings.Contains(step.Run, forbidden) {
+				t.Fatalf("release signing step %q reacquires source tools via %q", step.Name, forbidden)
+			}
 		}
 	}
 }
