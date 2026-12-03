@@ -3,11 +3,201 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/dircustody"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestUnpackWorkspaceMkdirFailureIsNotPublished(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "source.zip")
+	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("plaintext"))
+	out := t.TempDir()
+
+	create := unpackCreatePrivateDirectory
+	t.Cleanup(func() { unpackCreatePrivateDirectory = create })
+	unpackCreatePrivateDirectory = func(*os.Root, *os.File, string) (*os.Root, *os.File, os.FileInfo, error) {
+		return nil, nil, nil, os.ErrPermission
+	}
+	result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: out})
+	if result.State() != UnpackStateNotPublished || !errors.Is(result, os.ErrPermission) || errors.Is(result, ErrUnpackCleanupIncomplete) {
+		t.Fatalf("workspace creation failure = %v, %v", result.State(), errors.Unwrap(result))
+	}
+	requireEmptyExtractionDir(t, out)
+}
+
+func TestUnpackPreservesUnverifiedCreatedWorkspace(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "source.zip")
+	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("plaintext"))
+	out := t.TempDir()
+
+	create := unpackCreatePrivateDirectory
+	t.Cleanup(func() { unpackCreatePrivateDirectory = create })
+	var created string
+	unpackCreatePrivateDirectory = func(root *os.Root, _ *os.File, name string) (*os.Root, *os.File, os.FileInfo, error) {
+		if root.Name() != out || created != "" {
+			t.Fatal("retried with an unverified workspace identity")
+		}
+		if err := root.Mkdir(name, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		created = name
+		return nil, nil, nil, dircustody.ErrPrivateDirectoryUnverified
+	}
+	result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: out})
+	if result.State() != UnpackStatePublicationIndeterminate || !errors.Is(result, ErrUnpackCleanupIncomplete) {
+		t.Fatalf("unverified created workspace = %v, %v", result.State(), errors.Unwrap(result))
+	}
+	if created == "" {
+		t.Fatal("test did not create an unverified workspace")
+	}
+	requireOnlyExtractionEntry(t, out, created)
+	requireEmptyExtractionDir(t, filepath.Join(out, created))
+}
+
+func TestUnpackFallsBackAfterUnsupportedWorkspaceMode(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		retain       bool
+		failFallback bool
+	}{
+		{name: "remove-empty-workspace"},
+		{name: "retain-nonempty-workspace", retain: true},
+		{name: "fallback-failure-retains-warning", retain: true, failFallback: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := t.TempDir()
+			archive := filepath.Join(base, "source.zip")
+			createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("plaintext"))
+			out := t.TempDir()
+			temp := t.TempDir()
+			t.Setenv("TMPDIR", temp)
+
+			create := unpackCreatePrivateDirectory
+			t.Cleanup(func() { unpackCreatePrivateDirectory = create })
+			var rejected string
+			unpackCreatePrivateDirectory = func(root *os.Root, parent *os.File, name string) (*os.Root, *os.File, os.FileInfo, error) {
+				if root.Name() != out {
+					if tc.failFallback {
+						return nil, nil, nil, os.ErrPermission
+					}
+					return create(root, parent, name)
+				}
+				if err := root.Mkdir(name, 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := root.Chmod(name, 0o750); err != nil {
+					t.Fatal(err)
+				}
+				rejected = filepath.Join(out, name)
+				if tc.retain {
+					if err := os.WriteFile(filepath.Join(rejected, "keep"), []byte("unrelated"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				info, err := root.Lstat(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return nil, nil, nil, &dircustody.PrivateDirectoryModeError{Info: info}
+			}
+
+			opts := UnpackOptions{ZipPath: archive, ExtractDir: out}
+			if tc.failFallback {
+				err, warning := UnpackWithWorkspaceWarning(opts)
+				if !errors.Is(err, os.ErrPermission) || errors.Is(err, ErrUnpackEmptyWorkspaceRetained) || errors.Is(err, ErrUnpackCleanupIncomplete) || !errors.Is(warning, ErrUnpackEmptyWorkspaceRetained) {
+					t.Fatalf("failed fallback = error %v, warning %v", err, warning)
+				}
+				requireOnlyExtractionEntry(t, out, filepath.Base(rejected))
+				requireUnpackFileBytes(t, filepath.Join(rejected, "keep"), []byte("unrelated"))
+				requireEmptyExtractionDir(t, temp)
+				return
+			}
+			result := UnpackWithResult(opts)
+			if result.State() != UnpackStatePublishedDurable || errors.Is(result, ErrUnpackEmptyWorkspaceRetained) != tc.retain || errors.Is(result, ErrUnpackCleanupIncomplete) {
+				t.Fatalf("fallback after unsupported mode = %v, %v", result.State(), errors.Unwrap(result))
+			}
+			if !tc.retain && errors.Unwrap(result) != nil {
+				t.Fatalf("ordinary fallback returned an error: %v", errors.Unwrap(result))
+			}
+			if rejected == "" {
+				t.Fatal("destination workspace did not exercise the mode check")
+			}
+			requireUnpackFileBytes(t, filepath.Join(out, "payload.txt"), []byte("plaintext"))
+			requireEmptyExtractionDir(t, temp)
+			if tc.retain {
+				requireUnpackFileBytes(t, filepath.Join(rejected, "keep"), []byte("unrelated"))
+			} else if _, err := os.Lstat(rejected); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unused workspace not retired: %v", err)
+			}
+		})
+	}
+}
+
+func TestUnpackRetirementSyncFailureDoesNotChangePublicationState(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "source.zip")
+	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("plaintext"))
+	out := t.TempDir()
+
+	syncParent := unpackSyncWorkspaceParent
+	t.Cleanup(func() { unpackSyncWorkspaceParent = syncParent })
+	syncErr := errors.New("workspace parent sync failed")
+	unpackSyncWorkspaceParent = func(*os.File) error { return syncErr }
+	result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: out})
+	if result.State() != UnpackStatePublishedDurable || !errors.Is(result, syncErr) || !errors.Is(result, ErrUnpackCleanupDurabilityUncertain) || errors.Is(result, ErrUnpackCleanupIncomplete) {
+		t.Fatalf("workspace retirement sync failure = %v, %v", result.State(), errors.Unwrap(result))
+	}
+	requireUnpackFileBytes(t, filepath.Join(out, "payload.txt"), []byte("plaintext"))
+	requireNoUnpackStages(t, out)
+}
+
+func TestLegacyUnpackPreservesWorkspaceWarningSeparatelyFromExtractionFailure(t *testing.T) {
+	for _, failExtraction := range []bool{false, true} {
+		name := "completed-extraction"
+		if failExtraction {
+			name = "failed-extraction"
+		}
+		t.Run(name, func(t *testing.T) {
+			base := t.TempDir()
+			archive := filepath.Join(base, "source.zip")
+			data := []byte("plaintext")
+			createStoredZipForUnpackStagingTest(t, archive, "payload.txt", data)
+			out := t.TempDir()
+
+			syncParent, syncStage := unpackSyncWorkspaceParent, unpackStageSyncFn
+			t.Cleanup(func() {
+				unpackSyncWorkspaceParent, unpackStageSyncFn = syncParent, syncStage
+			})
+			parentErr := errors.New("workspace parent sync failed")
+			unpackSyncWorkspaceParent = func(*os.File) error { return parentErr }
+			stageErr := errors.New("cannot sync payload stage")
+			if failExtraction {
+				unpackStageSyncFn = func(*os.File) error { return stageErr }
+			}
+
+			err, warning := UnpackWithWorkspaceWarning(UnpackOptions{ZipPath: archive, ExtractDir: out})
+			if !errors.Is(warning, ErrUnpackCleanupDurabilityUncertain) || !errors.Is(warning, parentErr) || errors.Is(warning, stageErr) {
+				t.Fatalf("workspace warning = %v", warning)
+			}
+			if failExtraction {
+				if !errors.Is(err, stageErr) || errors.Is(err, ErrUnpackCleanupDurabilityUncertain) {
+					t.Fatalf("extraction failure = %v", err)
+				}
+				requireEmptyExtractionDir(t, out)
+				return
+			}
+			if err != nil {
+				t.Fatalf("workspace warning failed successful extraction: %v", err)
+			}
+			requireUnpackFileBytes(t, filepath.Join(out, "payload.txt"), data)
+			requireNoUnpackStages(t, out)
+		})
+	}
+}
 
 func TestUnpackStagesPlaintextPrivatelyBeforePublishing(t *testing.T) {
 	base := t.TempDir()

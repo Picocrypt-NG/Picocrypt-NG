@@ -4,6 +4,7 @@ package fileops
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -44,9 +45,19 @@ func TestUnpackPublishesAcrossWorkspaceAndDestinationFilesystems(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	copyFile := unpackCopyFn
+	t.Cleanup(func() { unpackCopyFn = copyFile })
+	copies := 0
+	unpackCopyFn = func(dst io.Writer, src io.Reader) (int64, error) {
+		copies++
+		return copyFile(dst, src)
+	}
 	result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: out})
 	if result.State() != UnpackStatePublishedDurable || errors.Unwrap(result) != nil {
 		t.Fatalf("cross-filesystem extraction = %v, %v", result.State(), errors.Unwrap(result))
+	}
+	if copies != 1 {
+		t.Fatalf("cross-filesystem copy fallback ran %d times, want 1", copies)
 	}
 	requireUnpackFileBytes(t, filepath.Join(out, "payload.txt"), data)
 	requireNoUnpackStages(t, out)

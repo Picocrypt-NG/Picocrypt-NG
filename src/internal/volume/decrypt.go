@@ -864,7 +864,8 @@ func decryptPayloadWithFastDecode(ctx *OperationContext, req *DecryptRequest, fa
 		output = ctx.encryptedOutput
 	} else {
 		if ctx.stagedOutput == nil {
-			if err := ctx.beginStagedOutput(); err != nil {
+			ctx.stagedOutput, err = fileops.CreatePlaintextSiblingTemp(ctx.OutputFile)
+			if err != nil {
 				return fmt.Errorf("create output: %w", err)
 			}
 		} else if err := ctx.resetStagedOutput(); err != nil {
@@ -1151,7 +1152,7 @@ func decryptFinalize(ctx *OperationContext, req *DecryptRequest) error {
 	return nil
 }
 
-func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) error {
+func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (retErr error) {
 	budget := fileops.NewZIPResourceBudget()
 	if err := pcv3operation.AdmitZIPWorkingMemory(ctx.Ctx, budget); err != nil {
 		return err
@@ -1174,7 +1175,7 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 	}
 
 	ctx.SetStatus("Unzipping...")
-	unpackErr := fileops.Unpack(fileops.UnpackOptions{
+	unpackErr, workspaceWarning := fileops.UnpackWithWorkspaceWarning(fileops.UnpackOptions{
 		Budget:              budget,
 		ZipPath:             req.OutputFile,
 		ZipFile:             archive,
@@ -1188,6 +1189,7 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 		},
 		Cancel: ctx.IsCancelled,
 	})
+	defer func() { retErr = errors.Join(retErr, workspaceWarning) }()
 	if unpackErr == nil {
 		unpackErr = verifyAutoUnzipExtractionRoot(extractDir, outputInfo)
 	}
@@ -1370,7 +1372,7 @@ func autoUnzipDecryptedOutput(
 	}
 
 	ctx.SetStatus("Unzipping...")
-	unpackErr := fileops.Unpack(fileops.UnpackOptions{
+	unpackErr, workspaceWarning := fileops.UnpackWithWorkspaceWarning(fileops.UnpackOptions{
 		Budget:              budget,
 		Prepared:            prepared,
 		ZipPath:             req.OutputFile,
@@ -1387,6 +1389,7 @@ func autoUnzipDecryptedOutput(
 		},
 		Cancel: ctx.IsCancelled,
 	})
+	defer func() { retErr = errors.Join(retErr, workspaceWarning) }()
 	closeErr := archive.Close()
 	archive = nil
 	if unpackErr != nil {

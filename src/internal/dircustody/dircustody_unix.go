@@ -14,11 +14,15 @@ import (
 // PrivateInfo checks Unix ownership and mode. The Darwin ACL check also needs
 // the open directory handle and is performed by PrivateCleanupAllowed.
 func PrivateInfo(info os.FileInfo) bool {
-	if info == nil || !Available() {
+	return Available() && directoryOwnedByCaller(info) && info.Mode().Perm() == 0o700
+}
+
+func directoryOwnedByCaller(info os.FileInfo) bool {
+	if info == nil {
 		return false
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && stat != nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 && info.Mode().Perm() == 0o700 && int64(stat.Uid) == int64(os.Geteuid())
+	return ok && stat != nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 && int64(stat.Uid) == int64(os.Geteuid())
 }
 
 // PrivateCleanupAllowed verifies that the held directory still has owner-only access.
@@ -93,23 +97,26 @@ func CreatePrivateDirectory(root *os.Root, parent *os.File, name string) (*os.Ro
 		return nil, nil, nil, err
 	}
 	named, err := root.Lstat(name)
-	if err != nil || !PrivateInfo(named) {
-		return nil, nil, nil, errors.New("private directory ownership unavailable")
+	if err != nil || !directoryOwnedByCaller(named) {
+		return nil, nil, nil, errors.Join(ErrPrivateDirectoryUnverified, errors.New("private directory ownership unavailable"), err)
+	}
+	if named.Mode().Perm() != 0o700 {
+		return nil, nil, nil, &PrivateDirectoryModeError{Info: named}
 	}
 	child, err := root.OpenRoot(name)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, errors.Join(ErrPrivateDirectoryUnverified, err)
 	}
 	handle, err := child.Open(".")
 	if err != nil {
 		_ = child.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, errors.Join(ErrPrivateDirectoryUnverified, err)
 	}
 	verified, err := verifyPrivateDirectory(parentInfo, handle, named)
 	if err != nil {
 		_ = handle.Close()
 		_ = child.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, errors.Join(ErrPrivateDirectoryUnverified, err)
 	}
 	return child, handle, verified, nil
 }

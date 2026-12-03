@@ -143,9 +143,18 @@ in a held owner-private working directory and checks its custody before
 publication and cleanup. The working directory stays on the destination
 volume when custody can be established there. A verified fallback directory
 has a separate space check, and cross-volume publication uses the existing
-exclusive-copy path. On macOS, the native ACL backend and a pre-write
-durability barrier are required before the workspace can accept plaintext.
+exclusive-copy path. ZIP extraction and legacy file decryption on macOS
+require `CGO_ENABLED=1` for the native ACL backend. The ZIP workspace must
+pass a durability barrier before accepting plaintext.
 On Windows, ZIP cleanup verifies and deletes the file through one handle.
+A possible unused empty workspace and a directory sync failure after its
+removal are reported separately from unproven plaintext cleanup.
+
+On Linux, custody checks rely on the kernel's POSIX mode and ACL mask on
+supported local filesystems. The backend checks the filesystem through the
+held directory handle before using that assumption. Network, FUSE, overlay
+and unknown filesystems do not establish removal authority from mode bits.
+ZIP may still publish to such a destination from a verified workspace.
 
 Desktop source deletion remains off by default and requires a clean PCV3
 encryption result with `SourceDeletionAllowed`. Legacy decryption keeps encrypted
@@ -165,6 +174,12 @@ borrowed metadata stays immutable and budgeted and adds no retained per-chunk ha
 When the Unix chunk directory cannot authorize cleanup, legacy decryption
 recombines into a verified temporary file. The temporary ciphertext must be
 retired before the operation publishes plaintext.
+
+Legacy file decryption verifies staging before writing plaintext. On Unix,
+a shared destination uses a private workspace in a trusted directory on
+the destination mount. Linux checks mount identity on both held parents,
+including on bind mounts that share a device number. If that workspace
+cannot be established, the operation stops before writing plaintext.
 
 Original inputs must remain quiescent from selection through reading and any
 requested deletion. Captured metadata is not a byte snapshot and cannot freeze

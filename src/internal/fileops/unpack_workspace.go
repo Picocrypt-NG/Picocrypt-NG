@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 )
 
@@ -18,9 +19,15 @@ type unpackWorkspace struct {
 	name            string
 	identity        os.FileInfo
 	fallback        bool
+	warning         error
 }
 
-func openUnpackWorkspace(destination *os.Root) (*unpackWorkspace, error) {
+var (
+	unpackCreatePrivateDirectory = dircustody.CreatePrivateDirectory
+	unpackSyncWorkspaceParent    = SyncDirectory
+)
+
+func openUnpackWorkspace(destination *os.Root, warning *error) (*unpackWorkspace, error) {
 	if runtime.GOOS == "windows" {
 		return &unpackWorkspace{root: destination}, nil
 	}
@@ -33,7 +40,18 @@ func openUnpackWorkspace(destination *os.Root) (*unpackWorkspace, error) {
 		return nil, err
 	}
 	if parent != nil {
-		return createUnpackWorkspace(destination, parent, false)
+		workspace, err := createUnpackWorkspace(destination, parent, false)
+		if err == nil {
+			return workspace, nil
+		}
+		var modeErr *dircustody.PrivateDirectoryModeError
+		if !errors.As(err, &modeErr) {
+			return nil, errors.Join(err, parent.Close())
+		}
+		*warning = retireRejectedUnpackWorkspace(destination, parent, modeErr.Info)
+		if closeErr := parent.Close(); closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
 	}
 
 	temp, err := os.OpenRoot(os.TempDir())
@@ -47,7 +65,15 @@ func openUnpackWorkspace(destination *os.Root) (*unpackWorkspace, error) {
 	if parent == nil {
 		return nil, errors.Join(errors.New("no verifiable private workspace for ZIP extraction"), temp.Close())
 	}
-	return createUnpackWorkspace(temp, parent, true)
+	workspace, err := createUnpackWorkspace(temp, parent, true)
+	if err != nil {
+		var modeErr *dircustody.PrivateDirectoryModeError
+		if errors.As(err, &modeErr) {
+			*warning = errors.Join(*warning, retireRejectedUnpackWorkspace(temp, parent, modeErr.Info))
+		}
+		return nil, errors.Join(err, parent.Close(), temp.Close())
+	}
+	return workspace, nil
 }
 
 // A nil directory with no error means the parent is not suitable for staging.
@@ -71,16 +97,13 @@ func openUnpackWorkspaceParent(root *os.Root) (*os.File, error) {
 
 func createUnpackWorkspace(parent *os.Root, parentDirectory *os.File, fallback bool) (*unpackWorkspace, error) {
 	name := ".picocrypt-unpack-work-" + rand.Text()
-	root, directory, identity, err := dircustody.CreatePrivateDirectory(parent, parentDirectory, name)
+	root, directory, identity, err := unpackCreatePrivateDirectory(parent, parentDirectory, name)
 	if err != nil {
-		if !errors.Is(err, os.ErrExist) {
+		var modeErr *dircustody.PrivateDirectoryModeError
+		if errors.Is(err, dircustody.ErrPrivateDirectoryUnverified) && !errors.As(err, &modeErr) {
 			err = errors.Join(err, ErrUnpackCleanupIncomplete)
 		}
-		err = errors.Join(fmt.Errorf("create private ZIP workspace: %w", err), parentDirectory.Close())
-		if fallback {
-			err = errors.Join(err, parent.Close())
-		}
-		return nil, err
+		return nil, fmt.Errorf("create private ZIP workspace: %w", err)
 	}
 	return &unpackWorkspace{
 		root:            root,
@@ -104,14 +127,21 @@ func (workspace *unpackWorkspace) verifyBinding() error {
 	if err := workspace.verifyPrivate(); err != nil || workspace.identity == nil {
 		return err // Windows verifies and removes individual staged files by handle.
 	}
-	if !dircustody.CanRemoveName(workspace.parentDirectory, workspace.identity) {
+	return verifyUnpackWorkspaceName(workspace.parent, workspace.parentDirectory, workspace.name, workspace.identity)
+}
+
+func verifyUnpackWorkspaceName(parent *os.Root, directory *os.File, name string, identity os.FileInfo) error {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+		return fmt.Errorf("invalid ZIP workspace name: %w", os.ErrInvalid)
+	}
+	if !dircustody.CanRemoveName(directory, identity) {
 		return errors.New("ZIP workspace parent custody unavailable")
 	}
-	current, err := workspace.parent.Lstat(workspace.name)
+	current, err := parent.Lstat(name)
 	if err != nil {
 		return fmt.Errorf("inspect ZIP workspace name: %w", err)
 	}
-	if !os.SameFile(workspace.identity, current) {
+	if !current.IsDir() || !os.SameFile(identity, current) {
 		return errors.New("ZIP workspace name changed")
 	}
 	return nil
@@ -178,34 +208,63 @@ func (workspace *unpackWorkspace) finish(entries []stagedUnpackEntry) (bool, err
 		cleanupProven = cleanupProven && proven
 		cleanupErrors.add(err)
 	}
-	if err := workspace.close(); err != nil {
-		cleanupErrors.add(err)
-		cleanupProven = cleanupProven && workspace.identity == nil
+	retired, closeErr := workspace.close()
+	cleanupProven = cleanupProven && retired
+	entryErr := cleanupErrors.err()
+	if !cleanupProven || entryErr != nil {
+		return cleanupProven, errors.Join(entryErr, closeErr, ErrUnpackCleanupIncomplete)
 	}
-	return cleanupProven, cleanupErrors.err()
+	return true, closeErr
 }
 
-func (workspace *unpackWorkspace) close() error {
+func (workspace *unpackWorkspace) close() (bool, error) {
 	if workspace.identity == nil {
-		if workspace.directory == nil {
-			return nil
+		if workspace.directory != nil {
+			if err := workspace.directory.Close(); err != nil {
+				return true, errors.Join(err, ErrUnpackCleanupIncomplete)
+			}
 		}
-		return workspace.directory.Close()
+		return true, nil
 	}
-	err := workspace.retire()
-	err = errors.Join(err, workspace.directory.Close(), workspace.root.Close(), workspace.parentDirectory.Close())
+	retired, retireErr := workspace.retire()
+	if retired && retireErr != nil {
+		workspace.warning = errors.Join(workspace.warning, retireErr)
+		retireErr = nil
+	}
+	closeErr := errors.Join(workspace.directory.Close(), workspace.root.Close(), workspace.parentDirectory.Close())
 	if workspace.fallback {
-		err = errors.Join(err, workspace.parent.Close())
+		closeErr = errors.Join(closeErr, workspace.parent.Close())
+	}
+	if closeErr != nil {
+		closeErr = errors.Join(closeErr, ErrUnpackCleanupIncomplete)
+	}
+	return retired, errors.Join(retireErr, closeErr)
+}
+
+func (workspace *unpackWorkspace) retire() (bool, error) {
+	if err := workspace.verifyPrivate(); err != nil {
+		return false, err
+	}
+	return retireEmptyUnpackWorkspace(workspace.parent, workspace.parentDirectory, workspace.name, workspace.identity)
+}
+
+func retireRejectedUnpackWorkspace(parent *os.Root, directory *os.File, identity os.FileInfo) error {
+	retired, err := retireEmptyUnpackWorkspace(parent, directory, identity.Name(), identity)
+	if !retired {
+		return fmt.Errorf("%w: %q: %w", ErrUnpackEmptyWorkspaceRetained, identity.Name(), err)
 	}
 	return err
 }
 
-func (workspace *unpackWorkspace) retire() error {
-	if err := workspace.verifyBinding(); err != nil {
-		return err
+func retireEmptyUnpackWorkspace(parent *os.Root, directory *os.File, name string, identity os.FileInfo) (bool, error) {
+	if err := verifyUnpackWorkspaceName(parent, directory, name, identity); err != nil {
+		return false, err
 	}
-	if err := removeUnpackWorkspaceDirectory(workspace.parentDirectory, workspace.name); err != nil {
-		return fmt.Errorf("remove empty ZIP workspace: %w", err)
+	if err := removeUnpackWorkspaceDirectory(directory, name); err != nil {
+		return false, fmt.Errorf("remove empty ZIP workspace %q: %w", name, err)
 	}
-	return SyncDirectory(workspace.parentDirectory)
+	if err := unpackSyncWorkspaceParent(directory); err != nil {
+		return true, errors.Join(ErrUnpackCleanupDurabilityUncertain, fmt.Errorf("sync parent of removed ZIP workspace: %w", err))
+	}
+	return true, nil
 }

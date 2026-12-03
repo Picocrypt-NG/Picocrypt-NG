@@ -448,7 +448,10 @@ func TestUnpackRefusesReplacementAtRandomStagePath(t *testing.T) {
 			}
 			foreignPath = stagePath
 			if err := os.Remove(foreignPath); err != nil {
-				t.Skipf("platform prevents replacing an open unpack stage: %v", err)
+				if runtime.GOOS == "windows" {
+					t.Skipf("Windows prevents replacing an open unpack stage: %v", err)
+				}
+				t.Fatalf("Remove unpack stage for replacement check: %v", err)
 			}
 			if err := os.WriteFile(foreignPath, foreign, 0o640); err != nil {
 				t.Fatalf("Write foreign stage replacement: %v", err)

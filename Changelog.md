@@ -4,6 +4,7 @@
 - AppImage builds, signing, and verification use digest-pinned toolchain images with verified provenance.
 - Android release builds stabilize R8 output to improve APK reproducibility.
 - ZIP extraction uses private staging on Linux and macOS. ZIP and PCV3 journal recovery preserve files when safe cleanup cannot be verified.
+- Legacy file decryption verifies private staging before writing temporary plaintext, including for shared output directories on Linux and macOS.
 - Legacy split decryption uses a protected temporary file when the chunk directory cannot support safe cleanup.
 - The AppStream history lists 3.0 as a stable release.
 

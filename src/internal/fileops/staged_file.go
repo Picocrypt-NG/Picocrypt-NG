@@ -11,10 +11,8 @@ import (
 
 var stagedFileRenameFn = (*os.Root).Rename
 
-// StagedFile is a temporary file owned by the current operation. It is created
-// with a random name beside its eventual destination so publication stays on
-// the same filesystem. Call Cleanup on every exit path; after Commit it is a
-// no-op.
+// StagedFile owns a temporary file on the destination filesystem. Call Cleanup
+// on every exit path. After Commit, Cleanup is a no-op.
 type StagedFile struct {
 	file        *os.File
 	root        *os.Root
@@ -26,6 +24,8 @@ type StagedFile struct {
 	targetPath  string
 	cleanupDone bool
 	cleanupErr  error
+	plaintext   bool
+	workspace   *plaintextStageWorkspace
 }
 
 // NewForSameTarget creates a second stage in the same pinned target directory.
@@ -33,12 +33,28 @@ func (s *StagedFile) NewForSameTarget() (*StagedFile, error) {
 	if s == nil || s.file == nil || s.root == nil {
 		return nil, os.ErrInvalid
 	}
+	if s.plaintext {
+		root, err := retainStagedRoot(s.root, s.rootInfo)
+		if err != nil {
+			return nil, err
+		}
+		return createPlaintextSiblingTempWithRoot(root, s.rootInfo, s.targetName, s.targetPath)
+	}
 	return createSiblingTempInRoot(s.root, s.rootInfo, s.targetName, s.targetPath)
 }
 
 // CreateSiblingTemp creates an exclusively owned, mode-0600 temporary file in
 // the target's directory and keeps its original handle open.
 func CreateSiblingTemp(targetPath string) (*StagedFile, error) {
+	return createSiblingTemp(targetPath, false)
+}
+
+// CreatePlaintextSiblingTemp verifies staging access before accepting plaintext.
+func CreatePlaintextSiblingTemp(targetPath string) (*StagedFile, error) {
+	return createSiblingTemp(targetPath, true)
+}
+
+func createSiblingTemp(targetPath string, plaintext bool) (*StagedFile, error) {
 	absoluteTarget, err := filepath.Abs(filepath.Clean(targetPath))
 	if err != nil {
 		return nil, fmt.Errorf("resolve output path: %w", err)
@@ -54,6 +70,9 @@ func CreateSiblingTemp(targetPath string) (*StagedFile, error) {
 		_ = root.Close()
 		return nil, fmt.Errorf("inspect output directory: %w", err)
 	}
+	if plaintext {
+		return createPlaintextSiblingTempWithRoot(root, rootInfo, filepath.Base(absoluteTarget), absoluteTarget)
+	}
 	return createSiblingTempWithRoot(root, rootInfo, filepath.Base(absoluteTarget), absoluteTarget)
 }
 
@@ -63,6 +82,14 @@ func createSiblingTempInRoot(
 	targetName string,
 	targetPath string,
 ) (*StagedFile, error) {
+	ownedRoot, err := retainStagedRoot(root, rootInfo)
+	if err != nil {
+		return nil, err
+	}
+	return createSiblingTempWithRoot(ownedRoot, rootInfo, targetName, targetPath)
+}
+
+func retainStagedRoot(root *os.Root, rootInfo os.FileInfo) (*os.Root, error) {
 	if root == nil || rootInfo == nil || !rootInfo.IsDir() {
 		return nil, os.ErrInvalid
 	}
@@ -78,7 +105,7 @@ func createSiblingTempInRoot(
 			ownedRoot.Close(),
 		)
 	}
-	return createSiblingTempWithRoot(ownedRoot, openedInfo, targetName, targetPath)
+	return ownedRoot, nil
 }
 
 func createSiblingTempWithRoot(
@@ -87,24 +114,34 @@ func createSiblingTempWithRoot(
 	targetName string,
 	targetPath string,
 ) (*StagedFile, error) {
+	return createStagedFile(root, rootInfo, targetName, targetPath, nil)
+}
+
+func createStagedFile(
+	root *os.Root,
+	rootInfo os.FileInfo,
+	targetName, targetPath string,
+	workspace *plaintextStageWorkspace,
+) (*StagedFile, error) {
 	if root == nil || rootInfo == nil || targetName == "" || targetName == "." {
 		if root != nil {
 			_ = root.Close()
 		}
-		return nil, os.ErrInvalid
+		return nil, errors.Join(os.ErrInvalid, workspace.close())
 	}
 
+	stageRoot, stageDir := root, filepath.Dir(targetPath)
+	if workspace != nil {
+		stageRoot, stageDir = workspace.root, workspace.root.Name()
+	}
 	stageName := ".picocrypt-" + rand.Text()
-	file, err := root.OpenFile(stageName, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	file, err := stageRoot.OpenFile(stageName, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
-		_ = root.Close()
-		return nil, fmt.Errorf("create staged output: %w", err)
+		return nil, errors.Join(fmt.Errorf("create staged output: %w", err), workspace.close(), root.Close())
 	}
 	stageInfo, err := file.Stat()
 	if err != nil {
-		_ = file.Close()
-		_ = root.Close()
-		return nil, fmt.Errorf("inspect staged output: %w", err)
+		return nil, errors.Join(fmt.Errorf("inspect staged output: %w", err), file.Close(), workspace.close(), root.Close())
 	}
 
 	return &StagedFile{
@@ -114,8 +151,9 @@ func createSiblingTempWithRoot(
 		stageInfo:  stageInfo,
 		stageName:  stageName,
 		targetName: targetName,
-		path:       filepath.Join(filepath.Dir(targetPath), stageName),
+		path:       filepath.Join(stageDir, stageName),
 		targetPath: targetPath,
+		workspace:  workspace,
 	}, nil
 }
 
@@ -160,6 +198,9 @@ func (s *StagedFile) TargetParentInfo() os.FileInfo {
 func (s *StagedFile) Reset() error {
 	if s == nil || s.file == nil {
 		return os.ErrInvalid
+	}
+	if err := s.workspace.verify(); err != nil {
+		return err
 	}
 	if err := s.file.Truncate(0); err != nil {
 		return fmt.Errorf("truncate staged output: %w", err)
@@ -309,7 +350,10 @@ func (s *StagedFile) Commit() error {
 	if !os.SameFile(s.rootInfo, currentDir) {
 		return errors.New("output directory changed before publish")
 	}
-	currentStage, err := s.root.Lstat(s.stageName)
+	if err := s.workspace.verify(); err != nil {
+		return err
+	}
+	currentStage, err := s.stageRoot().Lstat(s.stageName)
 	if err != nil {
 		return fmt.Errorf("inspect staged output before publish: %w", err)
 	}
@@ -317,16 +361,18 @@ func (s *StagedFile) Commit() error {
 		return errors.New("staged output path changed before publish")
 	}
 
-	if err := stagedFileRenameFn(s.root, s.stageName, s.targetName); err != nil {
-		return fmt.Errorf("publish staged output: %w", err)
+	published, publishErr := s.publishStage()
+	if !published {
+		return fmt.Errorf("publish staged output: %w", publishErr)
 	}
 	s.stageName = ""
 	s.path = ""
-	if err := s.root.Close(); err != nil {
-		s.root = nil
-		return fmt.Errorf("close output directory: %w", err)
-	}
+	cleanupErr := errors.Join(publishErr, s.workspace.close(), s.root.Close())
+	s.workspace = nil
 	s.root = nil
+	if cleanupErr != nil {
+		return fmt.Errorf("retire staged output after publish: %w", cleanupErr)
+	}
 	// Legacy staging permits a stable symlink-selected parent. Follow it as
 	// the pre-publication check does, and preserve the committed output on a
 	// mismatch rather than granting callers ordinary success.
@@ -337,6 +383,26 @@ func (s *StagedFile) Commit() error {
 	s.rootInfo = nil
 	s.stageInfo = nil
 	return nil
+}
+
+func (s *StagedFile) stageRoot() *os.Root {
+	if s.workspace != nil {
+		return s.workspace.root
+	}
+	return s.root
+}
+
+func (s *StagedFile) publishStage() (bool, error) {
+	if s.workspace == nil {
+		err := stagedFileRenameFn(s.root, s.stageName, s.targetName)
+		return err == nil, err
+	}
+	destination, err := s.root.Open(".")
+	if err != nil {
+		return false, err
+	}
+	err = renamePlaintextStage(s.workspace.directory, s.stageName, destination, s.targetName)
+	return err == nil, errors.Join(err, destination.Close())
 }
 
 // Cleanup closes and removes only the random file created by this instance.
@@ -359,7 +425,8 @@ func (s *StagedFile) Cleanup() error {
 	}
 	stageRemoved := s.stageName == ""
 	if s.root != nil && s.stageName != "" {
-		current, err := s.root.Lstat(s.stageName)
+		stageRoot := s.stageRoot()
+		current, err := stageRoot.Lstat(s.stageName)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("staged output %s missing during cleanup; owned data absence unproven", s.path))
@@ -368,13 +435,21 @@ func (s *StagedFile) Cleanup() error {
 		case !current.Mode().IsRegular() || !os.SameFile(s.stageInfo, current):
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("staged output %s changed during cleanup; refusing to remove replacement", s.path))
 		default:
-			if err := RemoveExpectedAt(s.root, s.stageName, s.stageInfo); err != nil {
+			err := s.workspace.verify()
+			if err == nil {
+				err = RemoveExpectedAt(stageRoot, s.stageName, s.stageInfo)
+			}
+			if err != nil {
 				cleanupErrs = append(cleanupErrs, fmt.Errorf("remove staged output %s: %w", s.path, err))
 			} else {
 				stageRemoved = true
 			}
 		}
 	}
+	if err := s.workspace.close(); err != nil {
+		cleanupErrs = append(cleanupErrs, err)
+	}
+	s.workspace = nil
 	if s.root != nil {
 		if err := s.root.Close(); err != nil {
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("close staged output directory for %s: %w", s.path, err))

@@ -1,0 +1,75 @@
+//go:build linux || (darwin && cgo)
+
+package fileops
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+)
+
+type plaintextTestDeviceInfo struct {
+	os.FileInfo
+	stat syscall.Stat_t
+}
+
+func (i plaintextTestDeviceInfo) Sys() any { return &i.stat }
+
+func TestPlaintextWorkspaceRequiresSameFilesystem(t *testing.T) {
+	dir := t.TempDir()
+	parent, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	info, err := parent.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherVolume := plaintextTestDeviceInfo{FileInfo: info, stat: *info.Sys().(*syscall.Stat_t)}
+	otherVolume.stat.Dev = ^otherVolume.stat.Dev
+
+	workspace, err := createPlaintextWorkspace(parent, otherVolume, dir)
+	if workspace != nil {
+		_ = workspace.close()
+		t.Fatal("created a plaintext workspace on a different filesystem")
+	}
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("no matching workspace = %v; want permission error", err)
+	}
+}
+
+func TestPlaintextStagePreservesSelectedDestinationParent(t *testing.T) {
+	dir := t.TempDir()
+	shared := filepath.Join(dir, "shared")
+	if err := os.Mkdir(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(shared, "result")
+	stage, err := CreatePlaintextSiblingTemp(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stage.Cleanup() }()
+	if filepath.Dir(stage.Path()) == shared || filepath.Dir(filepath.Dir(stage.Path())) != dir {
+		t.Fatalf("plaintext stage %q must be in a private child of the trusted ancestor", stage.Path())
+	}
+	parent, err := os.Stat(shared)
+	if err != nil || !os.SameFile(parent, stage.TargetParentInfo()) {
+		t.Fatalf("stage no longer tracks the destination directory: %v", err)
+	}
+	outputDir := filepath.Join(shared, "extract")
+	reserved, err := stage.ReserveSiblingDirectory(outputDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := os.Lstat(outputDir)
+	if err != nil || !actual.IsDir() || !os.SameFile(reserved, actual) {
+		t.Fatalf("extraction root was not created at the selected destination: %v", err)
+	}
+}

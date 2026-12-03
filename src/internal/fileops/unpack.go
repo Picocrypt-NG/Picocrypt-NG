@@ -49,6 +49,14 @@ const (
 // residue was not proven. It does not assert that residue is present.
 var ErrUnpackCleanupIncomplete = errors.New("fileops: unpack cleanup incomplete")
 
+// ErrUnpackCleanupDurabilityUncertain reports directory sync failure after
+// a staging workspace was removed.
+var ErrUnpackCleanupDurabilityUncertain = errors.New("fileops: unpack cleanup durability uncertain")
+
+// ErrUnpackEmptyWorkspaceRetained reports an unretired staging directory that
+// was rejected before any archive data was written to it.
+var ErrUnpackEmptyWorkspaceRetained = errors.New("fileops: unused unpack workspace may remain")
+
 // UnpackResult is the sealed terminal view returned by UnpackWithResult.
 // Publication state and cleanup uncertainty remain orthogonal.
 type UnpackResult interface {
@@ -302,12 +310,22 @@ func verifyExtractionRootPath(extractDir string, expected os.FileInfo) error {
 
 // Unpack extracts a zip archive to the specified directory.
 func Unpack(opts UnpackOptions) error {
-	state := UnpackStateNotPublished
-	err := unpack(opts, false, &state)
-	if state == UnpackStatePublicationIndeterminate {
-		return fmt.Errorf("%w: %w", &unpackResult{state: state}, err)
+	err, warning := UnpackWithWorkspaceWarning(opts)
+	if warning == nil {
+		return err
 	}
-	return err
+	return errors.Join(err, warning)
+}
+
+// UnpackWithWorkspaceWarning uses legacy extraction semantics and reports
+// workspace cleanup warnings separately from an extraction failure.
+func UnpackWithWorkspaceWarning(opts UnpackOptions) (err, warning error) {
+	state := UnpackStateNotPublished
+	err = unpack(opts, false, &state, &warning)
+	if state == UnpackStatePublicationIndeterminate {
+		err = fmt.Errorf("%w: %w", &unpackResult{state: state}, err)
+	}
+	return err, warning
 }
 
 // UnpackWithResult extracts through the same engine as Unpack and additionally
@@ -316,11 +334,15 @@ func Unpack(opts UnpackOptions) error {
 // require proving durability of the root's entry in its parent directory.
 func UnpackWithResult(opts UnpackOptions) UnpackResult {
 	state := UnpackStateNotPublished
-	err := unpack(opts, true, &state)
+	var workspaceWarning error
+	err := unpack(opts, true, &state, &workspaceWarning)
+	if workspaceWarning != nil {
+		err = errors.Join(err, workspaceWarning)
+	}
 	return &unpackResult{state: state, err: err}
 }
 
-func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (retErr error) {
+func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, workspaceWarning *error) (retErr error) {
 	*state = UnpackStateNotPublished
 	var closeReader func() error
 	file := opts.ZipFile
@@ -526,7 +548,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 
 	var workspace *unpackWorkspace
 	if len(stagedEntries) > 0 {
-		workspace, err = openUnpackWorkspace(extractRoot)
+		workspace, err = openUnpackWorkspace(extractRoot, workspaceWarning)
 		if err != nil {
 			if errors.Is(err, ErrUnpackCleanupIncomplete) {
 				*state = UnpackStatePublicationIndeterminate
@@ -538,8 +560,11 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 			if !proven && *state == UnpackStateNotPublished {
 				*state = UnpackStatePublicationIndeterminate
 			}
-			if !proven || cleanupErr != nil {
-				retErr = errors.Join(retErr, cleanupErr, ErrUnpackCleanupIncomplete)
+			if cleanupErr != nil {
+				retErr = errors.Join(retErr, cleanupErr)
+			}
+			if workspace.warning != nil {
+				*workspaceWarning = errors.Join(*workspaceWarning, workspace.warning)
 			}
 		}()
 		if err := workspace.prepare(totalSize, opts.AvailableSpace); err != nil {

@@ -25,6 +25,7 @@ func TestLegacySplitDecryptFromSharedDirectoryKeepsOnlySourceChunks(t *testing.T
 		{name: "shared parent with deniability", sharedOutput: true, deniable: true},
 		{name: "an existing unsplit file blocks recombination", collision: true},
 		{name: "failed authentication cleans the private intermediate", wrongKey: true},
+		{name: "failed deniable authentication cleans both intermediates", sharedOutput: true, deniable: true, wrongKey: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			private := t.TempDir()
