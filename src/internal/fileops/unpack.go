@@ -524,6 +524,29 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 		return err
 	}
 
+	var workspace *unpackWorkspace
+	if len(stagedEntries) > 0 {
+		workspace, err = openUnpackWorkspace(extractRoot)
+		if err != nil {
+			if errors.Is(err, ErrUnpackCleanupIncomplete) {
+				*state = UnpackStatePublicationIndeterminate
+			}
+			return err
+		}
+		defer func() {
+			proven, cleanupErr := workspace.finish(stagedEntries)
+			if !proven && *state == UnpackStateNotPublished {
+				*state = UnpackStatePublicationIndeterminate
+			}
+			if !proven || cleanupErr != nil {
+				retErr = errors.Join(retErr, cleanupErr, ErrUnpackCleanupIncomplete)
+			}
+		}()
+		if err := workspace.prepare(totalSize, opts.AvailableSpace); err != nil {
+			return err
+		}
+	}
+
 	// Second pass: extract files
 	// Note: File handles are closed manually at the end of each iteration (not using defer)
 	// to prevent file descriptor exhaustion when extracting large archives with many files.
@@ -532,27 +555,6 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 	defer secret.SecureZero(buf)
 	var done int64
 	startTime := time.Now()
-	defer func() {
-		var cleanupErrors zipCleanupErrors
-		cleanupIncomplete := false
-		for i := range stagedEntries {
-			cleanupProven, cleanupErr := stagedEntries[i].cleanup(extractRoot)
-			if cleanupErr != nil {
-				cleanupErrors.add(cleanupErr)
-			}
-			if !cleanupProven || cleanupErr != nil {
-				cleanupIncomplete = true
-				if !cleanupProven && *state == UnpackStateNotPublished {
-					*state = UnpackStatePublicationIndeterminate
-				}
-			}
-		}
-		retErr = errors.Join(retErr, cleanupErrors.err())
-		if cleanupIncomplete {
-			retErr = errors.Join(retErr, ErrUnpackCleanupIncomplete)
-		}
-	}()
-
 	nextStage := 0
 	for i, f := range reader.File {
 		// Check for cancellation between files
@@ -568,13 +570,16 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 		nextStage++
 		outPath := stagedEntry.outPath
 
+		if err := workspace.verifyPrivate(); err != nil {
+			return err
+		}
 		fileInArchive, err := f.Open()
 		if err != nil {
 			return fmt.Errorf("open %s in archive: %w", f.Name, err)
 		}
 
 		stageName := ".picocrypt-unpack-" + rand.Text()
-		stageFile, err := extractRoot.OpenFile(stageName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		stageFile, err := workspace.root.OpenFile(stageName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			_ = fileInArchive.Close()
 			return fmt.Errorf("create stage for %s: %w", outPath, err)
@@ -666,7 +671,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 			return fmt.Errorf("close %s: %w", outPath, err)
 		}
 		stagedEntry.file = nil
-		if err := stagedEntry.checkStage(extractRoot); err != nil {
+		if err := stagedEntry.checkStage(workspace.root); err != nil {
 			return err
 		}
 	}
@@ -684,23 +689,24 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 	if err := dirs.verifyExisting(); err != nil {
 		return err
 	}
+	if workspace != nil {
+		if err := workspace.verifyBinding(); err != nil {
+			return err
+		}
+	}
 	for i := range stagedEntries {
-		if err := stagedEntries[i].checkStage(extractRoot); err != nil {
+		if err := stagedEntries[i].checkStage(workspace.root); err != nil {
 			return err
 		}
 	}
 	if opts.Cancel != nil && opts.Cancel() {
 		return errZIPCancelled
 	}
-	stageDirectory, err := extractRoot.Open(".")
-	if err != nil {
-		return fmt.Errorf("open staging directory: %w", err)
-	}
-	defer func() {
-		if err := stageDirectory.Close(); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close staging directory: %w", err), ErrUnpackCleanupIncomplete)
+	if workspace != nil {
+		if err := workspace.openPublishDirectory(); err != nil {
+			return err
 		}
-	}()
+	}
 
 	for i := range dirs.missing {
 		if opts.Cancel != nil && opts.Cancel() {
@@ -718,7 +724,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 		if opts.Cancel != nil && opts.Cancel() {
 			return errors.Join(errZIPCancelled, durabilityErrors.err())
 		}
-		published, durabilityErr, err := publishStagedUnpackEntry(extractRoot, stageDirectory, &dirs, &stagedEntries[i], opts.Cancel)
+		published, durabilityErr, err := publishStagedUnpackEntry(workspace, &dirs, &stagedEntries[i], opts.Cancel)
 		publicEffect = publicEffect || published
 		durabilityErrors.add(durabilityErr)
 		if err != nil {

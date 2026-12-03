@@ -514,6 +514,36 @@ func TestCleanupJournaledStageReportsRemovalAndDirectorySyncFailures(t *testing.
 				}
 			},
 		},
+		{
+			name: "private custody lost after stage sync preserves journal",
+			configure: func(_ *Stage, operations *journalCleanupOperations) {
+				nativeSync := operations.syncDirectory
+				operations.syncDirectory = func(parent *os.File) error {
+					if err := nativeSync(parent); err != nil {
+						return err
+					}
+					return parent.Chmod(0o750)
+				}
+			},
+			wantJournal: true,
+		},
+		{
+			name: "private custody lost after journal sync preserves directory",
+			configure: func(_ *Stage, operations *journalCleanupOperations) {
+				nativeSync := operations.syncDirectory
+				syncCalls := 0
+				operations.syncDirectory = func(parent *os.File) error {
+					if err := nativeSync(parent); err != nil {
+						return err
+					}
+					syncCalls++
+					if syncCalls == 2 {
+						return parent.Chmod(0o750)
+					}
+					return nil
+				}
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -533,9 +563,59 @@ func TestCleanupJournaledStageReportsRemovalAndDirectorySyncFailures(t *testing.
 				t.Fatalf("cleanup = (%v, %v); want incomplete", state, err)
 			}
 			requireExistence(t, stagePath, test.wantStage)
+			requireExistence(t, filepath.Dir(stagePath), true)
 			requireExistence(t, filepath.Join(filepath.Dir(stage.stagePath), cleanupJournalName), test.wantJournal)
 		})
 	}
+}
+
+func TestLegacyJournalRecoveryPreservesJournalAfterLosingParentAuthority(t *testing.T) {
+	parent := t.TempDir()
+	stageName := stageNamePrefix + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	stagePath := filepath.Join(parent, stageName)
+	if err := os.WriteFile(stagePath, []byte("owned stage data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	parentInfo, err := os.Stat(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentIdentity, err := makeJournalParentIdentity(parentInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stageInfo, err := os.Stat(stagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stageIdentity, err := makeJournalFileIdentity(stageInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal, err := json.Marshal(cleanupJournal{Version: 1, Stage: stageName, Parent: parentIdentity, File: stageIdentity})
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal = append(journal, '\n')
+	journalPath := filepath.Join(parent, cleanupJournalName)
+	if err := os.WriteFile(journalPath, journal, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	operations := nativeJournalCleanupOperations()
+	nativeSync := operations.syncDirectory
+	operations.syncDirectory = func(directory *os.File) error {
+		if err := nativeSync(directory); err != nil {
+			return err
+		}
+		return directory.Chmod(0o770)
+	}
+	state, err := cleanupJournaledStageWithOperations(parent, operations)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("cleanup = (%v, %v); want incomplete", state, err)
+	}
+	requireAbsent(t, stagePath)
+	requireFileBytes(t, journalPath, journal)
 }
 
 func TestStageCleanupJournalReportsRemovalAndDirectorySyncFailures(t *testing.T) {

@@ -3,6 +3,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/dircustody"
 	"bytes"
 	"errors"
 	"os"
@@ -11,6 +12,51 @@ import (
 
 	"golang.org/x/sys/unix"
 )
+
+func TestDarwinZIPWorkspaceBarrierRefusesBeforeStaging(t *testing.T) {
+	if !dircustody.Available() {
+		t.Skip("native Darwin ACL backend requires CGO")
+	}
+	directory := t.TempDir()
+	archive := filepath.Join(directory, "archive.zip")
+	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("private payload"))
+	output := filepath.Join(directory, "out")
+	if err := os.Mkdir(output, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var destination unix.Stat_t
+	if err := unix.Stat(output, &destination); err != nil {
+		t.Fatal(err)
+	}
+
+	fullSync, stageSync := darwinFullSync, unpackStageSyncFn
+	t.Cleanup(func() {
+		darwinFullSync, unpackStageSyncFn = fullSync, stageSync
+	})
+	checkedWorkspace := false
+	darwinFullSync = func(fd uintptr) error {
+		var current unix.Stat_t
+		if err := unix.Fstat(int(fd), &current); err != nil {
+			return err
+		}
+		if current.Dev == destination.Dev && current.Ino == destination.Ino {
+			return nil
+		}
+		checkedWorkspace = true
+		return unix.ENOTSUP
+	}
+	unpackStageSyncFn = func(file *os.File) error {
+		t.Error("extraction wrote a stage after the workspace barrier failed")
+		return stageSync(file)
+	}
+
+	result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: output})
+	requireUnpackState(t, result, UnpackStateNotPublished)
+	if !checkedWorkspace || !errors.Is(result, unix.ENOTSUP) {
+		t.Fatalf("workspace barrier failure not reported: %v", result)
+	}
+	requireEmptyExtractionDir(t, output)
+}
 
 func TestDarwinUnsupportedFullSyncRefusesSplitAndArchiveDurability(t *testing.T) {
 	for _, failure := range []error{unix.ENOTSUP, unix.EINVAL, unix.EIO} {
@@ -39,6 +85,20 @@ func TestDarwinUnsupportedFullSyncRefusesSplitAndArchiveDurability(t *testing.T)
 			output := filepath.Join(directory, "out")
 			if err := os.Mkdir(output, 0o700); err != nil {
 				t.Fatal(err)
+			}
+			var destination unix.Stat_t
+			if err := unix.Stat(output, &destination); err != nil {
+				t.Fatal(err)
+			}
+			darwinFullSync = func(fd uintptr) error {
+				var directory unix.Stat_t
+				if err := unix.Fstat(int(fd), &directory); err != nil {
+					return err
+				}
+				if directory.Dev == destination.Dev && directory.Ino == destination.Ino {
+					return failure
+				}
+				return nil
 			}
 			result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: output})
 			requireUnpackState(t, result, UnpackStatePublishedDurabilityUncertain)

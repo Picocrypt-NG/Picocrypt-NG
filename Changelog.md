@@ -3,7 +3,8 @@
 - Linux x86-64 releases include native Arch Linux (`.pkg.tar.zst`) and Fedora (`.rpm`) packages.
 - AppImage builds, signing, and verification use digest-pinned toolchain images with verified provenance.
 - Android release builds stabilize R8 output to improve APK reproducibility.
-- ZIP extraction checks staging ownership before cleanup.
+- ZIP extraction uses private staging on Linux and macOS. ZIP and PCV3 journal recovery preserve files when safe cleanup cannot be verified.
+- Legacy split decryption uses a protected temporary file when the chunk directory cannot support safe cleanup.
 - The AppStream history lists 3.0 as a stable release.
 
 # v3.0

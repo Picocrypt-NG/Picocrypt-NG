@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"context"
 	"errors"
 	"fmt"
@@ -15,7 +16,7 @@ var (
 	errSourceParentClose     = errors.New("source parent close failed")
 	sourceRemovalOpenRoot    = os.OpenRoot
 	sourceRemovalLstat       = (*os.Root).Lstat
-	sourceRemovalRemove      = (*os.Root).Remove
+	sourceRemovalRemove      = fileops.RemoveExpectedAt
 	sourceRemovalClose       = (*os.Root).Close
 )
 
@@ -52,11 +53,7 @@ func removeOperationSource(ctx context.Context, source deletionSource, directory
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	err = sourceRemovalRemove(parent, name)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+	return sourceRemovalRemove(parent, name, source.info)
 }
 
 func inspectDeletionSource(root *os.Root, name string, source deletionSource, directory bool) (deletionSourceState, error) {

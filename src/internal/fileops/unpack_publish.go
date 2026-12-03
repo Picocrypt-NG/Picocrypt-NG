@@ -26,7 +26,7 @@ func (entry *stagedUnpackEntry) checkStage(root *os.Root) error {
 }
 
 func publishStagedUnpackEntry(
-	stageRoot *os.Root, stageDirectory *os.File, dirs *unpackDirectories, entry *stagedUnpackEntry, cancel CancelFunc,
+	workspace *unpackWorkspace, dirs *unpackDirectories, entry *stagedUnpackEntry, cancel CancelFunc,
 ) (published bool, durabilityErr, retErr error) {
 	parentName, targetName := filepath.Dir(entry.targetName), filepath.Base(entry.targetName)
 	targetRoot, err := dirs.open(parentName, false)
@@ -47,7 +47,10 @@ func publishStagedUnpackEntry(
 			retErr = errors.Join(retErr, err, ErrUnpackCleanupIncomplete)
 		}
 	}()
-	if err := entry.checkStage(stageRoot); err != nil {
+	if err := workspace.verifyPrivate(); err != nil {
+		return false, nil, err
+	}
+	if err := entry.checkStage(workspace.root); err != nil {
 		return false, nil, err
 	}
 	if err := dirs.verify(parentName); err != nil {
@@ -55,7 +58,7 @@ func publishStagedUnpackEntry(
 	}
 
 	published, stageConsumed, nativeErr := unpackPublishFn(
-		stageDirectory, targetDirectory, entry.stageName, targetName, entry.info,
+		workspace.directory, targetDirectory, entry.stageName, targetName, entry.info,
 	)
 	if stageConsumed {
 		entry.stageName = ""
@@ -66,7 +69,7 @@ func publishStagedUnpackEntry(
 		return true, nil, fmt.Errorf("publish extraction output %s: %w", entry.outPath, nativeErr)
 	case !published && errors.Is(nativeErr, errors.ErrUnsupported) && !errors.Is(nativeErr, ErrUnpackCleanupIncomplete):
 		outputInfo, published, durabilityErr, err = copyStagedUnpackEntry(
-			stageRoot, targetRoot, targetDirectory, targetName, entry, cancel,
+			workspace.root, targetRoot, targetDirectory, targetName, entry, cancel,
 		)
 		if err != nil {
 			return published, durabilityErr, err
@@ -81,7 +84,7 @@ func publishStagedUnpackEntry(
 	if err := dirs.verify(parentName); err != nil {
 		return true, durabilityErr, err
 	}
-	if proven, err := entry.cleanup(stageRoot); !proven || err != nil {
+	if proven, err := workspace.cleanup(entry); !proven || err != nil {
 		return true, durabilityErr, errors.Join(err, ErrUnpackCleanupIncomplete)
 	}
 	entry.publishedInfo = outputInfo

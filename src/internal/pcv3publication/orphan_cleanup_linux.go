@@ -3,6 +3,7 @@
 package pcv3publication
 
 import (
+	"Picocrypt-NG/internal/dircustody"
 	"Picocrypt-NG/internal/fileops"
 	"errors"
 	"io"
@@ -209,10 +210,8 @@ func (cleanup *orphanCleanup) directory(name string, allowDelete bool) (CleanupJ
 	}
 	current := func() bool {
 		named, err := cleanup.root.Lstat(name)
-		opened, openedErr := parent.Stat()
-		return cleanup.parentCurrent() && err == nil && openedErr == nil &&
-			privateDirectoryInfo(named) && privateDirectoryInfo(opened) &&
-			os.SameFile(info, named) && os.SameFile(info, opened)
+		return cleanup.parentCurrent() && err == nil && privateDirectoryInfo(named) &&
+			os.SameFile(info, named) && privateCleanupAllowed(parent, info)
 	}
 	if !current() {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
@@ -318,7 +317,8 @@ func (cleanup *orphanCleanup) directory(name string, allowDelete bool) (CleanupJ
 	if !journalCurrent() || !removeExactJournalEntry(root, cleanupJournalName, journalInfo, cleanup.operations.remove) || cleanup.operations.syncDirectory(parent) != nil {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
-	if !current() || cleanup.root.Remove(name) != nil || cleanup.operations.syncDirectory(cleanup.parent) != nil {
+	if !current() || !dircustody.CanRemoveName(cleanup.parent, info) ||
+		cleanup.root.Remove(name) != nil || cleanup.operations.syncDirectory(cleanup.parent) != nil {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 	return CleanupJournalCleaned, nil

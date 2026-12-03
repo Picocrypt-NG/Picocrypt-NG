@@ -91,9 +91,12 @@ func (entry *stagedUnpackEntry) removeStage(root *os.Root) (retErr error) {
 	return nil
 }
 
-// Open a basename relative to the pinned directory. The final-component
-// reparse flag also works on Windows versions without OBJ_DONT_REPARSE.
 func openUnpackWindowsLeaf(directory *os.File, leaf string, access, disposition uint32) (*os.File, error) {
+	return openWindowsLeaf(directory, leaf, access, disposition, windows.FILE_NON_DIRECTORY_FILE)
+}
+
+// The final-component reparse flag also works without OBJ_DONT_REPARSE.
+func openWindowsLeaf(directory *os.File, leaf string, access, disposition, kind uint32) (*os.File, error) {
 	if !filepath.IsLocal(leaf) || filepath.Base(leaf) != leaf || leaf == "." {
 		return nil, os.ErrInvalid
 	}
@@ -111,7 +114,7 @@ func openUnpackWindowsLeaf(directory *os.File, leaf string, access, disposition 
 	var status windows.IO_STATUS_BLOCK
 	err = windows.NtCreateFile(&handle, access|windows.FILE_READ_ATTRIBUTES|windows.DELETE|windows.SYNCHRONIZE,
 		&attrs, &status, nil, windows.FILE_ATTRIBUTE_NORMAL, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
-		disposition, windows.FILE_NON_DIRECTORY_FILE|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+		disposition, kind|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
 	if err != nil {
 		return nil, windowsFileStatusError(err)
 	}

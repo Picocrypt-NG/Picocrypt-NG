@@ -262,7 +262,7 @@ func (s *StagedFile) RemoveSiblingDirectory(targetPath string, expected os.FileI
 	if !current.IsDir() || !os.SameFile(expected, current) {
 		return errors.New("reserved output directory changed; refusing to remove it")
 	}
-	if err := s.root.Remove(targetName); err != nil {
+	if err := RemoveExpectedAt(s.root, targetName, expected); err != nil {
 		return fmt.Errorf("remove reserved output directory: %w", err)
 	}
 	return nil
@@ -368,7 +368,7 @@ func (s *StagedFile) Cleanup() error {
 		case !current.Mode().IsRegular() || !os.SameFile(s.stageInfo, current):
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("staged output %s changed during cleanup; refusing to remove replacement", s.path))
 		default:
-			if err := s.root.Remove(s.stageName); err != nil {
+			if err := RemoveExpectedAt(s.root, s.stageName, s.stageInfo); err != nil {
 				cleanupErrs = append(cleanupErrs, fmt.Errorf("remove staged output %s: %w", s.path, err))
 			} else {
 				stageRemoved = true

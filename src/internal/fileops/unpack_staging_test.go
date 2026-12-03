@@ -108,7 +108,7 @@ func TestUnpackUnknownCreatedStageReportsCleanupIncomplete(t *testing.T) {
 			if len(entries) != 1 || !strings.HasPrefix(entries[0].Name(), ".picocrypt-unpack-") {
 				t.Fatalf("unknown stage was guessed away: %v", entries)
 			}
-			requireUnpackFileBytes(t, filepath.Join(out, entries[0].Name()), nil)
+			requireUnpackFileBytes(t, held.Name(), nil)
 			requireUnpackFileBytes(t, archive, source)
 		})
 	}
@@ -429,6 +429,13 @@ func TestUnpackRefusesReplacementAtRandomStagePath(t *testing.T) {
 
 	foreign := []byte("foreign file at random stage pathname")
 	foreignPath := ""
+	var stagePath string
+	stageStat := unpackStageStatFn
+	unpackStageStatFn = func(file *os.File) (os.FileInfo, error) {
+		stagePath = file.Name()
+		return stageStat(file)
+	}
+	t.Cleanup(func() { unpackStageStatFn = stageStat })
 	err := Unpack(UnpackOptions{
 		ZipPath:    zipPath,
 		ExtractDir: extractDir,
@@ -436,24 +443,16 @@ func TestUnpackRefusesReplacementAtRandomStagePath(t *testing.T) {
 			if foreignPath != "" {
 				return
 			}
-			entries, err := os.ReadDir(extractDir)
-			if err != nil {
-				t.Fatalf("Read extraction directory during replacement: %v", err)
+			if stagePath == "" {
+				t.Fatal("Unpack progress ran without an operation-owned stage")
 			}
-			for _, entry := range entries {
-				if !strings.HasPrefix(entry.Name(), ".picocrypt-unpack-") {
-					continue
-				}
-				foreignPath = filepath.Join(extractDir, entry.Name())
-				if err := os.Remove(foreignPath); err != nil {
-					t.Skipf("platform prevents replacing an open unpack stage: %v", err)
-				}
-				if err := os.WriteFile(foreignPath, foreign, 0o640); err != nil {
-					t.Fatalf("Write foreign stage replacement: %v", err)
-				}
-				return
+			foreignPath = stagePath
+			if err := os.Remove(foreignPath); err != nil {
+				t.Skipf("platform prevents replacing an open unpack stage: %v", err)
 			}
-			t.Fatal("Unpack progress ran without an operation-owned stage")
+			if err := os.WriteFile(foreignPath, foreign, 0o640); err != nil {
+				t.Fatalf("Write foreign stage replacement: %v", err)
+			}
 		},
 	})
 	if err == nil || !strings.Contains(err.Error(), "stage path changed") {

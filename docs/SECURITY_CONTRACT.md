@@ -138,16 +138,23 @@ exclusive-copy output when exact rollback cannot be proven. Both legacy and
 typed extraction report `publication-indeterminate` and
 `ErrUnpackCleanupIncomplete` in that case. Public names are preserved
 when safe removal cannot be proven. A sync failure with confirmed publication
-is a distinct durability warning. Cleanup checks stage identities before
-removing the operation's staging entries. On Windows, ZIP cleanup verifies
-the staged file's identity and removes it through the same open handle.
+is a distinct durability warning. On Linux and macOS, extraction stages data
+in a held owner-private working directory and checks its custody before
+publication and cleanup. The working directory stays on the destination
+volume when custody can be established there. A verified fallback directory
+has a separate space check, and cross-volume publication uses the existing
+exclusive-copy path. On macOS, the native ACL backend and a pre-write
+durability barrier are required before the workspace can accept plaintext.
+On Windows, ZIP cleanup verifies and deletes the file through one handle.
 
 Desktop source deletion remains off by default and requires a clean PCV3
 encryption result with `SourceDeletionAllowed`. Legacy decryption keeps encrypted
 sources, including split volumes. The deletion path removes only captured
-sources and empty captured directories. Each removal checks the
-captured identity and metadata and removes the basename through one held
-immediate parent, preserving ready output and deletion warnings on failure.
+sources and empty captured directories. Each removal checks the captured
+identity and metadata through a held immediate parent. Unix deletion by name
+requires a trusted namespace for that entry. Windows opens the entry relative
+to the held parent and removes it through the verified handle. A refusal
+preserves ready output and reports the deletion warning.
 Cancellation stops further removal; missing-source success cannot hide a parent
 close error. Every legacy recombination uses the prepared regular-file identities
 and sizes, including its borrowed chunk-zero descriptor, independently of source
@@ -155,36 +162,24 @@ deletion. An earlier recombination snapshot supplied by a caller must agree
 with preparation. Reads are
 bounded to captured sizes and recheck metadata and chunk count before KDF; the
 borrowed metadata stays immutable and budgeted and adds no retained per-chunk handles.
+When the Unix chunk directory cannot authorize cleanup, legacy decryption
+recombines into a verified temporary file. The temporary ciphertext must be
+retired before the operation publishes plaintext.
 
 Original inputs must remain quiescent from selection through reading and any
 requested deletion. Captured metadata is not a byte snapshot and cannot freeze
-same-inode writes. Filesystem races remain in scope: pinned parents prevent
-later ancestor-path substitution from redirecting the removal, but the final
-identity check and leaf removal are separate effects. There is no atomic POSIX
-expected-inode unlink guarantee; a leaf substitution between those effects
-remains a risk. Endpoint trust does not eliminate this residual race.
+same-inode writes. On Unix, a held parent anchors path resolution. Its access
+controls must also protect the entry because identity verification and
+unlinking by name are separate operations. The same removal checks apply to
+reserved sibling directories, legacy staging and auto-unzip archive cleanup.
 
-The same window exists for sibling-directory and auto-unzip archive cleanup,
-Unix ZIP staging names, and Linux journal recovery. A concurrent writer in
-the relevant parent can move the owned object and substitute another leaf
-after the identity check. Cleanup can remove the replacement while the
-original remains.
-
-On Unix, live cleanup checks the held private PCV3 directory's identity,
-ownership, permissions and platform ACL before removing its stage, journal or
-directory by name. A failed check leaves those entries alone and reports
-incomplete cleanup. Mode 0700 still permits other processes with the same UID
-to change the namespace. Journal recovery covers the recorded names and
-cannot discover plaintext moved outside them.
-Source and cleanup namespaces must therefore remain quiescent during removal.
-An extra identity check alone does not provide atomic expected-object deletion.
-
-These improvements do not cover `StagedFile.RemoveSiblingDirectory` or
-`removeOwnedAutoUnzipArchiveAt`; common extraction changes do not harden those
-external cleanup paths. They also do not add general Windows exact-source
-handles, optional ACL admission, full crash recovery or physical erasure.
-Native platform and performance validation remain separate review gates; these
-contracts do not establish that every filesystem finding has been resolved.
+On Unix, live cleanup and journal recovery check the held PCV3 directory's
+identity, ownership, permissions and platform ACL before removing entries.
+When cleanup cannot establish authority, it retains the uncertain entry and
+reports incomplete cleanup. A 0700 directory allows access by processes with
+the owner's UID. Cleanup requires a quiescent namespace with respect to those
+processes and privileged writers. Recovery covers the names in the journal.
+Native platform and performance validation remain separate review gates.
 
 ## Platform and review gates
 

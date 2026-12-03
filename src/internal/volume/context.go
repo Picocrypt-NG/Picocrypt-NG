@@ -178,8 +178,9 @@ type OperationContext struct {
 	Kept              bool // Sticky after ForceDecrypt bypasses an integrity or authentication failure
 
 	// Recombine state - for proper cleanup
-	RecombinedFile string // Path to recombined file (separate from TempFile for when deniability changes it)
-	recombinedInfo os.FileInfo
+	RecombinedFile  string // Path to recombined file (separate from TempFile for when deniability changes it)
+	recombinedInfo  os.FileInfo
+	recombinedStage *fileops.StagedFile
 
 	stagedOutput            *fileops.StagedFile
 	encryptedOutput         *fileops.EncryptedSpool
@@ -359,6 +360,12 @@ func (ctx *OperationContext) rememberRecombinedFile(path string, info os.FileInf
 }
 
 func (ctx *OperationContext) cleanupRecombinedFile() error {
+	if stage := ctx.recombinedStage; stage != nil {
+		ctx.recombinedStage = nil
+		ctx.RecombinedFile = ""
+		ctx.recombinedInfo = nil
+		return stage.Cleanup()
+	}
 	if ctx.RecombinedFile == "" || ctx.recombinedInfo == nil {
 		return nil
 	}
@@ -367,11 +374,7 @@ func (ctx *OperationContext) cleanupRecombinedFile() error {
 		return err
 	}
 	if !removed {
-		if _, err := os.Lstat(ctx.RecombinedFile); err == nil {
-			return fmt.Errorf("recombined temporary path %q changed; refusing to remove it", ctx.RecombinedFile)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("inspect recombined temporary path %q: %w", ctx.RecombinedFile, err)
-		}
+		return fmt.Errorf("recombined temporary path %q changed or disappeared; cleanup could not be verified", ctx.RecombinedFile)
 	}
 	ctx.RecombinedFile = ""
 	ctx.recombinedInfo = nil

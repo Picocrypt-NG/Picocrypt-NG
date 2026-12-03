@@ -214,6 +214,16 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 		}
 
 		outputPath := inputBase
+		stage, err := prepareLegacyRecombineStage(inputBase, req.OutputFile, preparedInput.inputInfos, req.Deniability, req.EncryptedOutput != nil)
+		if err != nil {
+			return err
+		}
+		var stageFile *os.File
+		if stage != nil {
+			ctx.recombinedStage = stage
+			outputPath = stage.Path()
+			stageFile = stage.File()
+		}
 		var (
 			recombinedInfo os.FileInfo
 			chunkInfos     []os.FileInfo
@@ -221,6 +231,7 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 		err = fileops.Recombine(fileops.RecombineOptions{
 			InputBase:      inputBase,
 			OutputPath:     outputPath,
+			Output:         stageFile,
 			OutputInfo:     &recombinedInfo,
 			InputInfos:     &chunkInfos,
 			ExpectedInputs: preparedInput.inputInfos,
@@ -256,11 +267,14 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 
 		// Open the completed operation-owned volume once and retain this exact
 		// descriptor through deniability removal or legacy payload processing.
-		input, err = os.Open(outputPath) // #nosec G304 -- operation-owned path
-		if err != nil {
-			return fmt.Errorf("open recombined input: %w", err)
+		input = stageFile
+		if input == nil {
+			input, err = fileops.OpenRegularReadNoSymlink(outputPath)
+			if err != nil {
+				return fmt.Errorf("open recombined input: %w", err)
+			}
+			inputOwned = true
 		}
-		inputOwned = true
 		currentInfo, err := input.Stat()
 		if err != nil {
 			return fmt.Errorf("inspect recombined input: %w", err)
@@ -290,6 +304,7 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 			req.RSCodecs,
 			expectedInput,
 			input,
+			ctx.recombinedStage,
 		)
 		if inputOwned {
 			closeErr := input.Close()
@@ -1424,7 +1439,7 @@ func removeOwnedAutoUnzipArchiveAt(root *os.Root, name string, expected os.FileI
 	if !current.Mode().IsRegular() || !os.SameFile(expected, current) {
 		return errors.New("auto-unzip archive path changed; refusing to remove it")
 	}
-	if err := root.Remove(name); err != nil {
+	if err := fileops.RemoveExpectedAt(root, name, expected); err != nil {
 		return fmt.Errorf("remove auto-unzip archive: %w", err)
 	}
 	return nil

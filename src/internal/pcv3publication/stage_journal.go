@@ -1,6 +1,7 @@
 package pcv3publication
 
 import (
+	"Picocrypt-NG/internal/dircustody"
 	"Picocrypt-NG/internal/fileops"
 	"bytes"
 	"crypto/rand"
@@ -472,9 +473,6 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 	}
 	state := CleanupJournalAbsent
 	if _, err := root.Lstat(cleanupJournalName); err == nil {
-		if !trustedLegacyJournalParent(parent) {
-			return CleanupJournalIncomplete, ErrCleanupIncomplete
-		}
 		state, err = cleanupPinnedJournal(root, parent, rootInfo, nil, nil, nil, operations)
 		if err != nil {
 			return state, err
@@ -512,14 +510,17 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 			return CleanupJournalIncomplete, ErrCleanupIncomplete
 		}
 		_, cleanupErr := cleanupPinnedJournal(child, handle, pinned, root, parent, rootInfo, operations)
+		if cleanupErr == nil {
+			current, err := root.Lstat(name)
+			if err != nil || !os.SameFile(info, current) || !privateCleanupAllowed(handle, pinned) ||
+				!dircustody.CanRemoveName(parent, current) || root.Remove(name) != nil || operations.syncDirectory(parent) != nil {
+				cleanupErr = ErrCleanupIncomplete
+			}
+		}
 		_ = handle.Close()
 		_ = child.Close()
 		if cleanupErr != nil {
 			return CleanupJournalIncomplete, cleanupErr
-		}
-		current, err := root.Lstat(name)
-		if !trustedCleanupParent(parent) || err != nil || !os.SameFile(info, current) || root.Remove(name) != nil || operations.syncDirectory(parent) != nil {
-			return CleanupJournalIncomplete, ErrCleanupIncomplete
 		}
 		state = CleanupJournalCleaned
 	}
@@ -531,6 +532,15 @@ func validTargetName(name string) bool {
 }
 
 func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, destination *os.Root, destinationParent *os.File, destinationInfo os.FileInfo, operations journalCleanupOperations) (CleanupJournalState, error) {
+	journalDirectoryTrusted := func() bool {
+		if destination == nil {
+			return trustedLegacyJournalParent(parent)
+		}
+		return privateCleanupAllowed(parent, rootInfo)
+	}
+	if !journalDirectoryTrusted() {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
 	journalInfo, err := root.Lstat(cleanupJournalName)
 	if err != nil || journalInfo == nil || !journalInfo.Mode().IsRegular() ||
 		journalInfo.Size() < 0 || journalInfo.Size() > cleanupJournalMaxBytes {
@@ -571,7 +581,8 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	if err != nil || stageInfo == nil || !stageInfo.Mode().IsRegular() || !record.File.matches(stageInfo) {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
-	if probeIdentity(root, cleanupJournalName, journalInfo) != identityExpected {
+	if !journalDirectoryTrusted() || probeIdentity(root, cleanupJournalName, journalInfo) != identityExpected ||
+		(stageRoot != root && !dircustody.CanRemoveName(stageParent, stageInfo)) {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 
@@ -582,8 +593,8 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	if operations.syncDirectory(stageParent) != nil {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
-	journalRemoved := removeExactJournalEntry(root, cleanupJournalName, journalInfo, operations.remove)
-	if !journalRemoved || operations.syncDirectory(parent) != nil {
+	if !journalDirectoryTrusted() || !removeExactJournalEntry(root, cleanupJournalName, journalInfo, operations.remove) ||
+		operations.syncDirectory(parent) != nil {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 	return CleanupJournalCleaned, nil
