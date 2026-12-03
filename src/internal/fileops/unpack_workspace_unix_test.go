@@ -29,10 +29,10 @@ func TestUnpackWorkspaceMkdirFailureIsNotPublished(t *testing.T) {
 }
 
 func TestUnpackPreservesUnverifiedCreatedWorkspace(t *testing.T) {
-	base := t.TempDir()
+	base := unpackTestTempDir(t)
 	archive := filepath.Join(base, "source.zip")
 	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("plaintext"))
-	out := t.TempDir()
+	out := unpackTestTempDir(t)
 
 	create := unpackCreatePrivateDirectory
 	t.Cleanup(func() { unpackCreatePrivateDirectory = create })
@@ -69,11 +69,11 @@ func TestUnpackFallsBackAfterUnsupportedWorkspaceMode(t *testing.T) {
 		{name: "fallback-failure-retains-warning", retain: true, failFallback: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := t.TempDir()
+			base := unpackTestTempDir(t)
 			archive := filepath.Join(base, "source.zip")
 			createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("plaintext"))
-			out := t.TempDir()
-			temp := t.TempDir()
+			out := unpackTestTempDir(t)
+			temp := unpackTestTempDir(t)
 			t.Setenv("TMPDIR", temp)
 
 			create := unpackCreatePrivateDirectory
@@ -200,7 +200,7 @@ func TestLegacyUnpackPreservesWorkspaceWarningSeparatelyFromExtractionFailure(t 
 }
 
 func TestUnpackStagesPlaintextPrivatelyBeforePublishing(t *testing.T) {
-	base := t.TempDir()
+	base := unpackTestTempDir(t)
 	archive := filepath.Join(base, "source.zip")
 	createStoredZipEntriesForUnpackStagingTest(t, archive, map[string][]byte{
 		"first.txt":  []byte("first plaintext"),
@@ -243,7 +243,7 @@ func TestUnpackStagesPlaintextPrivatelyBeforePublishing(t *testing.T) {
 }
 
 func TestUnpackChecksFallbackWorkspaceCapacityBeforeWriting(t *testing.T) {
-	base := t.TempDir()
+	base := unpackTestTempDir(t)
 	archive := filepath.Join(base, "source.zip")
 	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", []byte("plaintext"))
 	out := filepath.Join(base, "shared")
@@ -253,7 +253,7 @@ func TestUnpackChecksFallbackWorkspaceCapacityBeforeWriting(t *testing.T) {
 	if err := os.Chmod(out, 0o770); err != nil {
 		t.Fatal(err)
 	}
-	temp := t.TempDir()
+	temp := unpackTestTempDir(t)
 	t.Setenv("TMPDIR", temp)
 
 	var fallbackCapacity int64

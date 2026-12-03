@@ -731,10 +731,10 @@ func TestUnpackPublishesStagedInodeIntoExistingNestedParent(t *testing.T) {
 }
 
 func TestUnpackCancellationDuringExclusiveCopyStopsFurtherWrites(t *testing.T) {
-	archive := filepath.Join(t.TempDir(), "archive.zip")
+	archive := filepath.Join(unpackTestTempDir(t), "archive.zip")
 	payload := []byte("verified staged contents")
 	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", payload)
-	out := t.TempDir()
+	out := unpackTestTempDir(t)
 
 	originalPublish, originalCopy, originalRemove := unpackPublishFn, unpackCopyFn, unpackRemoveCopyTargetFn
 	unpackPublishFn = func(*os.File, *os.File, string, string, os.FileInfo) (bool, bool, error) {
@@ -1275,6 +1275,15 @@ func requireNoUnpackStages(t *testing.T, root string) {
 	if err != nil {
 		t.Fatalf("inspect extraction tree for retained stages: %v", err)
 	}
+}
+
+func unpackTestTempDir(t *testing.T) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func createStoredZipForUnpackStagingTest(t *testing.T, zipPath, name string, data []byte) {

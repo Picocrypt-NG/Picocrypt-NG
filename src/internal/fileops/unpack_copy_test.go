@@ -78,9 +78,9 @@ func TestUnpackExclusiveCopyReportsUnconfirmedRemoval(t *testing.T) {
 			name = "removal confirmed"
 		}
 		t.Run(name, func(t *testing.T) {
-			archive := filepath.Join(t.TempDir(), "archive.zip")
+			archive := filepath.Join(unpackTestTempDir(t), "archive.zip")
 			createStoredZipForUnpackStagingTest(t, archive, "payload.txt", payload)
-			out := t.TempDir()
+			out := unpackTestTempDir(t)
 			destination := filepath.Join(out, "payload.txt")
 
 			publish, copyData, removeTarget := unpackPublishFn, unpackCopyFn, unpackRemoveCopyTargetFn
