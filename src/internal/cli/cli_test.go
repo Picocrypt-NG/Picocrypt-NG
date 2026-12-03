@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -17,7 +20,15 @@ func TestMain(m *testing.M) {
 	// Direct RunE calls bypass Cobra Execute's command-context initialization.
 	encryptCmd.SetContext(context.Background())
 	decryptCmd.SetContext(context.Background())
-	os.Exit(m.Run())
+	cliTestBinaryFixture.tempRoot = os.TempDir()
+	exitCode := m.Run()
+	if cliTestBinaryFixture.dir != "" {
+		if err := os.RemoveAll(cliTestBinaryFixture.dir); err != nil {
+			fmt.Fprintf(os.Stderr, "clean up CLI test binary: %v\n", err)
+			exitCode = 1
+		}
+	}
+	os.Exit(exitCode)
 }
 
 func TestPCV3EncryptHonorsCommandCancellation(t *testing.T) {
@@ -414,28 +425,57 @@ type cliTestResult struct {
 	stderr   string
 }
 
+var cliTestBinaryFixture struct {
+	once     sync.Once
+	command  *exec.Cmd
+	tempRoot string
+	dir      string
+	path     string
+	err      error
+}
+
 func buildCLITestBinary(t *testing.T) string {
 	t.Helper()
-
-	tmpDir := t.TempDir()
-	binaryName := "picocrypt-test"
-	if runtime.GOOS == "windows" {
-		binaryName += ".exe"
-	}
-	binaryPath := filepath.Join(tmpDir, binaryName)
 
 	srcDir, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("source dir: %v", err)
 	}
-
-	cmd := exec.Command("go", "build", "-tags", "cli", "-o", binaryPath, "./cmd/picocrypt")
+	cmd := exec.Command("go", "build", "-tags", "cli")
 	cmd.Dir = srcDir
-	output, err := cmd.CombinedOutput()
+	cmd.Env = cmd.Environ()
+
+	// Only the executable is shared. Each invocation still starts a fresh CLI
+	// process with its own inputs and staging.
+	cliTestBinaryFixture.once.Do(func() {
+		cliTestBinaryFixture.command = cmd
+		cliTestBinaryFixture.dir, cliTestBinaryFixture.err = os.MkdirTemp(cliTestBinaryFixture.tempRoot, "picocrypt-cli-test-")
+		if cliTestBinaryFixture.err == nil {
+			cliTestBinaryFixture.path, cliTestBinaryFixture.err = compileCLITestBinary(cmd, cliTestBinaryFixture.dir)
+		}
+	})
+	built := cliTestBinaryFixture.command
+	binaryPath, err := cliTestBinaryFixture.path, cliTestBinaryFixture.err
+	if cmd.Path != built.Path || cmd.Dir != built.Dir || !slices.Equal(cmd.Env, built.Env) {
+		binaryPath, err = compileCLITestBinary(cmd, t.TempDir())
+	}
 	if err != nil {
-		t.Fatalf("build CLI binary: %v\n%s", err, output)
+		t.Fatalf("build CLI binary: %v", err)
 	}
 	return binaryPath
+}
+
+func compileCLITestBinary(cmd *exec.Cmd, tmpDir string) (string, error) {
+	binaryName := "picocrypt-test"
+	if runtime.GOOS == "windows" {
+		binaryName += ".exe"
+	}
+	binaryPath := filepath.Join(tmpDir, binaryName)
+	cmd.Args = append(cmd.Args, "-o", binaryPath, "./cmd/picocrypt")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("%w\n%s", err, output)
+	}
+	return binaryPath, nil
 }
 
 func runCLITestCommand(t *testing.T, binaryPath string, args ...string) cliTestResult {

@@ -210,17 +210,7 @@ func buildStdoutSpoolCLI(t *testing.T) string {
 		}
 		return path
 	}
-	name := "picocrypt-stdout-test"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	path := filepath.Join(t.TempDir(), name)
-	cmd := exec.Command("go", "build", "-tags", "cli", "-o", path, "./cmd/picocrypt")
-	cmd.Dir = filepath.Join("..", "..")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build real CLI: %v\n%s", err, output)
-	}
-	return path
+	return buildCLITestBinary(t)
 }
 
 func readStdoutFixture(t *testing.T, path string) []byte {

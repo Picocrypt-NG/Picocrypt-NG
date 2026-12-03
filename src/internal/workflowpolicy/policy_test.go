@@ -1087,7 +1087,6 @@ func TestLinuxWorkflowsBoundRaceParallelismAndSelectOnlyCLIIntegration(t *testin
 					"set -euo pipefail",
 					"CGO_ENABLED=1 go list -race -tags migrated_fynedo ./... | LC_ALL=C sort",
 					"if [ -z \"$packages\" ]; then",
-					"index % 2 == SHARD_INDEX",
 					"selected+=(\"$package\")",
 					"if (( ${#selected[@]} == 0 )); then",
 					"PICOCRYPT_RUN_CLI_INTEGRATION=1 CGO_ENABLED=1 go test -v -count=1 -tags migrated_fynedo -p 1 -timeout 15m ./...",
@@ -1188,7 +1187,7 @@ func TestLinuxWorkflowsBoundRaceParallelismAndSelectOnlyCLIIntegration(t *testin
 }
 
 func TestMacOSWorkflowsRunCLIInputContract(t *testing.T) {
-	const raceCommand = "go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/fileops/... ./internal/header/... ./internal/keyfile/... ./internal/util/..."
+	const raceCommand = "go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/header/... ./internal/keyfile/... ./internal/util/..."
 	const contractCommand = "go test -v -count=1 -p 1 -timeout 15m -run '^TestCLIInputContract$' ./internal/cli/..."
 
 	for _, tc := range []struct {
@@ -1262,6 +1261,8 @@ func TestMacOSPRBuildsOnlyAfterNativeTests(t *testing.T) {
 	job := mustJob(t, workflow, "pr-test-build-macos")
 	native := mustStepNamed(t, job, "Run native test suite")
 	mustContainInOrder(t, mustReadWorkflow(t, ".github/workflows/pr-test-build-macos.yml"),
+		"- name: Upload native macOS memory diagnostics",
+		"- name: Run native file operations race tests",
 		"- name: "+native.Name,
 		"- name: Run tests",
 		"- name: Build GUI",

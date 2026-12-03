@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -97,27 +96,8 @@ func requireNativePCV3PlaintextStream(t *testing.T, result cliTestResult, plaint
 }
 
 func testStdinStdoutIntegration(t *testing.T) {
-	// Build CLI binary
 	tmpDir := t.TempDir()
-	binaryName := "picocrypt-test"
-	if runtime.GOOS == "windows" {
-		binaryName += ".exe"
-	}
-	binaryPath := filepath.Join(tmpDir, binaryName)
-
-	// Get absolute path to src directory (parent of internal/cli)
-	srcDir, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("getting source dir: %v", err)
-	}
-
-	cmd := exec.Command("go", "build", "-tags", "cli", "-o", binaryPath, "./cmd/picocrypt")
-	cmd.Dir = srcDir
-
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("building binary: %v\nOutput: %s", err, output)
-	}
+	binaryPath := buildCLITestBinary(t)
 
 	testPassword := "testpassword123"
 
@@ -482,26 +462,8 @@ func testStdinStdoutIntegration(t *testing.T) {
 }
 
 func testStdinStdoutErrorCases(t *testing.T) {
-	// Build CLI binary
 	tmpDir := t.TempDir()
-	binaryName := "picocrypt-test"
-	if runtime.GOOS == "windows" {
-		binaryName += ".exe"
-	}
-	binaryPath := filepath.Join(tmpDir, binaryName)
-
-	srcDir, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatalf("getting source dir: %v", err)
-	}
-
-	cmd := exec.Command("go", "build", "-tags", "cli", "-o", binaryPath, "./cmd/picocrypt")
-	cmd.Dir = srcDir
-
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("building binary: %v\nOutput: %s", err, output)
-	}
+	binaryPath := buildCLITestBinary(t)
 
 	t.Run("stdin with -P conflicts", func(t *testing.T) {
 		cmd := exec.Command(

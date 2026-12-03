@@ -83,11 +83,16 @@ jobs:
           selected=()
           index=0
           while IFS= read -r package; do
-            if [ "$package" = "Picocrypt-NG/internal/cli" ]; then
-              if (( SHARD_INDEX == 0 )); then
-                selected+=("$package")
-              fi
-            elif (( index % 2 == SHARD_INDEX )); then
+            # Keep expensive suites on stable shards as the package list grows.
+            # Based on native test timings in runs 46894662959 and 47115828404.
+            case "${package#Picocrypt-NG/}" in
+              internal/cli|internal/pcv3operation|internal/volume|internal/wasm|internal/workflowpolicy|mobile)
+                package_shard=0 ;;
+              internal/pcv3operation/internal/pcv3|internal/pcv3operation/internal/pcv3recovery|internal/ui)
+                package_shard=1 ;;
+              *) package_shard=$((index % 2)) ;;
+            esac
+            if (( package_shard == SHARD_INDEX )); then
               selected+=("$package")
             fi
             index=$((index + 1))
