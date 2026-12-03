@@ -1847,31 +1847,36 @@ func TestAndroidReleaseSigningTrustAnchorAndPublicationOrder(t *testing.T) {
 func TestCurrentReleaseBodyContract(t *testing.T) {
 	root := repoRoot(t)
 	version := strings.TrimSpace(mustReadRepoFile(t, "VERSION"))
-	command := exec.Command(
-		"bash",
-		filepath.Join(root, ".github/actions/release-body/gen-release-body.sh"),
-		version,
-		filepath.Join(root, "Changelog.md"),
-		"-",
-	)
 	const sourceSHA = "0123456789abcdef0123456789abcdef01234567"
-	command.Env = append(os.Environ(), "GITHUB_SHA="+sourceSHA)
-	output, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("generate release body: %v\n%s", err, output)
+	generate := func(t *testing.T, version, changelog string) string {
+		t.Helper()
+		command := exec.Command("bash", filepath.Join(root, ".github/actions/release-body/gen-release-body.sh"), version, changelog, "-")
+		command.Env = append(os.Environ(), "GITHUB_SHA="+sourceSHA)
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("generate release body: %v\n%s", err, output)
+		}
+		return string(output)
+	}
+	notesFor := func(t *testing.T, body, version string) string {
+		t.Helper()
+		_, notes, found := strings.Cut(body, "\n## What's new in "+version+"\n")
+		if !found {
+			t.Fatal("release body is missing the current changelog section")
+		}
+		notes, _, found = strings.Cut(notes, "\nFull changelog:")
+		if !found {
+			t.Fatal("release body is missing the full changelog link")
+		}
+		return notes
 	}
 
-	body := string(output)
+	body := generate(t, version, filepath.Join(root, "Changelog.md"))
 	mustContainInOrder(t, body, "| **x86** (32-bit) |", "**SHA-256**", "**Assets**", "**Show all assets**", "- 🌐 **Web version**")
-	_, notes, found := strings.Cut(body, "\n## What's new in "+version+"\n")
-	if !found {
-		t.Fatal("release body is missing the current changelog section")
+	notes := notesFor(t, body, version)
+	if strings.TrimSpace(notes) == "" {
+		t.Fatal("release body must include notes for VERSION")
 	}
-	notes, _, found = strings.Cut(notes, "\nFull changelog:")
-	if !found {
-		t.Fatal("release body is missing the full changelog link")
-	}
-	mustContain(t, notes, "\n- New encryption creates PCV3 volumes")
 	mustNotContain(t, notes, "\n- - ")
 	mustNotContain(t, notes, "Unreleased development version")
 	mustNotContain(t, notes, "v2.19")
@@ -1918,6 +1923,22 @@ func TestCurrentReleaseBodyContract(t *testing.T) {
 		mustContain(t, body, supported)
 	}
 	mustNotContain(t, body, "Android 8.0+ on 64-bit ARM or x86-64 devices")
+
+	t.Run("selects only the requested version", func(t *testing.T) {
+		changelog := filepath.Join(t.TempDir(), "Changelog.md")
+		const fixture = "# v3.0.1\n\n- Patch release notes.\n\n# v3.0\n\n<ul>\n<li>✓ <strong>Base release notes.</strong></li>\n</ul>\n\n# v2.19\n\n- Older notes.\n"
+		if err := os.WriteFile(changelog, []byte(fixture), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct{ version, want string }{
+			{"3.0.1", "- Patch release notes."},
+			{"3.0", "- **Base release notes.**"},
+		} {
+			if got := strings.TrimSpace(notesFor(t, generate(t, tc.version, changelog), tc.version)); got != tc.want {
+				t.Errorf("release notes for %s = %q, want %q", tc.version, got, tc.want)
+			}
+		}
+	})
 }
 
 func TestAndroidGradleSupplyChainVerificationConfigured(t *testing.T) {
