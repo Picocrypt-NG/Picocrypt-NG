@@ -330,59 +330,87 @@ func (s *StagedFile) resolveSiblingTarget(targetPath string) (string, string, er
 // Commit flushes and closes the staged file, then replaces the target path.
 // The target remains untouched until the staged contents are complete.
 func (s *StagedFile) Commit() error {
+	warning, err := s.commit(false)
+	if err != nil {
+		return err
+	}
+	return warning
+}
+
+// CommitWithCleanupWarning separates retirement errors from publication errors
+// after verifying the published file and its selected parent.
+func (s *StagedFile) CommitWithCleanupWarning() (warning, err error) {
+	return s.commit(true)
+}
+
+func (s *StagedFile) commit(verifyOutput bool) (warning, err error) {
 	if s == nil || s.file == nil || s.root == nil || s.stageName == "" {
-		return os.ErrInvalid
+		return nil, os.ErrInvalid
 	}
 
 	if err := s.file.Sync(); err != nil {
-		return fmt.Errorf("sync staged output: %w", err)
+		return nil, fmt.Errorf("sync staged output: %w", err)
 	}
 	if err := s.file.Close(); err != nil {
 		s.file = nil
-		return fmt.Errorf("close staged output: %w", err)
+		return nil, fmt.Errorf("close staged output: %w", err)
 	}
 	s.file = nil
 
 	currentDir, err := os.Stat(filepath.Dir(s.targetPath))
 	if err != nil {
-		return fmt.Errorf("inspect output directory before publish: %w", err)
+		return nil, fmt.Errorf("inspect output directory before publish: %w", err)
 	}
 	if !os.SameFile(s.rootInfo, currentDir) {
-		return errors.New("output directory changed before publish")
+		return nil, errors.New("output directory changed before publish")
 	}
 	if err := s.workspace.verify(); err != nil {
-		return err
+		return nil, err
 	}
 	currentStage, err := s.stageRoot().Lstat(s.stageName)
 	if err != nil {
-		return fmt.Errorf("inspect staged output before publish: %w", err)
+		return nil, fmt.Errorf("inspect staged output before publish: %w", err)
 	}
 	if !currentStage.Mode().IsRegular() || !os.SameFile(s.stageInfo, currentStage) {
-		return errors.New("staged output path changed before publish")
+		return nil, errors.New("staged output path changed before publish")
 	}
 
 	published, publishErr := s.publishStage()
 	if !published {
-		return fmt.Errorf("publish staged output: %w", publishErr)
+		return nil, fmt.Errorf("publish staged output: %w", publishErr)
 	}
 	s.stageName = ""
 	s.path = ""
-	cleanupErr := errors.Join(publishErr, s.workspace.close(), s.root.Close())
+	cleanupErr := errors.Join(publishErr, s.workspace.close())
 	s.workspace = nil
+
+	var bindingErr error
+	if verifyOutput {
+		output, err := s.root.Lstat(s.targetName)
+		if err != nil {
+			bindingErr = fmt.Errorf("inspect committed output: %w", err)
+		} else if !output.Mode().IsRegular() || !os.SameFile(s.stageInfo, output) {
+			bindingErr = errors.New("output file changed after publish")
+		}
+	}
+	cleanupErr = errors.Join(cleanupErr, s.root.Close())
 	s.root = nil
 	if cleanupErr != nil {
-		return fmt.Errorf("retire staged output after publish: %w", cleanupErr)
+		warning = fmt.Errorf("retire staged output after publish: %w", cleanupErr)
 	}
 	// Legacy staging permits a stable symlink-selected parent. Follow it as
 	// the pre-publication check does, and preserve the committed output on a
 	// mismatch rather than granting callers ordinary success.
 	currentDir, err = os.Stat(filepath.Dir(s.targetPath))
 	if err != nil || !os.SameFile(s.rootInfo, currentDir) {
-		return errors.Join(errors.New("output directory changed after publish; committed output preserved"), err)
+		return nil, errors.Join(errors.New("output directory changed after publish; committed output preserved"), err, bindingErr, warning)
+	}
+	if bindingErr != nil {
+		return nil, errors.Join(bindingErr, warning)
 	}
 	s.rootInfo = nil
 	s.stageInfo = nil
-	return nil
+	return warning, nil
 }
 
 func (s *StagedFile) stageRoot() *os.Root {

@@ -936,6 +936,9 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 		if msg.Args.LegacyKeyfilePasswordOnly {
 			text += "\n" + tr("legacy.warning.v2_keyfile", "The keyfile does not contribute to legacy v2 authentication. Re-encrypt the data as PCV3.")
 		}
+		if msg.Args.LegacyOutputCleanupWarning {
+			text += "\n" + pcv3WarningText(pcv3operation.WarningCleanupIncomplete)
+		}
 	}()
 	if msg.Kind == app.StatusCustom {
 		return msg.Text

@@ -9,7 +9,7 @@ import (
 )
 
 // AvailableFile is a checked path observation on platforms without the held
-// descriptor probe. Both observations must still refer to the held stage.
+// descriptor probe. Both observations must still refer to the held object.
 func AvailableFile(file *os.File) (int64, error) {
 	if file == nil {
 		return 0, errors.New("disk space: missing file")
@@ -29,9 +29,15 @@ func AvailableFile(file *os.File) (int64, error) {
 	if !os.SameFile(held, before) {
 		return 0, errors.New("disk space: stage identity changed")
 	}
-	// Windows GetDiskFreeSpaceEx accepts a directory, not a regular-file path.
-	// Resolve the leaf too so a link into another volume observes that volume.
-	available, err := Available(filepath.Dir(resolved))
+	directory := filepath.Dir(resolved)
+	if held.IsDir() {
+		directory = resolved
+		// Windows requires a trailing backslash for UNC directory names.
+		if !os.IsPathSeparator(directory[len(directory)-1]) {
+			directory += string(os.PathSeparator)
+		}
+	}
+	available, err := Available(directory)
 	if err != nil {
 		return 0, err
 	}

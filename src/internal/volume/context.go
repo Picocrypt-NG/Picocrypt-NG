@@ -137,6 +137,9 @@ type DecryptRequest struct {
 	Kept *bool // If non-nil, set true when ForceDecrypt bypasses an integrity or authentication failure
 	// LegacyMetadata is reset at entry and populated only after successful cleanup.
 	LegacyMetadata *header.LegacyMetadata
+	// OutputCleanupWarning separates a retirement warning from a successful
+	// file publication. It is reset at entry and set only on success.
+	OutputCleanupWarning *error
 	// EncryptedOutput requests encrypted stdout staging instead of a published
 	// plaintext file. OutputFile selects its parent and remains alias-protected.
 	// On success the caller owns the sealed spool and must Close it. AutoUnzip
@@ -199,7 +202,9 @@ type OperationContext struct {
 	pinnedLegacyInputSize int64
 	protectedInputInfos   []os.FileInfo
 
-	publishedOutputInfo os.FileInfo
+	publishedOutputInfo         os.FileInfo
+	collectOutputCleanupWarning bool
+	outputCleanupWarning        error
 
 	// Progress tracking
 	Total    int64            // Total bytes to process
@@ -227,10 +232,11 @@ func NewDecryptContext(ctx context.Context, req *DecryptRequest) *OperationConte
 		ctx = context.Background()
 	}
 	return &OperationContext{
-		Ctx:        ctx,
-		InputFile:  req.InputFile,
-		OutputFile: req.OutputFile,
-		Reporter:   req.Reporter,
+		Ctx:                         ctx,
+		InputFile:                   req.InputFile,
+		OutputFile:                  req.OutputFile,
+		Reporter:                    req.Reporter,
+		collectOutputCleanupWarning: req.OutputCleanupWarning != nil,
 	}
 }
 
@@ -336,12 +342,26 @@ func (ctx *OperationContext) publishStagedOutput() error {
 	if err != nil {
 		return fmt.Errorf("inspect staged output before publish: %w", err)
 	}
-	if err := ctx.stagedOutput.Commit(); err != nil {
+	if ctx.collectOutputCleanupWarning {
+		warning, err := ctx.stagedOutput.CommitWithCleanupWarning()
+		if err != nil {
+			return err
+		}
+		ctx.outputCleanupWarning = errors.Join(ctx.outputCleanupWarning, warning)
+	} else if err := ctx.stagedOutput.Commit(); err != nil {
 		return err
 	}
 	ctx.publishedOutputInfo = info
 	ctx.stagedOutput = nil
 	return nil
+}
+
+func (ctx *OperationContext) recordOutputCleanupWarning(warning error) error {
+	if ctx.collectOutputCleanupWarning {
+		ctx.outputCleanupWarning = errors.Join(ctx.outputCleanupWarning, warning)
+		return nil
+	}
+	return warning
 }
 
 func (ctx *OperationContext) adoptTempInput(stage *fileops.StagedFile) {

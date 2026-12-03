@@ -760,7 +760,11 @@ func TestUnpackCancellationDuringExclusiveCopyStopsFurtherWrites(t *testing.T) {
 	if !errors.Is(result, errZIPCancelled) || !errors.Is(result, ErrUnpackCleanupIncomplete) {
 		t.Fatalf("partial fallback copy lost cancellation or cleanup state: %v", result)
 	}
-	requireUnpackFileBytes(t, filepath.Join(out, "payload.txt"), payload[:1])
+	target := filepath.Join(out, "payload.txt")
+	if !strings.Contains(errors.Unwrap(result).Error(), "incomplete extraction output may remain at "+target) {
+		t.Fatalf("cancelled copy missing partial output warning: %v", errors.Unwrap(result))
+	}
+	requireUnpackFileBytes(t, target, payload[:1])
 	requireOnlyExtractionEntry(t, out, "payload.txt")
 	requireNoUnpackStages(t, out)
 }

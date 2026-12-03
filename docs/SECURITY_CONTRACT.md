@@ -132,12 +132,15 @@ directory sync use the held immediate parent. Directory metadata is budgeted
 and open handles are bounded independently of entry count and depth.
 
 Publication uses a native no-replace link or move where available. The
-exclusive-copy fallback still refuses existing names. An error after a public
-effect can leave verified output, empty directories, or an incomplete
+exclusive-copy fallback checks free space through the held destination
+directory against the staged file's size before creating the final name.
+It refuses existing names. An error after a public effect can leave
+verified output, empty directories, or an incomplete
 exclusive-copy output when exact rollback cannot be proven. Both legacy and
 typed extraction report `publication-indeterminate` and
 `ErrUnpackCleanupIncomplete` in that case. Public names are preserved
-when safe removal cannot be proven. A sync failure with confirmed publication
+when safe removal cannot be proven. The copy error identifies the path of any
+possible partial output. A sync failure with confirmed publication
 is a distinct durability warning. On Linux and macOS, extraction stages data
 in a held owner-private working directory and checks its custody before
 publication and cleanup. The working directory stays on the destination
@@ -180,6 +183,10 @@ a shared destination uses a private workspace in a trusted directory on
 the destination mount. Linux checks mount identity on both held parents,
 including on bind mounts that share a device number. If that workspace
 cannot be established, the operation stops before writing plaintext.
+Legacy desktop and CLI decryption keep a completed result when the published
+file and selected parent are verified and workspace retirement reports an
+error. The cleanup warning accompanies the result. Uncertain output identity
+or another operation failure still returns an error.
 
 Original inputs must remain quiescent from selection through reading and any
 requested deletion. Captured metadata is not a byte snapshot and cannot freeze

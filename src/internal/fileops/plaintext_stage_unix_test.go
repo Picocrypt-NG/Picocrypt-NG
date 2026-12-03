@@ -73,3 +73,39 @@ func TestPlaintextStagePreservesSelectedDestinationParent(t *testing.T) {
 		t.Fatalf("extraction root was not created at the selected destination: %v", err)
 	}
 }
+
+func TestPlaintextStageCommitReportsPublishedOutputWithRetirementWarning(t *testing.T) {
+	dir := t.TempDir()
+	shared := filepath.Join(dir, "shared")
+	if err := os.Mkdir(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(shared, "result")
+	stage, err := CreatePlaintextSiblingTemp(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stage.Cleanup() })
+	contents := []byte("complete plaintext")
+	if _, err := stage.File().Write(contents); err != nil {
+		t.Fatal(err)
+	}
+	workspace := filepath.Dir(stage.Path())
+	if workspace == shared {
+		t.Fatal("expected a separate private workspace")
+	}
+	retained := filepath.Join(workspace, "keep")
+	if err := os.WriteFile(retained, []byte("preserve this entry"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	warning, err := stage.CommitWithCleanupWarning()
+	if err != nil || !errors.Is(warning, syscall.ENOTEMPTY) {
+		t.Fatalf("commit = warning %v, error %v; want published output and retirement warning", warning, err)
+	}
+	requireUnpackFileBytes(t, destination, contents)
+	requireUnpackFileBytes(t, retained, []byte("preserve this entry"))
+}

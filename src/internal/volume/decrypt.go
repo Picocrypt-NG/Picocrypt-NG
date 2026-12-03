@@ -35,6 +35,9 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 	if req != nil && req.LegacyMetadata != nil {
 		*req.LegacyMetadata = header.LegacyMetadata{}
 	}
+	if req != nil && req.OutputCleanupWarning != nil {
+		*req.OutputCleanupWarning = nil
+	}
 	if err := validateRecombineExpectedInputs(req); err != nil {
 		return err
 	}
@@ -52,8 +55,9 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 	// until its final close succeeds. DecryptPrepared borrows that descriptor.
 	var output *fileops.EncryptedSpool
 	var metadata header.LegacyMetadata
+	var outputCleanupWarning error
 	operationReq := req
-	if req.EncryptedOutput != nil || req.LegacyMetadata != nil {
+	if req.EncryptedOutput != nil || req.LegacyMetadata != nil || req.OutputCleanupWarning != nil {
 		copyReq := *req
 		if req.EncryptedOutput != nil {
 			copyReq.EncryptedOutput = &output
@@ -61,18 +65,24 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 		if req.LegacyMetadata != nil {
 			copyReq.LegacyMetadata = &metadata
 		}
+		if req.OutputCleanupWarning != nil {
+			copyReq.OutputCleanupWarning = &outputCleanupWarning
+		}
 		operationReq = &copyReq
 	}
 	defer func() {
 		retErr = errors.Join(retErr, preparedInput.Close())
 		if retErr != nil {
-			retErr = errors.Join(retErr, output.Close())
+			retErr = errors.Join(retErr, outputCleanupWarning, output.Close())
 		} else {
 			if req.EncryptedOutput != nil {
 				*req.EncryptedOutput = output
 			}
 			if req.LegacyMetadata != nil {
 				*req.LegacyMetadata = metadata
+			}
+			if req.OutputCleanupWarning != nil {
+				*req.OutputCleanupWarning = outputCleanupWarning
 			}
 		}
 	}()
@@ -85,6 +95,9 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 func DecryptPrepared(ctx context.Context, req *DecryptRequest, preparedInput *PreparedDecryptInput) error {
 	if req != nil && req.LegacyMetadata != nil {
 		*req.LegacyMetadata = header.LegacyMetadata{}
+	}
+	if req != nil && req.OutputCleanupWarning != nil {
+		*req.OutputCleanupWarning = nil
 	}
 	if err := validateRecombineExpectedInputs(req); err != nil {
 		return err
@@ -110,7 +123,7 @@ func decryptPrepared(ctx context.Context, req *DecryptRequest, preparedInput *Pr
 	opCtx.protectedInputInfos = append([]os.FileInfo(nil), preparedInput.inputInfos...)
 	defer func() {
 		if panicValue := recover(); panicValue != nil {
-			cleanupErr := opCtx.Close()
+			cleanupErr := errors.Join(opCtx.Close(), opCtx.outputCleanupWarning)
 			if err := opCtx.cleanupRecombinedFile(); err != nil {
 				cleanupErr = errors.Join(cleanupErr, fmt.Errorf("cleanup recombined input: %w", err))
 			}
@@ -1189,7 +1202,7 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 		},
 		Cancel: ctx.IsCancelled,
 	})
-	defer func() { retErr = errors.Join(retErr, workspaceWarning) }()
+	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(workspaceWarning)) }()
 	if unpackErr == nil {
 		unpackErr = verifyAutoUnzipExtractionRoot(extractDir, outputInfo)
 	}
@@ -1389,7 +1402,7 @@ func autoUnzipDecryptedOutput(
 		},
 		Cancel: ctx.IsCancelled,
 	})
-	defer func() { retErr = errors.Join(retErr, workspaceWarning) }()
+	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(workspaceWarning)) }()
 	closeErr := archive.Close()
 	archive = nil
 	if unpackErr != nil {
