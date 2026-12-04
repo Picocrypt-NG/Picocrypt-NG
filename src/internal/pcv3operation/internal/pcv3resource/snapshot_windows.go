@@ -57,20 +57,33 @@ func newPlatformSnapshotProvider() snapshotProvider {
 }
 
 func (windowsSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
+	return observeWindowsSnapshot(ctx, windowsProcessOutsideJob, readWindowsMemoryStatus, readWindowsPrivateCommit)
+}
+
+func observeWindowsSnapshot(
+	ctx context.Context,
+	outsideJob func() bool,
+	memoryStatus func() (memoryStatusEx, bool),
+	privateCommit func() (uint64, bool),
+) Snapshot {
 	if ctx == nil || ctx.Err() != nil {
 		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
 	}
-	if !windowsProcessOutsideJob() {
+	if !outsideJob() {
 		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 	}
 
-	status, ok := readWindowsMemoryStatus()
+	status, ok := memoryStatus()
 	if !ok {
 		return unavailableWindowsSnapshot(CauseWindowsSystemMemory)
 	}
-	footprint, ok := readWindowsPrivateCommit()
+	footprint, ok := privateCommit()
 	if !ok || footprint > status.totalCommit {
 		return unavailableWindowsSnapshot(CauseWindowsProcessMemory)
+	}
+	// A process can join a job while Windows is collecting the memory counters.
+	if !outsideJob() {
+		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 	}
 
 	return snapshotFromWindowsFacts(windowsSnapshotFacts{
