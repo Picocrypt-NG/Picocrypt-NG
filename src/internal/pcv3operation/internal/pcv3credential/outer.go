@@ -45,7 +45,7 @@ func D1ProfileForSuite(suite Suite) D1Profile {
 }
 
 func fixedD1Profile() KDFProfile {
-	return KDFProfile{ID: D1FixedKDFProfileID, Argon2Version: 0x13, Time: 8, MemoryKiB: 1048576, Parallelism: 8, SaltBytes: 16, OutputBytes: 32}
+	return KDFProfile{ID: D1FixedKDFProfileID, Argon2Version: 0x13, Time: 8, MemoryKiB: FixedKDFMemoryKiB, Parallelism: 8, SaltBytes: 16, OutputBytes: 32}
 }
 
 func d1ScheduleInfo(label string, profile D1Profile, role KeyRole) string {

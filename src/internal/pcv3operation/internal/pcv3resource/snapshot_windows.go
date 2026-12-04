@@ -57,36 +57,53 @@ func newPlatformSnapshotProvider() snapshotProvider {
 }
 
 func (windowsSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
+	return observeWindowsSnapshot(ctx, windowsProcessOutsideJob, readWindowsMemoryStatus, readWindowsPrivateCommit)
+}
+
+func observeWindowsSnapshot(
+	ctx context.Context,
+	outsideJob func() bool,
+	memoryStatus func() (memoryStatusEx, bool),
+	privateCommit func() (uint64, bool),
+) Snapshot {
 	if ctx == nil || ctx.Err() != nil {
 		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
 	}
+	if !outsideJob() {
+		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
+	}
 
-	status, ok := readWindowsMemoryStatus()
+	status, ok := memoryStatus()
 	if !ok {
-		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
+		return unavailableWindowsSnapshot(CauseWindowsSystemMemory)
 	}
-	footprint, ok := readWindowsPrivateCommit()
+	footprint, ok := privateCommit()
 	if !ok || footprint > status.totalCommit {
-		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
+		return unavailableWindowsSnapshot(CauseWindowsProcessMemory)
 	}
-
-	outsideJob := windowsProcessOutsideJob()
-	if !outsideJob {
-		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
+	// A process can join a job while Windows is collecting the memory counters.
+	if !outsideJob() {
+		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 	}
 
 	return snapshotFromWindowsFacts(windowsSnapshotFacts{
 		observed:      ctx.Err() == nil,
 		status:        status,
 		privateCommit: footprint,
-		outsideJob:    outsideJob,
+		outsideJob:    true,
 	})
+}
+
+func unavailableWindowsSnapshot(cause Cause) Snapshot {
+	snapshot := newSnapshot(snapshotSourceWindows, snapshotStateUnknown, 0, 0, 0)
+	snapshot.unavailableCause = cause
+	return snapshot
 }
 
 func snapshotFromWindowsFacts(facts windowsSnapshotFacts) Snapshot {
 	effective, reserve, ok := normalizeWindowsSnapshotFacts(facts)
 	if !ok {
-		return newSnapshot(snapshotSourceWindows, snapshotStateUnknown, 0, 0, 0)
+		return unavailableWindowsSnapshot(CauseObservationUnavailable)
 	}
 	return newSnapshot(snapshotSourceWindows, snapshotStateReady, effective, 0, reserve)
 }

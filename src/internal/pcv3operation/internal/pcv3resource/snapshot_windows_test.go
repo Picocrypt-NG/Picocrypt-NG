@@ -3,6 +3,7 @@
 package pcv3resource
 
 import (
+	"context"
 	"math"
 	"testing"
 )
@@ -23,6 +24,25 @@ func validWindowsSnapshotFacts() windowsSnapshotFacts {
 		},
 		privateCommit: 256 * windowsTestMiB,
 		outsideJob:    true,
+	}
+}
+
+func TestWindowsSnapshotRejectsJobMembershipChangeDuringMemoryReads(t *testing.T) {
+	facts := validWindowsSnapshotFacts()
+	outsideJob := true
+	snapshot := observeWindowsSnapshot(
+		context.Background(),
+		func() bool { return outsideJob },
+		func() (memoryStatusEx, bool) { return facts.status, true },
+		func() (uint64, bool) {
+			outsideJob = false
+			return facts.privateCommit, true
+		},
+	)
+	if snapshot.state != snapshotStateUnknown ||
+		snapshot.unavailableCause != CauseWindowsJobLimits ||
+		snapshot.effectiveAvailable != 0 || snapshot.codeOwnedReserve != 0 {
+		t.Fatalf("snapshot after membership changed = %+v; want unknown job limits without usable memory facts", snapshot)
 	}
 }
 

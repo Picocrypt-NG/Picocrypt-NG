@@ -36,6 +36,31 @@ const (
 	snapshotStateUnconfigured
 )
 
+// Cause is a path-free support diagnostic. It carries no admission authority.
+type Cause string
+
+const (
+	CauseNone                   Cause = ""
+	CauseObservationUnavailable Cause = "memory-observation-unavailable"
+	CauseAddressSpaceUnverified Cause = "address-space-unverified"
+	CauseLinuxCgroupUnverified  Cause = "linux-cgroup-unverified"
+	CauseWindowsSystemMemory    Cause = "windows-system-memory-unverified"
+	CauseWindowsProcessMemory   Cause = "windows-process-memory-unverified"
+	CauseWindowsJobLimits       Cause = "windows-job-limits-unverified"
+	CauseInsufficient           Cause = "insufficient-memory"
+)
+
+func (cause Cause) String() string {
+	switch cause {
+	case CauseNone, CauseObservationUnavailable, CauseAddressSpaceUnverified,
+		CauseLinuxCgroupUnverified, CauseWindowsSystemMemory, CauseWindowsProcessMemory,
+		CauseWindowsJobLimits, CauseInsufficient:
+		return string(cause)
+	default:
+		return string(CauseObservationUnavailable)
+	}
+}
+
 // Snapshot is one bounded, immutable resource observation. Its fields are
 // private so platform providers can supply facts but external callers cannot
 // alter policy terms or attach filesystem/frontend authority.
@@ -49,6 +74,7 @@ type Snapshot struct {
 	platformThreshold  uint64
 	codeOwnedReserve   uint64
 	platformLowMemory  bool
+	unavailableCause   Cause
 }
 
 type snapshotProvider interface {
@@ -127,33 +153,51 @@ func NewPlatformAdmitter() pcv3credential.Admitter {
 	return newAdmitter(newPlatformSnapshotProvider())
 }
 
+// AdmitKDFWithCause runs the same native gate and returns an optional support code.
+func AdmitKDFWithCause(ctx context.Context, admitter pcv3credential.Admitter, profile pcv3credential.KDFProfile) (pcv3credential.KDFAdmission, Cause, error) {
+	if native, ok := admitter.(*resourceAdmitter); ok {
+		decision, cause := native.admitKDF(ctx, profile)
+		return decision, cause, nil
+	}
+	decision, err := admitter.AdmitKDF(ctx, profile)
+	return decision, CauseNone, err
+}
+
 // AdmitKDF obtains one new provider observation and returns only a resource
 // decision. It never changes, retries, or substitutes the selected profile.
 func (admitter *resourceAdmitter) AdmitKDF(
 	ctx context.Context,
 	profile pcv3credential.KDFProfile,
 ) (pcv3credential.KDFAdmission, error) {
+	decision, _ := admitter.admitKDF(ctx, profile)
+	return decision, nil
+}
+
+func (admitter *resourceAdmitter) admitKDF(
+	ctx context.Context,
+	profile pcv3credential.KDFProfile,
+) (pcv3credential.KDFAdmission, Cause) {
 	if admitter == nil || admitter.provider == nil || ctx == nil {
-		return pcv3credential.KDFAdmissionDeniedUnknown, nil
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}
 
 	admitter.mu.Lock()
 	defer admitter.mu.Unlock()
 
 	if ctx.Err() != nil {
-		return pcv3credential.KDFAdmissionDeniedUnknown, nil
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}
 	kdfKiB := uint64(profile.MemoryKiB)
 	if kdfKiB > math.MaxUint64/1024 {
-		return pcv3credential.KDFAdmissionDeniedUnknown, nil
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}
 	kdfBytes := kdfKiB * 1024
 	if provider, ok := admitter.provider.(addressSpacePreflightProvider); ok {
 		if err := provider.preflightAddressSpace(ctx, kdfBytes); err != nil {
 			if ctx.Err() == nil && errors.Is(err, errWorkingMemoryInsufficient) {
-				return pcv3credential.KDFAdmissionDeniedInsufficient, nil
+				return pcv3credential.KDFAdmissionDeniedInsufficient, CauseInsufficient
 			}
-			return pcv3credential.KDFAdmissionDeniedUnknown, nil
+			return pcv3credential.KDFAdmissionDeniedUnknown, CauseAddressSpaceUnverified
 		}
 	}
 	// Earlier legacy operations can leave an unreachable Argon2 workspace in
@@ -169,28 +213,32 @@ func (admitter *resourceAdmitter) AdmitKDF(
 		snapshot = admitter.provider.Snapshot(ctx)
 	}
 	if ctx.Err() != nil || !admitter.acceptFreshSnapshot(snapshot) {
-		return pcv3credential.KDFAdmissionDeniedUnknown, nil
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}
 	if snapshot.state != snapshotStateReady || snapshot.codeOwnedReserve == 0 ||
 		profile.MemoryKiB == 0 {
-		return pcv3credential.KDFAdmissionDeniedUnknown, nil
+		cause := snapshot.unavailableCause
+		if cause == CauseNone {
+			cause = CauseObservationUnavailable
+		}
+		return pcv3credential.KDFAdmissionDeniedUnknown, cause
 	}
 	if snapshot.platformLowMemory {
-		return pcv3credential.KDFAdmissionDeniedInsufficient, nil
+		return pcv3credential.KDFAdmissionDeniedInsufficient, CauseInsufficient
 	}
 
 	required, ok := checkedAdd(kdfBytes, snapshot.platformThreshold)
 	if !ok {
-		return pcv3credential.KDFAdmissionDeniedUnknown, nil
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}
 	required, ok = checkedAdd(required, snapshot.codeOwnedReserve)
 	if !ok {
-		return pcv3credential.KDFAdmissionDeniedUnknown, nil
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}
 	if snapshot.effectiveAvailable < required {
-		return pcv3credential.KDFAdmissionDeniedInsufficient, nil
+		return pcv3credential.KDFAdmissionDeniedInsufficient, CauseInsufficient
 	}
-	return pcv3credential.KDFAdmissionGranted, nil
+	return pcv3credential.KDFAdmissionGranted, CauseNone
 }
 
 func (admitter *resourceAdmitter) acceptFreshSnapshot(snapshot Snapshot) bool {

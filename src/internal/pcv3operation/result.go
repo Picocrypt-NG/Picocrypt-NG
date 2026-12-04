@@ -3,6 +3,7 @@ package pcv3operation
 import (
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3recovery"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"errors"
@@ -196,6 +197,7 @@ type Result struct {
 	warnings                    [maxResultWarnings]Warning
 	warningCount                uint8
 	diagnostic                  Diagnostic
+	resourceCause               pcv3resource.Cause
 	archiveFollowUp             *ArchiveFollowUp
 	outputFollowUp              *OutputFollowUp
 	encryptedOutput             *EncryptedOutput
@@ -391,6 +393,15 @@ func (result *Result) Diagnostic() Diagnostic {
 		return DiagnosticNone
 	}
 	return result.diagnostic
+}
+
+// ResourceCause returns the path-free support code for a resource refusal.
+func (result *Result) ResourceCause() string {
+	if result == nil || (result.diagnostic != DiagnosticResourceUnknown &&
+		result.diagnostic != DiagnosticResourceInsufficient) {
+		return ""
+	}
+	return result.resourceCause.String()
 }
 
 // Presentation returns a detached snapshot. A live archive is represented

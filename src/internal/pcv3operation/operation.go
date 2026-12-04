@@ -190,7 +190,8 @@ func (admitter reportingAdmitter) AdmitKDF(
 		!admitter.owner.report(StatusCheckingResources) {
 		return pcv3credential.KDFAdmissionDenied, errReporterCallback
 	}
-	decision, err := admitter.next.AdmitKDF(ctx, profile)
+	decision, cause, err := pcv3resource.AdmitKDFWithCause(ctx, admitter.next, profile)
+	admitter.owner.resourceCause = cause
 	if err != nil {
 		admitter.owner.resourceDiagnostic = DiagnosticResourceUnknown
 	} else {
@@ -979,6 +980,7 @@ type operationOwner struct {
 	reporterFailed     bool
 	reporterPanicked   bool
 	resourceDiagnostic Diagnostic
+	resourceCause      pcv3resource.Cause
 	closed             bool
 }
 
@@ -1122,6 +1124,7 @@ func (owner *operationOwner) finishReportedResult(result *Result) *Result {
 		result.outcome == pcv3.OutcomeOperationFailed &&
 		result.stage == pcv3.StageCredentialPolicy && !result.publicationAttempted {
 		result.diagnostic = owner.resourceDiagnostic
+		result.resourceCause = owner.resourceCause
 	}
 	return result
 }
@@ -1144,6 +1147,7 @@ func (owner *operationOwner) close() bool {
 	owner.reporter = nil
 	owner.consent = nil
 	owner.resourceDiagnostic = DiagnosticNone
+	owner.resourceCause = pcv3resource.CauseNone
 	owner.mode = 0
 	owner.d1SuiteHint = 0
 	owner.splitBase = ""

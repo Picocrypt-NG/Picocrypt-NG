@@ -119,6 +119,9 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 		if result.CompletionClass() != CompletionClean {
 			result.writeLifecycleComplete = false
 		}
+		if result.diagnostic == DiagnosticResourceUnknown || result.diagnostic == DiagnosticResourceInsufficient {
+			result.resourceCause = owner.resourceCause
+		}
 	}()
 	if ctx == nil || request == nil || options.ArchiveAction != ArchiveDefault || options.ArchiveReview != nil ||
 		(options.LinuxDesktopCleanup && options.JournalPrivateStage) {

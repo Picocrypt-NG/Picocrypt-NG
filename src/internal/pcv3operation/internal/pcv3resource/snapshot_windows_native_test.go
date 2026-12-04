@@ -53,8 +53,9 @@ func TestWindowsNestedJobAdmissionFailsClosed(t *testing.T) {
 			t.Fatal("child is not observed inside its assigned jobs")
 		}
 		snapshot := (windowsSnapshotProvider{}).Snapshot(context.Background())
-		if snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 {
-			t.Fatalf("nested job snapshot = %+v; want unknown without admission headroom", snapshot)
+		if snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 ||
+			snapshot.unavailableCause != CauseWindowsJobLimits {
+			t.Fatalf("nested job snapshot = %+v; want unverified job limits without admission headroom", snapshot)
 		}
 		return
 	}

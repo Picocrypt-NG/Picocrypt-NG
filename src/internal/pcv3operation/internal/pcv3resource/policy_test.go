@@ -12,6 +12,23 @@ type scriptedSnapshotProvider struct {
 	calls     int
 }
 
+func TestResourceAdmissionReportsMissingObservationWithoutGrantingKDF(t *testing.T) {
+	profile := pcv3credential.KDFProfile{MemoryKiB: 1 << 20}
+	missing := newSnapshot(snapshotSourceLinux, snapshotStateUnconfigured, 0, 0, 0)
+	ready := newSnapshot(snapshotSourceLinux, snapshotStateReady, 2<<30, 0, 32<<20)
+	provider := &scriptedSnapshotProvider{snapshots: []Snapshot{missing, ready}}
+	admitter := newAdmitter(provider)
+
+	decision, cause, err := AdmitKDFWithCause(context.Background(), admitter, profile)
+	if err != nil || decision != pcv3credential.KDFAdmissionDeniedUnknown || cause.String() != "memory-observation-unavailable" {
+		t.Fatalf("first check = %v, %v, %v; want unknown observation refusal", decision, cause, err)
+	}
+	decision, cause, err = AdmitKDFWithCause(context.Background(), admitter, profile)
+	if err != nil || decision != pcv3credential.KDFAdmissionGranted || cause != CauseNone || provider.calls != 2 {
+		t.Fatalf("fresh check = %v, %v, %v after %d samples; want a grant from second observation", decision, cause, err, provider.calls)
+	}
+}
+
 func (provider *scriptedSnapshotProvider) Snapshot(context.Context) Snapshot {
 	provider.calls++
 	if provider.calls > len(provider.snapshots) {

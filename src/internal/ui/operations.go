@@ -1499,6 +1499,10 @@ func (a *App) buildPCV3ResultView(
 	if presentation.ArchivePending() {
 		return content
 	}
+	switch presentation.Diagnostic() {
+	case pcv3operation.DiagnosticResourceUnknown, pcv3operation.DiagnosticResourceInsufficient:
+		content.Add(a.pcv3ResourceActions(presentation.Diagnostic(), result))
+	}
 	if result != nil && result == a.pcv3Result {
 		if inspection := result.ArtifactInspection(); inspection != nil {
 			inspect := widget.NewButton(tr("pcv3.recovery.inspect", "Inspect recovery artifact"), func() {
