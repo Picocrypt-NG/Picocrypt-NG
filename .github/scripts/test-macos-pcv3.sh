@@ -13,8 +13,7 @@ if [[ "$(go env GOOS)/$(go env GOARCH)/$(go env CGO_ENABLED)" != darwin/arm64/1 
   exit 1
 fi
 
-# Observe the real admission inputs for the failing legacy sequence. The
-# overlay applies only to this test and is excluded from the application build.
+# Trace the legacy golden sequence's native KDF admission during its scheduled test run.
 legacy_package=Picocrypt-NG/internal/volume
 legacy_parent=TestGoldenCompressedDecryption
 diagnostics=$(mktemp -d)
@@ -38,11 +37,6 @@ awk '
 ' "$snapshot" > "$diagnostics/snapshot_darwin.go"
 jq -n --arg source "$snapshot" --arg target "$diagnostics/snapshot_darwin.go" \
   '{Replace: {($source): $target}}' > "$diagnostics/overlay.json"
-if (( shard_index == 0 )); then
-  sudo -n /usr/sbin/purge
-  go test -overlay "$diagnostics/overlay.json" -v -count=1 -p 1 -timeout 5m \
-    -run "^${legacy_parent}$" "$legacy_package"
-fi
 
 # Discover from this checkout so new packages and parents join the required lane.
 packages=$(go list ./internal/pcv3operation/... ./internal/app/... ./internal/volume/... | LC_ALL=C sort -u)

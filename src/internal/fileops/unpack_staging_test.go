@@ -108,7 +108,7 @@ func TestUnpackUnknownCreatedStageReportsCleanupIncomplete(t *testing.T) {
 			if len(entries) != 1 || !strings.HasPrefix(entries[0].Name(), ".picocrypt-unpack-") {
 				t.Fatalf("unknown stage was guessed away: %v", entries)
 			}
-			requireUnpackFileBytes(t, filepath.Join(out, entries[0].Name()), nil)
+			requireUnpackFileBytes(t, held.Name(), nil)
 			requireUnpackFileBytes(t, archive, source)
 		})
 	}
@@ -429,6 +429,13 @@ func TestUnpackRefusesReplacementAtRandomStagePath(t *testing.T) {
 
 	foreign := []byte("foreign file at random stage pathname")
 	foreignPath := ""
+	var stagePath string
+	stageStat := unpackStageStatFn
+	unpackStageStatFn = func(file *os.File) (os.FileInfo, error) {
+		stagePath = file.Name()
+		return stageStat(file)
+	}
+	t.Cleanup(func() { unpackStageStatFn = stageStat })
 	err := Unpack(UnpackOptions{
 		ZipPath:    zipPath,
 		ExtractDir: extractDir,
@@ -436,24 +443,19 @@ func TestUnpackRefusesReplacementAtRandomStagePath(t *testing.T) {
 			if foreignPath != "" {
 				return
 			}
-			entries, err := os.ReadDir(extractDir)
-			if err != nil {
-				t.Fatalf("Read extraction directory during replacement: %v", err)
+			if stagePath == "" {
+				t.Fatal("Unpack progress ran without an operation-owned stage")
 			}
-			for _, entry := range entries {
-				if !strings.HasPrefix(entry.Name(), ".picocrypt-unpack-") {
-					continue
+			foreignPath = stagePath
+			if err := os.Remove(foreignPath); err != nil {
+				if runtime.GOOS == "windows" {
+					t.Skipf("Windows prevents replacing an open unpack stage: %v", err)
 				}
-				foreignPath = filepath.Join(extractDir, entry.Name())
-				if err := os.Remove(foreignPath); err != nil {
-					t.Skipf("platform prevents replacing an open unpack stage: %v", err)
-				}
-				if err := os.WriteFile(foreignPath, foreign, 0o640); err != nil {
-					t.Fatalf("Write foreign stage replacement: %v", err)
-				}
-				return
+				t.Fatalf("Remove unpack stage for replacement check: %v", err)
 			}
-			t.Fatal("Unpack progress ran without an operation-owned stage")
+			if err := os.WriteFile(foreignPath, foreign, 0o640); err != nil {
+				t.Fatalf("Write foreign stage replacement: %v", err)
+			}
 		},
 	})
 	if err == nil || !strings.Contains(err.Error(), "stage path changed") {
@@ -729,10 +731,10 @@ func TestUnpackPublishesStagedInodeIntoExistingNestedParent(t *testing.T) {
 }
 
 func TestUnpackCancellationDuringExclusiveCopyStopsFurtherWrites(t *testing.T) {
-	archive := filepath.Join(t.TempDir(), "archive.zip")
+	archive := filepath.Join(unpackTestTempDir(t), "archive.zip")
 	payload := []byte("verified staged contents")
 	createStoredZipForUnpackStagingTest(t, archive, "payload.txt", payload)
-	out := t.TempDir()
+	out := unpackTestTempDir(t)
 
 	originalPublish, originalCopy, originalRemove := unpackPublishFn, unpackCopyFn, unpackRemoveCopyTargetFn
 	unpackPublishFn = func(*os.File, *os.File, string, string, os.FileInfo) (bool, bool, error) {
@@ -758,7 +760,11 @@ func TestUnpackCancellationDuringExclusiveCopyStopsFurtherWrites(t *testing.T) {
 	if !errors.Is(result, errZIPCancelled) || !errors.Is(result, ErrUnpackCleanupIncomplete) {
 		t.Fatalf("partial fallback copy lost cancellation or cleanup state: %v", result)
 	}
-	requireUnpackFileBytes(t, filepath.Join(out, "payload.txt"), payload[:1])
+	target := filepath.Join(out, "payload.txt")
+	if !strings.Contains(errors.Unwrap(result).Error(), "incomplete extraction output may remain at "+target) {
+		t.Fatalf("cancelled copy missing partial output warning: %v", errors.Unwrap(result))
+	}
+	requireUnpackFileBytes(t, target, payload[:1])
 	requireOnlyExtractionEntry(t, out, "payload.txt")
 	requireNoUnpackStages(t, out)
 }
@@ -1268,6 +1274,30 @@ func requireNoUnpackStages(t *testing.T, root string) {
 	})
 	if err != nil {
 		t.Fatalf("inspect extraction tree for retained stages: %v", err)
+	}
+}
+
+func unpackTestTempDir(t *testing.T) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestUnpackReservesRecoveryNameAcrossFilesystemSpellings(t *testing.T) {
+	for _, entry := range []string{"CAFE\u0301.ZIP", "cafe\u0301.zip/child"} {
+		t.Run(entry, func(t *testing.T) {
+			archive := filepath.Join(t.TempDir(), "input.zip")
+			createStoredZipForUnpackStagingTest(t, archive, entry, []byte("member"))
+			out := t.TempDir()
+			err := Unpack(UnpackOptions{ZipPath: archive, ExtractDir: out, SameLevel: true, ReservedRootName: "café.zip"})
+			if !errors.Is(err, os.ErrExist) {
+				t.Fatalf("entry %q = %v; want reserved name collision", entry, err)
+			}
+			requireEmptyExtractionDir(t, out)
+		})
 	}
 }
 

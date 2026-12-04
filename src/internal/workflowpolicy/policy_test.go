@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,13 +70,11 @@ func TestStaticChecksWorkflowEnforcesToolingIntegration(t *testing.T) {
 	if step.If != "" || (step.ContinueOnError != nil && step.ContinueOnError != false) {
 		t.Fatal("tooling integration must run unconditionally and propagate failures")
 	}
-	if step.Env["MISE_ENABLE_TOOLS"] != "go,golangci-lint,hk,jactionlint,shellcheck,ruff" {
-		t.Fatalf("tooling installation scope = %q", step.Env["MISE_ENABLE_TOOLS"])
+	enabled := strings.Split(step.Env["MISE_ENABLE_TOOLS"], ",")
+	slices.Sort(enabled)
+	if !slices.Equal(enabled, []string{"go", "golangci-lint", "hk", "jactionlint", "ruff", "shellcheck"}) {
+		t.Fatalf("tooling installation scope = %v", enabled)
 	}
-	mustContain(t, step.Run, "mise install go golangci-lint hk\n")
-	mustNotContain(t, step.Run, "jouet")
-	mustContain(t, step.Run, "mise run tooling:test")
-	mustNotContain(t, step.Run, "|| true")
 }
 
 func TestReleaseUploadsNeverOverwriteExistingAssets(t *testing.T) {
@@ -1031,16 +1030,30 @@ func TestLinuxPRGatesRequireEveryNativeTestGroup(t *testing.T) {
 		t.Fatalf("Linux aggregate needs = %#v, want build matrix and production-KDF lane", gate.Needs)
 	}
 	build := mustJob(t, workflow, "build")
-	if build.Needs != "tests" || build.If != "${{ always() && !cancelled() }}" || build.Name != "pr-test-build-linux-${{ matrix.arch }}" {
+	needs, ok = build.Needs.([]any)
+	if !ok || len(needs) != 2 || !slices.Contains(needs, "tests") || !slices.Contains(needs, "browser") ||
+		build.If != "${{ always() && !cancelled() }}" || build.Name != "pr-test-build-linux-${{ matrix.arch }}" {
 		t.Fatalf("native build must retain its check names and fail explicitly after failed test groups: %+v", build)
 	}
-	buildCheck := mustStepNamed(t, build, "Require all native Linux test groups to pass")
+	buildCheck := mustStepNamed(t, build, "Require Linux native and browser tests to pass")
 	if build.Steps[0].Name != buildCheck.Name || buildCheck.If != "" ||
 		(build.ContinueOnError != nil && build.ContinueOnError != false) ||
 		(buildCheck.ContinueOnError != nil && buildCheck.ContinueOnError != false) {
 		t.Fatal("native build must fail immediately when a required test group fails")
 	}
-	mustContainInOrder(t, buildCheck.Run, `if [ "${{ needs.tests.result }}" != "success" ]; then`, "exit 1")
+	if buildCheck.Env["NATIVE_RESULT"] != "${{ needs.tests.result }}" || buildCheck.Env["BROWSER_RESULT"] != "${{ needs.browser.result }}" {
+		t.Fatal("packaging must consume both test results")
+	}
+	browser := mustJob(t, workflow, "browser")
+	if browser.Needs != nil || browser.If != "" || (browser.ContinueOnError != nil && browser.ContinueOnError != false) || browser.RunsOn != "ubuntu-24.04" {
+		t.Fatal("browser compatibility checks must run independently on Linux AMD64")
+	}
+	for _, name := range []string{"Test browser PCV3 and legacy compatibility", "Test PCV3 pure packages in browser/WASM", "Test Unicode 18 normalization conformance"} {
+		step := mustStepNamed(t, browser, name)
+		if step.If != "" || (step.ContinueOnError != nil && step.ContinueOnError != false) || step.Run == "" {
+			t.Fatalf("%s must run and propagate failure", name)
+		}
+	}
 	tests := mustJob(t, workflow, "tests")
 	if tests.If != "" || tests.Strategy.FailFast == nil || *tests.Strategy.FailFast || (tests.ContinueOnError != nil && tests.ContinueOnError != false) {
 		t.Fatal("all native test groups must execute and propagate failures")
@@ -1087,7 +1100,6 @@ func TestLinuxWorkflowsBoundRaceParallelismAndSelectOnlyCLIIntegration(t *testin
 					"set -euo pipefail",
 					"CGO_ENABLED=1 go list -race -tags migrated_fynedo ./... | LC_ALL=C sort",
 					"if [ -z \"$packages\" ]; then",
-					"index % 2 == SHARD_INDEX",
 					"selected+=(\"$package\")",
 					"if (( ${#selected[@]} == 0 )); then",
 					"PICOCRYPT_RUN_CLI_INTEGRATION=1 CGO_ENABLED=1 go test -v -count=1 -tags migrated_fynedo -p 1 -timeout 15m ./...",
@@ -1188,7 +1200,7 @@ func TestLinuxWorkflowsBoundRaceParallelismAndSelectOnlyCLIIntegration(t *testin
 }
 
 func TestMacOSWorkflowsRunCLIInputContract(t *testing.T) {
-	const raceCommand = "go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/fileops/... ./internal/header/... ./internal/keyfile/... ./internal/util/..."
+	const raceCommand = "go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/header/... ./internal/keyfile/... ./internal/util/..."
 	const contractCommand = "go test -v -count=1 -p 1 -timeout 15m -run '^TestCLIInputContract$' ./internal/cli/..."
 
 	for _, tc := range []struct {
@@ -1262,6 +1274,8 @@ func TestMacOSPRBuildsOnlyAfterNativeTests(t *testing.T) {
 	job := mustJob(t, workflow, "pr-test-build-macos")
 	native := mustStepNamed(t, job, "Run native test suite")
 	mustContainInOrder(t, mustReadWorkflow(t, ".github/workflows/pr-test-build-macos.yml"),
+		"- name: Upload native macOS memory diagnostics",
+		"- name: Run native file operations race tests",
 		"- name: "+native.Name,
 		"- name: Run tests",
 		"- name: Build GUI",

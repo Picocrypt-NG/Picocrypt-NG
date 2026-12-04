@@ -25,7 +25,7 @@ func TestMacOSSharedBuildPreservesProductionStepsAndRelease(t *testing.T) {
 	for _, step := range action.Runs.Steps {
 		// The native test-lane replacement is checked against PR policy separately.
 		// Normalize it here to retain the original independent payload recipe hash.
-		if step["name"] == "Run native test suite" {
+		if step["name"] == "Run native file operations race tests" || step["name"] == "Run native test suite" {
 			continue
 		}
 		if step["name"] == "Run tests" {

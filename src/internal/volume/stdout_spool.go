@@ -79,10 +79,13 @@ func finishLegacyDecrypt(ctx *OperationContext, req *DecryptRequest, resultErr e
 		resultErr = errors.Join(resultErr, ctx.Ctx.Err())
 	}
 	if resultErr != nil {
-		return errors.Join(resultErr, output.Close())
+		return errors.Join(resultErr, ctx.outputCleanupWarning, output.Close())
 	}
 	if req.EncryptedOutput != nil {
 		*req.EncryptedOutput = output
+	}
+	if req.OutputCleanupWarning != nil {
+		*req.OutputCleanupWarning = ctx.outputCleanupWarning
 	}
 	return nil
 }

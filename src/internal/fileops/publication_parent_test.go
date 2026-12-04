@@ -170,8 +170,8 @@ func TestStagedFileCommitParentRelocationPreservesPublishedOutputAndReturnsError
 		return originalRename(root, old, target)
 	}
 	t.Cleanup(func() { stagedFileRenameFn = originalRename })
-	if err := stage.Commit(); err == nil {
-		t.Fatal("relocated legacy publication returned ordinary success")
+	if warning, err := stage.CommitWithCleanupWarning(); err == nil || warning != nil {
+		t.Fatalf("relocated publication = warning %v, error %v; want binding error", warning, err)
 	}
 	if err := stage.Cleanup(); err != nil {
 		t.Fatalf("closing a preserved committed output: %v", err)
@@ -181,6 +181,40 @@ func TestStagedFileCommitParentRelocationPreservesPublishedOutputAndReturnsError
 	if _, err := os.Stat(filepath.Join(selected, "output")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("publication wrote into replacement parent: %v", err)
 	}
+}
+
+func TestStagedFileCommitWithCleanupWarningRequiresPublishedLeaf(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "output")
+	stage, err := CreateSiblingTemp(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stage.Cleanup() })
+	contents := []byte("complete legacy output")
+	if _, err := stage.File().Write(contents); err != nil {
+		t.Fatal(err)
+	}
+	rename := stagedFileRenameFn
+	t.Cleanup(func() { stagedFileRenameFn = rename })
+	stagedFileRenameFn = func(root *os.Root, old, target string) error {
+		if err := rename(root, old, target); err != nil {
+			return err
+		}
+		if err := root.Rename(target, "retained"); err != nil {
+			t.Fatal(err)
+		}
+		return nil
+	}
+
+	warning, err := stage.CommitWithCleanupWarning()
+	if !errors.Is(err, os.ErrNotExist) || warning != nil {
+		t.Fatalf("commit = warning %v, error %v; want missing output error", warning, err)
+	}
+	if err := stage.Cleanup(); err != nil {
+		t.Fatalf("cleanup after ambiguous publication: %v", err)
+	}
+	requireUnpackFileBytes(t, filepath.Join(dir, "retained"), contents)
 }
 
 func TestUnpackParentRelocationAfterSyncIsIndeterminate(t *testing.T) {

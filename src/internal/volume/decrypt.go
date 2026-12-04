@@ -2,6 +2,7 @@ package volume
 
 import (
 	"Picocrypt-NG/internal/crypto"
+	"Picocrypt-NG/internal/dircustody"
 	"Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
@@ -9,6 +10,8 @@ import (
 	"Picocrypt-NG/internal/log"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/util"
+	"archive/zip"
+	"compress/flate"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -35,6 +38,9 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 	if req != nil && req.LegacyMetadata != nil {
 		*req.LegacyMetadata = header.LegacyMetadata{}
 	}
+	if req != nil && req.OutputCleanupWarning != nil {
+		*req.OutputCleanupWarning = nil
+	}
 	if err := validateRecombineExpectedInputs(req); err != nil {
 		return err
 	}
@@ -52,8 +58,9 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 	// until its final close succeeds. DecryptPrepared borrows that descriptor.
 	var output *fileops.EncryptedSpool
 	var metadata header.LegacyMetadata
+	var outputCleanupWarning error
 	operationReq := req
-	if req.EncryptedOutput != nil || req.LegacyMetadata != nil {
+	if req.EncryptedOutput != nil || req.LegacyMetadata != nil || req.OutputCleanupWarning != nil {
 		copyReq := *req
 		if req.EncryptedOutput != nil {
 			copyReq.EncryptedOutput = &output
@@ -61,18 +68,24 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 		if req.LegacyMetadata != nil {
 			copyReq.LegacyMetadata = &metadata
 		}
+		if req.OutputCleanupWarning != nil {
+			copyReq.OutputCleanupWarning = &outputCleanupWarning
+		}
 		operationReq = &copyReq
 	}
 	defer func() {
 		retErr = errors.Join(retErr, preparedInput.Close())
 		if retErr != nil {
-			retErr = errors.Join(retErr, output.Close())
+			retErr = errors.Join(retErr, outputCleanupWarning, output.Close())
 		} else {
 			if req.EncryptedOutput != nil {
 				*req.EncryptedOutput = output
 			}
 			if req.LegacyMetadata != nil {
 				*req.LegacyMetadata = metadata
+			}
+			if req.OutputCleanupWarning != nil {
+				*req.OutputCleanupWarning = outputCleanupWarning
 			}
 		}
 	}()
@@ -85,6 +98,9 @@ func Decrypt(ctx context.Context, req *DecryptRequest) (retErr error) {
 func DecryptPrepared(ctx context.Context, req *DecryptRequest, preparedInput *PreparedDecryptInput) error {
 	if req != nil && req.LegacyMetadata != nil {
 		*req.LegacyMetadata = header.LegacyMetadata{}
+	}
+	if req != nil && req.OutputCleanupWarning != nil {
+		*req.OutputCleanupWarning = nil
 	}
 	if err := validateRecombineExpectedInputs(req); err != nil {
 		return err
@@ -110,7 +126,7 @@ func decryptPrepared(ctx context.Context, req *DecryptRequest, preparedInput *Pr
 	opCtx.protectedInputInfos = append([]os.FileInfo(nil), preparedInput.inputInfos...)
 	defer func() {
 		if panicValue := recover(); panicValue != nil {
-			cleanupErr := opCtx.Close()
+			cleanupErr := errors.Join(opCtx.Close(), opCtx.outputCleanupWarning)
 			if err := opCtx.cleanupRecombinedFile(); err != nil {
 				cleanupErr = errors.Join(cleanupErr, fmt.Errorf("cleanup recombined input: %w", err))
 			}
@@ -214,6 +230,16 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 		}
 
 		outputPath := inputBase
+		stage, err := prepareLegacyRecombineStage(inputBase, req.OutputFile, preparedInput.inputInfos, req.Deniability, req.EncryptedOutput != nil)
+		if err != nil {
+			return err
+		}
+		var stageFile *os.File
+		if stage != nil {
+			ctx.recombinedStage = stage
+			outputPath = stage.Path()
+			stageFile = stage.File()
+		}
 		var (
 			recombinedInfo os.FileInfo
 			chunkInfos     []os.FileInfo
@@ -221,6 +247,7 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 		err = fileops.Recombine(fileops.RecombineOptions{
 			InputBase:      inputBase,
 			OutputPath:     outputPath,
+			Output:         stageFile,
 			OutputInfo:     &recombinedInfo,
 			InputInfos:     &chunkInfos,
 			ExpectedInputs: preparedInput.inputInfos,
@@ -256,11 +283,14 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 
 		// Open the completed operation-owned volume once and retain this exact
 		// descriptor through deniability removal or legacy payload processing.
-		input, err = os.Open(outputPath) // #nosec G304 -- operation-owned path
-		if err != nil {
-			return fmt.Errorf("open recombined input: %w", err)
+		input = stageFile
+		if input == nil {
+			input, err = fileops.OpenRegularReadNoSymlink(outputPath)
+			if err != nil {
+				return fmt.Errorf("open recombined input: %w", err)
+			}
+			inputOwned = true
 		}
-		inputOwned = true
 		currentInfo, err := input.Stat()
 		if err != nil {
 			return fmt.Errorf("inspect recombined input: %w", err)
@@ -290,6 +320,7 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 			req.RSCodecs,
 			expectedInput,
 			input,
+			ctx.recombinedStage,
 		)
 		if inputOwned {
 			closeErr := input.Close()
@@ -849,7 +880,8 @@ func decryptPayloadWithFastDecode(ctx *OperationContext, req *DecryptRequest, fa
 		output = ctx.encryptedOutput
 	} else {
 		if ctx.stagedOutput == nil {
-			if err := ctx.beginStagedOutput(); err != nil {
+			ctx.stagedOutput, err = fileops.CreatePlaintextSiblingTemp(ctx.OutputFile)
+			if err != nil {
 				return fmt.Errorf("create output: %w", err)
 			}
 		} else if err := ctx.resetStagedOutput(); err != nil {
@@ -1027,22 +1059,23 @@ func decryptFinalize(ctx *OperationContext, req *DecryptRequest) error {
 		return err
 	}
 
-	// No plaintext may be published until the operation-owned recombined
-	// ciphertext has been closed, its path ownership revalidated, and the file
-	// removed. This ordering is also required on Windows, where an open handle
-	// prevents deletion.
+	// Retire both the recombined and the unwrapped volume before publishing
+	// plaintext. Release the input pin before deleting their owned stages.
 	if err := ctx.releasePinnedLegacyInput(); err != nil {
 		return err
 	}
 	if err := ctx.cleanupRecombinedFile(); err != nil {
 		return fmt.Errorf("cleanup recombined input: %w", err)
 	}
+	if err := ctx.cleanupOwnedTemps(); err != nil {
+		return fmt.Errorf("cleanup legacy input intermediate: %w", err)
+	}
+	if ctx.IsCancelled() {
+		return ctx.CancellationError()
+	}
 	if req.EncryptedOutput != nil {
 		if ctx.encryptedOutput == nil {
 			return errors.New("encrypted decrypt output is unavailable")
-		}
-		if ctx.IsCancelled() {
-			return ctx.CancellationError()
 		}
 		if err := ctx.encryptedOutput.Seal(); err != nil {
 			if ctx.IsCancelled() {
@@ -1071,6 +1104,9 @@ func decryptFinalize(ctx *OperationContext, req *DecryptRequest) error {
 			return err
 		}
 		return nil
+	}
+	if shouldUnzip && ctx.stagedOutput.UsesPrivateWorkspace() {
+		return autoUnzipSharedSameLevel(ctx, req)
 	}
 
 	var (
@@ -1136,7 +1172,7 @@ func decryptFinalize(ctx *OperationContext, req *DecryptRequest) error {
 	return nil
 }
 
-func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) error {
+func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (retErr error) {
 	budget := fileops.NewZIPResourceBudget()
 	if err := pcv3operation.AdmitZIPWorkingMemory(ctx.Ctx, budget); err != nil {
 		return err
@@ -1149,6 +1185,15 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 	if err != nil {
 		return err
 	}
+	var sharedParent *os.Root
+	var sharedTarget string
+	if distinctArchivePath && ctx.stagedOutput.UsesPrivateWorkspace() {
+		sharedParent, _, sharedTarget, _, err = openVacantArchiveParent(ctx.stagedOutput, req.OutputFile)
+		if err != nil {
+			return err
+		}
+		defer func() { retErr = closePinnedAutoUnzipRoot(sharedParent, retErr) }()
+	}
 
 	outputInfo, err := ctx.stagedOutput.ReserveSiblingDirectory(extractDir)
 	if err != nil {
@@ -1159,7 +1204,7 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 	}
 
 	ctx.SetStatus("Unzipping...")
-	unpackErr := fileops.Unpack(fileops.UnpackOptions{
+	unpackErr, workspaceWarning := fileops.UnpackWithWorkspaceWarning(fileops.UnpackOptions{
 		Budget:              budget,
 		ZipPath:             req.OutputFile,
 		ZipFile:             archive,
@@ -1173,12 +1218,22 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 		},
 		Cancel: ctx.IsCancelled,
 	})
+	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(workspaceWarning)) }()
 	if unpackErr == nil {
 		unpackErr = verifyAutoUnzipExtractionRoot(extractDir, outputInfo)
 	}
 	if unpackErr == nil {
-		if !distinctArchivePath {
-			return nil
+		if !distinctArchivePath || sharedParent != nil {
+			parentInfo := ctx.stagedOutput.TargetParentInfo()
+			var vacancyErr error
+			if sharedParent != nil {
+				vacancyErr = requireVacantArchiveName(sharedParent, sharedTarget)
+			}
+			return errors.Join(
+				retireExtractedArchive(ctx), vacancyErr,
+				verifyAutoUnzipParentPath(filepath.Dir(extractDir), parentInfo),
+				verifyAutoUnzipExtractionRoot(extractDir, outputInfo),
+			)
 		}
 		parentRoot, _, targetName, _, err := openStagedOutputParent(
 			ctx.stagedOutput,
@@ -1206,11 +1261,21 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 	}
 
 	removeErr := ctx.stagedOutput.RemoveSiblingDirectory(extractDir, outputInfo)
+	if ctx.IsCancelled() {
+		return errors.Join(ctx.CancellationError(), unpackErr, removeErr)
+	}
 	if errors.Is(unpackErr, fileops.ErrZIPMetadataLimit) {
 		return errors.Join(fmt.Errorf("unzip: %w", unpackErr), removeErr)
 	}
 	if distinctArchivePath {
-		publishErr := ctx.publishStagedOutput()
+		var publishErr error
+		if sharedParent != nil {
+			if sharedArchiveRecoveryAllowed(ctx, unpackErr) {
+				publishErr = retainSharedRecoveryArchive(ctx.stagedOutput, sharedParent, req.OutputFile, sharedTarget)
+			}
+		} else {
+			publishErr = ctx.publishStagedOutput()
+		}
 		var recoveryErr error
 		if removeErr != nil {
 			recoveryErr = fmt.Errorf(
@@ -1229,6 +1294,19 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 	}
 
 	if removeErr == nil {
+		if ctx.stagedOutput.UsesPrivateWorkspace() {
+			// The parent may have become removable since staging. Its vacant
+			// name still carries no authority to replace another file.
+			if workspaceWarning != nil || !recoverableZIPError(unpackErr) {
+				return fmt.Errorf("unzip: %w", unpackErr)
+			}
+			root, _, name, _, err := openVacantArchiveParent(ctx.stagedOutput, req.OutputFile)
+			if err != nil {
+				return errors.Join(unpackErr, err)
+			}
+			err = retainSharedRecoveryArchive(ctx.stagedOutput, root, req.OutputFile, name)
+			return errors.Join(fmt.Errorf("unzip: %w", unpackErr), closePinnedAutoUnzipRoot(root, err))
+		}
 		if err := ctx.publishStagedOutput(); err != nil {
 			return errors.Join(
 				fmt.Errorf("unzip: %w", unpackErr),
@@ -1237,6 +1315,15 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 		}
 		return fmt.Errorf("unzip: %w", unpackErr)
 	}
+	if ctx.stagedOutput.UsesPrivateWorkspace() && errors.Is(removeErr, os.ErrPermission) &&
+		workspaceWarning == nil && recoverableZIPError(unpackErr) {
+		const recoveryName = "recovered.zip"
+		recoveryPath := filepath.Join(extractDir, recoveryName)
+		if err := retainArchiveInExtractionDirectory(ctx, extractDir, outputInfo, recoveryName); err != nil {
+			return errors.Join(fmt.Errorf("unzip: %w", unpackErr), removeErr, fmt.Errorf("recovery to %q failed: %w", recoveryPath, err))
+		}
+		return fmt.Errorf("unzip: %w (archive saved at %q)", unpackErr, recoveryPath)
+	}
 	return errors.Join(
 		fmt.Errorf("unzip: %w", unpackErr),
 		fmt.Errorf(
@@ -1244,6 +1331,57 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) erro
 			removeErr,
 		),
 	)
+}
+
+func recoverableZIPError(err error) bool {
+	if errors.Is(err, fileops.ErrZIPMetadataLimit) || errors.Is(err, fileops.ErrUnpackCleanupIncomplete) {
+		return false
+	}
+	var corrupt flate.CorruptInputError
+	return errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrChecksum) ||
+		errors.Is(err, zip.ErrAlgorithm) || errors.As(err, &corrupt)
+}
+
+func retainArchiveInExtractionDirectory(ctx *OperationContext, path string, expected os.FileInfo, name string) (retErr error) {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	linked := false
+	defer func() {
+		retErr = errors.Join(retErr, root.Close())
+		if linked && retErr != nil {
+			retErr = fmt.Errorf("recovery archive may exist in the originally selected directory for %q: %w", filepath.Join(path, name), retErr)
+		}
+	}()
+	directory, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, directory.Close()) }()
+	verify := func() error {
+		if !dircustody.PrivateCleanupAllowed(directory, expected) {
+			return errors.New("private extraction directory custody could not be verified")
+		}
+		return errors.Join(
+			verifyAutoUnzipParentPath(filepath.Dir(path), ctx.stagedOutput.TargetParentInfo()),
+			verifyAutoUnzipExtractionRoot(path, expected),
+		)
+	}
+	if err := verify(); err != nil {
+		return err
+	}
+	if names, err := directory.Readdirnames(1); err != io.EOF || len(names) != 0 {
+		return errors.Join(errors.New("recovery requires an empty extraction directory"), err)
+	}
+	if ctx.IsCancelled() {
+		return ctx.CancellationError()
+	}
+	if err := ctx.stagedOutput.RetainArchiveNoReplace(root, name); err != nil {
+		return err
+	}
+	linked = true
+	return verify()
 }
 
 func verifyAutoUnzipExtractionRoot(path string, expected os.FileInfo) error {
@@ -1355,7 +1493,7 @@ func autoUnzipDecryptedOutput(
 	}
 
 	ctx.SetStatus("Unzipping...")
-	unpackErr := fileops.Unpack(fileops.UnpackOptions{
+	unpackErr, workspaceWarning := fileops.UnpackWithWorkspaceWarning(fileops.UnpackOptions{
 		Budget:              budget,
 		Prepared:            prepared,
 		ZipPath:             req.OutputFile,
@@ -1372,6 +1510,7 @@ func autoUnzipDecryptedOutput(
 		},
 		Cancel: ctx.IsCancelled,
 	})
+	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(workspaceWarning)) }()
 	closeErr := archive.Close()
 	archive = nil
 	if unpackErr != nil {
@@ -1424,7 +1563,7 @@ func removeOwnedAutoUnzipArchiveAt(root *os.Root, name string, expected os.FileI
 	if !current.Mode().IsRegular() || !os.SameFile(expected, current) {
 		return errors.New("auto-unzip archive path changed; refusing to remove it")
 	}
-	if err := root.Remove(name); err != nil {
+	if err := fileops.RemoveExpectedAt(root, name, expected); err != nil {
 		return fmt.Errorf("remove auto-unzip archive: %w", err)
 	}
 	return nil

@@ -1964,6 +1964,23 @@ func runReleaseGateWithOptions(
 		}
 	}
 
+	for _, owner := range releaseIdentityOwners {
+		caller := options.attestationCaller
+		if caller == "" {
+			caller = owner
+		}
+		row := releaseIdentityRow(releaseIdentityCertificate(owner, caller))
+		rows := []any{row}
+		switch options.attestationPolicy {
+		case "empty":
+			rows = []any{}
+		case "duplicate":
+			rows = append(rows, row)
+		case "mixed":
+			rows = append(rows, releaseIdentityRow(releaseIdentityCertificate(owner, "untrusted.yml")))
+		}
+		writeJSONFixture(t, filepath.Join(temp, "attestation-"+owner+".json"), rows)
+	}
 	ghPath := filepath.Join(temp, "gh")
 	const fakeGH = `#!/usr/bin/env bash
 set -euo pipefail
@@ -2094,20 +2111,10 @@ case "$*" in
       if [ "${arguments[index]}" = --cert-identity ]; then identity=${arguments[index+1]}; fi
     done
     [[ $identity == https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/*@refs/heads/main ]]
-    caller=$identity
-    if [ -n "$GH_ATTESTATION_CALLER" ]; then
-      caller="https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/$GH_ATTESTATION_CALLER@refs/heads/main"
-    fi
-    jq -cn --arg identity "$identity" --arg caller "$caller" --arg sha "$EXPECTED_CANDIDATE" '
-      [{verificationResult:{signature:{certificate:{issuer:"https://token.actions.githubusercontent.com",
-      subjectAlternativeName:$identity,buildSignerURI:$identity,buildSignerDigest:$sha,
-      buildConfigURI:$caller,buildConfigDigest:$sha,sourceRepositoryURI:"https://github.com/Picocrypt-NG/Picocrypt-NG",
-      sourceRepositoryDigest:$sha,sourceRepositoryRef:"refs/heads/main",runnerEnvironment:"github-hosted"}}}}]' \
-      | jq --arg policy "$GH_ATTESTATION_POLICY" '
-        if $policy == "empty" then []
-        elif $policy == "duplicate" then . + .
-        elif $policy == "mixed" then . + [.[0] | .verificationResult.signature.certificate.buildConfigURI = "https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/untrusted.yml@refs/heads/main"]
-        else . end'
+    owner=${identity#https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/}
+    owner=${owner%@refs/heads/main}
+    [[ $owner != */* ]]
+    cat "$GH_ATTESTATIONS/attestation-$owner.json"
     ;;
   "--method POST repos/Picocrypt-NG/Picocrypt-NG/releases --input -")
     cat > "$GH_DRAFT_CREATE_CAPTURE"
@@ -2327,8 +2334,7 @@ esac
 		"GH_REMOTE_ASSETS_DIR="+remoteDir,
 		"GH_PATCH_CAPTURE="+patchCapturePath,
 		"GH_ATTESTATION_FAILURE="+options.attestationFailure,
-		"GH_ATTESTATION_CALLER="+options.attestationCaller,
-		"GH_ATTESTATION_POLICY="+options.attestationPolicy,
+		"GH_ATTESTATIONS="+temp,
 		"GH_INVALID_PATCH_RESPONSE="+strconv.FormatBool(options.invalidPatchResponse),
 		"GH_INVALID_PATCH_BODY="+strconv.FormatBool(options.invalidPatchBody),
 		"COSIGN_FAILURE="+options.cosignFailure,

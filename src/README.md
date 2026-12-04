@@ -48,6 +48,26 @@ The in-memory single-file bridge creates PCV3 and reads supported PCV1/PCV2/PCV3
 
 ## Test
 
+For a local edit, run `mise run test:changed`. It selects native Go packages
+from the working tree, including staged, unstaged and untracked files. On a
+clean branch it compares HEAD with the merge base of `origin/main`. An explicit
+base includes committed branch changes alongside your local edits.
+
+```sh
+mise run test:changed -- --base origin/main
+mise run test:changed -- --list            # print the selection without running it
+```
+
+Pass a previously verified commit to `--base` to check only subsequent work.
+Changing a Go source selects its package and dependent tests, including
+packages that import it only from tests. Editing a test normally selects its
+own package. Shared inputs can widen the selection. Successful Go package
+results are cached when eligible. Checks of repository inputs outside the Go
+module run fresh. The command uses the host platform and the default suite's
+build tags. CI also runs the other native platforms, WASM and production KDFs.
+The Linux release-policy tests invoke `jq` repeatedly. Running the tests
+through mise puts the project's pinned `jq` binary on the child process PATH.
+
 ```bash
 # Default local suite; serialize packages that run the fixed 1 GiB KDF
 go test -p 1 -tags migrated_fynedo ./...
@@ -73,7 +93,7 @@ CGO_ENABLED=1 go test -tags migrated_fynedo -race -p 1 -timeout 15m ./...
 ```
 
 The complete Linux native production-KDF lane also runs from the repository root with
-`mise run test:production-kdf` or `jouet test --cmd -- mise run test:production-kdf`.
+`mise run test:production-kdf`.
 It includes all compiled production-tagged operation and CLI tests, enables CLI
 integration, and rejects selectors, inherited test overrides and unexpected skips.
 Run it separately from other heavy suites. It retains execution JSON, tool/source
@@ -96,18 +116,18 @@ Run these commands from the repository root after `mise install`:
 
 ```sh
 mise run hk:check                # formatting, vet, lint and workflow checks
-jouet diag check --changed       # diagnostics for current changed files
 mise run workflows:lint          # all repository workflows, offline
 mise run tooling:fmt             # Go production-KDF helper formatting
 mise run tooling:lint            # helper Go static analysis, SARIF
-jouet test                      # separate default Go suite
+mise run test:changed            # affected native Go tests
+mise run test                    # default Go suite
 ```
 
 hk runs checks without fixes, staging or stashing. Go vet and lint keep the
 project's module and build tags and analyze the whole module. The commit and
-push hooks run all quality checks, including for deleted files; targeted
-diagnostics alone are not a commit gate. Production-KDF, golden, race,
-WASM and Android test commands remain separate.
+push hooks run all quality checks, including for deleted files. Run the default
+Go suite separately with `mise run test`. Production-KDF,
+golden, race, WASM and Android test commands remain separate.
 
 Before a GitButler CLI commit, run `mise run hk:check`, inspect `but diff`,
 and select the intended files or hunks. Do not rely on `but commit` invoking
@@ -124,9 +144,9 @@ Local hook scripts are machine-specific and are not part of a clone.
 The workflow gate checks workflows and local composite actions using pinned
 jactionlint, ShellCheck and Ruff with the default
 profile, no baseline and no online lookups. Missing analyzers fail the check.
-Tooling integration tests can be run with
-`jouet test --cmd -- mise run tooling:test`; they cover real hk analyzer diagnostics
-on every host. On Linux they also execute the production-KDF runner helper in
+Run the tooling integration tests with `mise run tooling:test`.
+They cover real hk analyzer diagnostics on every host.
+On Linux they also execute the production-KDF runner helper in
 normal and race modes. Other hosts compile the Linux helper tests without running
 them and explicitly report that Linux unit/race execution remains required.
 Helper static analysis always targets Linux with CGO disabled. These are tooling

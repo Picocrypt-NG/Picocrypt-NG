@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 type journalParentIdentity struct {
@@ -40,8 +42,17 @@ func makeJournalParentIdentity(info os.FileInfo) (journalParentIdentity, error) 
 }
 
 func makeJournalFileIdentity(info os.FileInfo) (journalFileIdentity, error) {
+	return makeRegularJournalIdentity(info, false)
+}
+
+func makeRetirementReceiptIdentity(info os.FileInfo) (journalFileIdentity, error) {
+	return makeRegularJournalIdentity(info, true)
+}
+
+func makeRegularJournalIdentity(info os.FileInfo, allowPreparationAlias bool) (journalFileIdentity, error) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat == nil || !info.Mode().IsRegular() || stat.Nlink != 1 {
+	if !ok || stat == nil || !info.Mode().IsRegular() ||
+		(stat.Nlink != 1 && (!allowPreparationAlias || stat.Nlink != 2)) {
 		return journalFileIdentity{}, errors.ErrUnsupported
 	}
 	return journalFileIdentity{
@@ -63,9 +74,33 @@ func (identity journalParentIdentity) matches(info os.FileInfo) bool {
 	return err == nil && identity == current
 }
 
+func (identity journalFileIdentity) linkCount() uint64 { return identity.Links }
+
+func (identity journalFileIdentity) withLinks(links uint64) journalFileIdentity {
+	identity.Links = links
+	return identity
+}
+
+func (identity journalFileIdentity) ownerPrivate() bool {
+	return int64(identity.UID) == int64(os.Geteuid()) && os.FileMode(identity.Mode).Perm() == 0o600
+}
+
 func (identity journalFileIdentity) matches(info os.FileInfo) bool {
 	current, err := makeJournalFileIdentity(info)
 	return err == nil && identity == current
+}
+
+func journalEntryHasForeignOwner(info os.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat != nil && int64(stat.Uid) != int64(os.Geteuid())
+}
+
+func openCleanupJournalFile(root *os.Root, name string) (*os.File, error) {
+	return root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+}
+
+func moveJournalEntryNoReplace(source, parent *os.File, oldName, newName string) error {
+	return renameBetweenNoReplace(int(source.Fd()), oldName, int(parent.Fd()), newName)
 }
 
 func installCleanupJournalNoReplace(parent *os.File, oldName, newName string) error {

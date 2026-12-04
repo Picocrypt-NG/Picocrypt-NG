@@ -83,11 +83,16 @@ jobs:
           selected=()
           index=0
           while IFS= read -r package; do
-            if [ "$package" = "Picocrypt-NG/internal/cli" ]; then
-              if (( SHARD_INDEX == 0 )); then
-                selected+=("$package")
-              fi
-            elif (( index % 2 == SHARD_INDEX )); then
+            # Keep expensive suites on stable shards as the package list grows.
+            # Based on native test timings in runs 46894662959 and 47115828404.
+            case "${package#Picocrypt-NG/}" in
+              internal/cli|internal/pcv3operation|internal/volume|internal/wasm|internal/workflowpolicy|mobile)
+                package_shard=0 ;;
+              internal/pcv3operation/internal/pcv3|internal/pcv3operation/internal/pcv3recovery|internal/ui)
+                package_shard=1 ;;
+              *) package_shard=$((index % 2)) ;;
+            esac
+            if (( package_shard == SHARD_INDEX )); then
               selected+=("$package")
             fi
             index=$((index + 1))
@@ -125,9 +130,54 @@ jobs:
           PICOCRYPT_RUN_CLI_INTEGRATION=1 CGO_ENABLED=1 go test -v -count=1 -tags migrated_fynedo -p 1 -timeout 15m ./...
         fi
 
+  browser:
+    name: Linux browser and Unicode compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: "1.27.4"
+        # WASM and native test jobs populate different Go build caches.
+        cache-dependency-path: |
+          src/go.sum
+          .github/scripts/test-wasm.sh
+
+    - name: Test browser PCV3 and legacy compatibility
+      timeout-minutes: 45
+      run: .github/scripts/test-wasm.sh
+
+    - name: Test PCV3 pure packages in browser/WASM
+      run: |
+        cd src
+        GOMAXPROCS=1 CGO_ENABLED=0 GOOS=js GOARCH=wasm go test -count=1 \
+          -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" \
+          ./internal/pcv3operation/internal/pcv3unicode
+
+    - name: Test Unicode 18 normalization conformance
+      run: |
+        cd src
+        normalization_test=$(mktemp)
+        unicode_data=$(mktemp)
+        trap 'rm -f "$normalization_test" "$unicode_data"' EXIT
+        wget -qO "$normalization_test" \
+          https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt
+        echo "25a50d816764b04abfb4a646d3eb2b2a803284c3873d9a06757b94fe4513dde3  $normalization_test" \
+          | sha256sum --check --strict --status
+        wget -qO "$unicode_data" \
+          https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt
+        echo "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950  $unicode_data" \
+          | sha256sum --check --strict --status
+        GOMAXPROCS=1 PCV3_UNICODE_NORMALIZATION_TEST="$normalization_test" \
+          PCV3_UNICODE_UNICODE_DATA="$unicode_data" \
+          go test -p=1 -count=1 -tags pcv3_unicode_conformance ./internal/pcv3operation/internal/pcv3unicode
+
   build:
     name: pr-test-build-linux-${{ matrix.arch }}
-    needs: tests
+    needs: [tests, browser]
     if: ${{ always() && !cancelled() }}
     strategy:
       fail-fast: false
@@ -152,10 +202,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
-    - name: Require all native Linux test groups to pass
+    - name: Require Linux native and browser tests to pass
+      env:
+        NATIVE_RESULT: ${{ needs.tests.result }}
+        BROWSER_RESULT: ${{ needs.browser.result }}
       run: |
-        if [ "${{ needs.tests.result }}" != "success" ]; then
-          echo "Linux native test result: ${{ needs.tests.result }}"
+        if [[ ${NATIVE_RESULT:-} != success || ${BROWSER_RESULT:-} != success ]]; then
+          echo "Linux native tests: ${NATIVE_RESULT:-missing}; browser tests: ${BROWSER_RESULT:-missing}"
           exit 1
         fi
 
@@ -193,38 +246,6 @@ jobs:
       run: |
         cd src
         go mod download
-
-    - name: Test browser PCV3 and legacy compatibility
-      if: matrix.arch == 'amd64'
-      timeout-minutes: 45
-      run: .github/scripts/test-wasm.sh
-
-    - name: Test PCV3 pure packages in browser/WASM
-      if: matrix.arch == 'amd64'
-      run: |
-        cd src
-        GOMAXPROCS=1 CGO_ENABLED=0 GOOS=js GOARCH=wasm go test -count=1 \
-          -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" \
-          ./internal/pcv3operation/internal/pcv3unicode
-
-    - name: Test Unicode 18 normalization conformance
-      if: matrix.arch == 'amd64'
-      run: |
-        cd src
-        normalization_test=$(mktemp)
-        unicode_data=$(mktemp)
-        trap 'rm -f "$normalization_test" "$unicode_data"' EXIT
-        wget -qO "$normalization_test" \
-          https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt
-        echo "25a50d816764b04abfb4a646d3eb2b2a803284c3873d9a06757b94fe4513dde3  $normalization_test" \
-          | sha256sum --check --strict --status
-        wget -qO "$unicode_data" \
-          https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt
-        echo "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950  $unicode_data" \
-          | sha256sum --check --strict --status
-        GOMAXPROCS=1 PCV3_UNICODE_NORMALIZATION_TEST="$normalization_test" \
-          PCV3_UNICODE_UNICODE_DATA="$unicode_data" \
-          go test -p=1 -count=1 -tags pcv3_unicode_conformance ./internal/pcv3operation/internal/pcv3unicode
 
     - name: Run tests
       if: matrix.arch == 'amd64'

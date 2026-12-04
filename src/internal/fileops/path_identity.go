@@ -43,21 +43,32 @@ func SamePathOrFile(first, second string) (bool, error) {
 // RemoveIfSameFile removes path only while it still names the regular file
 // represented by expected. It returns false without removing anything if the
 // path disappeared or was replaced.
-func RemoveIfSameFile(path string, expected os.FileInfo) (bool, error) {
-	if expected == nil {
+func RemoveIfSameFile(path string, expected os.FileInfo) (removed bool, retErr error) {
+	if expected == nil || !expected.Mode().IsRegular() {
 		return false, nil
 	}
-	current, err := os.Lstat(path)
+	parent, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil
 		}
+		return false, fmt.Errorf("open parent of %q for removal: %w", path, err)
+	}
+	defer func() {
+		retErr = errors.Join(retErr, parent.Close())
+	}()
+	name := filepath.Base(path)
+	current, err := parent.Lstat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
 		return false, fmt.Errorf("inspect path %q before removal: %w", path, err)
 	}
 	if !current.Mode().IsRegular() || !os.SameFile(expected, current) {
 		return false, nil
 	}
-	if err := os.Remove(path); err != nil {
+	if err := RemoveExpectedAt(parent, name, expected); err != nil {
 		return false, fmt.Errorf("remove path %q: %w", path, err)
 	}
 	return true, nil

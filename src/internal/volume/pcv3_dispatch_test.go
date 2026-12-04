@@ -559,6 +559,7 @@ func TestRemoveDeniabilityRejectsBorrowedPCV3BeforeEffects(t *testing.T) {
 		newRSCodecsT(t),
 		nil,
 		fin,
+		nil,
 	)
 	if stage != nil {
 		_ = stage.Cleanup()

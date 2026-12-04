@@ -473,12 +473,16 @@ func createDeflatedZipWithContent(t *testing.T, zipPath, name string, data []byt
 
 func TestUnpackAllowsSystemTempDirSymlinkPrefix(t *testing.T) {
 	tmpDir := t.TempDir()
-	resolvedTmpDir, err := filepath.EvalSymlinks(tmpDir)
-	if err != nil {
-		t.Skipf("Cannot resolve temp dir symlinks on this platform: %v", err)
+	root, parts := pathWalkStart(tmpDir)
+	if len(parts) == 0 {
+		t.Fatalf("temp directory has no path components: %s", tmpDir)
 	}
-	if resolvedTmpDir == tmpDir {
-		t.Skip("temp dir path has no symlinked prefix on this platform")
+	leadingInfo, err := os.Lstat(filepath.Join(root, parts[0]))
+	if err != nil {
+		t.Fatalf("stat leading temp directory component: %v", err)
+	}
+	if leadingInfo.Mode()&os.ModeSymlink == 0 {
+		t.Skip("temp directory has no leading system symlink")
 	}
 
 	zipPath := filepath.Join(tmpDir, "normal.zip")

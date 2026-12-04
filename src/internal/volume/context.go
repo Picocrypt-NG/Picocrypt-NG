@@ -137,6 +137,9 @@ type DecryptRequest struct {
 	Kept *bool // If non-nil, set true when ForceDecrypt bypasses an integrity or authentication failure
 	// LegacyMetadata is reset at entry and populated only after successful cleanup.
 	LegacyMetadata *header.LegacyMetadata
+	// OutputCleanupWarning separates a retirement warning from a successful
+	// file publication. It is reset at entry and set only on success.
+	OutputCleanupWarning *error
 	// EncryptedOutput requests encrypted stdout staging instead of a published
 	// plaintext file. OutputFile selects its parent and remains alias-protected.
 	// On success the caller owns the sealed spool and must Close it. AutoUnzip
@@ -178,8 +181,9 @@ type OperationContext struct {
 	Kept              bool // Sticky after ForceDecrypt bypasses an integrity or authentication failure
 
 	// Recombine state - for proper cleanup
-	RecombinedFile string // Path to recombined file (separate from TempFile for when deniability changes it)
-	recombinedInfo os.FileInfo
+	RecombinedFile  string // Path to recombined file (separate from TempFile for when deniability changes it)
+	recombinedInfo  os.FileInfo
+	recombinedStage *fileops.StagedFile
 
 	stagedOutput            *fileops.StagedFile
 	encryptedOutput         *fileops.EncryptedSpool
@@ -198,7 +202,9 @@ type OperationContext struct {
 	pinnedLegacyInputSize int64
 	protectedInputInfos   []os.FileInfo
 
-	publishedOutputInfo os.FileInfo
+	publishedOutputInfo         os.FileInfo
+	collectOutputCleanupWarning bool
+	outputCleanupWarning        error
 
 	// Progress tracking
 	Total    int64            // Total bytes to process
@@ -226,10 +232,11 @@ func NewDecryptContext(ctx context.Context, req *DecryptRequest) *OperationConte
 		ctx = context.Background()
 	}
 	return &OperationContext{
-		Ctx:        ctx,
-		InputFile:  req.InputFile,
-		OutputFile: req.OutputFile,
-		Reporter:   req.Reporter,
+		Ctx:                         ctx,
+		InputFile:                   req.InputFile,
+		OutputFile:                  req.OutputFile,
+		Reporter:                    req.Reporter,
+		collectOutputCleanupWarning: req.OutputCleanupWarning != nil,
 	}
 }
 
@@ -335,7 +342,13 @@ func (ctx *OperationContext) publishStagedOutput() error {
 	if err != nil {
 		return fmt.Errorf("inspect staged output before publish: %w", err)
 	}
-	if err := ctx.stagedOutput.Commit(); err != nil {
+	if ctx.collectOutputCleanupWarning {
+		warning, err := ctx.stagedOutput.CommitWithCleanupWarning()
+		if err != nil {
+			return err
+		}
+		ctx.outputCleanupWarning = errors.Join(ctx.outputCleanupWarning, warning)
+	} else if err := ctx.stagedOutput.Commit(); err != nil {
 		return err
 	}
 	ctx.publishedOutputInfo = info
@@ -343,10 +356,28 @@ func (ctx *OperationContext) publishStagedOutput() error {
 	return nil
 }
 
+func (ctx *OperationContext) recordOutputCleanupWarning(warning error) error {
+	if ctx.collectOutputCleanupWarning {
+		ctx.outputCleanupWarning = errors.Join(ctx.outputCleanupWarning, warning)
+		return nil
+	}
+	return warning
+}
+
 func (ctx *OperationContext) adoptTempInput(stage *fileops.StagedFile) {
 	ctx.ownedTemps = append(ctx.ownedTemps, stage)
 	ctx.tempInput = stage
 	ctx.TempFile = stage.Path()
+}
+
+func (ctx *OperationContext) cleanupOwnedTemps() error {
+	var cleanupErr error
+	for _, stage := range ctx.ownedTemps {
+		cleanupErr = errors.Join(cleanupErr, stage.Cleanup())
+	}
+	ctx.ownedTemps = nil
+	ctx.tempInput = nil
+	return cleanupErr
 }
 
 func (ctx *OperationContext) rememberRecombinedFile(path string, info os.FileInfo) error {
@@ -359,6 +390,12 @@ func (ctx *OperationContext) rememberRecombinedFile(path string, info os.FileInf
 }
 
 func (ctx *OperationContext) cleanupRecombinedFile() error {
+	if stage := ctx.recombinedStage; stage != nil {
+		ctx.recombinedStage = nil
+		ctx.RecombinedFile = ""
+		ctx.recombinedInfo = nil
+		return stage.Cleanup()
+	}
 	if ctx.RecombinedFile == "" || ctx.recombinedInfo == nil {
 		return nil
 	}
@@ -367,11 +404,7 @@ func (ctx *OperationContext) cleanupRecombinedFile() error {
 		return err
 	}
 	if !removed {
-		if _, err := os.Lstat(ctx.RecombinedFile); err == nil {
-			return fmt.Errorf("recombined temporary path %q changed; refusing to remove it", ctx.RecombinedFile)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("inspect recombined temporary path %q: %w", ctx.RecombinedFile, err)
-		}
+		return fmt.Errorf("recombined temporary path %q changed or disappeared; cleanup could not be verified", ctx.RecombinedFile)
 	}
 	ctx.RecombinedFile = ""
 	ctx.recombinedInfo = nil
@@ -508,13 +541,9 @@ func (ctx *OperationContext) Close() error {
 		}
 		ctx.encryptedOutput = nil
 	}
-	for _, stage := range ctx.ownedTemps {
-		if err := stage.Cleanup(); err != nil {
-			cleanupErrs = append(cleanupErrs, err)
-		}
+	if err := ctx.cleanupOwnedTemps(); err != nil {
+		cleanupErrs = append(cleanupErrs, err)
 	}
-	ctx.ownedTemps = nil
-	ctx.tempInput = nil
 	ctx.publishedOutputInfo = nil
 
 	// Zero every owned secret via the registry (Key/KeyfileKey/passwordBytes).
