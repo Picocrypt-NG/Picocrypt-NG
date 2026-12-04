@@ -71,8 +71,12 @@ func TestDarwinUnsupportedFullSyncRefusesSplitAndArchiveDurability(t *testing.T)
 				t.Fatal(err)
 			}
 			chunks, err := Split(SplitOptions{InputPath: input, ChunkSize: 1, Unit: SplitUnitKiB, RequireDirectorySync: true})
-			if !errors.Is(err, failure) || len(chunks) != 0 {
-				t.Fatalf("unsupported split barrier returned %v/%v; want failure and no completed set", chunks, err)
+			wantSplitError := failure
+			if !dircustody.Available() {
+				wantSplitError = errors.ErrUnsupported
+			}
+			if !errors.Is(err, wantSplitError) || len(chunks) != 0 {
+				t.Fatalf("split returned %v/%v; want %v and no chunks", chunks, err, wantSplitError)
 			}
 			requireUnpackFileBytes(t, input, payload)
 			entries, err := os.ReadDir(directory)
@@ -101,6 +105,14 @@ func TestDarwinUnsupportedFullSyncRefusesSplitAndArchiveDurability(t *testing.T)
 				return nil
 			}
 			result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: output})
+			if !dircustody.Available() {
+				requireUnpackState(t, result, UnpackStateNotPublished)
+				if !errors.Is(result, errors.ErrUnsupported) {
+					t.Fatalf("archive without native ACL support returned %v; want unsupported", result)
+				}
+				requireEmptyExtractionDir(t, output)
+				return
+			}
 			requireUnpackState(t, result, UnpackStatePublishedDurabilityUncertain)
 			if !errors.Is(result, failure) {
 				t.Fatalf("archive lost directory barrier failure: %v", result)

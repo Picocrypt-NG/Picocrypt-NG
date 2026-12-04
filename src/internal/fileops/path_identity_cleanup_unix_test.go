@@ -3,6 +3,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/dircustody/dircustodytest"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,7 +11,7 @@ import (
 )
 
 func TestRemoveIfSameFilePreservesEntryInSharedDirectory(t *testing.T) {
-	dir := t.TempDir()
+	dir := dircustodytest.TempDir(t)
 	path := filepath.Join(dir, "operation-output")
 	want := []byte("operation data")
 	if err := os.WriteFile(path, want, 0o600); err != nil {
@@ -34,7 +35,7 @@ func TestRemoveIfSameFilePreservesEntryInSharedDirectory(t *testing.T) {
 }
 
 func TestRemoveIfSameFileRemovesEntryInPrivateDirectory(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "operation-output")
+	path := filepath.Join(dircustodytest.TempDir(t), "operation-output")
 	if err := os.WriteFile(path, []byte("operation data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +54,7 @@ func TestRemoveIfSameFileRemovesEntryInPrivateDirectory(t *testing.T) {
 }
 
 func TestRemoveIfSameFileRemovesOwnedEntryInStickyDirectory(t *testing.T) {
-	dir := t.TempDir()
+	dir := dircustodytest.TempDir(t)
 	path := filepath.Join(dir, "operation-output")
 	if err := os.WriteFile(path, []byte("operation data"), 0o600); err != nil {
 		t.Fatal(err)

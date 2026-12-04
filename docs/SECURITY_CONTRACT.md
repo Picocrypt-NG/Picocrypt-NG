@@ -146,9 +146,9 @@ in a held owner-private working directory and checks its custody before
 publication and cleanup. The working directory stays on the destination
 volume when custody can be established there. A verified fallback directory
 has a separate space check, and cross-volume publication uses the existing
-exclusive-copy path. ZIP extraction and legacy file decryption on macOS
-require `CGO_ENABLED=1` for the native ACL backend. The ZIP workspace must
-pass a durability barrier before accepting plaintext.
+exclusive-copy path. On macOS, ZIP extraction, legacy file decryption, and
+staging split chunks require `CGO_ENABLED=1` for native ACL checks. The ZIP
+workspace must pass a durability barrier before accepting plaintext.
 On Windows, ZIP cleanup verifies and deletes the file through one handle.
 A possible unused empty workspace and a directory sync failure after its
 removal are reported separately from unproven plaintext cleanup.

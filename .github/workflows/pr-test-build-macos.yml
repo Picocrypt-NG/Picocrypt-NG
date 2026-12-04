@@ -50,6 +50,9 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
+    - name: Check split and ZIP behavior without CGO
+      run: CGO_ENABLED=0 go -C src test -v -count=1 -run '^TestDarwinUnsupportedFullSyncRefusesSplitAndArchiveDurability$' ./internal/fileops
+
     - name: Run native file operations race tests
       run: |
         cd src

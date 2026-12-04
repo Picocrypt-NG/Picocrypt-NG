@@ -1,18 +1,19 @@
 //go:build linux || darwin
 
-package dircustody
+package dircustody_test
 
 import (
+	"Picocrypt-NG/internal/dircustody"
+	"Picocrypt-NG/internal/dircustody/dircustodytest"
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"syscall"
 	"testing"
 )
 
 func TestCreatePrivateDirectoryChecksTheParentBeforeCreating(t *testing.T) {
-	if !Available() {
+	if !dircustody.Available() {
 		t.Skip("private custody backend unavailable")
 	}
 	parent, err := os.Open(t.TempDir())
@@ -25,7 +26,7 @@ func TestCreatePrivateDirectoryChecksTheParentBeforeCreating(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	child, handle, _, err := CreatePrivateDirectory(root, parent, "stage")
+	child, handle, _, err := dircustody.CreatePrivateDirectory(root, parent, "stage")
 	if child != nil {
 		defer child.Close()
 	}
@@ -41,10 +42,10 @@ func TestCreatePrivateDirectoryChecksTheParentBeforeCreating(t *testing.T) {
 }
 
 func TestPrivateCleanupRequiresOriginalOwnerOnlyDirectory(t *testing.T) {
-	if !Available() {
+	if !dircustody.Available() {
 		t.Skip("private custody backend unavailable")
 	}
-	dir := custodyTestTempDir(t)
+	dir := dircustodytest.TempDir(t)
 	parent, err := os.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -55,28 +56,28 @@ func TestPrivateCleanupRequiresOriginalOwnerOnlyDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	child, handle, original, err := CreatePrivateDirectory(root, parent, "stage")
+	child, handle, original, err := dircustody.CreatePrivateDirectory(root, parent, "stage")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer child.Close()
 	defer handle.Close()
-	if !PrivateCleanupAllowed(handle, original) {
+	if !dircustody.PrivateCleanupAllowed(handle, original) {
 		t.Fatal("fresh private directory did not establish cleanup authority")
 	}
 	if err := handle.Chmod(0o750); err != nil {
 		t.Fatal(err)
 	}
-	if PrivateCleanupAllowed(handle, original) {
+	if dircustody.PrivateCleanupAllowed(handle, original) {
 		t.Fatal("cleanup authority survived loss of owner-only directory access")
 	}
 }
 
 func TestStickyParentOnlyAuthorizesRemovalOfOwnedLeaf(t *testing.T) {
-	if !Available() {
+	if !dircustody.Available() {
 		t.Skip("private custody backend unavailable")
 	}
-	dir := custodyTestTempDir(t)
+	dir := dircustodytest.TempDir(t)
 	temp, err := os.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +88,7 @@ func TestStickyParentOnlyAuthorizesRemovalOfOwnedLeaf(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	child, parent, _, err := CreatePrivateDirectory(root, temp, "sticky")
+	child, parent, _, err := dircustody.CreatePrivateDirectory(root, temp, "sticky")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,60 +105,18 @@ func TestStickyParentOnlyAuthorizesRemovalOfOwnedLeaf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !CanRemoveName(parent, leaf) {
+	if !dircustody.CanRemoveName(parent, leaf) {
 		t.Fatal("sticky parent did not authorize removal of an owned leaf")
 	}
-	if CanRemoveName(parent, foreignOwnershipInfo{leaf}) {
+	if dircustody.CanRemoveName(parent, foreignOwnershipInfo{leaf}) {
 		t.Fatal("sticky parent alone authorized removal of a foreign leaf")
 	}
 	if err := parent.Chmod(0o777); err != nil {
 		t.Fatal(err)
 	}
-	if CanRemoveName(parent, leaf) {
+	if dircustody.CanRemoveName(parent, leaf) {
 		t.Fatal("parent writable by others without sticky restrictions authorized removal")
 	}
-}
-
-func custodyTestTempDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	if runtime.GOOS != "linux" || custodyTestFilesystemSupported(t, dir) {
-		return dir
-	}
-
-	fallback, err := os.MkdirTemp("/dev/shm", "picocrypt-dircustody-test-")
-	if err != nil {
-		t.Fatalf("create fixture on a supported temporary filesystem: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := os.RemoveAll(fallback); err != nil {
-			t.Errorf("remove temporary filesystem fixture: %v", err)
-		}
-	})
-	if !custodyTestFilesystemSupported(t, fallback) {
-		t.Fatal("neither the default temporary filesystem nor /dev/shm supports directory custody")
-	}
-	t.Log("using verified /dev/shm for the custody fixture")
-	return fallback
-}
-
-func custodyTestFilesystemSupported(t *testing.T, dir string) bool {
-	t.Helper()
-	parent, err := os.Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = establishPrivateDirectoryACL(parent)
-	if closeErr := parent.Close(); closeErr != nil {
-		t.Fatal(closeErr)
-	}
-	if errors.Is(err, errors.ErrUnsupported) {
-		return false
-	}
-	if err != nil {
-		t.Fatalf("verify temporary filesystem support: %v", err)
-	}
-	return true
 }
 
 type foreignOwnershipInfo struct{ os.FileInfo }
