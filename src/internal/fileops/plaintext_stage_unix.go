@@ -78,11 +78,29 @@ func createPlaintextWorkspace(targetParent *os.File, targetInfo os.FileInfo, tar
 	if err != nil {
 		return nil, err
 	}
+	resolved, err := filepath.EvalSymlinks(targetDir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve plaintext staging destination: %w", err)
+	}
+	named, err := os.Stat(resolved)
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(targetInfo, named) {
+		return nil, fmt.Errorf("plaintext staging destination directory changed: %w", os.ErrPermission)
+	}
 	var candidates []string
-	for dir := targetDir; filepath.Dir(dir) != dir; {
-		dir = filepath.Dir(dir)
-		if dir != tempDir {
-			candidates = append(candidates, dir)
+	seen := make(map[string]bool)
+	for _, dir := range []string{targetDir, resolved} {
+		for filepath.Dir(dir) != dir {
+			dir = filepath.Dir(dir)
+			if seen[dir] {
+				break
+			}
+			seen[dir] = true
+			if dir != tempDir {
+				candidates = append(candidates, dir)
+			}
 		}
 	}
 	candidates = append(candidates, tempDir)

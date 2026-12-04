@@ -10,13 +10,6 @@ import (
 	"testing"
 )
 
-type plaintextTestDeviceInfo struct {
-	os.FileInfo
-	stat syscall.Stat_t
-}
-
-func (i plaintextTestDeviceInfo) Sys() any { return &i.stat }
-
 func TestPlaintextWorkspaceRequiresSameFilesystem(t *testing.T) {
 	dir := t.TempDir()
 	parent, err := os.Open(dir)
@@ -28,16 +21,13 @@ func TestPlaintextWorkspaceRequiresSameFilesystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherVolume := plaintextTestDeviceInfo{FileInfo: info, stat: *info.Sys().(*syscall.Stat_t)}
-	otherVolume.stat.Dev = ^otherVolume.stat.Dev
-
-	workspace, err := createPlaintextWorkspace(parent, otherVolume, dir)
-	if workspace != nil {
-		_ = workspace.close()
-		t.Fatal("created a plaintext workspace on a different filesystem")
-	}
-	if !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("no matching workspace = %v; want permission error", err)
+	otherVolume := *info.Sys().(*syscall.Stat_t)
+	otherVolume.Dev = ^otherVolume.Dev
+	root, candidate := openPlaintextWorkspaceParent(dir, parent, &otherVolume)
+	if root != nil {
+		defer root.Close()
+		defer candidate.Close()
+		t.Fatal("accepted a plaintext workspace on a different filesystem")
 	}
 }
 
