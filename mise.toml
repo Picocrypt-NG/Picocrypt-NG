@@ -120,6 +120,11 @@ alias = "t"
 dir = "src"
 run = "go test -p 1 -tags migrated_fynedo ./..."
 
+[tasks."test:changed"]
+description = "Run affected native Go tests (--list prints the selection)"
+dir = "src"
+run = "go run -mod=readonly ./internal/testchanged"
+
 [tasks."test:production-kdf"]
 description = "Run the complete Linux native production-KDF operation and CLI lane separately"
 run = "bash .github/scripts/test-production-kdf.sh"

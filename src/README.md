@@ -48,6 +48,26 @@ The in-memory single-file bridge creates PCV3 and reads supported PCV1/PCV2/PCV3
 
 ## Test
 
+For a local edit, run `mise run test:changed`. It selects native Go packages
+from the working tree, including staged, unstaged and untracked files. On a
+clean branch it compares HEAD with the merge base of `origin/main`. An explicit
+base includes committed branch changes alongside your local edits.
+
+```sh
+mise run test:changed -- --base origin/main
+mise run test:changed -- --list            # print the selection without running it
+```
+
+Pass a previously verified commit to `--base` to check only subsequent work.
+Changing a Go source selects its package and dependent tests, including
+packages that import it only from tests. Editing a test normally selects its
+own package. Shared inputs can widen the selection. Successful Go package
+results are cached when eligible. Checks of repository inputs outside the Go
+module run fresh. The command uses the host platform and the default suite's
+build tags. CI also runs the other native platforms, WASM and production KDFs.
+The Linux release-policy tests invoke `jq` repeatedly. Running the tests
+through mise puts the project's pinned `jq` binary on the child process PATH.
+
 ```bash
 # Default local suite; serialize packages that run the fixed 1 GiB KDF
 go test -p 1 -tags migrated_fynedo ./...
@@ -99,6 +119,7 @@ mise run hk:check                # formatting, vet, lint and workflow checks
 mise run workflows:lint          # all repository workflows, offline
 mise run tooling:fmt             # Go production-KDF helper formatting
 mise run tooling:lint            # helper Go static analysis, SARIF
+mise run test:changed            # affected native Go tests
 mise run test                    # default Go suite
 ```
 
