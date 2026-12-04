@@ -19,6 +19,45 @@ func TestCleanupJournaledStageReportsAbsentWithoutClaimingCleanup(t *testing.T) 
 	}
 }
 
+func TestCleanupJournaledStageConfirmsAbsenceAfterReceiptSyncFailure(t *testing.T) {
+	parent := t.TempDir()
+	stagePath, _ := newLegacyRecoveryJournal(t, parent)
+	failedSync := errors.New("retirement directory sync interrupted")
+	operations := nativeJournalCleanupOperations()
+	nativeSync := operations.syncDirectory
+	retiredReceipt := false
+	operations.remove = func(root *os.Root, name string) error {
+		if err := root.Remove(name); err != nil {
+			return err
+		}
+		retiredReceipt = retiredReceipt || name == legacyRetirementReceiptName
+		return nil
+	}
+	operations.syncDirectory = func(directory *os.File) error {
+		if retiredReceipt {
+			return failedSync
+		}
+		return nativeSync(directory)
+	}
+
+	state, err := cleanupJournaledStageWithOperations(parent, operations)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) || !retiredReceipt {
+		t.Fatalf("interrupted cleanup = (%v, %v); want failed receipt barrier", state, err)
+	}
+	requireAbsent(t, stagePath)
+	requireAbsent(t, filepath.Join(parent, cleanupJournalName))
+	requireAbsent(t, filepath.Join(parent, legacyRetirementReceiptName))
+
+	state, err = cleanupJournaledStageWithOperations(parent, operations)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("retry with failing directory sync = (%v, %v); want incomplete", state, err)
+	}
+	state, err = CleanupJournaledStage(parent)
+	if state != CleanupJournalAbsent || err != nil {
+		t.Fatalf("retry after directory recovery = (%v, %v); want confirmed absence", state, err)
+	}
+}
+
 func TestCleanupJournaledStageRejectsUnjournaledPCV3Entries(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -486,14 +525,14 @@ func TestCleanupJournaledStageReportsRemovalAndDirectorySyncFailures(t *testing.
 			wantJournal: true,
 		},
 		{
-			name: "first directory sync preserves journal",
-			configure: func(_ *Stage, operations *journalCleanupOperations) {
+			name: "stage removal sync preserves journal",
+			configure: func(stage *Stage, operations *journalCleanupOperations) {
 				nativeSync := operations.syncDirectory
-				syncCalls := 0
 				operations.syncDirectory = func(parent *os.File) error {
-					syncCalls++
-					if syncCalls == 1 {
-						return errors.New("TEST ONLY first directory sync failure")
+					info, err := parent.Stat()
+					_, stageErr := os.Lstat(stage.stagePath)
+					if err == nil && os.SameFile(info, stage.sourceInfo) && errors.Is(stageErr, os.ErrNotExist) {
+						return errors.New("TEST ONLY stage removal sync failure")
 					}
 					return nativeSync(parent)
 				}
@@ -516,13 +555,18 @@ func TestCleanupJournaledStageReportsRemovalAndDirectorySyncFailures(t *testing.
 		},
 		{
 			name: "private custody lost after stage sync preserves journal",
-			configure: func(_ *Stage, operations *journalCleanupOperations) {
+			configure: func(stage *Stage, operations *journalCleanupOperations) {
 				nativeSync := operations.syncDirectory
 				operations.syncDirectory = func(parent *os.File) error {
 					if err := nativeSync(parent); err != nil {
 						return err
 					}
-					return parent.Chmod(0o750)
+					info, err := parent.Stat()
+					_, stageErr := os.Lstat(stage.stagePath)
+					if err == nil && os.SameFile(info, stage.sourceInfo) && errors.Is(stageErr, os.ErrNotExist) {
+						return parent.Chmod(0o750)
+					}
+					return err
 				}
 			},
 			wantJournal: true,
@@ -608,13 +652,22 @@ func TestLegacyJournalRecoveryPreservesJournalAfterLosingParentAuthority(t *test
 	parent := t.TempDir()
 	stagePath, journal := newLegacyRecoveryJournal(t, parent)
 	journalPath := filepath.Join(parent, cleanupJournalName)
+	parentInfo, err := os.Stat(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
 	operations := nativeJournalCleanupOperations()
 	nativeSync := operations.syncDirectory
 	operations.syncDirectory = func(directory *os.File) error {
 		if err := nativeSync(directory); err != nil {
 			return err
 		}
-		return directory.Chmod(0o770)
+		info, err := directory.Stat()
+		_, stageErr := os.Lstat(stagePath)
+		if err == nil && os.SameFile(info, parentInfo) && errors.Is(stageErr, os.ErrNotExist) {
+			return directory.Chmod(0o770)
+		}
+		return err
 	}
 	state, err := cleanupJournaledStageWithOperations(parent, operations)
 	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {

@@ -3,6 +3,7 @@ package pcv3publication
 import (
 	"Picocrypt-NG/internal/dircustody"
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,8 @@ const (
 	privateRetirementPrefix     = stageNamePrefix + "retired-private-"
 	privateWorkspacePrefix      = stageNamePrefix + "private-"
 	retirementReceiptMaxBytes   = 2 * cleanupJournalMaxBytes
+	preparedRetirementDirPrefix = ".picocrypt-retirement-preparation-"
+	preparedRetirementFileName  = "prepared-receipt"
 )
 
 // A separately written receipt records durable removal of the exact stage.
@@ -33,37 +36,86 @@ func privateRetirementName(workspace string) string {
 	return privateRetirementPrefix + suffix
 }
 
-func persistRetirement(root *os.Root, parent *os.File, receiptName string, receipt cleanupRetirementReceipt, current func() bool, operations journalCleanupOperations) error {
-	if !current() {
+func writeRetirementReceipt(file *os.File, data []byte) error {
+	if err := writeFull(file, data); err != nil {
+		return err
+	}
+	return file.Sync()
+}
+
+func persistRetirement(root *os.Root, parent *os.File, receiptName string, receipt cleanupRetirementReceipt, current func() bool, retireStage func() error, operations journalCleanupOperations) (retErr error) {
+	if !current() || operations.writeReceipt == nil {
+		return ErrCleanupIncomplete
+	}
+	if _, err := root.Lstat(receiptName); !errors.Is(err, os.ErrNotExist) {
 		return ErrCleanupIncomplete
 	}
 	data, err := json.Marshal(receipt)
 	if err != nil || len(data)+1 > retirementReceiptMaxBytes {
 		return ErrCleanupIncomplete
 	}
-	name, file, info, err := createCleanupJournalTemp(root)
+
+	// Protect prepared receipt contents independently of the destination's
+	// namespace permissions until verified stage retirement promotes them.
+	name := preparedRetirementDirPrefix + rand.Text()
+	preparedRoot, preparedParent, directoryInfo, err := createPrivateDirectory(root, parent, name)
 	if err != nil {
 		return ErrCleanupIncomplete
 	}
+	preparationCurrent := func() bool {
+		named, err := root.Lstat(name)
+		return err == nil && os.SameFile(directoryInfo, named) && dircustody.CanRemoveName(parent, named) &&
+			privateCleanupAllowed(preparedParent, directoryInfo)
+	}
+	var info os.FileInfo
 	defer func() {
-		installed := probeIdentity(root, receiptName, info)
-		if (installed == identityMissing || installed == identityOther) &&
-			dircustody.CanRemoveName(parent, info) && removeExactJournalEntry(root, name, info, operations.remove) {
-			_ = operations.syncDirectory(parent)
+		if preparationCurrent() {
+			installed := probeIdentity(root, receiptName, info)
+			if installed == identityMissing || installed == identityOther {
+				removeExactJournalEntry(preparedRoot, preparedRetirementFileName, info, operations.remove)
+			}
+			if !preparationCurrent() || root.Remove(name) != nil || operations.syncDirectory(parent) != nil {
+				retErr = ErrCleanupIncomplete
+			}
+		} else {
+			retErr = ErrCleanupIncomplete
+		}
+		if errors.Join(preparedParent.Close(), preparedRoot.Close()) != nil {
+			retErr = ErrCleanupIncomplete
 		}
 	}()
-	err = establishPrivateStageAccess(file)
+
+	file, err := createPrivateStage(preparedRoot, preparedParent, preparedRetirementFileName)
+	if err != nil {
+		return ErrCleanupIncomplete
+	}
+	info, err = file.Stat()
 	if err == nil {
-		err = writeFull(file, append(data, '\n'))
+		err = establishPrivateStageAccess(file)
+	}
+	var identity journalFileIdentity
+	if err == nil {
+		identity, err = makeJournalFileIdentity(info)
 	}
 	if err == nil {
-		err = file.Sync()
+		err = operations.writeReceipt(file, append(data, '\n'))
 	}
-	if errors.Join(err, file.Close()) != nil || !current() ||
-		probeIdentity(root, name, info) != identityExpected ||
-		!dircustody.CanRemoveName(parent, info) || installCleanupJournalNoReplace(parent, name, receiptName) != nil ||
-		probeIdentity(root, name, info) != identityMissing ||
+	if errors.Join(err, file.Close()) != nil || !preparationCurrent() ||
+		operations.syncDirectory(preparedParent) != nil {
+		return ErrCleanupIncomplete
+	}
+	preparedFileCurrent := func() bool {
+		named, err := preparedRoot.Lstat(preparedRetirementFileName)
+		return err == nil && os.SameFile(info, named) && identity.matches(named) && preparationCurrent() && current()
+	}
+	if !preparedFileCurrent() || retireStage() != nil {
+		return ErrCleanupIncomplete
+	}
+	if !preparedFileCurrent() ||
+		installPreparedRetirementNoReplace(preparedParent, parent, preparedRetirementFileName, receiptName) != nil ||
+		probeIdentity(preparedRoot, preparedRetirementFileName, info) != identityMissing ||
 		probeIdentity(root, receiptName, info) != identityExpected ||
+		!preparationCurrent() || operations.syncDirectory(preparedParent) != nil ||
 		!dircustody.CanRemoveName(parent, info) || operations.syncDirectory(parent) != nil {
 		return ErrCleanupIncomplete
 	}

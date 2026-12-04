@@ -74,8 +74,17 @@ func (identity journalFileIdentity) matches(info os.FileInfo) bool {
 	return err == nil && identity == current
 }
 
+func journalEntryHasForeignOwner(info os.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat != nil && int64(stat.Uid) != int64(os.Geteuid())
+}
+
 func openCleanupJournalFile(root *os.Root, name string) (*os.File, error) {
 	return root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+}
+
+func installPreparedRetirementNoReplace(source, parent *os.File, oldName, newName string) error {
+	return renameBetweenNoReplace(int(source.Fd()), oldName, int(parent.Fd()), newName)
 }
 
 func installCleanupJournalNoReplace(parent *os.File, oldName, newName string) error {

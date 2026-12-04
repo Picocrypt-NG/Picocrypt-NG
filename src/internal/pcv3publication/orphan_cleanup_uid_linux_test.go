@@ -110,7 +110,7 @@ func runOrphanUIDChild(t *testing.T, action string) {
 		if os.Geteuid() != 0 && os.Geteuid() != 1001 {
 			t.Fatal("cleanup identity not changed")
 		}
-		for _, name := range []string{stageNamePrefix + "own-legacy", stageNamePrefix + "private-own-malformed"} {
+		for _, name := range []string{stageNamePrefix + "own-legacy", stageNamePrefix + "private-own-malformed", legacyRetirementReceiptName} {
 			if err := os.WriteFile(name, []byte("owned uncertain residue"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -120,6 +120,19 @@ func runOrphanUIDChild(t *testing.T, action string) {
 				t.Errorf("own malformed residue must fail closed: %v, %v", state, err)
 			}
 			requireFileBytes(t, name, []byte("owned uncertain residue"))
+			if name == legacyRetirementReceiptName {
+				stage, err := Create("next-output", nil, PolicyNoReplace)
+				if err != nil {
+					t.Fatal(err)
+				}
+				persistErr := stage.PersistLeasedCleanupJournal()
+				if err := stage.Cleanup(); err != nil {
+					t.Fatal(err)
+				}
+				if !errors.Is(persistErr, errCleanupJournalExists) || !errors.Is(persistErr, ErrCleanupIncomplete) {
+					t.Fatalf("owned receipt gate = %v; want incomplete", persistErr)
+				}
+			}
 			if err := os.Remove(name); err != nil {
 				t.Fatal(err)
 			}
@@ -130,7 +143,7 @@ func runOrphanUIDChild(t *testing.T, action string) {
 		t.Fatal("foreign identity not changed")
 	}
 	if action == "remove" {
-		for _, name := range []string{regular, private, link} {
+		for _, name := range []string{regular, private, link, legacyRetirementReceiptName} {
 			if err := os.RemoveAll(name); err != nil {
 				t.Fatal(err)
 			}
@@ -150,6 +163,9 @@ func runOrphanUIDChild(t *testing.T, action string) {
 		if err := os.Symlink("victim", link); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.WriteFile(legacyRetirementReceiptName, []byte("foreign metadata survives"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	} else if action != "inspect" {
 		t.Fatalf("unexpected UID helper action %q", action)
 	}
@@ -163,7 +179,7 @@ func runOrphanUIDChild(t *testing.T, action string) {
 	for _, object := range []struct {
 		name string
 		mode os.FileMode
-	}{{regular, 0o600}, {private, os.ModeDir | 0o700}, {filepath.Join(private, "sentinel"), 0o600}, {link, os.ModeSymlink | 0o777}} {
+	}{{regular, 0o600}, {private, os.ModeDir | 0o700}, {filepath.Join(private, "sentinel"), 0o600}, {link, os.ModeSymlink | 0o777}, {legacyRetirementReceiptName, 0o600}} {
 		name := object.name
 		info, err := os.Lstat(name)
 		if err != nil {

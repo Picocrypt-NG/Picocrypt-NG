@@ -208,12 +208,24 @@ reports incomplete cleanup. A 0700 directory allows access by processes with
 the owner's UID. Cleanup requires a quiescent namespace with respect to those
 processes and privileged writers. Recovery covers the names in the journal.
 
-Generic v1 and v2 journal recovery records completion only after removing the
-verified stage and syncing its directory. A later pass revalidates the
-receipt, the recorded directory identities, and removal authority before
-retiring the matching journal and any verified empty workspace. With a valid
-receipt and an absent workspace name, recovery syncs the selected parent and
-retires the receipt. An absent stage without recorded proof remains incomplete.
+Generic v1 and v2 journal recovery prepares and syncs a receipt in a verified
+private directory before removing the stage. A preparation failure leaves the
+stage and original journal available for retry. Recovery installs the receipt
+only after removing the verified stage and syncing its directory. A crash can
+leave private preparation metadata, which grants no recovery authority.
+
+A later pass revalidates the installed receipt, recorded directory identities,
+and removal authority before retiring the matching journal and any verified
+empty workspace. With a valid receipt and an absent workspace name, recovery
+syncs the selected parent and retires the receipt. Confirming absence after a
+restart requires a successful directory sync. An absent stage without recorded
+proof remains incomplete.
+
+Linux Desktop can finish a verified v1 retirement in the selected destination.
+For v2 it can remove a verified terminal receipt when the workspace is already
+absent. Existing v2 workspaces and output files stay outside desktop recovery
+authority. Leased writes in shared sticky directories proceed independently of
+other users' terminal receipts. Recovery preserves those receipts.
 
 Native platform and performance validation remain separate review gates.
 

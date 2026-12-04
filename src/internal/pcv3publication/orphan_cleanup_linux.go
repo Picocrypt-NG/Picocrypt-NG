@@ -16,8 +16,9 @@ import (
 
 // CleanupOrphanedStages inspects only the selected destination. It removes
 // private stages proven orphaned by the v3 journal and an exclusive kernel
-// lease. Live operations, legacy records, and uncertain identities grant no
-// deletion authority. Already-published targets are always preserved.
+// lease. It also finalizes verified legacy retirement and v2 receipts for
+// absent workspaces. Live operations, ordinary legacy journals, and uncertain
+// identities grant no stage deletion authority. Published targets are preserved.
 // If both recorded names are missing after an uncertain partial recovery, the
 // journal remains incomplete; absence does not prove where its owned object went.
 // protectedFiles are borrowed, live regular-file or directory descriptors for
@@ -73,8 +74,8 @@ func cleanupOrphanedStagesWithOperations(parentPath string, protectedFiles []*os
 	if err != nil {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
-	state := CleanupJournalAbsent
-	incomplete, active := false, false
+	state, receiptErr := cleanup.finishLegacyRetirement(protectedParent)
+	incomplete, active := receiptErr != nil, false
 	// Deletions can invalidate directory iteration. A second, read-only pass
 	// refuses residual orphans before reporting that cleanup is complete.
 	for pass := range 2 {
@@ -106,7 +107,19 @@ func cleanupOrphanedStagesWithOperations(parentPath string, protectedFiles []*os
 				if int64(stat.Uid) != int64(os.Geteuid()) {
 					continue
 				}
-				if protectedParent || !strings.HasPrefix(name, stageNamePrefix+"private-") {
+				if protectedParent {
+					incomplete = true
+					continue
+				}
+				if strings.HasPrefix(name, privateRetirementPrefix) {
+					if pass != 0 || cleanup.finishAbsentPrivateRetirement(name, named) != nil {
+						incomplete = true
+					} else {
+						state = CleanupJournalCleaned
+					}
+					continue
+				}
+				if !strings.HasPrefix(name, privateWorkspacePrefix) {
 					incomplete = true
 					continue
 				}
@@ -132,7 +145,75 @@ func cleanupOrphanedStagesWithOperations(parentPath string, protectedFiles []*os
 	if active {
 		return CleanupJournalActive, nil
 	}
+	if state == CleanupJournalAbsent && (operations.syncDirectory(parent) != nil || !cleanup.parentCurrent()) {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
 	return state, nil
+}
+
+func (cleanup *orphanCleanup) finishLegacyRetirement(protectedParent bool) (CleanupJournalState, error) {
+	receipt, err := cleanup.root.Lstat(legacyRetirementReceiptName)
+	if errors.Is(err, os.ErrNotExist) {
+		return CleanupJournalAbsent, nil
+	}
+	if err != nil {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
+	stat, ok := receipt.Sys().(*syscall.Stat_t)
+	if !ok || stat == nil {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
+	if int64(stat.Uid) != int64(os.Geteuid()) {
+		return CleanupJournalAbsent, nil
+	}
+	if protectedParent || protectedIdentity(receipt, cleanup.protected) || !cleanup.parentCurrent() {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
+	journal, err := cleanup.root.Lstat(cleanupJournalName)
+	if (err == nil && protectedIdentity(journal, cleanup.protected)) ||
+		(err != nil && !errors.Is(err, os.ErrNotExist)) {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
+
+	operations := cleanup.operations
+	operations.remove = func(root *os.Root, name string) error {
+		if !cleanup.parentCurrent() {
+			return ErrCleanupIncomplete
+		}
+		return cleanup.operations.remove(root, name)
+	}
+	if err := resumeRetirement(cleanup.root, cleanup.parent, cleanup.identity, legacyRetirementReceiptName, operations); err != nil {
+		return CleanupJournalIncomplete, err
+	}
+	return CleanupJournalCleaned, nil
+}
+
+func (cleanup *orphanCleanup) finishAbsentPrivateRetirement(receiptName string, receipt os.FileInfo) error {
+	suffix, ok := strings.CutPrefix(receiptName, privateRetirementPrefix)
+	workspace := privateWorkspacePrefix + suffix
+	if !ok || privateRetirementName(workspace) != receiptName ||
+		protectedIdentity(receipt, cleanup.protected) || !cleanup.parentCurrent() {
+		return ErrCleanupIncomplete
+	}
+	workspaceAbsent := func() bool {
+		_, err := cleanup.root.Lstat(workspace)
+		return errors.Is(err, os.ErrNotExist)
+	}
+	if !workspaceAbsent() {
+		return ErrCleanupIncomplete
+	}
+
+	// Desktop may remove this receipt only. A v2 workspace and its journal
+	// remain under the generic recovery protocol, even if they reappear.
+	operations := cleanup.operations
+	operations.remove = func(root *os.Root, name string) error {
+		if root != cleanup.root || name != receiptName || !cleanup.parentCurrent() ||
+			probeIdentity(root, name, receipt) != identityExpected || !workspaceAbsent() {
+			return ErrCleanupIncomplete
+		}
+		return cleanup.operations.remove(root, name)
+	}
+	return resumeRetirement(cleanup.root, cleanup.parent, cleanup.identity, receiptName, operations)
 }
 
 func (cleanup *orphanCleanup) parentCurrent() bool {
