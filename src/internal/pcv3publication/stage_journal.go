@@ -445,8 +445,16 @@ func nativeJournalCleanupOperations() journalCleanupOperations {
 		remove:            (*os.Root).Remove,
 		syncDirectory:     fileops.SyncDirectory,
 		writeReceipt:      writeRetirementReceipt,
-		installRetirement: installPreparedRetirementNoReplace,
+		installRetirement: moveJournalEntryNoReplace,
 	}
+}
+
+// A sealed receipt owns replay. Unsealed preparations only restrict target
+// lookup; reusing one also requires the original private stage and journal.
+type retirementScan struct {
+	receipts           map[string]bool
+	prepared           map[string]string
+	unknownPreparation bool
 }
 
 func cleanupJournaledStageWithOperations(parentPath string, operations journalCleanupOperations) (CleanupJournalState, error) {
@@ -481,6 +489,7 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 	state := CleanupJournalAbsent
+	scan := retirementScan{receipts: make(map[string]bool), prepared: make(map[string]string)}
 	var incomplete error
 	for _, entry := range entries {
 		name := entry.Name()
@@ -491,7 +500,7 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 		if err != nil || current.Mode()&os.ModeSymlink != 0 || !os.SameFile(rootInfo, current) {
 			return CleanupJournalIncomplete, ErrCleanupIncomplete
 		}
-		recovered, err := recoverReadyRetirement(root, parent, rootInfo, name, operations)
+		recovered, err := recoverRetirementPreparation(root, parent, rootInfo, name, &scan, operations)
 		if err != nil {
 			if incomplete == nil {
 				incomplete = err
@@ -517,7 +526,7 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 	if _, err := root.Lstat(cleanupJournalName); err == nil {
-		state, err = cleanupPinnedJournal(root, parent, rootInfo, nil, nil, nil, "", operations)
+		state, err = cleanupPinnedJournal(root, parent, rootInfo, nil, nil, nil, "", &scan, operations)
 		if err != nil {
 			return state, err
 		}
@@ -526,10 +535,9 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 			return CleanupJournalIncomplete, ErrCleanupIncomplete
 		}
 	}
-	receipts := make(map[string]bool)
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), privateRetirementPrefix) {
-			receipts[entry.Name()] = true
+			scan.receipts[entry.Name()] = true
 		}
 	}
 	for _, entry := range entries {
@@ -542,12 +550,12 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 			return CleanupJournalIncomplete, ErrCleanupIncomplete
 		}
 		switch {
-		case receipts[name]:
+		case scan.receipts[name]:
 			err = resumeRetirement(root, parent, rootInfo, name, operations)
-		case receipts[privateRetirementName(name)]:
+		case scan.receipts[privateRetirementName(name)]:
 			continue // The receipt owns recovery of this workspace.
 		default:
-			err = cleanupJournaledPrivateDirectory(root, parent, rootInfo, name, operations)
+			err = cleanupJournaledPrivateDirectory(root, parent, rootInfo, name, &scan, operations)
 		}
 		if err != nil {
 			if incomplete == nil {
@@ -573,29 +581,64 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 	return state, nil
 }
 
-func recoverReadyRetirement(root *os.Root, parent *os.File, rootInfo os.FileInfo, preparation string, operations journalCleanupOperations) (bool, error) {
+func recoverRetirementPreparation(root *os.Root, parent *os.File, rootInfo os.FileInfo, preparation string, scan *retirementScan, operations journalCleanupOperations) (bool, error) {
 	directory, err := root.Lstat(preparation)
 	if errors.Is(err, os.ErrNotExist) {
+		scan.unknownPreparation = true
 		return false, nil
 	}
 	if err != nil {
+		scan.unknownPreparation = true
 		return false, ErrCleanupIncomplete
 	}
 	if journalEntryHasForeignOwner(directory) {
 		return false, nil
 	}
 
-	receipt, expected, err := readReadyRetirement(root, parent, rootInfo, preparation)
+	holder, dir, info, err := openRetirementPreparation(root, parent, preparation)
+	if err != nil {
+		scan.unknownPreparation = true
+		return false, ErrCleanupIncomplete
+	}
+	defer holder.Close()
+	defer dir.Close()
+	receipt, expected, err := readReadyRetirementAt(parent, rootInfo, holder, dir, info, preparation)
 	if errors.Is(err, os.ErrNotExist) {
+		pending, _, _, err := readRetirementReceipt(holder, dir, preparedRetirementFileName)
+		if errors.Is(err, os.ErrNotExist) {
+			// A crash can leave an empty holder after the record is unlinked.
+			scan.unknownPreparation = true
+			return false, nil
+		}
+		if err != nil || pending.Preparation == nil || pending.Preparation.Name != preparation ||
+			!pending.Preparation.Directory.matches(info) || retirementReceiptName(pending) == "" ||
+			!retirementDestinationCurrent(parent, rootInfo, pending) {
+			scan.unknownPreparation = true
+			return false, nil
+		}
+		if pending.Journal.Version == cleanupJournalVersion {
+			if _, duplicate := scan.prepared[pending.Workspace]; duplicate {
+				scan.receipts[retirementReceiptName(pending)] = true
+				return false, ErrCleanupIncomplete
+			}
+			scan.prepared[pending.Workspace] = ""
+			if pending.RetirePrivateStage {
+				scan.prepared[pending.Workspace] = preparation
+			}
+		}
 		return false, nil
 	}
 	if err != nil {
+		scan.unknownPreparation = true
 		return false, err
 	}
 	name := retirementReceiptName(receipt)
 	if name == "" || receipt.Preparation == nil || !receipt.Preparation.Directory.matches(directory) {
+		scan.unknownPreparation = true
 		return false, ErrCleanupIncomplete
 	}
+	// A sealed receipt owns this workspace even if promotion or replay fails.
+	scan.receipts[name] = true
 	terminal, err := root.Lstat(name)
 	if errors.Is(err, os.ErrNotExist) {
 		if err := promoteReadyRetirement(root, parent, rootInfo, preparation, expected, operations); err != nil {
@@ -640,7 +683,7 @@ func walkRetirementPreparations(root *os.Root, parentInfo os.FileInfo, visit fun
 	}
 }
 
-func cleanupJournaledPrivateDirectory(root *os.Root, parent *os.File, rootInfo os.FileInfo, name string, operations journalCleanupOperations) error {
+func cleanupJournaledPrivateDirectory(root *os.Root, parent *os.File, rootInfo os.FileInfo, name string, scan *retirementScan, operations journalCleanupOperations) error {
 	info, err := root.Lstat(name)
 	if err != nil || !strings.HasPrefix(name, privateWorkspacePrefix) || !privateDirectoryInfo(info) {
 		return ErrCleanupIncomplete
@@ -659,7 +702,7 @@ func cleanupJournaledPrivateDirectory(root *os.Root, parent *os.File, rootInfo o
 	if err != nil || !privateDirectoryInfo(pinned) || !os.SameFile(info, pinned) {
 		return ErrCleanupIncomplete
 	}
-	_, err = cleanupPinnedJournal(child, handle, pinned, root, parent, rootInfo, name, operations)
+	_, err = cleanupPinnedJournal(child, handle, pinned, root, parent, rootInfo, name, scan, operations)
 	return err
 }
 
@@ -667,7 +710,7 @@ func validTargetName(name string) bool {
 	return name != "" && name != "." && name != ".." && filepath.Base(name) == name && !strings.ContainsAny(name, "/\\\x00")
 }
 
-func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, destination *os.Root, destinationParent *os.File, destinationInfo os.FileInfo, workspaceName string, operations journalCleanupOperations) (CleanupJournalState, error) {
+func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, destination *os.Root, destinationParent *os.File, destinationInfo os.FileInfo, workspaceName string, scan *retirementScan, operations journalCleanupOperations) (CleanupJournalState, error) {
 	journalDirectoryTrusted := func() bool {
 		if destination == nil {
 			return trustedLegacyJournalParent(parent)
@@ -703,31 +746,31 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	}
 	record, err := decodeCleanupJournal(data)
 	if err != nil || record.Version == cleanupLeasedVersion || !validCleanupStageName(record.Stage) ||
-		!record.Parent.matches(rootInfo) || (record.Version == 1 && !trustedLegacyJournalParent(parent)) || (record.Version == 2 && (destination == nil || record.Destination == nil || !record.Destination.matches(destinationInfo) || !validTargetName(record.Target))) {
-		return CleanupJournalIncomplete, ErrCleanupIncomplete
-	}
-	stageName := record.Stage
-	stageInfo, err := root.Lstat(stageName)
-	stageRoot, stageParent := root, parent
-	// V1 has no recorded publication target. A sibling can reuse the retired
-	// stage's inode between recovery attempts.
-	if errors.Is(err, os.ErrNotExist) && record.Version == cleanupJournalVersion && trustedCleanupParent(destinationParent) {
-		stageRoot, stageParent = destination, destinationParent
-		stageName = record.Target
-		stageInfo, err = stageRoot.Lstat(stageName)
-	}
-	if err != nil || stageInfo == nil || !stageInfo.Mode().IsRegular() || !record.File.matches(stageInfo) {
+		!record.Parent.matches(rootInfo) || (record.Version == 1 && (destination != nil || !trustedLegacyJournalParent(parent))) || (record.Version == 2 && (destination == nil || record.Destination == nil || !record.Destination.matches(destinationInfo) || !validTargetName(record.Target))) {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 	current := func() bool {
 		return journalDirectoryTrusted() && probeIdentity(root, cleanupJournalName, journalInfo) == identityExpected
 	}
+	private := record.Version == cleanupJournalVersion
+	if private && (!receiptAllowed || privateRetirementName(workspaceName) == "") {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
+	stageInfo, err := root.Lstat(record.Stage)
+	// V1 has no recorded publication target. A sibling can reuse the retired
+	// stage's inode between recovery attempts.
+	priorPreparation, started := scan.prepared[workspaceName]
+	if errors.Is(err, os.ErrNotExist) && private && !started && !scan.unknownPreparation {
+		stageInfo, err = restorePublishedStage(root, parent, destination, destinationParent, record, current, operations)
+	}
+	if err != nil || stageInfo == nil || !stageInfo.Mode().IsRegular() || !record.File.matches(stageInfo) {
+		return CleanupJournalIncomplete, ErrCleanupIncomplete
+	}
 	retireStage := func() error {
-		named, err := stageRoot.Lstat(stageName)
+		named, err := root.Lstat(record.Stage)
 		if err != nil || !os.SameFile(stageInfo, named) || !record.File.matches(named) || !current() ||
-			(stageRoot != root && !dircustody.CanRemoveName(stageParent, named)) ||
-			!removeExactJournalEntry(stageRoot, stageName, stageInfo, operations.remove) ||
-			operations.syncDirectory(stageParent) != nil {
+			!removeExactJournalEntry(root, record.Stage, stageInfo, operations.remove) ||
+			operations.syncDirectory(parent) != nil {
 			return ErrCleanupIncomplete
 		}
 		return nil
@@ -738,7 +781,7 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	}
 	receipt := cleanupRetirementReceipt{Workspace: workspaceName, Journal: record, JournalFile: journalIdentity}
 	if receiptAllowed && record.Version == 1 && destination == nil {
-		if err := persistRetirement(root, parent, legacyRetirementReceiptName, receipt, proofCurrent, retireStage, operations); err != nil {
+		if err := persistRetirement(root, parent, legacyRetirementReceiptName, "", receipt, proofCurrent, retireStage, operations); err != nil {
 			return CleanupJournalIncomplete, err
 		}
 		if err := resumeRetirement(root, parent, rootInfo, legacyRetirementReceiptName, operations); err != nil {
@@ -746,14 +789,22 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 		}
 		return CleanupJournalCleaned, nil
 	}
-	if receiptName := privateRetirementName(workspaceName); receiptAllowed && record.Version == 2 && receiptName != "" {
+	if private {
+		// A previous attempt may have returned the published payload to this
+		// directory and then failed its directory sync. Pin it before sealing.
+		if operations.syncDirectory(parent) != nil {
+			return CleanupJournalIncomplete, ErrCleanupIncomplete
+		}
+		receiptName := privateRetirementName(workspaceName)
+		receipt.RetirePrivateStage = true
 		workspaceCurrent := func() bool {
 			named, err := destination.Lstat(workspaceName)
 			destInfo, destErr := destinationParent.Stat()
 			return err == nil && os.SameFile(rootInfo, named) && dircustody.CanRemoveName(destinationParent, named) &&
-				destErr == nil && record.Destination.matches(destInfo) && proofCurrent()
+				destErr == nil && record.Destination.matches(destInfo) && proofCurrent() &&
+				probeIdentity(root, record.Stage, stageInfo) == identityExpected
 		}
-		if err := persistRetirement(destination, destinationParent, receiptName, receipt, workspaceCurrent, retireStage, operations); err != nil {
+		if err := persistRetirement(destination, destinationParent, receiptName, priorPreparation, receipt, workspaceCurrent, retireStage, operations); err != nil {
 			return CleanupJournalIncomplete, err
 		}
 		if err := resumeRetirement(destination, destinationParent, destinationInfo, receiptName, operations); err != nil {
@@ -764,14 +815,6 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	if retireStage() != nil || !current() || !removeExactJournalEntry(root, cleanupJournalName, journalInfo, operations.remove) ||
 		operations.syncDirectory(parent) != nil {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
-	}
-	if workspaceName != "" {
-		named, err := destination.Lstat(workspaceName)
-		if err != nil || !os.SameFile(rootInfo, named) || !privateCleanupAllowed(parent, rootInfo) ||
-			!dircustody.CanRemoveName(destinationParent, named) || destination.Remove(workspaceName) != nil ||
-			operations.syncDirectory(destinationParent) != nil {
-			return CleanupJournalIncomplete, ErrCleanupIncomplete
-		}
 	}
 	return CleanupJournalCleaned, nil
 }

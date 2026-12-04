@@ -208,24 +208,31 @@ reports incomplete cleanup. A 0700 directory allows access by processes with
 the owner's UID. Cleanup requires a quiescent namespace with respect to those
 processes and privileged writers. Recovery covers the names in the journal.
 
-Generic v1 and v2 journal recovery prepares and syncs a receipt in a verified
-private directory before removing the stage. A preparation failure leaves the
-stage and original journal available for retry. Once recovery removes the
-verified stage and syncs its directory, it seals the receipt with an atomic
-rename and syncs the private preparation directory. A failed installation
-leaves this sealed proof available for a later attempt. Unsealed preparation
-metadata grants no recovery authority.
+Generic recovery prepares and syncs a receipt in a verified private directory.
+V1 removes the verified stage, syncs its directory, then seals the receipt
+with an atomic rename and a directory sync. If the recorded name is missing
+and retirement cannot be proven, recovery preserves the journal and other files.
+
+V2 retains the original stage in its verified private workspace until the
+receipt is sealed and synced. To recover a publication interrupted before
+retirement began, it moves the matching recorded target back to the recorded
+private name without replacement and syncs both directories. A preparation
+for that workspace vetoes this target lookup. An unreadable preparation whose
+workspace cannot be established also vetoes target lookup. An interrupted
+two-name move preserves both links when their ownership is uncertain.
+
+V2 can resume an unsealed preparation only while it can independently verify
+the private stage and journal and match the full receipt. After sealing, a
+retry can remove the recorded private stage with the original journal present.
+The receipt never authorizes removing the destination file. Older receipts
+remain evidence of a stage already retired.
 
 A later pass revalidates the installed receipt, recorded directory identities,
 and removal authority before retiring the matching journal and any verified
 empty workspace. With a valid receipt and an absent workspace name, recovery
 syncs the selected parent and retires the receipt. Confirming absence after a
 restart requires a successful directory sync. An absent stage without recorded
-proof remains incomplete. A v1 journal records only the original stage name.
-If that name is missing and retirement cannot be proven, recovery preserves
-the journal and any sibling with the recorded inode and attributes. An old
-operation whose stage was renamed can therefore continue to report incomplete
-cleanup. A v2 journal also records the publication target for recovery.
+proof remains incomplete.
 
 When the no-replace fallback leaves both receipt names, recovery verifies
 the recorded private preparation directory and the shared file identity

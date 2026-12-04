@@ -99,7 +99,7 @@ func openCleanupJournalFile(root *os.Root, name string) (*os.File, error) {
 	return root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 }
 
-func installPreparedRetirementNoReplace(source, parent *os.File, oldName, newName string) error {
+func moveJournalEntryNoReplace(source, parent *os.File, oldName, newName string) error {
 	return renameBetweenNoReplace(int(source.Fd()), oldName, int(parent.Fd()), newName)
 }
 

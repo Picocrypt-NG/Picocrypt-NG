@@ -39,7 +39,7 @@ func openCleanupJournalFile(*os.Root, string) (*os.File, error) {
 	return nil, errors.ErrUnsupported
 }
 
-func installPreparedRetirementNoReplace(*os.File, *os.File, string, string) error {
+func moveJournalEntryNoReplace(*os.File, *os.File, string, string) error {
 	return errors.ErrUnsupported
 }
 
