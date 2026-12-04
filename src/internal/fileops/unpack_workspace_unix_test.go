@@ -292,7 +292,7 @@ func TestUnpackRetriesUnavailableArchiveWorkspaceParent(t *testing.T) {
 			}
 			err = Unpack(UnpackOptions{ZipPath: archive, ExtractDir: out, SameLevel: true, workspaceParent: preferred})
 			if !attempted || fellBack != test.fallback {
-				t.Fatalf("preferred attempted = %t, temporary fallback = %t; want true, %t", attempted, fellBack, test.fallback)
+				t.Fatalf("preferred attempted = %t, temporary fallback = %t; want true, %t (unpack error: %v)", attempted, fellBack, test.fallback, err)
 			}
 			if test.fallback {
 				if err != nil {

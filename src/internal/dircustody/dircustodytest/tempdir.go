@@ -7,32 +7,38 @@ import (
 	"Picocrypt-NG/internal/dircustody"
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 )
 
-// TempDir returns a private fixture directory on a filesystem that supports cleanup custody.
+// TempDir returns a canonical private fixture path on a filesystem that supports cleanup custody.
 func TempDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if runtime.GOOS != "linux" || filesystemSupported(t, dir) {
-		return dir
-	}
-
-	fallback, err := os.MkdirTemp("/dev/shm", "picocrypt-dircustody-test-")
-	if err != nil {
-		t.Fatalf("create fixture on a supported temporary filesystem: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := os.RemoveAll(fallback); err != nil {
-			t.Errorf("remove temporary filesystem fixture: %v", err)
+	if runtime.GOOS == "linux" && !filesystemSupported(t, dir) {
+		fallback, err := os.MkdirTemp("/dev/shm", "picocrypt-dircustody-test-")
+		if err != nil {
+			t.Fatalf("create fixture on a supported temporary filesystem: %v", err)
 		}
-	})
-	if !filesystemSupported(t, fallback) {
-		t.Fatal("neither the default temporary filesystem nor /dev/shm supports directory custody")
+		t.Cleanup(func() {
+			if err := os.RemoveAll(fallback); err != nil {
+				t.Errorf("remove temporary filesystem fixture: %v", err)
+			}
+		})
+		if !filesystemSupported(t, fallback) {
+			t.Fatal("neither the default temporary filesystem nor /dev/shm supports directory custody")
+		}
+		t.Log("using verified /dev/shm for the custody fixture")
+		dir = fallback
 	}
-	t.Log("using verified /dev/shm for the custody fixture")
-	return fallback
+	// Tests may reassign TMPDIR after creating this fixture. Its identity
+	// must stay independent of the old system temp alias (e.g. Darwin /var).
+	path, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func filesystemSupported(t *testing.T, dir string) bool {
