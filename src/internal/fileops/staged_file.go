@@ -24,6 +24,7 @@ type StagedFile struct {
 	targetPath  string
 	cleanupDone bool
 	cleanupErr  error
+	cleanupWarn error
 	plaintext   bool
 	workspace   *plaintextStageWorkspace
 }
@@ -437,11 +438,21 @@ func (s *StagedFile) publishStage() (bool, error) {
 // It returns an error containing the retained path if an operation-owned stage
 // could not be removed, so callers can report possible sensitive residue.
 func (s *StagedFile) Cleanup() error {
+	warning, err := s.CleanupWithWorkspaceWarning()
+	if err != nil {
+		return err
+	}
+	return warning
+}
+
+// CleanupWithWorkspaceWarning separates a private workspace retirement warning
+// after the staged file has been closed and its exact name removed.
+func (s *StagedFile) CleanupWithWorkspaceWarning() (warning, err error) {
 	if s == nil {
-		return nil
+		return nil, nil
 	}
 	if s.cleanupDone {
-		return s.cleanupErr
+		return s.cleanupWarn, s.cleanupErr
 	}
 	s.cleanupDone = true
 	var cleanupErrs []error
@@ -474,9 +485,7 @@ func (s *StagedFile) Cleanup() error {
 			}
 		}
 	}
-	if err := s.workspace.close(); err != nil {
-		cleanupErrs = append(cleanupErrs, err)
-	}
+	workspaceErr := s.workspace.close()
 	s.workspace = nil
 	if s.root != nil {
 		if err := s.root.Close(); err != nil {
@@ -492,6 +501,10 @@ func (s *StagedFile) Cleanup() error {
 		s.targetName = ""
 		s.targetPath = ""
 	}
-	s.cleanupErr = errors.Join(cleanupErrs...)
-	return s.cleanupErr
+	if stageRemoved && len(cleanupErrs) == 0 {
+		s.cleanupWarn = workspaceErr
+	} else {
+		s.cleanupErr = errors.Join(append(cleanupErrs, workspaceErr)...)
+	}
+	return s.cleanupWarn, s.cleanupErr
 }

@@ -5,6 +5,7 @@ package volume
 import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -72,6 +73,75 @@ func TestLegacyDecryptKeepsPublishedOutputWhenWorkspaceRetirementFails(t *testin
 		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("file %q size = %d, error = %v; want %d expected bytes", path, len(got), err, len(want))
 		}
+	}
+}
+
+func TestLegacyAutoUnzipDistinguishesRetainedArchiveFromWorkspaceWarning(t *testing.T) {
+	for _, name := range []string{"workspace retained", "archive retained"} {
+		t.Run(name, func(t *testing.T) {
+			shared := filepath.Join(t.TempDir(), "shared")
+			if err := os.Mkdir(shared, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(shared, 0o770); err != nil {
+				t.Fatal(err)
+			}
+			var warning error
+			req := &DecryptRequest{OutputFile: filepath.Join(shared, "extracted"), AutoUnzip: true, OutputCleanupWarning: &warning}
+			ctx := NewDecryptContext(t.Context(), req)
+			stage, err := fileops.CreatePlaintextSiblingTemp(req.OutputFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx.stagedOutput = stage
+			t.Cleanup(func() {
+				if err := ctx.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			writer := zip.NewWriter(stage.File())
+			entry, err := writer.Create("payload.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload := []byte("verified archive contents")
+			if _, err := entry.Write(payload); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			archivePath := stage.Path()
+			workspace := filepath.Dir(archivePath)
+			marker := filepath.Join(workspace, "keep")
+			if err := os.WriteFile(marker, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if name == "archive retained" {
+				if err := os.Chmod(workspace, 0o750); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			err = finishLegacyDecrypt(ctx, req, autoUnzipUnpublishedOutput(ctx, req))
+			assertFileBytes(t, filepath.Join(req.OutputFile, "payload.txt"), payload)
+			assertFileBytes(t, marker, []byte("keep"))
+			if name == "archive retained" {
+				if !errors.Is(err, os.ErrPermission) || warning != nil {
+					t.Fatalf("unproven archive removal = %v, warning %v; want a fatal custody error", err, warning)
+				}
+				if _, err := os.Stat(archivePath); err != nil {
+					t.Fatalf("private archive was not retained: %v", err)
+				}
+			} else {
+				if err != nil || !errors.Is(warning, syscall.ENOTEMPTY) {
+					t.Fatalf("workspace retirement = %v, warning %v; want successful extraction with warning", err, warning)
+				}
+				if _, err := os.Lstat(archivePath); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("private archive after cleanup: %v; want absent", err)
+				}
+			}
+		})
 	}
 }
 

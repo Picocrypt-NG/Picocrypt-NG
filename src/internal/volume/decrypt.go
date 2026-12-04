@@ -1209,7 +1209,14 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 	}
 	if unpackErr == nil {
 		if !distinctArchivePath {
-			return nil
+			parentInfo := ctx.stagedOutput.TargetParentInfo()
+			warning, archiveErr := ctx.stagedOutput.CleanupWithWorkspaceWarning()
+			ctx.stagedOutput = nil
+			return errors.Join(
+				archiveErr, ctx.recordOutputCleanupWarning(warning),
+				verifyAutoUnzipParentPath(filepath.Dir(extractDir), parentInfo),
+				verifyAutoUnzipExtractionRoot(extractDir, outputInfo),
+			)
 		}
 		parentRoot, _, targetName, _, err := openStagedOutputParent(
 			ctx.stagedOutput,
