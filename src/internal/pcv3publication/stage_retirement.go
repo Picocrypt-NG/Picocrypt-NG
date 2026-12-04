@@ -110,7 +110,7 @@ func resumeRetirement(root *os.Root, parent *os.File, rootInfo os.FileInfo, name
 		if _, err := root.Lstat(record.Stage); !errors.Is(err, os.ErrNotExist) {
 			return ErrCleanupIncomplete
 		}
-		if _, _, err := findRenamedJournaledStage(parent, root, record.File); !errors.Is(err, errJournaledStageAbsent) {
+		if _, _, err := findRenamedJournaledStage(parent, root, record.File, receiptInfo); !errors.Is(err, errJournaledStageAbsent) {
 			return ErrCleanupIncomplete
 		}
 		if err := removeRetiredJournal(root, parent, receipt, current, operations); err != nil {

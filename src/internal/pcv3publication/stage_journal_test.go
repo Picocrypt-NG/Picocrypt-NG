@@ -661,6 +661,93 @@ func TestLegacyJournalRecoveryResumesProvenRetirement(t *testing.T) {
 	requireAbsent(t, receiptPath)
 }
 
+func TestLegacyJournalRecoveryDistinguishesVerifiedReceiptIdentity(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		wantClean bool
+	}{
+		{name: "receipt reused the retired inode", wantClean: true},
+		{name: "another name matches the recorded stage", wantClean: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			stagePath, oldJournal := newLegacyRecoveryJournal(t, parent)
+			record, err := decodeCleanupJournal(oldJournal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(stagePath); err != nil {
+				t.Fatal(err)
+			}
+
+			otherPath := filepath.Join(parent, "preserve")
+			otherData := []byte("unrelated file")
+			if err := os.WriteFile(otherPath, otherData, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			receiptPath := filepath.Join(parent, legacyRetirementReceiptName)
+			if err := os.WriteFile(receiptPath, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			candidate := otherPath
+			if test.wantClean {
+				// Model inode reuse without depending on the test filesystem's allocator.
+				candidate = receiptPath
+			}
+			info, err := os.Stat(candidate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record.File, err = makeJournalFileIdentity(info)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			journalPath := filepath.Join(parent, cleanupJournalName)
+			journalData, err := json.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			journalData = append(journalData, '\n')
+			if err := os.WriteFile(journalPath, journalData, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			journalInfo, err := os.Stat(journalPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			journalIdentity, err := makeJournalFileIdentity(journalInfo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			receiptData, err := json.Marshal(cleanupRetirementReceipt{Journal: record, JournalFile: journalIdentity})
+			if err != nil {
+				t.Fatal(err)
+			}
+			receiptData = append(receiptData, '\n')
+			if err := os.WriteFile(receiptPath, receiptData, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			state, err := CleanupJournaledStage(parent)
+			if test.wantClean {
+				if state != CleanupJournalCleaned || err != nil {
+					t.Fatalf("recovery = (%v, %v); want cleaned", state, err)
+				}
+				requireAbsent(t, journalPath)
+				requireAbsent(t, receiptPath)
+			} else {
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("recovery = (%v, %v); want incomplete", state, err)
+				}
+				requireFileBytes(t, journalPath, journalData)
+				requireFileBytes(t, receiptPath, receiptData)
+			}
+			requireFileBytes(t, otherPath, otherData)
+		})
+	}
+}
+
 func TestPrivateJournalRecoveryResumesProvenWorkspaceRetirement(t *testing.T) {
 	for _, test := range []struct {
 		name     string

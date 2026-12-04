@@ -602,7 +602,7 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	stageRoot, stageParent := root, parent
 	if errors.Is(err, os.ErrNotExist) {
 		if record.Version == 1 {
-			stageName, stageInfo, err = findRenamedJournaledStage(parent, root, record.File)
+			stageName, stageInfo, err = findRenamedJournaledStage(parent, root, record.File, nil)
 		} else if trustedCleanupParent(destinationParent) {
 			stageRoot, stageParent = destination, destinationParent
 			stageName = record.Target
@@ -675,6 +675,7 @@ func findRenamedJournaledStage(
 	parent *os.File,
 	root *os.Root,
 	expected journalFileIdentity,
+	retirementReceipt os.FileInfo,
 ) (string, os.FileInfo, error) {
 	entries, err := readPinnedDirectory(parent)
 	if err != nil {
@@ -690,6 +691,13 @@ func findRenamedJournaledStage(
 		info, statErr := root.Lstat(name)
 		if statErr != nil {
 			return "", nil, statErr
+		}
+		if retirementReceipt != nil && name == legacyRetirementReceiptName {
+			// The verified receipt can reuse the inode freed by retiring the stage.
+			if !os.SameFile(info, retirementReceipt) {
+				return "", nil, ErrCleanupIncomplete
+			}
+			continue
 		}
 		if !info.Mode().IsRegular() || !expected.matches(info) {
 			continue
