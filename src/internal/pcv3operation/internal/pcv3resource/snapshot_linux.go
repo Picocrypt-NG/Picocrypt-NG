@@ -111,15 +111,17 @@ func (provider linuxSnapshotProvider) preflightAddressSpace(ctx context.Context,
 }
 
 func (provider linuxSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
-	available, reserve, ok := provider.observe(ctx)
-	if !ok {
-		return newSnapshot(
+	available, reserve, cause := provider.observe(ctx)
+	if cause != CauseNone {
+		snapshot := newSnapshot(
 			snapshotSourceLinux,
 			snapshotStateUnconfigured,
 			0,
 			0,
 			0,
 		)
+		snapshot.unavailableCause = cause
+		return snapshot
 	}
 	return newSnapshot(
 		snapshotSourceLinux,
@@ -130,70 +132,70 @@ func (provider linuxSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
 	)
 }
 
-func (provider linuxSnapshotProvider) observe(ctx context.Context) (uint64, uint64, bool) {
+func (provider linuxSnapshotProvider) observe(ctx context.Context) (uint64, uint64, Cause) {
 	if ctx == nil || ctx.Err() != nil || provider.procRootPath == "" ||
 		provider.filesystemRootPath == "" {
-		return 0, 0, false
+		return 0, 0, CauseObservationUnavailable
 	}
 
 	procRoot, err := os.OpenRoot(provider.procRootPath)
 	if err != nil {
-		return 0, 0, false
+		return 0, 0, CauseObservationUnavailable
 	}
 	meminfo, ok := readLinuxFact(ctx, procRoot, "meminfo", maxLinuxFactBytes)
 	if !ok {
 		_ = procRoot.Close()
-		return 0, 0, false
+		return 0, 0, CauseObservationUnavailable
 	}
 	status, ok := readLinuxFact(ctx, procRoot, "self/status", maxLinuxFactBytes)
 	if !ok {
 		_ = procRoot.Close()
-		return 0, 0, false
+		return 0, 0, CauseObservationUnavailable
 	}
 	limits, ok := readLinuxFact(ctx, procRoot, "self/limits", maxLinuxFactBytes)
 	if !ok {
 		_ = procRoot.Close()
-		return 0, 0, false
+		return 0, 0, CauseAddressSpaceUnverified
 	}
 	cgroup, ok := readLinuxFact(ctx, procRoot, "self/cgroup", maxLinuxFactBytes)
 	if !ok {
 		_ = procRoot.Close()
-		return 0, 0, false
+		return 0, 0, CauseLinuxCgroupUnverified
 	}
 	mountinfo, ok := readLinuxFact(ctx, procRoot, "self/mountinfo", maxMountInfoBytes)
 	closeErr := procRoot.Close()
 	if !ok || closeErr != nil || ctx.Err() != nil {
-		return 0, 0, false
+		return 0, 0, CauseLinuxCgroupUnverified
 	}
 
 	memAvailable, _, ok := parseLinuxMeminfo(meminfo)
 	if !ok {
-		return 0, 0, false
+		return 0, 0, CauseObservationUnavailable
 	}
 	process, ok := parseLinuxProcessMemory(status)
 	if !ok {
-		return 0, 0, false
+		return 0, 0, CauseObservationUnavailable
 	}
 	addressLimit, ok := parseLinuxAddressSpaceLimit(limits)
 	if !ok {
-		return 0, 0, false
+		return 0, 0, CauseAddressSpaceUnverified
 	}
 	selection, ok := selectLinuxMemoryCgroup(cgroup, mountinfo)
 	if !ok {
-		return 0, 0, false
+		return 0, 0, CauseLinuxCgroupUnverified
 	}
 
 	effective := memAvailable
 	if addressLimit.finite {
 		if addressLimit.bytes <= process.virtual {
-			return 0, 0, false
+			return 0, 0, CauseAddressSpaceUnverified
 		}
 		effective = min(effective, addressLimit.bytes-process.virtual)
 	}
 	if selection.kind != linuxCgroupNone {
 		filesystemRoot, err := os.OpenRoot(provider.filesystemRootPath)
 		if err != nil {
-			return 0, 0, false
+			return 0, 0, CauseLinuxCgroupUnverified
 		}
 		cgroupHeadroom, constrained, valid := readLinuxCgroupHeadroom(
 			ctx,
@@ -204,16 +206,16 @@ func (provider linuxSnapshotProvider) observe(ctx context.Context) (uint64, uint
 			valid = false
 		}
 		if !valid || ctx.Err() != nil {
-			return 0, 0, false
+			return 0, 0, CauseLinuxCgroupUnverified
 		}
 		if constrained {
 			effective = min(effective, cgroupHeadroom)
 		}
 	}
 	if effective == 0 || process.resident == 0 {
-		return 0, 0, false
+		return 0, 0, CauseObservationUnavailable
 	}
-	return effective, process.resident, true
+	return effective, process.resident, CauseNone
 }
 
 func readLinuxFact(ctx context.Context, root *os.Root, name string, maximum int64) ([]byte, bool) {

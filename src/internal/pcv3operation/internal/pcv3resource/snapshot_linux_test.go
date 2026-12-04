@@ -35,7 +35,8 @@ func TestLinuxSnapshotClosesProcRootWhenMountInfoCannotBeRead(t *testing.T) {
 		debug.SetGCPercent(previousGC)
 		runtime.GC()
 	}()
-	if snapshot := provider.Snapshot(context.Background()); snapshot.state != snapshotStateUnconfigured {
+	if snapshot := provider.Snapshot(context.Background()); snapshot.state != snapshotStateUnconfigured ||
+		snapshot.unavailableCause != CauseLinuxCgroupUnverified {
 		t.Fatalf("unreadable mount information did not fail closed: %v", snapshot.state)
 	}
 	entries, err := os.ReadDir("/proc/self/fd")

@@ -10,6 +10,8 @@ import (
 )
 
 const (
+	// FixedKDFMemoryKiB is required by every current PCV3 profile.
+	FixedKDFMemoryKiB   = 1 << 20
 	kdfSaltBytes        = 16
 	credentialRootBytes = 32
 )
@@ -142,7 +144,7 @@ func fixedProfileForSuite(suite Suite) (KDFProfile, error) {
 			ID:            0x01,
 			Argon2Version: 0x13,
 			Time:          4,
-			MemoryKiB:     1048576,
+			MemoryKiB:     FixedKDFMemoryKiB,
 			Parallelism:   4,
 			SaltBytes:     16,
 			OutputBytes:   32,
@@ -152,7 +154,7 @@ func fixedProfileForSuite(suite Suite) (KDFProfile, error) {
 			ID:            0x02,
 			Argon2Version: 0x13,
 			Time:          8,
-			MemoryKiB:     1048576,
+			MemoryKiB:     FixedKDFMemoryKiB,
 			Parallelism:   8,
 			SaltBytes:     16,
 			OutputBytes:   32,

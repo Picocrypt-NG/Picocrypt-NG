@@ -1,0 +1,95 @@
+package ui
+
+import (
+	"Picocrypt-NG/internal/pcv3operation"
+	"context"
+	"fmt"
+	"runtime"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
+)
+
+func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *pcv3operation.Result) fyne.CanvasObject {
+	generation := a.operationGeneration.Load()
+	current := func() bool {
+		return !a.workers.isStopping() && generation == a.operationGeneration.Load() &&
+			result == a.pcv3Result && a.State.UISnapshot().PCV3Result.Diagnostic() == diagnostic
+	}
+
+	status := wrappedPCV3Label("")
+	status.Hide()
+	recheck := widget.NewButton(tr("pcv3.resource.recheck", "Check again"), nil)
+	recheck.OnTapped = func() {
+		if !current() || recheck.Disabled() {
+			return
+		}
+		reservation, ok := a.workers.reserve()
+		if !ok {
+			return
+		}
+		recheck.Disable()
+		status.SetText(pcv3ProgressText(pcv3operation.StatusCheckingResources))
+		status.Show()
+		reservation.launch(func(ctx context.Context) {
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			checked, _ := pcv3operation.CheckResources(ctx)
+			if a.workers.isStopping() {
+				return
+			}
+			fyne.Do(func() {
+				if current() {
+					status.SetText(pcv3ResourceRecheckText(checked))
+					recheck.Enable()
+				}
+			})
+		})
+	}
+	copyButton := widget.NewButton(tr("pcv3.resource.copy_diagnostics", "Copy diagnostics"), func() {
+		if !current() || a.fyneApp == nil {
+			return
+		}
+		reason := "resource-unknown"
+		if diagnostic == pcv3operation.DiagnosticResourceInsufficient {
+			reason = "resource-insufficient"
+		}
+		report := fmt.Sprintf("Picocrypt NG %s\nPlatform: %s/%s\nResource check: %s",
+			a.Version, runtime.GOOS, runtime.GOARCH, reason)
+		if version := resourceOSVersion(); version != "" {
+			report += "\nOS release: " + version
+		}
+		if cause := result.ResourceCause(); cause != "" {
+			report += "\nCause: " + cause
+		}
+		a.fyneApp.Clipboard().SetContent(report)
+	})
+	return container.NewVBox(status, recheck, copyButton)
+}
+
+func pcv3ResourceRecheckText(diagnostic pcv3operation.Diagnostic) string {
+	switch diagnostic {
+	case pcv3operation.DiagnosticNone:
+		return tr("pcv3.resource.recheck_ready", "The current memory check passed. Close this result and start the operation again.")
+	case pcv3operation.DiagnosticResourceInsufficient:
+		return tr("pcv3.resource.recheck_insufficient", "There is still too little available memory. Close other apps and check again.")
+	case pcv3operation.DiagnosticResourceBusy:
+		return tr("pcv3.resource.recheck_busy", "Another operation is using the key derivation checks. Try again when it finishes.")
+	default:
+		return tr("pcv3.resource.recheck_unknown", "Available memory could not be verified. Copy the diagnostics to report the problem.")
+	}
+}
+
+// Keep only the numeric release prefix. Kernel build labels can include
+// local configuration names and are unnecessary in a support report.
+func numericOSRelease(version string) string {
+	for i := 0; i < len(version) && i < 32; i++ {
+		b := version[i]
+		if b != '.' && (b < '0' || b > '9') {
+			return version[:i]
+		}
+	}
+	return version[:min(len(version), 32)]
+}

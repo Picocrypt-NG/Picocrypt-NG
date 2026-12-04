@@ -60,33 +60,37 @@ func (windowsSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
 	if ctx == nil || ctx.Err() != nil {
 		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
 	}
+	if !windowsProcessOutsideJob() {
+		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
+	}
 
 	status, ok := readWindowsMemoryStatus()
 	if !ok {
-		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
+		return unavailableWindowsSnapshot(CauseWindowsSystemMemory)
 	}
 	footprint, ok := readWindowsPrivateCommit()
 	if !ok || footprint > status.totalCommit {
-		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
-	}
-
-	outsideJob := windowsProcessOutsideJob()
-	if !outsideJob {
-		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
+		return unavailableWindowsSnapshot(CauseWindowsProcessMemory)
 	}
 
 	return snapshotFromWindowsFacts(windowsSnapshotFacts{
 		observed:      ctx.Err() == nil,
 		status:        status,
 		privateCommit: footprint,
-		outsideJob:    outsideJob,
+		outsideJob:    true,
 	})
+}
+
+func unavailableWindowsSnapshot(cause Cause) Snapshot {
+	snapshot := newSnapshot(snapshotSourceWindows, snapshotStateUnknown, 0, 0, 0)
+	snapshot.unavailableCause = cause
+	return snapshot
 }
 
 func snapshotFromWindowsFacts(facts windowsSnapshotFacts) Snapshot {
 	effective, reserve, ok := normalizeWindowsSnapshotFacts(facts)
 	if !ok {
-		return newSnapshot(snapshotSourceWindows, snapshotStateUnknown, 0, 0, 0)
+		return unavailableWindowsSnapshot(CauseObservationUnavailable)
 	}
 	return newSnapshot(snapshotSourceWindows, snapshotStateReady, effective, 0, reserve)
 }
