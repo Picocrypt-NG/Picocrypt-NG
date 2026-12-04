@@ -73,7 +73,7 @@ CGO_ENABLED=1 go test -tags migrated_fynedo -race -p 1 -timeout 15m ./...
 ```
 
 The complete Linux native production-KDF lane also runs from the repository root with
-`mise run test:production-kdf` or `jouet test --cmd -- mise run test:production-kdf`.
+`mise run test:production-kdf`.
 It includes all compiled production-tagged operation and CLI tests, enables CLI
 integration, and rejects selectors, inherited test overrides and unexpected skips.
 Run it separately from other heavy suites. It retains execution JSON, tool/source
@@ -96,18 +96,16 @@ Run these commands from the repository root after `mise install`:
 
 ```sh
 mise run hk:check                # formatting, vet, lint and workflow checks
-jouet diag check --changed       # diagnostics for current changed files
 mise run workflows:lint          # all repository workflows, offline
 mise run tooling:fmt             # Go production-KDF helper formatting
 mise run tooling:lint            # helper Go static analysis, SARIF
-jouet test                      # separate default Go suite
+mise run test                    # default Go suite
 ```
 
 hk runs checks without fixes, staging or stashing. Go vet and lint keep the
 project's module and build tags and analyze the whole module. The commit and
-push hooks run all quality checks, including for deleted files; targeted
-diagnostics alone are not a commit gate. Production-KDF, golden, race,
-WASM and Android test commands remain separate.
+push hooks run all quality checks, including for deleted files. Production-KDF,
+golden, race, WASM and Android test commands remain separate.
 
 Before a GitButler CLI commit, run `mise run hk:check`, inspect `but diff`,
 and select the intended files or hunks. Do not rely on `but commit` invoking
@@ -124,9 +122,9 @@ Local hook scripts are machine-specific and are not part of a clone.
 The workflow gate checks workflows and local composite actions using pinned
 jactionlint, ShellCheck and Ruff with the default
 profile, no baseline and no online lookups. Missing analyzers fail the check.
-Tooling integration tests can be run with
-`jouet test --cmd -- mise run tooling:test`; they cover real hk analyzer diagnostics
-on every host. On Linux they also execute the production-KDF runner helper in
+Run the tooling integration tests with `mise run tooling:test`.
+They cover real hk analyzer diagnostics on every host.
+On Linux they also execute the production-KDF runner helper in
 normal and race modes. Other hosts compile the Linux helper tests without running
 them and explicitly report that Linux unit/race execution remains required.
 Helper static analysis always targets Linux with CGO disabled. These are tooling

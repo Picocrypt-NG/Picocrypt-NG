@@ -23,15 +23,6 @@ func TestProductionKDFLocalCommandsUseCompleteSharedRunner(t *testing.T) {
 	if task := config.Tasks["test:production-kdf"]; task.Dir != "" || task.Run != "bash .github/scripts/test-production-kdf.sh" {
 		t.Fatalf("production-KDF task = %#v, want the complete shared runner without selectors", task)
 	}
-	var jouet struct {
-		Checks struct{ Focused map[string]string }
-	}
-	if _, err := toml.Decode(mustReadRepoFile(t, ".jouet/project.toml"), &jouet); err != nil {
-		t.Fatal(err)
-	}
-	if got := jouet.Checks.Focused["pcv3_production_kdf"]; got != "jouet test --cmd -- mise run test:production-kdf" {
-		t.Fatalf("jouet production-KDF command = %q, want the same operation and CLI runner as CI", got)
-	}
 	if command := config.Tasks["tooling:test"].Run; command != "bash .github/scripts/test-go-tooling.sh" {
 		t.Fatalf("tooling command = %#v, want the shared real-HK and platform-aware helper route", command)
 	}

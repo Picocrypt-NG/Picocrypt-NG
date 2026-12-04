@@ -72,10 +72,13 @@ func TestStaticChecksWorkflowEnforcesToolingIntegration(t *testing.T) {
 	if step.Env["MISE_ENABLE_TOOLS"] != "go,golangci-lint,hk,jactionlint,shellcheck,ruff" {
 		t.Fatalf("tooling installation scope = %q", step.Env["MISE_ENABLE_TOOLS"])
 	}
-	mustContain(t, step.Run, "mise install go golangci-lint hk\n")
-	mustNotContain(t, step.Run, "jouet")
-	mustContain(t, step.Run, "mise run tooling:test")
-	mustNotContain(t, step.Run, "|| true")
+	const toolingCommands = `mise install go golangci-lint hk
+go_bin_dir="$(go env GOPATH)/bin"
+export PATH="$PATH:$go_bin_dir"
+mise run tooling:test`
+	if strings.TrimSpace(step.Run) != toolingCommands {
+		t.Fatalf("tooling integration must install its pinned tools and run the shared suite directly: %q", step.Run)
+	}
 }
 
 func TestReleaseUploadsNeverOverwriteExistingAssets(t *testing.T) {
