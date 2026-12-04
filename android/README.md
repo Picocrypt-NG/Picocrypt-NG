@@ -4,6 +4,11 @@ This directory contains the Android app that integrates with the Go encryption b
 
 ## Building
 
+For a Gradle Wrapper update, run `java .github/scripts/VerifyGradleDistribution.java`
+from the repository root. It compares the effective distribution pin in
+`gradle-wrapper.properties` with Gradle's published SHA-256. Android build
+workflows also authenticate the wrapper JAR with Gradle's validation action.
+
 ### Prerequisites
 
 1. **Go Mobile**: Use exactly Go 1.27.4 and install Go mobile bindings
