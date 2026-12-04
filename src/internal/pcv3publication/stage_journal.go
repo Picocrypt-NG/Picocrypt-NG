@@ -435,16 +435,18 @@ func CleanupJournaledStage(parentPath string) (CleanupJournalState, error) {
 }
 
 type journalCleanupOperations struct {
-	remove        func(*os.Root, string) error
-	syncDirectory func(*os.File) error
-	writeReceipt  func(*os.File, []byte) error
+	remove            func(*os.Root, string) error
+	syncDirectory     func(*os.File) error
+	writeReceipt      func(*os.File, []byte) error
+	installRetirement func(*os.File, *os.File, string, string) error
 }
 
 func nativeJournalCleanupOperations() journalCleanupOperations {
 	return journalCleanupOperations{
-		remove:        (*os.Root).Remove,
-		syncDirectory: fileops.SyncDirectory,
-		writeReceipt:  writeRetirementReceipt,
+		remove:            (*os.Root).Remove,
+		syncDirectory:     fileops.SyncDirectory,
+		writeReceipt:      writeRetirementReceipt,
+		installRetirement: installPreparedRetirementNoReplace,
 	}
 }
 
@@ -480,6 +482,33 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 	state := CleanupJournalAbsent
+	var incomplete error
+	for _, entry := range entries {
+		name := entry.Name()
+		if !validRetirementPreparationName(name) {
+			continue
+		}
+		current, err := os.Lstat(parentPath)
+		if err != nil || current.Mode()&os.ModeSymlink != 0 || !os.SameFile(rootInfo, current) {
+			return CleanupJournalIncomplete, ErrCleanupIncomplete
+		}
+		recovered, err := recoverReadyRetirement(root, parent, rootInfo, name, operations)
+		if err != nil {
+			if incomplete == nil {
+				incomplete = err
+			}
+			continue
+		}
+		if recovered {
+			state = CleanupJournalCleaned
+		}
+	}
+	if state == CleanupJournalCleaned {
+		entries, err = readPinnedDirectory(parent)
+		if err != nil {
+			return CleanupJournalIncomplete, ErrCleanupIncomplete
+		}
+	}
 	if _, err := root.Lstat(legacyRetirementReceiptName); err == nil {
 		if err := resumeRetirement(root, parent, rootInfo, legacyRetirementReceiptName, operations); err != nil {
 			return CleanupJournalIncomplete, err
@@ -504,7 +533,6 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 			receipts[entry.Name()] = true
 		}
 	}
-	var incomplete error
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == cleanupJournalName || name == legacyRetirementReceiptName || !strings.HasPrefix(name, stageNamePrefix) {
@@ -544,6 +572,73 @@ func cleanupJournaledStageWithOperations(parentPath string, operations journalCl
 		}
 	}
 	return state, nil
+}
+
+func recoverReadyRetirement(root *os.Root, parent *os.File, rootInfo os.FileInfo, preparation string, operations journalCleanupOperations) (bool, error) {
+	directory, err := root.Lstat(preparation)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, ErrCleanupIncomplete
+	}
+	if journalEntryHasForeignOwner(directory) {
+		return false, nil
+	}
+
+	receipt, expected, err := readReadyRetirement(root, parent, rootInfo, preparation)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	name := retirementReceiptName(receipt)
+	if name == "" || receipt.Preparation == nil || !receipt.Preparation.Directory.matches(directory) {
+		return false, ErrCleanupIncomplete
+	}
+	terminal, err := root.Lstat(name)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := promoteReadyRetirement(root, parent, rootInfo, preparation, expected, operations); err != nil {
+			return false, err
+		}
+	} else if err != nil || !os.SameFile(expected, terminal) {
+		return false, ErrCleanupIncomplete
+	}
+	if err := resumeRetirement(root, parent, rootInfo, name, operations); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// The separate cursor lets recovery inspect other names through its held parent
+// without interrupting Desktop's bounded scan.
+func walkRetirementPreparations(root *os.Root, parentInfo os.FileInfo, visit func(string) error) (retErr error) {
+	cursor, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, cursor.Close()) }()
+	info, err := cursor.Stat()
+	if err != nil || !os.SameFile(parentInfo, info) {
+		return ErrCleanupIncomplete
+	}
+	for {
+		entries, err := cursor.ReadDir(128)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		for _, entry := range entries {
+			if validRetirementPreparationName(entry.Name()) {
+				if err := visit(entry.Name()); err != nil {
+					return err
+				}
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+	}
 }
 
 func cleanupJournaledPrivateDirectory(root *os.Root, parent *os.File, rootInfo os.FileInfo, name string, operations journalCleanupOperations) error {

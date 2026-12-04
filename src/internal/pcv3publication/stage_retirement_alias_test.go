@@ -95,12 +95,14 @@ func TestRetirementRecoveryCompletesBoundPreparationAlias(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			parent := t.TempDir()
-			receiptName, prepName, journalPath := retirementAliasFixture(t, parent, legacy)
+			// Allocate the unrelated file before the stage is retired so the
+			// two files cannot share an inode through filesystem reuse.
 			unrelated := filepath.Join(parent, "preserve")
 			contents := []byte("unrelated file")
 			if err := os.WriteFile(unrelated, contents, 0o600); err != nil {
 				t.Fatal(err)
 			}
+			receiptName, prepName, journalPath := retirementAliasFixture(t, parent, legacy)
 
 			state, err := CleanupJournaledStage(parent)
 			if state != CleanupJournalCleaned || err != nil {

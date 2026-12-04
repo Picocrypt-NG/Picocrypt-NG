@@ -75,7 +75,11 @@ func cleanupOrphanedStagesWithOperations(parentPath string, protectedFiles []*os
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 	state, receiptErr := cleanup.finishLegacyRetirement(protectedParent)
-	incomplete, active := receiptErr != nil, false
+	recovered, readyErr := cleanup.finishReadyRetirements(protectedParent)
+	if recovered {
+		state = CleanupJournalCleaned
+	}
+	incomplete, active := receiptErr != nil || readyErr != nil, false
 	// Deletions can invalidate directory iteration. A second, read-only pass
 	// refuses residual orphans before reporting that cleanup is complete.
 	for pass := range 2 {
@@ -169,9 +173,7 @@ func (cleanup *orphanCleanup) finishLegacyRetirement(protectedParent bool) (Clea
 	if protectedParent || protectedIdentity(receipt, cleanup.protected) || !cleanup.parentCurrent() {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
-	journal, err := cleanup.root.Lstat(cleanupJournalName)
-	if (err == nil && protectedIdentity(journal, cleanup.protected)) ||
-		(err != nil && !errors.Is(err, os.ErrNotExist)) {
+	if !cleanup.legacyJournalUnprotected() {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
 	}
 
@@ -179,6 +181,103 @@ func (cleanup *orphanCleanup) finishLegacyRetirement(protectedParent bool) (Clea
 		return CleanupJournalIncomplete, err
 	}
 	return CleanupJournalCleaned, nil
+}
+
+func (cleanup *orphanCleanup) finishReadyRetirements(protectedParent bool) (bool, error) {
+	recovered, incomplete := false, false
+	err := walkRetirementPreparations(cleanup.root, cleanup.identity, func(name string) error {
+		receipt, ready, preparation, err := cleanup.readOwnedReadyRetirement(name)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err == nil && !protectedParent && !protectedIdentity(ready, cleanup.protected) &&
+			!protectedIdentity(preparation, cleanup.protected) &&
+			cleanup.finishReadyRetirement(name, receipt, ready) == nil {
+			recovered = true
+		} else {
+			incomplete = true
+		}
+		return nil
+	})
+	if err != nil || incomplete {
+		return recovered, ErrCleanupIncomplete
+	}
+	if recovered {
+		err = walkRetirementPreparations(cleanup.root, cleanup.identity, func(name string) error {
+			if _, _, _, err := cleanup.readOwnedReadyRetirement(name); !errors.Is(err, os.ErrNotExist) {
+				return ErrCleanupIncomplete
+			}
+			return nil
+		})
+	}
+	return recovered, err
+}
+
+func (cleanup *orphanCleanup) readOwnedReadyRetirement(name string) (cleanupRetirementReceipt, os.FileInfo, os.FileInfo, error) {
+	preparation, err := cleanup.root.Lstat(name)
+	if err != nil {
+		return cleanupRetirementReceipt{}, nil, nil, err
+	}
+	if journalEntryHasForeignOwner(preparation) {
+		return cleanupRetirementReceipt{}, nil, nil, os.ErrNotExist
+	}
+	receipt, ready, err := readReadyRetirement(cleanup.root, cleanup.parent, cleanup.identity, name)
+	if err == nil && (receipt.Preparation == nil || !receipt.Preparation.Directory.matches(preparation)) {
+		return cleanupRetirementReceipt{}, nil, nil, ErrCleanupIncomplete
+	}
+	return receipt, ready, preparation, err
+}
+
+func (cleanup *orphanCleanup) finishReadyRetirement(preparationName string, receipt cleanupRetirementReceipt, ready os.FileInfo) error {
+	receiptName := retirementReceiptName(receipt)
+	if receiptName == "" || receipt.Preparation == nil {
+		return ErrCleanupIncomplete
+	}
+	var workspaceAbsent func() bool
+	if receiptName == legacyRetirementReceiptName {
+		if !cleanup.legacyJournalUnprotected() {
+			return ErrCleanupIncomplete
+		}
+	} else {
+		workspaceAbsent = func() bool {
+			_, err := cleanup.root.Lstat(receipt.Workspace)
+			return errors.Is(err, os.ErrNotExist)
+		}
+	}
+	current := func() bool {
+		return cleanup.parentCurrent() && (workspaceAbsent == nil || workspaceAbsent())
+	}
+	if !current() {
+		return ErrCleanupIncomplete
+	}
+
+	terminal, err := cleanup.root.Lstat(receiptName)
+	if errors.Is(err, os.ErrNotExist) {
+		if cleanup.operations.installRetirement == nil {
+			return ErrCleanupIncomplete
+		}
+		operations := cleanup.operations
+		operations.remove = func(*os.Root, string) error { return ErrCleanupIncomplete }
+		operations.installRetirement = func(source, destination *os.File, oldName, newName string) error {
+			info, err := source.Stat()
+			if err != nil || !receipt.Preparation.Directory.matches(info) || !current() ||
+				destination != cleanup.parent || oldName != readyRetirementFileName || newName != receiptName {
+				return ErrCleanupIncomplete
+			}
+			return cleanup.operations.installRetirement(source, destination, oldName, newName)
+		}
+		if err := promoteReadyRetirement(cleanup.root, cleanup.parent, cleanup.identity, preparationName, ready, operations); err != nil {
+			return err
+		}
+	} else if err != nil || !os.SameFile(terminal, ready) {
+		return ErrCleanupIncomplete
+	}
+	return cleanup.resumeSelectedRetirement(receiptName, ready, workspaceAbsent)
+}
+
+func (cleanup *orphanCleanup) legacyJournalUnprotected() bool {
+	journal, err := cleanup.root.Lstat(cleanupJournalName)
+	return errors.Is(err, os.ErrNotExist) || (err == nil && !protectedIdentity(journal, cleanup.protected))
 }
 
 func (cleanup *orphanCleanup) finishAbsentPrivateRetirement(receiptName string, receipt os.FileInfo) error {
@@ -218,8 +317,11 @@ func (cleanup *orphanCleanup) resumeSelectedRetirement(receiptName string, expec
 		receiptOrLegacyJournal := root == cleanup.root &&
 			((name == receiptName && os.SameFile(info, expected)) ||
 				(receiptName == legacyRetirementReceiptName && name == cleanupJournalName))
-		if !receiptOrLegacyJournal && !cleanup.canRemoveRetirementPreparation(root, name, info, expected, receipt.Preparation) {
-			return ErrCleanupIncomplete
+		if !receiptOrLegacyJournal {
+			if receipt.Preparation == nil ||
+				!cleanup.canRemoveRetirementPreparation(root, name, info, expected, receipt.Preparation) {
+				return ErrCleanupIncomplete
+			}
 		}
 		return cleanup.operations.remove(root, name)
 	}
@@ -227,13 +329,10 @@ func (cleanup *orphanCleanup) resumeSelectedRetirement(receiptName string, expec
 }
 
 func (cleanup *orphanCleanup) canRemoveRetirementPreparation(root *os.Root, name string, info, receipt os.FileInfo, preparation *retirementPreparation) bool {
-	if preparation == nil {
-		return false
-	}
 	if root == cleanup.root {
 		return name == preparation.Name && preparation.Directory.matches(info) && dircustody.CanRemoveName(cleanup.parent, info)
 	}
-	if name != preparedRetirementFileName || !os.SameFile(info, receipt) {
+	if name != preparation.aliasName() || !os.SameFile(info, receipt) {
 		return false
 	}
 	pinned, err := root.Stat(".")

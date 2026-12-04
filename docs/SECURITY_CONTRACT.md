@@ -210,9 +210,11 @@ processes and privileged writers. Recovery covers the names in the journal.
 
 Generic v1 and v2 journal recovery prepares and syncs a receipt in a verified
 private directory before removing the stage. A preparation failure leaves the
-stage and original journal available for retry. Recovery installs the receipt
-only after removing the verified stage and syncing its directory. A crash can
-leave private preparation metadata, which grants no recovery authority.
+stage and original journal available for retry. Once recovery removes the
+verified stage and syncs its directory, it seals the receipt with an atomic
+rename and syncs the private preparation directory. A failed installation
+leaves this sealed proof available for a later attempt. Unsealed preparation
+metadata grants no recovery authority.
 
 A later pass revalidates the installed receipt, recorded directory identities,
 and removal authority before retiring the matching journal and any verified

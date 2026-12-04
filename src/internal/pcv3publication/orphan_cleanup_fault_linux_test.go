@@ -339,6 +339,100 @@ func TestDesktopRecoveryRetiresBoundReceiptAliases(t *testing.T) {
 	}
 }
 
+func TestDesktopRecoveryPromotesVerifiedReadyRetirement(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		legacy    bool
+		workspace bool
+		protected string
+	}{
+		{name: "legacy receipt", legacy: true},
+		{name: "legacy ready file selected", legacy: true, protected: "file"},
+		{name: "legacy preparation selected", legacy: true, protected: "directory"},
+		{name: "v2 workspace absent"},
+		{name: "v2 workspace present", workspace: true},
+		{name: "v2 preparation selected", protected: "directory"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			stage, journal, _ := retirementPreparationFixture(t, parent, test.legacy)
+			operations := nativeJournalCleanupOperations()
+			nativeInstall := operations.installRetirement
+			var receiptName string
+			operations.installRetirement = func(source, destination *os.File, oldName, newName string) error {
+				if oldName == readyRetirementFileName {
+					receiptName = newName
+					return errors.New("terminal receipt installation interrupted")
+				}
+				return nativeInstall(source, destination, oldName, newName)
+			}
+			state, err := cleanupJournaledStageWithOperations(parent, operations)
+			if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) || receiptName == "" {
+				t.Fatalf("preparing ready receipt = (%v, %v); want interrupted terminal installation", state, err)
+			}
+			requireAbsent(t, stage)
+			receipt := filepath.Join(parent, receiptName)
+			requireAbsent(t, receipt)
+			entries, err := os.ReadDir(parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var preparation string
+			for _, entry := range entries {
+				if validRetirementPreparationName(entry.Name()) {
+					if preparation != "" {
+						t.Fatal("expected a single prepared receipt")
+					}
+					preparation = filepath.Join(parent, entry.Name())
+				}
+			}
+			if preparation == "" {
+				t.Fatal("sealed preparation directory was lost")
+			}
+			ready := filepath.Join(preparation, readyRetirementFileName)
+			requireExistence(t, ready, true)
+			if !test.legacy && !test.workspace {
+				if err := os.Remove(journal); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(filepath.Dir(journal)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var selected []*os.File
+			if test.protected != "" {
+				path := preparation
+				if test.protected == "file" {
+					path = ready
+				}
+				file, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer file.Close()
+				selected = append(selected, file)
+			}
+			state, err = CleanupOrphanedStages(parent, selected)
+			if test.protected != "" || test.workspace {
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("restricted ready retirement = (%v, %v); want incomplete", state, err)
+				}
+				requireExistence(t, ready, true)
+				requireAbsent(t, receipt)
+				requireExistence(t, journal, test.legacy || test.workspace)
+				return
+			}
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("desktop ready retirement = (%v, %v); want cleaned", state, err)
+			}
+			requireAbsent(t, receipt)
+			requireAbsent(t, preparation)
+			requireAbsent(t, journal)
+		})
+	}
+}
+
 func TestDesktopRecoveryRechecksDurabilityOfAbsentLegacyReceipt(t *testing.T) {
 	parent := t.TempDir()
 	interruptLegacyRetirementForDesktop(t, parent, legacyRetirementReceiptName)

@@ -18,6 +18,7 @@ const (
 	retirementReceiptMaxBytes   = 2 * cleanupJournalMaxBytes
 	preparedRetirementDirPrefix = ".picocrypt-retirement-preparation-"
 	preparedRetirementFileName  = "prepared-receipt"
+	readyRetirementFileName     = "ready-receipt"
 )
 
 // A separately written receipt records durable removal of the exact stage.
@@ -32,6 +33,14 @@ type cleanupRetirementReceipt struct {
 type retirementPreparation struct {
 	Name      string                `json:"name"`
 	Directory journalParentIdentity `json:"directory"`
+	Alias     string                `json:"alias,omitempty"`
+}
+
+func (preparation retirementPreparation) aliasName() string {
+	if preparation.Alias == "" {
+		return preparedRetirementFileName
+	}
+	return preparation.Alias
 }
 
 func validRetirementPreparationName(name string) bool {
@@ -55,7 +64,7 @@ func writeRetirementReceipt(file *os.File, data []byte) error {
 }
 
 func persistRetirement(root *os.Root, parent *os.File, receiptName string, receipt cleanupRetirementReceipt, current func() bool, retireStage func() error, operations journalCleanupOperations) (retErr error) {
-	if !current() || operations.writeReceipt == nil {
+	if !current() || operations.writeReceipt == nil || operations.installRetirement == nil || receiptName == "" || retirementReceiptName(receipt) != receiptName {
 		return ErrCleanupIncomplete
 	}
 	if _, err := root.Lstat(receiptName); !errors.Is(err, os.ErrNotExist) {
@@ -74,17 +83,17 @@ func persistRetirement(root *os.Root, parent *os.File, receiptName string, recei
 			privateCleanupAllowed(preparedParent, directoryInfo)
 	}
 	var info os.FileInfo
+	keepPreparation := false
 	defer func() {
-		if preparationCurrent() {
-			installed := probeIdentity(root, receiptName, info)
-			if installed == identityMissing || installed == identityOther {
+		if !keepPreparation {
+			if preparationCurrent() {
 				removeExactJournalEntry(preparedRoot, preparedRetirementFileName, info, operations.remove)
-			}
-			if !preparationCurrent() || operations.remove(root, name) != nil || operations.syncDirectory(parent) != nil {
+				if !preparationCurrent() || operations.remove(root, name) != nil || operations.syncDirectory(parent) != nil {
+					retErr = ErrCleanupIncomplete
+				}
+			} else {
 				retErr = ErrCleanupIncomplete
 			}
-		} else {
-			retErr = ErrCleanupIncomplete
 		}
 		if errors.Join(preparedParent.Close(), preparedRoot.Close()) != nil {
 			retErr = ErrCleanupIncomplete
@@ -95,7 +104,7 @@ func persistRetirement(root *os.Root, parent *os.File, receiptName string, recei
 	if err != nil {
 		return ErrCleanupIncomplete
 	}
-	receipt.Preparation = &retirementPreparation{Name: name, Directory: directoryIdentity}
+	receipt.Preparation = &retirementPreparation{Name: name, Directory: directoryIdentity, Alias: readyRetirementFileName}
 	data, err := json.Marshal(receipt)
 	if err != nil || len(data)+1 > retirementReceiptMaxBytes {
 		return ErrCleanupIncomplete
@@ -117,7 +126,8 @@ func persistRetirement(root *os.Root, parent *os.File, receiptName string, recei
 		err = operations.writeReceipt(file, append(data, '\n'))
 	}
 	if errors.Join(err, file.Close()) != nil || !preparationCurrent() ||
-		operations.syncDirectory(preparedParent) != nil {
+		operations.syncDirectory(preparedParent) != nil || !preparationCurrent() ||
+		operations.syncDirectory(parent) != nil {
 		return ErrCleanupIncomplete
 	}
 	preparedFileCurrent := func() bool {
@@ -127,12 +137,163 @@ func persistRetirement(root *os.Root, parent *os.File, receiptName string, recei
 	if !preparedFileCurrent() || retireStage() != nil {
 		return ErrCleanupIncomplete
 	}
-	if !preparedFileCurrent() ||
-		installPreparedRetirementNoReplace(preparedParent, parent, preparedRetirementFileName, receiptName) != nil ||
+	// The internal seal records completed retirement independently of whether
+	// installing its terminal name succeeds. The holder is exclusively created
+	// and owner-private, so a ready name may not already exist here.
+	keepPreparation = true
+	if _, err := preparedRoot.Lstat(readyRetirementFileName); !errors.Is(err, os.ErrNotExist) ||
+		!preparedFileCurrent() ||
+		preparedRoot.Rename(preparedRetirementFileName, readyRetirementFileName) != nil ||
 		probeIdentity(preparedRoot, preparedRetirementFileName, info) != identityMissing ||
-		probeIdentity(root, receiptName, info) != identityExpected ||
-		!preparationCurrent() || operations.syncDirectory(preparedParent) != nil ||
-		!dircustody.CanRemoveName(parent, info) || operations.syncDirectory(parent) != nil {
+		probeIdentity(preparedRoot, readyRetirementFileName, info) != identityExpected ||
+		!preparationCurrent() || operations.syncDirectory(preparedParent) != nil {
+		return ErrCleanupIncomplete
+	}
+	parentInfo, err := parent.Stat()
+	if err != nil {
+		return ErrCleanupIncomplete
+	}
+	return promoteReadyRetirement(root, parent, parentInfo, name, info, operations)
+}
+
+func retirementReceiptName(receipt cleanupRetirementReceipt) string {
+	switch receipt.Journal.Version {
+	case 1:
+		if receipt.Workspace == "" {
+			return legacyRetirementReceiptName
+		}
+	case cleanupJournalVersion:
+		if receipt.Journal.Destination != nil && validTargetName(receipt.Journal.Target) {
+			return privateRetirementName(receipt.Workspace)
+		}
+	}
+	return ""
+}
+
+func retirementDestinationCurrent(parent *os.File, expected os.FileInfo, receipt cleanupRetirementReceipt) bool {
+	info, err := parent.Stat()
+	if err != nil || !os.SameFile(info, expected) {
+		return false
+	}
+	if receipt.Journal.Version == 1 {
+		return receipt.Journal.Parent.matches(info) && trustedLegacyJournalParent(parent)
+	}
+	return receipt.Journal.Version == cleanupJournalVersion && receipt.Journal.Destination != nil &&
+		receipt.Journal.Destination.matches(info) && trustedCleanupParent(parent)
+}
+
+func openRetirementPreparation(root *os.Root, parent *os.File, name string) (*os.Root, *os.File, os.FileInfo, error) {
+	if !validRetirementPreparationName(name) {
+		return nil, nil, nil, ErrCleanupIncomplete
+	}
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if !privateDirectoryInfo(info) || !dircustody.CanRemoveName(parent, info) {
+		return nil, nil, nil, ErrCleanupIncomplete
+	}
+	prepared, err := root.OpenRoot(name)
+	if err != nil {
+		return nil, nil, nil, ErrCleanupIncomplete
+	}
+	handle, err := prepared.Open(".")
+	if err != nil {
+		_ = prepared.Close()
+		return nil, nil, nil, ErrCleanupIncomplete
+	}
+	if !privateCleanupAllowed(handle, info) {
+		_ = handle.Close()
+		_ = prepared.Close()
+		return nil, nil, nil, ErrCleanupIncomplete
+	}
+	return prepared, handle, info, nil
+}
+
+// readReadyRetirement inspects only sealed proof, never the prepared name.
+func readReadyRetirement(root *os.Root, parent *os.File, rootInfo os.FileInfo, preparationName string) (cleanupRetirementReceipt, os.FileInfo, error) {
+	prepared, handle, info, err := openRetirementPreparation(root, parent, preparationName)
+	if err != nil {
+		return cleanupRetirementReceipt{}, nil, err
+	}
+	defer prepared.Close()
+	defer handle.Close()
+	return readReadyRetirementAt(parent, rootInfo, prepared, handle, info, preparationName)
+}
+
+func readReadyRetirementAt(parent *os.File, rootInfo os.FileInfo, prepared *os.Root, handle *os.File, info os.FileInfo, preparationName string) (cleanupRetirementReceipt, os.FileInfo, error) {
+	receipt, ready, _, err := readRetirementReceipt(prepared, handle, readyRetirementFileName)
+	if err != nil {
+		return cleanupRetirementReceipt{}, nil, err
+	}
+	if receipt.Preparation == nil || receipt.Preparation.Name != preparationName ||
+		receipt.Preparation.Alias != readyRetirementFileName || !receipt.Preparation.Directory.matches(info) ||
+		retirementReceiptName(receipt) == "" || !validCleanupStageName(receipt.Journal.Stage) ||
+		!retirementDestinationCurrent(parent, rootInfo, receipt) {
+		return cleanupRetirementReceipt{}, nil, ErrCleanupIncomplete
+	}
+	return receipt, ready, nil
+}
+
+// promoteReadyRetirement publishes sealed proof only. The caller must resume
+// the terminal receipt through its usual journal and workspace authority.
+func promoteReadyRetirement(root *os.Root, parent *os.File, rootInfo os.FileInfo, preparationName string, expected os.FileInfo, operations journalCleanupOperations) error {
+	if operations.installRetirement == nil {
+		return ErrCleanupIncomplete
+	}
+	prepared, handle, info, err := openRetirementPreparation(root, parent, preparationName)
+	if err != nil {
+		return ErrCleanupIncomplete
+	}
+	defer prepared.Close()
+	defer handle.Close()
+	receipt, ready, err := readReadyRetirementAt(parent, rootInfo, prepared, handle, info, preparationName)
+	if err != nil || !os.SameFile(expected, ready) {
+		return ErrCleanupIncomplete
+	}
+	identity, err := makeRetirementReceiptIdentity(ready)
+	if err != nil {
+		return ErrCleanupIncomplete
+	}
+	current := func() bool {
+		named, err := root.Lstat(preparationName)
+		return err == nil && receipt.Preparation.Directory.matches(named) && dircustody.CanRemoveName(parent, named) &&
+			privateCleanupAllowed(handle, info) && retirementDestinationCurrent(parent, rootInfo, receipt)
+	}
+	matchesReady := func(fileInfo os.FileInfo) bool {
+		namedIdentity, err := makeRetirementReceiptIdentity(fileInfo)
+		return err == nil && os.SameFile(ready, fileInfo) && namedIdentity == identity
+	}
+	readyCurrent := func() bool {
+		named, err := prepared.Lstat(readyRetirementFileName)
+		return err == nil && current() && matchesReady(named)
+	}
+	// A prior seal may have reached disk before its directory sync returned.
+	if !readyCurrent() || operations.syncDirectory(handle) != nil || !readyCurrent() {
+		return ErrCleanupIncomplete
+	}
+	name := retirementReceiptName(receipt)
+	if installed, err := root.Lstat(name); err == nil {
+		// A prior two-name publication is resumed by the terminal reader.
+		if identity.linkCount() != 2 || !matchesReady(installed) || !dircustody.CanRemoveName(parent, installed) ||
+			!current() || operations.syncDirectory(parent) != nil {
+			return ErrCleanupIncomplete
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return ErrCleanupIncomplete
+	}
+	if identity.linkCount() != 1 || !readyCurrent() ||
+		operations.installRetirement(handle, parent, readyRetirementFileName, name) != nil {
+		return ErrCleanupIncomplete
+	}
+	if probeIdentity(prepared, readyRetirementFileName, ready) != identityMissing || !current() ||
+		operations.syncDirectory(handle) != nil {
+		return ErrCleanupIncomplete
+	}
+	installed, err := root.Lstat(name)
+	if err != nil || !matchesReady(installed) || !dircustody.CanRemoveName(parent, installed) ||
+		!current() || operations.syncDirectory(parent) != nil {
 		return ErrCleanupIncomplete
 	}
 	return nil
@@ -232,14 +393,15 @@ func retireReceiptPreparation(root *os.Root, parent *os.File, preparation retire
 	if !current() || !receiptCurrent(receiptIdentity.linkCount()) {
 		return ErrCleanupIncomplete
 	}
-	alias, aliasErr := prepared.Lstat(preparedRetirementFileName)
+	aliasName := preparation.aliasName()
+	alias, aliasErr := prepared.Lstat(aliasName)
 	if receiptIdentity.linkCount() == 2 {
 		if aliasErr != nil {
 			return ErrCleanupIncomplete
 		}
 		identity, err := makeRetirementReceiptIdentity(alias)
 		if err != nil || identity != receiptIdentity || !current() || !receiptCurrent(2) ||
-			!removeExactJournalEntry(prepared, preparedRetirementFileName, alias, operations.remove) {
+			!removeExactJournalEntry(prepared, aliasName, alias, operations.remove) {
 			return ErrCleanupIncomplete
 		}
 	} else if !errors.Is(aliasErr, os.ErrNotExist) {
@@ -354,7 +516,8 @@ func readRetirementReceipt(root *os.Root, parent *os.File, name string) (cleanup
 	}
 	canonical, err := json.Marshal(receipt)
 	if err != nil || !bytes.Equal(data, append(canonical, '\n')) ||
-		(receipt.Preparation != nil && !validRetirementPreparationName(receipt.Preparation.Name)) ||
+		(receipt.Preparation != nil && (!validRetirementPreparationName(receipt.Preparation.Name) ||
+			(receipt.Preparation.Alias != "" && receipt.Preparation.Alias != readyRetirementFileName))) ||
 		(receipt.Preparation == nil && identity.linkCount() != 1) {
 		return cleanupRetirementReceipt{}, nil, 0, ErrCleanupIncomplete
 	}

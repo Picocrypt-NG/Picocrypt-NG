@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestRetirementPreparationFailurePreservesRetryableStage(t *testing.T) {
@@ -109,6 +111,190 @@ func TestRetirementRecoveryPreservesUnpromotedMetadata(t *testing.T) {
 	requireAbsent(t, stagePath)
 	requireAbsent(t, journalPath)
 	requireFileBytes(t, metadata, data)
+}
+
+func TestRetirementRecoveryRetriesFailedReceiptInstallation(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		version := "private v2"
+		if legacy {
+			version = "legacy v1"
+		}
+		t.Run(version, func(t *testing.T) {
+			parent := t.TempDir()
+			untouched := filepath.Join(parent, "preserve")
+			contents := []byte("unrelated file")
+			if err := os.WriteFile(untouched, contents, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			stagePath, journalPath, _ := retirementPreparationFixture(t, parent, legacy)
+			journal, err := os.ReadFile(journalPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			receiptName := legacyRetirementReceiptName
+			if !legacy {
+				receiptName = privateRetirementName(filepath.Base(filepath.Dir(stagePath)))
+			}
+			receiptPath := filepath.Join(parent, receiptName)
+
+			nativeRename := unixRenameat2NoReplace
+			t.Cleanup(func() { unixRenameat2NoReplace = nativeRename })
+			attempts := 0
+			unixRenameat2NoReplace = func(sourceFD int, oldName string, targetFD int, newName string) error {
+				if newName != receiptName {
+					return nativeRename(sourceFD, oldName, targetFD, newName)
+				}
+				attempts++
+				if attempts <= 2 {
+					return unix.EIO
+				}
+				return unix.ENOSYS
+			}
+
+			for want := 1; want <= 2; want++ {
+				state, err := CleanupJournaledStage(parent)
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) || attempts != want {
+					t.Fatalf("interrupted install = (%v, %v), attempts %d; want incomplete after attempt %d", state, err, attempts, want)
+				}
+				requireAbsent(t, stagePath)
+				requireAbsent(t, receiptPath)
+				requireFileBytes(t, journalPath, journal)
+				requireFileBytes(t, untouched, contents)
+			}
+			state, err := CleanupJournaledStage(parent)
+			if state != CleanupJournalCleaned || err != nil || attempts != 3 {
+				t.Fatalf("recovery after install resumes = (%v, %v), attempts %d; want cleaned after attempt 3", state, err, attempts)
+			}
+			entries, err := os.ReadDir(parent)
+			if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(untouched) {
+				t.Fatalf("retirement left entries %v, error %v", entries, err)
+			}
+			requireFileBytes(t, untouched, contents)
+		})
+	}
+}
+
+func TestRetirementRecoveryResyncsSealedProof(t *testing.T) {
+	parent := t.TempDir()
+	stagePath, journalPath, _ := retirementPreparationFixture(t, parent, true)
+	operations := nativeJournalCleanupOperations()
+	nativeSync := operations.syncDirectory
+	interrupted := false
+	operations.syncDirectory = func(directory *os.File) error {
+		info, err := directory.Stat()
+		if err != nil {
+			return err
+		}
+		entries, err := os.ReadDir(parent)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if !validRetirementPreparationName(entry.Name()) {
+				continue
+			}
+			preparation := filepath.Join(parent, entry.Name())
+			prep, err := os.Stat(preparation)
+			if err != nil {
+				return err
+			}
+			if !os.SameFile(info, prep) {
+				continue
+			}
+			if _, err := os.Lstat(filepath.Join(preparation, readyRetirementFileName)); err == nil {
+				interrupted = true
+				return errors.New("sealed receipt directory sync interrupted")
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		return nativeSync(directory)
+	}
+
+	state, err := cleanupJournaledStageWithOperations(parent, operations)
+	if !interrupted || state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("interrupted seal = (%v, %v); want failed seal barrier", state, err)
+	}
+	requireAbsent(t, stagePath)
+	requireAbsent(t, filepath.Join(parent, legacyRetirementReceiptName))
+	requireExistence(t, journalPath, true)
+
+	state, err = CleanupJournaledStage(parent)
+	if state != CleanupJournalCleaned || err != nil {
+		t.Fatalf("recovery after seal barrier returns = (%v, %v); want cleaned", state, err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("retirement left entries %v, error %v", entries, err)
+	}
+}
+
+func TestRetirementRecoveryPreservesConflictingTerminalFile(t *testing.T) {
+	parent := t.TempDir()
+	collision := filepath.Join(parent, "preserve")
+	contents := []byte("unrelated file")
+	if err := os.WriteFile(collision, contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stagePath, journalPath, _ := retirementPreparationFixture(t, parent, true)
+	receiptPath := filepath.Join(parent, legacyRetirementReceiptName)
+	operations := nativeJournalCleanupOperations()
+	operations.installRetirement = func(_, _ *os.File, _, name string) error {
+		if name != legacyRetirementReceiptName {
+			return errors.New("unexpected terminal name")
+		}
+		if err := os.Rename(collision, receiptPath); err != nil {
+			return err
+		}
+		return os.ErrExist
+	}
+
+	state, err := cleanupJournaledStageWithOperations(parent, operations)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("receipt collision = (%v, %v); want incomplete", state, err)
+	}
+	requireAbsent(t, stagePath)
+	requireExistence(t, journalPath, true)
+	requireFileBytes(t, receiptPath, contents)
+
+	state, err = CleanupJournaledStage(parent)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("retry with conflicting receipt = (%v, %v); want incomplete", state, err)
+	}
+	requireExistence(t, journalPath, true)
+	requireFileBytes(t, receiptPath, contents)
+	if err := os.Remove(receiptPath); err != nil {
+		t.Fatal(err)
+	}
+	state, err = CleanupJournaledStage(parent)
+	if state != CleanupJournalCleaned || err != nil {
+		t.Fatalf("retry after conflict clears = (%v, %v); want cleaned", state, err)
+	}
+}
+
+func TestRetirementRecoveryPreservesUnsealedProofAfterStageDisappears(t *testing.T) {
+	parent := t.TempDir()
+	receiptName, prepName, journalPath := retirementAliasFixture(t, parent, true)
+	if err := os.Remove(filepath.Join(parent, receiptName)); err != nil {
+		t.Fatal(err)
+	}
+	prepared := filepath.Join(parent, prepName, preparedRetirementFileName)
+	proof, err := os.ReadFile(prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal, err := os.ReadFile(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state, err := CleanupJournaledStage(parent)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("recovery without a sealed proof = (%v, %v); want incomplete", state, err)
+	}
+	requireAbsent(t, filepath.Join(parent, receiptName))
+	requireFileBytes(t, prepared, proof)
+	requireFileBytes(t, journalPath, journal)
 }
 
 func retirementPreparationFixture(t *testing.T, parent string, legacy bool) (stagePath, journalPath string, parentEntries int) {
