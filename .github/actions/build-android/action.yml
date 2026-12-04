@@ -63,6 +63,10 @@ runs:
         test "${actual%% *}" = "$CANONICAL_MANIFEST_SHA256"
         echo "run-attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
+    - name: Verify published Gradle distribution checksum
+      shell: bash
+      run: java .github/scripts/VerifyGradleDistribution.java
+
     - name: Validate Gradle Wrapper
       uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 

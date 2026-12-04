@@ -1956,24 +1956,29 @@ func TestCurrentReleaseBodyContract(t *testing.T) {
 }
 
 func TestAndroidGradleSupplyChainVerificationConfigured(t *testing.T) {
-	const (
-		gradleVersion          = "9.9.2"
-		gradleDistributionHash = "971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b"
-		gradleWrapperJarSha256 = "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
-	)
-
-	wrapper := mustReadRepoFile(t, "android/gradle/wrapper/gradle-wrapper.properties")
-	mustContain(t, wrapper, "distributionUrl=https\\://services.gradle.org/distributions/gradle-"+gradleVersion+"-bin.zip")
-	mustMatch(t, wrapper, `(?m)^distributionSha256Sum=`+gradleDistributionHash+`$`)
-	mustMatch(t, wrapper, `(?m)^validateDistributionUrl=true$`)
-	mustMatch(t, wrapper, `(?m)^networkTimeout=60000$`)
-
-	wrapperJar, err := os.ReadFile(filepath.Join(repoRoot(t), "android/gradle/wrapper/gradle-wrapper.jar"))
-	if err != nil {
-		t.Fatalf("read Gradle wrapper JAR: %v", err)
-	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(wrapperJar)); got != gradleWrapperJarSha256 {
-		t.Fatalf("Gradle wrapper JAR SHA-256 = %s, want official Gradle %s checksum %s", got, gradleVersion, gradleWrapperJarSha256)
+	// The Gradle action authenticates the wrapper JAR; the distribution
+	// preflight compares the configured ZIP pin to Gradle's published sum.
+	const verify = "java .github/scripts/VerifyGradleDistribution.java"
+	wrapperAction := regexp.MustCompile(`^gradle/actions/wrapper-validation@[0-9a-f]{40}$`)
+	for name, steps := range map[string][]workflowStep{
+		"PR build":      mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-android.yml"), "pr-test-build-android").Steps,
+		"device tests":  mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/android-instrumented.yml"), "android-instrumented").Steps,
+		"release build": mustReadCompositeActionDoc(t, ".github/actions/build-android/action.yml").Runs.Steps,
+	} {
+		distribution, jar := false, false
+		for _, step := range steps {
+			if strings.Contains(step.Run, "./gradlew") {
+				break
+			}
+			if step.If != "" || (step.ContinueOnError != nil && step.ContinueOnError != false) {
+				continue
+			}
+			distribution = distribution || strings.TrimSpace(step.Run) == verify
+			jar = jar || (wrapperAction.MatchString(step.Uses) && len(step.With) == 0)
+		}
+		if !distribution || !jar {
+			t.Errorf("%s must verify the official distribution and wrapper JAR before Gradle runs", name)
+		}
 	}
 
 	metadata := mustReadRepoFile(t, "android/gradle/verification-metadata.xml")
