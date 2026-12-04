@@ -13,6 +13,24 @@ import (
 	"testing"
 )
 
+func TestLinuxPackagingRequiresSuccessfulNativeAndBrowserJobs(t *testing.T) {
+	workflow := mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-linux.yml")
+	step := mustStepNamed(t, mustJob(t, workflow, "build"), "Require Linux native and browser tests to pass")
+	check := func(native, browser string, wantSuccess bool) {
+		t.Helper()
+		cmd := exec.Command("bash", "-eu", "-c", step.Run)
+		cmd.Env = []string{"NATIVE_RESULT=" + native, "BROWSER_RESULT=" + browser}
+		if err := cmd.Run(); (err == nil) != wantSuccess {
+			t.Fatalf("packaging gate with native=%q browser=%q: %v", native, browser, err)
+		}
+	}
+	check("success", "success", true)
+	for _, status := range []string{"failure", "cancelled", "skipped", ""} {
+		check(status, "success", false)
+		check("success", status, false)
+	}
+}
+
 // Representative package discovery from the Linux AMD64 race suite.
 func linuxShardObservedPackages() []string {
 	return strings.Fields(`

@@ -1030,16 +1030,30 @@ func TestLinuxPRGatesRequireEveryNativeTestGroup(t *testing.T) {
 		t.Fatalf("Linux aggregate needs = %#v, want build matrix and production-KDF lane", gate.Needs)
 	}
 	build := mustJob(t, workflow, "build")
-	if build.Needs != "tests" || build.If != "${{ always() && !cancelled() }}" || build.Name != "pr-test-build-linux-${{ matrix.arch }}" {
+	needs, ok = build.Needs.([]any)
+	if !ok || len(needs) != 2 || !slices.Contains(needs, "tests") || !slices.Contains(needs, "browser") ||
+		build.If != "${{ always() && !cancelled() }}" || build.Name != "pr-test-build-linux-${{ matrix.arch }}" {
 		t.Fatalf("native build must retain its check names and fail explicitly after failed test groups: %+v", build)
 	}
-	buildCheck := mustStepNamed(t, build, "Require all native Linux test groups to pass")
+	buildCheck := mustStepNamed(t, build, "Require Linux native and browser tests to pass")
 	if build.Steps[0].Name != buildCheck.Name || buildCheck.If != "" ||
 		(build.ContinueOnError != nil && build.ContinueOnError != false) ||
 		(buildCheck.ContinueOnError != nil && buildCheck.ContinueOnError != false) {
 		t.Fatal("native build must fail immediately when a required test group fails")
 	}
-	mustContainInOrder(t, buildCheck.Run, `if [ "${{ needs.tests.result }}" != "success" ]; then`, "exit 1")
+	if buildCheck.Env["NATIVE_RESULT"] != "${{ needs.tests.result }}" || buildCheck.Env["BROWSER_RESULT"] != "${{ needs.browser.result }}" {
+		t.Fatal("packaging must consume both test results")
+	}
+	browser := mustJob(t, workflow, "browser")
+	if browser.Needs != nil || browser.If != "" || (browser.ContinueOnError != nil && browser.ContinueOnError != false) || browser.RunsOn != "ubuntu-24.04" {
+		t.Fatal("browser compatibility checks must run independently on Linux AMD64")
+	}
+	for _, name := range []string{"Test browser PCV3 and legacy compatibility", "Test PCV3 pure packages in browser/WASM", "Test Unicode 18 normalization conformance"} {
+		step := mustStepNamed(t, browser, name)
+		if step.If != "" || (step.ContinueOnError != nil && step.ContinueOnError != false) || step.Run == "" {
+			t.Fatalf("%s must run and propagate failure", name)
+		}
+	}
 	tests := mustJob(t, workflow, "tests")
 	if tests.If != "" || tests.Strategy.FailFast == nil || *tests.Strategy.FailFast || (tests.ContinueOnError != nil && tests.ContinueOnError != false) {
 		t.Fatal("all native test groups must execute and propagate failures")
