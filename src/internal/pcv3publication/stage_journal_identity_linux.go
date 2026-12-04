@@ -42,8 +42,17 @@ func makeJournalParentIdentity(info os.FileInfo) (journalParentIdentity, error) 
 }
 
 func makeJournalFileIdentity(info os.FileInfo) (journalFileIdentity, error) {
+	return makeRegularJournalIdentity(info, false)
+}
+
+func makeRetirementReceiptIdentity(info os.FileInfo) (journalFileIdentity, error) {
+	return makeRegularJournalIdentity(info, true)
+}
+
+func makeRegularJournalIdentity(info os.FileInfo, allowPreparationAlias bool) (journalFileIdentity, error) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat == nil || !info.Mode().IsRegular() || stat.Nlink != 1 {
+	if !ok || stat == nil || !info.Mode().IsRegular() ||
+		(stat.Nlink != 1 && (!allowPreparationAlias || stat.Nlink != 2)) {
 		return journalFileIdentity{}, errors.ErrUnsupported
 	}
 	return journalFileIdentity{
@@ -63,6 +72,13 @@ func journalLinkCount[T ~uint32 | ~uint64](links T) uint64 {
 func (identity journalParentIdentity) matches(info os.FileInfo) bool {
 	current, err := makeJournalParentIdentity(info)
 	return err == nil && identity == current
+}
+
+func (identity journalFileIdentity) linkCount() uint64 { return identity.Links }
+
+func (identity journalFileIdentity) withLinks(links uint64) journalFileIdentity {
+	identity.Links = links
+	return identity
 }
 
 func (identity journalFileIdentity) ownerPrivate() bool {

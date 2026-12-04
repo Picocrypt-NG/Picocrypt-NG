@@ -276,6 +276,69 @@ func TestDesktopRecoveryRetiresOnlyTerminalPrivateReceipt(t *testing.T) {
 	}
 }
 
+func TestDesktopRecoveryRetiresBoundReceiptAliases(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		legacy    bool
+		workspace bool
+		protected string
+	}{
+		{name: "legacy receipt", legacy: true},
+		{name: "legacy preparation selected", legacy: true, protected: "directory"},
+		{name: "legacy alias selected", legacy: true, protected: "alias"},
+		{name: "v2 workspace absent"},
+		{name: "v2 workspace present", workspace: true},
+		{name: "v2 preparation selected", protected: "directory"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			receiptName, prepName, journal := retirementAliasFixture(t, parent, test.legacy)
+			receipt := filepath.Join(parent, receiptName)
+			preparation := filepath.Join(parent, prepName)
+			alias := filepath.Join(preparation, preparedRetirementFileName)
+			if !test.legacy && !test.workspace {
+				if err := os.Remove(journal); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(filepath.Dir(journal)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var selected []*os.File
+			if test.protected != "" {
+				path := preparation
+				if test.protected == "alias" {
+					path = alias
+				}
+				file, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer file.Close()
+				selected = append(selected, file)
+			}
+
+			state, err := CleanupOrphanedStages(parent, selected)
+			if test.protected != "" || test.workspace {
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("restricted alias cleanup = (%v, %v); want incomplete", state, err)
+				}
+				requireExistence(t, receipt, true)
+				requireExistence(t, alias, true)
+				requireExistence(t, journal, test.legacy || test.workspace)
+				return
+			}
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("terminal alias cleanup = (%v, %v); want cleaned", state, err)
+			}
+			requireAbsent(t, receipt)
+			requireAbsent(t, preparation)
+			requireAbsent(t, journal)
+		})
+	}
+}
+
 func TestDesktopRecoveryRechecksDurabilityOfAbsentLegacyReceipt(t *testing.T) {
 	parent := t.TempDir()
 	interruptLegacyRetirementForDesktop(t, parent, legacyRetirementReceiptName)

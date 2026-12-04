@@ -19,6 +19,14 @@ func makeJournalFileIdentity(os.FileInfo) (journalFileIdentity, error) {
 	return journalFileIdentity{}, errors.ErrUnsupported
 }
 
+func makeRetirementReceiptIdentity(os.FileInfo) (journalFileIdentity, error) {
+	return journalFileIdentity{}, errors.ErrUnsupported
+}
+
+func (journalFileIdentity) linkCount() uint64 { return 0 }
+
+func (identity journalFileIdentity) withLinks(uint64) journalFileIdentity { return identity }
+
 func (journalParentIdentity) matches(os.FileInfo) bool { return false }
 
 func (journalFileIdentity) matches(os.FileInfo) bool { return false }

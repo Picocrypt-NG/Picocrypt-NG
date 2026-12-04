@@ -221,6 +221,11 @@ syncs the selected parent and retires the receipt. Confirming absence after a
 restart requires a successful directory sync. An absent stage without recorded
 proof remains incomplete.
 
+When the no-replace fallback leaves both receipt names, recovery verifies
+the recorded private preparation directory and the shared file identity
+before removing the preparation link. It syncs the affected directories
+before using the remaining receipt. Old single-link receipts remain readable.
+
 Linux Desktop can finish a verified v1 retirement in the selected destination.
 For v2 it can remove a verified terminal receipt when the workspace is already
 absent. Existing v2 workspaces and output files stay outside desktop recovery
