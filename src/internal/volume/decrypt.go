@@ -2,6 +2,7 @@ package volume
 
 import (
 	"Picocrypt-NG/internal/crypto"
+	"Picocrypt-NG/internal/dircustody"
 	"Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
@@ -9,6 +10,8 @@ import (
 	"Picocrypt-NG/internal/log"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/util"
+	"archive/zip"
+	"compress/flate"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -1102,6 +1105,9 @@ func decryptFinalize(ctx *OperationContext, req *DecryptRequest) error {
 		}
 		return nil
 	}
+	if shouldUnzip && ctx.stagedOutput.UsesPrivateWorkspace() {
+		return autoUnzipSharedSameLevel(ctx, req)
+	}
 
 	var (
 		autoUnzipRoot       *os.Root
@@ -1179,6 +1185,15 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 	if err != nil {
 		return err
 	}
+	var sharedParent *os.Root
+	var sharedTarget string
+	if distinctArchivePath && ctx.stagedOutput.UsesPrivateWorkspace() {
+		sharedParent, _, sharedTarget, _, err = openVacantArchiveParent(ctx.stagedOutput, req.OutputFile)
+		if err != nil {
+			return err
+		}
+		defer func() { retErr = closePinnedAutoUnzipRoot(sharedParent, retErr) }()
+	}
 
 	outputInfo, err := ctx.stagedOutput.ReserveSiblingDirectory(extractDir)
 	if err != nil {
@@ -1208,12 +1223,14 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 		unpackErr = verifyAutoUnzipExtractionRoot(extractDir, outputInfo)
 	}
 	if unpackErr == nil {
-		if !distinctArchivePath {
+		if !distinctArchivePath || sharedParent != nil {
 			parentInfo := ctx.stagedOutput.TargetParentInfo()
-			warning, archiveErr := ctx.stagedOutput.CleanupWithWorkspaceWarning()
-			ctx.stagedOutput = nil
+			var vacancyErr error
+			if sharedParent != nil {
+				vacancyErr = requireVacantArchiveName(sharedParent, sharedTarget)
+			}
 			return errors.Join(
-				archiveErr, ctx.recordOutputCleanupWarning(warning),
+				retireExtractedArchive(ctx), vacancyErr,
 				verifyAutoUnzipParentPath(filepath.Dir(extractDir), parentInfo),
 				verifyAutoUnzipExtractionRoot(extractDir, outputInfo),
 			)
@@ -1244,11 +1261,21 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 	}
 
 	removeErr := ctx.stagedOutput.RemoveSiblingDirectory(extractDir, outputInfo)
+	if ctx.IsCancelled() {
+		return errors.Join(ctx.CancellationError(), unpackErr, removeErr)
+	}
 	if errors.Is(unpackErr, fileops.ErrZIPMetadataLimit) {
 		return errors.Join(fmt.Errorf("unzip: %w", unpackErr), removeErr)
 	}
 	if distinctArchivePath {
-		publishErr := ctx.publishStagedOutput()
+		var publishErr error
+		if sharedParent != nil {
+			if sharedArchiveRecoveryAllowed(ctx, unpackErr) {
+				publishErr = retainSharedRecoveryArchive(ctx.stagedOutput, sharedParent, req.OutputFile, sharedTarget)
+			}
+		} else {
+			publishErr = ctx.publishStagedOutput()
+		}
 		var recoveryErr error
 		if removeErr != nil {
 			recoveryErr = fmt.Errorf(
@@ -1267,6 +1294,19 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 	}
 
 	if removeErr == nil {
+		if ctx.stagedOutput.UsesPrivateWorkspace() {
+			// The parent may have become removable since staging. Its vacant
+			// name still carries no authority to replace another file.
+			if workspaceWarning != nil || !recoverableZIPError(unpackErr) {
+				return fmt.Errorf("unzip: %w", unpackErr)
+			}
+			root, _, name, _, err := openVacantArchiveParent(ctx.stagedOutput, req.OutputFile)
+			if err != nil {
+				return errors.Join(unpackErr, err)
+			}
+			err = retainSharedRecoveryArchive(ctx.stagedOutput, root, req.OutputFile, name)
+			return errors.Join(fmt.Errorf("unzip: %w", unpackErr), closePinnedAutoUnzipRoot(root, err))
+		}
 		if err := ctx.publishStagedOutput(); err != nil {
 			return errors.Join(
 				fmt.Errorf("unzip: %w", unpackErr),
@@ -1275,6 +1315,15 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 		}
 		return fmt.Errorf("unzip: %w", unpackErr)
 	}
+	if ctx.stagedOutput.UsesPrivateWorkspace() && errors.Is(removeErr, os.ErrPermission) &&
+		workspaceWarning == nil && recoverableZIPError(unpackErr) {
+		const recoveryName = "recovered.zip"
+		recoveryPath := filepath.Join(extractDir, recoveryName)
+		if err := retainArchiveInExtractionDirectory(ctx, extractDir, outputInfo, recoveryName); err != nil {
+			return errors.Join(fmt.Errorf("unzip: %w", unpackErr), removeErr, fmt.Errorf("recovery to %q failed: %w", recoveryPath, err))
+		}
+		return fmt.Errorf("unzip: %w (archive saved at %q)", unpackErr, recoveryPath)
+	}
 	return errors.Join(
 		fmt.Errorf("unzip: %w", unpackErr),
 		fmt.Errorf(
@@ -1282,6 +1331,57 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 			removeErr,
 		),
 	)
+}
+
+func recoverableZIPError(err error) bool {
+	if errors.Is(err, fileops.ErrZIPMetadataLimit) || errors.Is(err, fileops.ErrUnpackCleanupIncomplete) {
+		return false
+	}
+	var corrupt flate.CorruptInputError
+	return errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrChecksum) ||
+		errors.Is(err, zip.ErrAlgorithm) || errors.As(err, &corrupt)
+}
+
+func retainArchiveInExtractionDirectory(ctx *OperationContext, path string, expected os.FileInfo, name string) (retErr error) {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	linked := false
+	defer func() {
+		retErr = errors.Join(retErr, root.Close())
+		if linked && retErr != nil {
+			retErr = fmt.Errorf("recovery archive may exist in the originally selected directory for %q: %w", filepath.Join(path, name), retErr)
+		}
+	}()
+	directory, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, directory.Close()) }()
+	verify := func() error {
+		if !dircustody.PrivateCleanupAllowed(directory, expected) {
+			return errors.New("private extraction directory custody could not be verified")
+		}
+		return errors.Join(
+			verifyAutoUnzipParentPath(filepath.Dir(path), ctx.stagedOutput.TargetParentInfo()),
+			verifyAutoUnzipExtractionRoot(path, expected),
+		)
+	}
+	if err := verify(); err != nil {
+		return err
+	}
+	if names, err := directory.Readdirnames(1); err != io.EOF || len(names) != 0 {
+		return errors.Join(errors.New("recovery requires an empty extraction directory"), err)
+	}
+	if ctx.IsCancelled() {
+		return ctx.CancellationError()
+	}
+	if err := ctx.stagedOutput.RetainArchiveNoReplace(root, name); err != nil {
+		return err
+	}
+	linked = true
+	return verify()
 }
 
 func verifyAutoUnzipExtractionRoot(path string, expected os.FileInfo) error {

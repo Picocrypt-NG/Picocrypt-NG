@@ -1286,6 +1286,21 @@ func unpackTestTempDir(t *testing.T) string {
 	return path
 }
 
+func TestUnpackReservesRecoveryNameAcrossFilesystemSpellings(t *testing.T) {
+	for _, entry := range []string{"CAFE\u0301.ZIP", "cafe\u0301.zip/child"} {
+		t.Run(entry, func(t *testing.T) {
+			archive := filepath.Join(t.TempDir(), "input.zip")
+			createStoredZipForUnpackStagingTest(t, archive, entry, []byte("member"))
+			out := t.TempDir()
+			err := Unpack(UnpackOptions{ZipPath: archive, ExtractDir: out, SameLevel: true, ReservedRootName: "café.zip"})
+			if !errors.Is(err, os.ErrExist) {
+				t.Fatalf("entry %q = %v; want reserved name collision", entry, err)
+			}
+			requireEmptyExtractionDir(t, out)
+		})
+	}
+}
+
 func createStoredZipForUnpackStagingTest(t *testing.T, zipPath, name string, data []byte) {
 	t.Helper()
 

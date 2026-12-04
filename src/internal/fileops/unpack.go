@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // UnpackOptions configures archive extraction
@@ -26,7 +28,8 @@ type UnpackOptions struct {
 	ExtractDir          string             // Directory to extract to (empty = same as zip, minus .zip)
 	ExtractRoot         *os.Root
 	ExpectedExtractRoot os.FileInfo
-	SameLevel           bool // Extract to same directory as zip (not a subdirectory)
+	ReservedRootName    string // Optional root entry reserved for recovery of the original ZIP.
+	SameLevel           bool   // Extract to same directory as zip (not a subdirectory)
 	Progress            ProgressFunc
 	Status              StatusFunc
 	Cancel              CancelFunc                  // Cancellation check callback (optional)
@@ -499,6 +502,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 	// destinations before staging. Create missing directories after CRC checks.
 	stagedEntries := make([]stagedUnpackEntry, 0, len(reader.File))
 	seenTargets := make(map[string]struct{})
+	reserved := unpackDirectoryFold.String(norm.NFD.String(opts.ReservedRootName))
 	for _, f := range reader.File {
 		if opts.Cancel != nil && opts.Cancel() {
 			return errors.New("operation cancelled")
@@ -512,6 +516,12 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 		outPath := filepath.Join(extractDir, targetName)
 		if !filepath.IsLocal(targetName) || !isValidExtractionPath(outPath, extractDir) {
 			return errors.New("potentially malicious zip item path")
+		}
+		if reserved != "" {
+			first, _, _ := strings.Cut(targetName, string(filepath.Separator))
+			if unpackDirectoryFold.String(norm.NFD.String(first)) == reserved {
+				return fmt.Errorf("archive entry conflicts with the reserved recovery name %s: %w", opts.ReservedRootName, os.ErrExist)
+			}
 		}
 		if err := dirs.preflight(targetName, isDir); err != nil {
 			return err

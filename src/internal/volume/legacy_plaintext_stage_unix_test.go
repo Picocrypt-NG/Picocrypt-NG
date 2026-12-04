@@ -3,6 +3,7 @@
 package volume
 
 import (
+	"Picocrypt-NG/internal/dircustody/dircustodytest"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
 	"archive/zip"
@@ -24,7 +25,7 @@ type legacyPlaintextStageReporter struct {
 }
 
 func TestLegacyDecryptKeepsPublishedOutputWhenWorkspaceRetirementFails(t *testing.T) {
-	dir := t.TempDir()
+	dir := dircustodytest.TempDir(t)
 	shared := filepath.Join(dir, "shared")
 	if err := os.Mkdir(shared, 0o700); err != nil {
 		t.Fatal(err)
@@ -79,7 +80,7 @@ func TestLegacyDecryptKeepsPublishedOutputWhenWorkspaceRetirementFails(t *testin
 func TestLegacyAutoUnzipDistinguishesRetainedArchiveFromWorkspaceWarning(t *testing.T) {
 	for _, name := range []string{"workspace retained", "archive retained"} {
 		t.Run(name, func(t *testing.T) {
-			shared := filepath.Join(t.TempDir(), "shared")
+			shared := filepath.Join(dircustodytest.TempDir(t), "shared")
 			if err := os.Mkdir(shared, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -145,6 +146,96 @@ func TestLegacyAutoUnzipDistinguishesRetainedArchiveFromWorkspaceWarning(t *test
 	}
 }
 
+func TestLegacyAutoUnzipMalformedArchiveInSharedDestination(t *testing.T) {
+	dir := dircustodytest.TempDir(t)
+	malformed := []byte("PK\x03\x04not-a-valid-zip-central-directory")
+	input, ciphertext := encryptSafetyFixture(t, dir, "malformed-archive", malformed)
+	for _, name := range []string{"recover", "parent became private", "occupied", "cancelled", "wrong password", "metadata limit", "moved reservation"} {
+		t.Run(name, func(t *testing.T) {
+			shared := filepath.Join(dircustodytest.TempDir(t), "shared")
+			if err := os.Mkdir(shared, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(shared, 0o770); err != nil {
+				t.Fatal(err)
+			}
+			output := filepath.Join(shared, "extracted")
+			recovery := filepath.Join(output, "recovered.zip")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			req := &DecryptRequest{
+				InputFile: input, OutputFile: output, AutoUnzip: true,
+				Password: []byte("output-safety-password"), RSCodecs: newRSCodecsT(t),
+			}
+			sourceBytes := ciphertext
+			if name == "metadata limit" {
+				req.InputFile, sourceBytes = encryptSafetyFixture(t, dir, "limited-archive", legacyResourceArchive(t))
+			} else if name == "wrong password" {
+				req.Password = []byte("different password")
+			}
+			req.Reporter = &pcv3DispatchReporter{onStatus: func(status string) {
+				if status != "Unzipping..." {
+					return
+				}
+				if name == "cancelled" {
+					cancel()
+				} else if name == "parent became private" {
+					if err := os.Chmod(shared, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				} else if name == "occupied" {
+					if err := os.WriteFile(recovery, []byte("user file"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				} else if name == "moved reservation" {
+					if err := os.Rename(output, output+"-moved"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(output, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}}
+			err := Decrypt(ctx, req)
+			if err == nil {
+				t.Fatal("incomplete extraction reported success")
+			}
+			switch name {
+			case "parent became private":
+				if !errors.Is(err, zip.ErrFormat) {
+					t.Fatalf("want ZIP format error, got %v", err)
+				}
+				assertFileBytes(t, output, malformed)
+			case "recover":
+				if !errors.Is(err, zip.ErrFormat) || !strings.Contains(err.Error(), recovery) {
+					t.Fatalf("want ZIP format error and verified recovery path; got %v", err)
+				}
+				assertFileBytes(t, recovery, malformed)
+				stat, err := os.Stat(recovery)
+				if err != nil || stat.Mode().Perm() != 0o600 {
+					t.Fatalf("recovered private archive = %v, %v", stat, err)
+				}
+			case "occupied":
+				assertFileBytes(t, recovery, []byte("user file"))
+			default:
+				if name == "metadata limit" && !errors.Is(err, fileops.ErrZIPMetadataLimit) {
+					t.Fatalf("want metadata refusal; got %v", err)
+				}
+				if name == "moved reservation" {
+					if _, err := os.Lstat(filepath.Join(output+"-moved", "recovered.zip")); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("unexpected archive in moved reservation: %v", err)
+					}
+				}
+				if _, err := os.Lstat(recovery); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("unexpected recovery archive: %v", err)
+				}
+			}
+			assertFileBytes(t, req.InputFile, sourceBytes)
+			assertNoPicocryptStages(t, filepath.Dir(shared))
+		})
+	}
+}
+
 func (*legacyPlaintextStageReporter) SetProgress(float32, string) {}
 func (*legacyPlaintextStageReporter) SetCanCancel(bool)           {}
 func (*legacyPlaintextStageReporter) IsCancelled() bool           { return false }
@@ -167,7 +258,7 @@ func TestLegacyDecryptStagesSharedOutputPrivately(t *testing.T) {
 			name = "cancellation"
 		}
 		t.Run(name, func(t *testing.T) {
-			parent := t.TempDir()
+			parent := dircustodytest.TempDir(t)
 			outputDir := filepath.Join(parent, "shared")
 			if err := os.Mkdir(outputDir, 0o700); err != nil {
 				t.Fatal(err)
@@ -223,7 +314,7 @@ func TestLegacyDecryptStagesSharedOutputPrivately(t *testing.T) {
 }
 
 func TestLegacyDeniabilityFromSharedInputRetiresTemporaryVolume(t *testing.T) {
-	private := t.TempDir()
+	private := dircustodytest.TempDir(t)
 	t.Setenv("TMPDIR", private)
 	shared := filepath.Join(private, "shared")
 	if err := os.Mkdir(shared, 0o700); err != nil {
