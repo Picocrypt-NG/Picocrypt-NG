@@ -3,6 +3,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/dircustody/dircustodytest"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 )
 
 func TestPlaintextWorkspaceRequiresSameFilesystem(t *testing.T) {
-	dir := t.TempDir()
+	dir := dircustodytest.TempDir(t)
 	parent, err := os.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -21,9 +22,16 @@ func TestPlaintextWorkspaceRequiresSameFilesystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherVolume := *info.Sys().(*syscall.Stat_t)
+	target := info.Sys().(*syscall.Stat_t)
+	root, candidate := openPlaintextWorkspaceParent(dir, parent, target)
+	if root == nil {
+		t.Fatal("expected the current filesystem to accept a plaintext workspace")
+	}
+	defer root.Close()
+	defer candidate.Close()
+	otherVolume := *target
 	otherVolume.Dev = ^otherVolume.Dev
-	root, candidate := openPlaintextWorkspaceParent(dir, parent, &otherVolume)
+	root, candidate = openPlaintextWorkspaceParent(dir, parent, &otherVolume)
 	if root != nil {
 		defer root.Close()
 		defer candidate.Close()
@@ -32,7 +40,7 @@ func TestPlaintextWorkspaceRequiresSameFilesystem(t *testing.T) {
 }
 
 func TestPlaintextStagePreservesSelectedDestinationParent(t *testing.T) {
-	dir := t.TempDir()
+	dir := dircustodytest.TempDir(t)
 	shared := filepath.Join(dir, "shared")
 	if err := os.Mkdir(shared, 0o700); err != nil {
 		t.Fatal(err)
@@ -65,7 +73,7 @@ func TestPlaintextStagePreservesSelectedDestinationParent(t *testing.T) {
 }
 
 func TestPlaintextStageCommitReportsPublishedOutputWithRetirementWarning(t *testing.T) {
-	dir := t.TempDir()
+	dir := dircustodytest.TempDir(t)
 	shared := filepath.Join(dir, "shared")
 	if err := os.Mkdir(shared, 0o700); err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@
 package pcv3publication
 
 import (
+	"Picocrypt-NG/internal/dircustody/dircustodytest"
 	"encoding/json"
 	"errors"
 	"os"
@@ -24,7 +25,11 @@ func TestPrivateRetirementRetainsStageUntilSealIsDurable(t *testing.T) {
 		{name: "original journal replaced", journal: "replaced"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			parent := t.TempDir()
+			fixture := dircustodytest.TempDir(t)
+			parent := filepath.Join(fixture, "recovery")
+			if err := os.Mkdir(parent, 0o700); err != nil {
+				t.Fatal(err)
+			}
 			stage, journal, _ := retirementPreparationFixture(t, parent, false)
 			data, err := os.ReadFile(journal)
 			if err != nil {
@@ -69,7 +74,7 @@ func TestPrivateRetirementRetainsStageUntilSealIsDurable(t *testing.T) {
 			if test.journal != "" {
 				// Keep the original inode allocated so restoration of the same
 				// journal bytes under a new inode is deterministic.
-				if err := os.Rename(journal, filepath.Join(t.TempDir(), "original")); err != nil {
+				if err := os.Rename(journal, filepath.Join(fixture, "original")); err != nil {
 					t.Fatal(err)
 				}
 				if test.journal == "replaced" {
@@ -100,7 +105,7 @@ func TestPrivateRetirementRetainsStageUntilSealIsDurable(t *testing.T) {
 }
 
 func TestPrivateRetirementUnsealedPreparationPreventsTargetFallback(t *testing.T) {
-	parent := t.TempDir()
+	parent := dircustodytest.TempDir(t)
 	stage, journal, _ := retirementPreparationFixture(t, parent, false)
 	data, err := os.ReadFile(journal)
 	if err != nil {
@@ -190,7 +195,7 @@ func TestPrivateRetirementUnsealedPreparationPreventsTargetFallback(t *testing.T
 func TestUnclassifiedPreparationPreservesPublishedTarget(t *testing.T) {
 	for _, name := range []string{"empty holder", "unreadable record format"} {
 		t.Run(name, func(t *testing.T) {
-			parent := t.TempDir()
+			parent := dircustodytest.TempDir(t)
 			published, journal, _ := retirementPreparationFixture(t, parent, false)
 			target := filepath.Join(parent, "target.pcv")
 			if err := os.Rename(published, target); err != nil {
@@ -226,7 +231,7 @@ func TestUnclassifiedPreparationPreservesPublishedTarget(t *testing.T) {
 }
 
 func TestPrivateRetirementRetriesPreparedStageAfterStorageRecovers(t *testing.T) {
-	parent := t.TempDir()
+	parent := dircustodytest.TempDir(t)
 	stage, journal, _ := retirementPreparationFixture(t, parent, false)
 	operations := nativeJournalCleanupOperations()
 	syncDirectory := operations.syncDirectory

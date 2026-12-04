@@ -1,6 +1,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/dircustody/dircustodytest"
 	"errors"
 	"os"
 	"path/filepath"
@@ -91,7 +92,8 @@ func TestPlaintextStageFollowsSelectedLinkToTrustedWorkspaceMount(t *testing.T) 
 }
 
 func TestPlaintextWorkspaceRejectsDifferentMountOnSameDevice(t *testing.T) {
-	target, err := os.Open(t.TempDir())
+	fixture := dircustodytest.TempDir(t)
+	target, err := os.Open(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,13 +103,9 @@ func TestPlaintextWorkspaceRejectsDifferentMountOnSameDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	targetStat := info.Sys().(*syscall.Stat_t)
-	candidate := t.TempDir()
-	info, err = os.Stat(candidate)
-	if err != nil {
+	candidate := filepath.Join(fixture, "candidate")
+	if err := os.Mkdir(candidate, 0o700); err != nil {
 		t.Fatal(err)
-	}
-	if info.Sys().(*syscall.Stat_t).Dev != targetStat.Dev {
-		t.Fatal("test directories must be on the same filesystem")
 	}
 
 	original := plaintextMountStat
