@@ -501,14 +501,14 @@ func TestCleanupJournaledStageReportsRemovalAndDirectorySyncFailures(t *testing.
 			wantJournal: true,
 		},
 		{
-			name: "second directory sync remains incomplete",
-			configure: func(_ *Stage, operations *journalCleanupOperations) {
+			name: "journal removal sync remains incomplete",
+			configure: func(stage *Stage, operations *journalCleanupOperations) {
 				nativeSync := operations.syncDirectory
-				syncCalls := 0
 				operations.syncDirectory = func(parent *os.File) error {
-					syncCalls++
-					if syncCalls == 2 {
-						return errors.New("TEST ONLY second directory sync failure")
+					info, err := parent.Stat()
+					_, journalErr := os.Lstat(filepath.Join(filepath.Dir(stage.stagePath), cleanupJournalName))
+					if err == nil && os.SameFile(info, stage.sourceInfo) && errors.Is(journalErr, os.ErrNotExist) {
+						return errors.New("TEST ONLY journal removal sync failure")
 					}
 					return nativeSync(parent)
 				}
@@ -529,18 +529,18 @@ func TestCleanupJournaledStageReportsRemovalAndDirectorySyncFailures(t *testing.
 		},
 		{
 			name: "private custody lost after journal sync preserves directory",
-			configure: func(_ *Stage, operations *journalCleanupOperations) {
+			configure: func(stage *Stage, operations *journalCleanupOperations) {
 				nativeSync := operations.syncDirectory
-				syncCalls := 0
 				operations.syncDirectory = func(parent *os.File) error {
 					if err := nativeSync(parent); err != nil {
 						return err
 					}
-					syncCalls++
-					if syncCalls == 2 {
+					info, err := parent.Stat()
+					_, journalErr := os.Lstat(filepath.Join(filepath.Dir(stage.stagePath), cleanupJournalName))
+					if err == nil && os.SameFile(info, stage.sourceInfo) && errors.Is(journalErr, os.ErrNotExist) {
 						return parent.Chmod(0o750)
 					}
-					return nil
+					return err
 				}
 			},
 		},
@@ -569,8 +569,8 @@ func TestCleanupJournaledStageReportsRemovalAndDirectorySyncFailures(t *testing.
 	}
 }
 
-func TestLegacyJournalRecoveryPreservesJournalAfterLosingParentAuthority(t *testing.T) {
-	parent := t.TempDir()
+func newLegacyRecoveryJournal(t *testing.T, parent string) (string, []byte) {
+	t.Helper()
 	stageName := stageNamePrefix + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	stagePath := filepath.Join(parent, stageName)
 	if err := os.WriteFile(stagePath, []byte("owned stage data"), 0o600); err != nil {
@@ -601,7 +601,13 @@ func TestLegacyJournalRecoveryPreservesJournalAfterLosingParentAuthority(t *test
 	if err := os.WriteFile(journalPath, journal, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return stagePath, journal
+}
 
+func TestLegacyJournalRecoveryPreservesJournalAfterLosingParentAuthority(t *testing.T) {
+	parent := t.TempDir()
+	stagePath, journal := newLegacyRecoveryJournal(t, parent)
+	journalPath := filepath.Join(parent, cleanupJournalName)
 	operations := nativeJournalCleanupOperations()
 	nativeSync := operations.syncDirectory
 	operations.syncDirectory = func(directory *os.File) error {
@@ -616,6 +622,157 @@ func TestLegacyJournalRecoveryPreservesJournalAfterLosingParentAuthority(t *test
 	}
 	requireAbsent(t, stagePath)
 	requireFileBytes(t, journalPath, journal)
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	state, err = CleanupJournaledStage(parent)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("recovery without retirement proof = (%v, %v); want incomplete", state, err)
+	}
+	requireFileBytes(t, journalPath, journal)
+}
+
+func TestLegacyJournalRecoveryResumesProvenRetirement(t *testing.T) {
+	// This on-disk recovery name also exercises the restart reader independently.
+	const receipt = ".picocrypt-pcv3-retired-stage.journal"
+	parent := t.TempDir()
+	stagePath, _ := newLegacyRecoveryJournal(t, parent)
+	receiptPath := filepath.Join(parent, receipt)
+
+	operations := nativeJournalCleanupOperations()
+	operations.remove = func(root *os.Root, name string) error {
+		if name == receipt {
+			return errors.New("retirement interrupted after the checkpoint")
+		}
+		return root.Remove(name)
+	}
+	state, err := cleanupJournaledStageWithOperations(parent, operations)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("interrupted recovery = (%v, %v); want incomplete", state, err)
+	}
+	requireAbsent(t, stagePath)
+	requireAbsent(t, filepath.Join(parent, cleanupJournalName))
+	requireExistence(t, receiptPath, true)
+
+	state, err = CleanupJournaledStage(parent)
+	if state != CleanupJournalCleaned || err != nil {
+		t.Fatalf("recovery with retirement proof = (%v, %v); want cleaned", state, err)
+	}
+	requireAbsent(t, receiptPath)
+}
+
+func TestPrivateJournalRecoveryResumesProvenWorkspaceRetirement(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		removed  bool
+		replaced bool
+	}{
+		{name: "empty workspace survives the first pass"},
+		{name: "workspace removal survives the first pass", removed: true},
+		{name: "unrelated replacement is preserved", replaced: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			directory := t.TempDir()
+			stage := createTestStage(t, directory)
+			if err := stage.PersistCleanupJournal(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := stage.File().Write([]byte("temporary fixture")); err != nil {
+				t.Fatal(err)
+			}
+			closeStageHandlesWithoutCleanup(t, stage)
+			workspace := filepath.Dir(stage.stagePath)
+			receipt := privateRetirementName(stage.sourceName)
+			failedName := stage.sourceName
+			if test.removed {
+				failedName = receipt
+			}
+			operations := nativeJournalCleanupOperations()
+			operations.remove = func(root *os.Root, name string) error {
+				if name == failedName {
+					return errors.New("workspace retirement interrupted")
+				}
+				return root.Remove(name)
+			}
+			state, err := cleanupJournaledStageWithOperations(directory, operations)
+			if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+				t.Fatalf("interrupted workspace cleanup = (%v, %v); want incomplete", state, err)
+			}
+			requireAbsent(t, stage.stagePath)
+			requireAbsent(t, filepath.Join(workspace, cleanupJournalName))
+			requireExistence(t, workspace, !test.removed)
+			requireExistence(t, filepath.Join(directory, receipt), true)
+
+			if test.replaced {
+				owned := filepath.Join(directory, "retired-original")
+				if err := os.Rename(workspace, owned); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(workspace, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				sentinel := filepath.Join(workspace, "unrelated")
+				if err := os.WriteFile(sentinel, []byte("preserve this file"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				state, err = CleanupJournaledStage(directory)
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("replacement workspace recovery = (%v, %v); want incomplete", state, err)
+				}
+				requireFileBytes(t, sentinel, []byte("preserve this file"))
+				requireExistence(t, owned, true)
+				requireExistence(t, filepath.Join(directory, receipt), true)
+				return
+			}
+			state, err = CleanupJournaledStage(directory)
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("workspace cleanup with proof = (%v, %v); want cleaned", state, err)
+			}
+			requireAbsent(t, workspace)
+			requireNoStageEntries(t, directory)
+		})
+	}
+}
+
+func TestCleanupJournaledStageContinuesIndependentPrivateSiblings(t *testing.T) {
+	directory := t.TempDir()
+	stages := make(map[string]*Stage)
+	for range 2 {
+		stage := createTestStage(t, directory)
+		if err := stage.PersistCleanupJournal(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stage.File().Write([]byte("recoverable temporary fixture")); err != nil {
+			t.Fatal(err)
+		}
+		closeStageHandlesWithoutCleanup(t, stage)
+		stages[stage.sourceName] = stage
+	}
+
+	// Fail the first private entry in directory iteration order.
+	parent, err := os.Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := readPinnedDirectory(parent)
+	if closeErr := parent.Close(); err != nil || closeErr != nil || len(entries) != 2 {
+		t.Fatalf("read fixture directories: %v, %v, count %d", err, closeErr, len(entries))
+	}
+	blocked := stages[entries[0].Name()]
+	recoverable := stages[entries[1].Name()]
+	operations := nativeJournalCleanupOperations()
+	operations.remove = func(root *os.Root, name string) error {
+		if name == blocked.stageName {
+			return errors.New("one temporary fixture could not be retired")
+		}
+		return root.Remove(name)
+	}
+	state, err := cleanupJournaledStageWithOperations(directory, operations)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("partial recovery = (%v, %v); want incomplete", state, err)
+	}
+	requireFileBytes(t, blocked.stagePath, []byte("recoverable temporary fixture"))
+	requireAbsent(t, filepath.Dir(recoverable.stagePath))
 }
 
 func TestStageCleanupJournalReportsRemovalAndDirectorySyncFailures(t *testing.T) {

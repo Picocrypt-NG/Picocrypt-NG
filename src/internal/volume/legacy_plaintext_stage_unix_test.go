@@ -3,9 +3,12 @@
 package volume
 
 import (
+	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/header"
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,8 +17,9 @@ import (
 )
 
 type legacyPlaintextStageReporter struct {
-	inspect func()
-	seen    bool
+	inspect        func()
+	beforeFinalize func()
+	seen           bool
 }
 
 func TestLegacyDecryptKeepsPublishedOutputWhenWorkspaceRetirementFails(t *testing.T) {
@@ -81,6 +85,9 @@ func (r *legacyPlaintextStageReporter) SetStatus(status string) {
 		r.seen = true
 		r.inspect()
 	}
+	if status == "Comparing values..." && r.beforeFinalize != nil {
+		r.beforeFinalize()
+	}
 }
 
 func TestLegacyDecryptStagesSharedOutputPrivately(t *testing.T) {
@@ -141,6 +148,102 @@ func TestLegacyDecryptStagesSharedOutputPrivately(t *testing.T) {
 			}
 			assertNoPicocryptStages(t, outputDir)
 			assertNoPicocryptStages(t, parent)
+		})
+	}
+}
+
+func TestLegacyDeniabilityFromSharedInputRetiresTemporaryVolume(t *testing.T) {
+	private := t.TempDir()
+	t.Setenv("TMPDIR", private)
+	shared := filepath.Join(private, "shared")
+	if err := os.Mkdir(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	plaintext := bytes.Repeat([]byte("legacy deniable volume contents\n"), 65_536)
+	volume, _ := encryptSafetyFixture(t, private, "deniable", plaintext)
+	password := []byte("output-safety-password")
+	if err := AddDeniability(volume, password, nil); err != nil {
+		t.Fatal(err)
+	}
+	ciphertext, err := os.ReadFile(volume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(shared, "volume")
+	if err := os.Rename(volume, input); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"file", "stdout", "wrong password", "payload cancellation", "finalization cancellation"} {
+		t.Run(name, func(t *testing.T) {
+			output := filepath.Join(private, "output-"+name)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			reporter := &legacyPlaintextStageReporter{inspect: func() {
+				assertNoPicocryptStages(t, shared)
+				if name == "payload cancellation" {
+					cancel()
+				}
+			}}
+			if name == "finalization cancellation" {
+				reporter.beforeFinalize = cancel
+			}
+			req := &DecryptRequest{
+				InputFile: input, OutputFile: output, Password: password, Deniability: true,
+				Reporter: reporter, RSCodecs: newRSCodecsT(t),
+			}
+			var spool *fileops.EncryptedSpool
+			if name == "stdout" {
+				req.EncryptedOutput = &spool
+			} else if name == "wrong password" {
+				req.Password = []byte("wrong")
+			}
+			err := Decrypt(ctx, req)
+			switch name {
+			case "wrong password":
+				var authErr *header.AuthError
+				if !errors.As(err, &authErr) || !authErr.PasswordIncorrect {
+					t.Fatalf("decryption error = %v; want authentication failure", err)
+				}
+			case "payload cancellation", "finalization cancellation":
+				if !errors.Is(err, context.Canceled) || !reporter.seen {
+					t.Fatalf("decryption error = %v, progress %v; want %s", err, reporter.seen, name)
+				}
+			default:
+				if err != nil || !reporter.seen {
+					t.Fatalf("decrypt shared deniable volume: progress %v, error %v", reporter.seen, err)
+				}
+				if name == "file" {
+					if got, err := os.ReadFile(output); err != nil || !bytes.Equal(got, plaintext) {
+						t.Fatalf("file output size = %d, error = %v", len(got), err)
+					}
+				} else {
+					if spool == nil {
+						t.Fatal("successful decryption did not return the sealed output")
+					}
+					t.Cleanup(func() { _ = spool.Close() })
+					reader, err := spool.OpenReader()
+					if err != nil {
+						t.Fatal(err)
+					}
+					got, readErr := io.ReadAll(reader)
+					if err := errors.Join(readErr, reader.Close(), spool.Close()); err != nil || !bytes.Equal(got, plaintext) {
+						t.Fatalf("stdout output size = %d, error = %v", len(got), err)
+					}
+				}
+			}
+			if name != "file" {
+				if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("unexpected file output: %v", err)
+				}
+			}
+			if got, err := os.ReadFile(input); err != nil || !bytes.Equal(got, ciphertext) {
+				t.Fatalf("source volume changed: %v", err)
+			}
+			assertNoPicocryptStages(t, shared)
+			assertNoPicocryptStages(t, private)
 		})
 	}
 }

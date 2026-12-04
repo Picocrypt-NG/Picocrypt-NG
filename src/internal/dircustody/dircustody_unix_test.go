@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 )
@@ -43,7 +44,7 @@ func TestPrivateCleanupRequiresOriginalOwnerOnlyDirectory(t *testing.T) {
 	if !Available() {
 		t.Skip("private custody backend unavailable")
 	}
-	dir := t.TempDir()
+	dir := custodyTestTempDir(t)
 	parent, err := os.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +76,7 @@ func TestStickyParentOnlyAuthorizesRemovalOfOwnedLeaf(t *testing.T) {
 	if !Available() {
 		t.Skip("private custody backend unavailable")
 	}
-	dir := t.TempDir()
+	dir := custodyTestTempDir(t)
 	temp, err := os.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +116,48 @@ func TestStickyParentOnlyAuthorizesRemovalOfOwnedLeaf(t *testing.T) {
 	if CanRemoveName(parent, leaf) {
 		t.Fatal("parent writable by others without sticky restrictions authorized removal")
 	}
+}
+
+func custodyTestTempDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if runtime.GOOS != "linux" || custodyTestFilesystemSupported(t, dir) {
+		return dir
+	}
+
+	fallback, err := os.MkdirTemp("/dev/shm", "picocrypt-dircustody-test-")
+	if err != nil {
+		t.Fatalf("create fixture on a supported temporary filesystem: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(fallback); err != nil {
+			t.Errorf("remove temporary filesystem fixture: %v", err)
+		}
+	})
+	if !custodyTestFilesystemSupported(t, fallback) {
+		t.Fatal("neither the default temporary filesystem nor /dev/shm supports directory custody")
+	}
+	t.Log("using verified /dev/shm for the custody fixture")
+	return fallback
+}
+
+func custodyTestFilesystemSupported(t *testing.T, dir string) bool {
+	t.Helper()
+	parent, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = establishPrivateDirectoryACL(parent)
+	if closeErr := parent.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if errors.Is(err, errors.ErrUnsupported) {
+		return false
+	}
+	if err != nil {
+		t.Fatalf("verify temporary filesystem support: %v", err)
+	}
+	return true
 }
 
 type foreignOwnershipInfo struct{ os.FileInfo }

@@ -370,6 +370,16 @@ func (ctx *OperationContext) adoptTempInput(stage *fileops.StagedFile) {
 	ctx.TempFile = stage.Path()
 }
 
+func (ctx *OperationContext) cleanupOwnedTemps() error {
+	var cleanupErr error
+	for _, stage := range ctx.ownedTemps {
+		cleanupErr = errors.Join(cleanupErr, stage.Cleanup())
+	}
+	ctx.ownedTemps = nil
+	ctx.tempInput = nil
+	return cleanupErr
+}
+
 func (ctx *OperationContext) rememberRecombinedFile(path string, info os.FileInfo) error {
 	if info == nil {
 		return errors.New("recombined file identity is unavailable")
@@ -531,13 +541,9 @@ func (ctx *OperationContext) Close() error {
 		}
 		ctx.encryptedOutput = nil
 	}
-	for _, stage := range ctx.ownedTemps {
-		if err := stage.Cleanup(); err != nil {
-			cleanupErrs = append(cleanupErrs, err)
-		}
+	if err := ctx.cleanupOwnedTemps(); err != nil {
+		cleanupErrs = append(cleanupErrs, err)
 	}
-	ctx.ownedTemps = nil
-	ctx.tempInput = nil
 	ctx.publishedOutputInfo = nil
 
 	// Zero every owned secret via the registry (Key/KeyfileKey/passwordBytes).

@@ -10,3 +10,10 @@ import (
 func prepareLegacyRecombineStage(string, string, []os.FileInfo, bool, bool) (*fileops.StagedFile, error) {
 	return nil, nil
 }
+
+func prepareLegacyDeniabilityStage(volumePath string, _ int64, recombined *fileops.StagedFile) (*fileops.StagedFile, error) {
+	if recombined != nil {
+		return recombined.NewForSameTarget()
+	}
+	return fileops.CreateSiblingTemp(volumePath)
+}

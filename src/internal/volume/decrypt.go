@@ -1056,22 +1056,23 @@ func decryptFinalize(ctx *OperationContext, req *DecryptRequest) error {
 		return err
 	}
 
-	// No plaintext may be published until the operation-owned recombined
-	// ciphertext has been closed, its path ownership revalidated, and the file
-	// removed. This ordering is also required on Windows, where an open handle
-	// prevents deletion.
+	// Retire both the recombined and the unwrapped volume before publishing
+	// plaintext. Release the input pin before deleting their owned stages.
 	if err := ctx.releasePinnedLegacyInput(); err != nil {
 		return err
 	}
 	if err := ctx.cleanupRecombinedFile(); err != nil {
 		return fmt.Errorf("cleanup recombined input: %w", err)
 	}
+	if err := ctx.cleanupOwnedTemps(); err != nil {
+		return fmt.Errorf("cleanup legacy input intermediate: %w", err)
+	}
+	if ctx.IsCancelled() {
+		return ctx.CancellationError()
+	}
 	if req.EncryptedOutput != nil {
 		if ctx.encryptedOutput == nil {
 			return errors.New("encrypted decrypt output is unavailable")
-		}
-		if ctx.IsCancelled() {
-			return ctx.CancellationError()
 		}
 		if err := ctx.encryptedOutput.Seal(); err != nil {
 			if ctx.IsCancelled() {

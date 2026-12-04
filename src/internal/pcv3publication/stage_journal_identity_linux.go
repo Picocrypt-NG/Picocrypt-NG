@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 type journalParentIdentity struct {
@@ -63,9 +65,17 @@ func (identity journalParentIdentity) matches(info os.FileInfo) bool {
 	return err == nil && identity == current
 }
 
+func (identity journalFileIdentity) ownerPrivate() bool {
+	return int64(identity.UID) == int64(os.Geteuid()) && os.FileMode(identity.Mode).Perm() == 0o600
+}
+
 func (identity journalFileIdentity) matches(info os.FileInfo) bool {
 	current, err := makeJournalFileIdentity(info)
 	return err == nil && identity == current
+}
+
+func openCleanupJournalFile(root *os.Root, name string) (*os.File, error) {
+	return root.OpenFile(name, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 }
 
 func installCleanupJournalNoReplace(parent *os.File, oldName, newName string) error {

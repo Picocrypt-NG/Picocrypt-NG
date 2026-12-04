@@ -23,6 +23,12 @@ func (journalParentIdentity) matches(os.FileInfo) bool { return false }
 
 func (journalFileIdentity) matches(os.FileInfo) bool { return false }
 
+func (journalFileIdentity) ownerPrivate() bool { return false }
+
+func openCleanupJournalFile(*os.Root, string) (*os.File, error) {
+	return nil, errors.ErrUnsupported
+}
+
 func installCleanupJournalNoReplace(*os.File, string, string) error {
 	return errors.ErrUnsupported
 }

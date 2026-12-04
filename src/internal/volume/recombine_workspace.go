@@ -44,17 +44,60 @@ func prepareLegacyRecombineStage(inputBase, outputPath string, chunks []os.FileI
 	var preferredErr error
 	if outputPath != "" && filepath.Dir(outputPath) != tempDir {
 		preferredDir := filepath.Dir(outputPath)
-		parent, err := openLegacyRecombineParent(preferredDir, needed, outputBytes, outputInfo, encryptedOutput)
+		parent, err := openLegacyWorkspaceParent(preferredDir, needed, outputBytes, outputInfo, encryptedOutput)
 		if err == nil {
 			return createLegacyRecombineStage(preferredDir, parent)
 		}
 		preferredErr = err
 	}
-	parent, err := openLegacyRecombineParent(tempDir, needed, outputBytes, outputInfo, encryptedOutput)
+	parent, err := openLegacyWorkspaceParent(tempDir, needed, outputBytes, outputInfo, encryptedOutput)
 	if err != nil {
 		return nil, errors.Join(preferredErr, err)
 	}
 	return createLegacyRecombineStage(tempDir, parent)
+}
+
+func prepareLegacyDeniabilityStage(volumePath string, size int64, recombined *fileops.StagedFile) (*fileops.StagedFile, error) {
+	if recombined != nil {
+		// Recombination has already budgeted both intermediates.
+		return createLegacyDeniabilityStage(filepath.Dir(recombined.Path()), recombined.TargetParentInfo())
+	}
+	directory := filepath.Dir(volumePath)
+	tempDir := filepath.Clean(os.TempDir())
+	parent, err := openLegacyWorkspaceParent(directory, size, 0, nil, false)
+	if err != nil && directory != tempDir {
+		inputErr := err
+		directory = tempDir
+		parent, err = openLegacyWorkspaceParent(directory, size, 0, nil, false)
+		if err != nil {
+			return nil, errors.Join(inputErr, err)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	info, err := parent.Stat()
+	if err != nil {
+		return nil, errors.Join(err, parent.Close())
+	}
+	stage, err := createLegacyDeniabilityStage(directory, info)
+	if err := errors.Join(err, parent.Close()); err != nil {
+		return nil, errors.Join(err, stage.Cleanup())
+	}
+	return stage, nil
+}
+
+func createLegacyDeniabilityStage(directory string, parentInfo os.FileInfo) (*fileops.StagedFile, error) {
+	// The unwrapped container has a recognizable header, so apply the same
+	// owner-only access checks as for an intermediate containing plaintext.
+	stage, err := fileops.CreatePlaintextSiblingTemp(filepath.Join(directory, ".picocrypt-deniability"))
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(parentInfo, stage.TargetParentInfo()) {
+		return nil, errors.Join(errors.New("deniability workspace parent changed"), stage.Cleanup())
+	}
+	return stage, nil
 }
 
 func legacyRecombinePathTrusted(path string) (trusted bool, retErr error) {
@@ -81,7 +124,7 @@ func legacyRecombinePathTrusted(path string) (trusted bool, retErr error) {
 	return false, nil
 }
 
-func openLegacyRecombineParent(directory string, needed, outputBytes int64, outputInfo os.FileInfo, encryptedOutput bool) (*os.File, error) {
+func openLegacyWorkspaceParent(directory string, needed, outputBytes int64, outputInfo os.FileInfo, encryptedOutput bool) (*os.File, error) {
 	root, err := os.OpenRoot(directory)
 	if err != nil {
 		return nil, err
@@ -94,7 +137,7 @@ func openLegacyRecombineParent(directory string, needed, outputBytes int64, outp
 		return nil, err
 	}
 	if !dircustody.TrustedCleanupParent(parent) {
-		return nil, errors.Join(fmt.Errorf("recombined input workspace has no trusted cleanup parent: %w", os.ErrPermission), parent.Close())
+		return nil, errors.Join(fmt.Errorf("legacy workspace has no trusted cleanup parent: %w", os.ErrPermission), parent.Close())
 	}
 	info, err := parent.Stat()
 	if err != nil {
@@ -111,7 +154,7 @@ func openLegacyRecombineParent(directory string, needed, outputBytes int64, outp
 		return nil, errors.Join(err, parent.Close())
 	}
 	if available < needed {
-		return nil, errors.Join(fmt.Errorf("insufficient disk space for recombined input: need %d bytes, have %d bytes", needed, available), parent.Close())
+		return nil, errors.Join(fmt.Errorf("insufficient disk space for legacy workspace: need %d bytes, have %d bytes", needed, available), parent.Close())
 	}
 	if encryptedOutput && legacyRecombineUsesOutputVolume(info, outputInfo) {
 		if err := checkLegacyRecombineSpoolBudget(available-needed, outputBytes); err != nil {

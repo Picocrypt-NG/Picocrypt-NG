@@ -265,14 +265,9 @@ func removeDeniability(
 		reporter.Update()
 	}
 
-	var stage *fileops.StagedFile
-	if recombinedStage != nil {
-		stage, err = recombinedStage.NewForSameTarget()
-	} else {
-		stage, err = fileops.CreateSiblingTemp(volumePath)
-	}
+	stage, err := prepareLegacyDeniabilityStage(volumePath, total, recombinedStage)
 	if err != nil {
-		return nil, fmt.Errorf("create output: %w", err)
+		return nil, fmt.Errorf("create deniability intermediate: %w", err)
 	}
 	keepStage := false
 	defer func() {

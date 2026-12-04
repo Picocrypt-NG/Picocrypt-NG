@@ -178,6 +178,12 @@ When the Unix chunk directory cannot authorize cleanup, legacy decryption
 recombines into a verified temporary file. The temporary ciphertext must be
 retired before the operation publishes plaintext.
 
+On Linux and macOS, removing a legacy deniability layer writes the encrypted
+inner volume to verified private staging. After authentication and any
+recovery retry, legacy decryption closes and retires this temporary input
+before publishing a file, extracting an archive, or transferring the sealed
+stdout output.
+
 Legacy file decryption verifies staging before writing plaintext. On Unix,
 a shared destination uses a private workspace in a trusted directory on
 the destination mount. Linux checks mount identity on both held parents,
@@ -201,6 +207,14 @@ When cleanup cannot establish authority, it retains the uncertain entry and
 reports incomplete cleanup. A 0700 directory allows access by processes with
 the owner's UID. Cleanup requires a quiescent namespace with respect to those
 processes and privileged writers. Recovery covers the names in the journal.
+
+Generic v1 and v2 journal recovery records completion only after removing the
+verified stage and syncing its directory. A later pass revalidates the
+receipt, the recorded directory identities, and removal authority before
+retiring the matching journal and any verified empty workspace. With a valid
+receipt and an absent workspace name, recovery syncs the selected parent and
+retires the receipt. An absent stage without recorded proof remains incomplete.
+
 Native platform and performance validation remain separate review gates.
 
 ## Platform and review gates

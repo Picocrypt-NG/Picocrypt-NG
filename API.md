@@ -333,8 +333,8 @@ func (ctx *OperationContext) TempZipReader(r io.Reader) (io.Reader, error)
 func AddDeniability(volumePath string, password []byte, reporter ProgressReporter) error
 
 // RemoveDeniability decrypts a deniability-wrapped volume.
-// Returns an owned, random sibling stage containing the inner volume.
-// The caller must call Cleanup when the stage is no longer needed.
+// Returns an owned temporary stage containing the encrypted inner volume.
+// The caller reads the retained file and calls Cleanup when done.
 func RemoveDeniability(volumePath string, password []byte, reporter ProgressReporter,
     rs *encoding.RSCodecs) (*fileops.StagedFile, error)
 
