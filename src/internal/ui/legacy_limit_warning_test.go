@@ -77,3 +77,38 @@ func TestLegacyFormatWarningsPreserveForceAndRecursiveOutcome(t *testing.T) {
 		})
 	}
 }
+
+func TestLegacyOutputCleanupWarningPreservesCompletion(t *testing.T) {
+	for _, row := range []struct {
+		name      string
+		result    operationResult
+		recursive bool
+		kind      app.StatusKind
+	}{
+		{name: "verified output", result: operationResult{completed: true}, kind: app.StatusCompleted},
+		{name: "force output", result: operationResult{completed: true, kept: true}, kind: app.StatusKeptOutputUnverified},
+		{name: "recursive output", result: operationResult{completed: true, succeeded: 2}, recursive: true, kind: app.StatusRecursiveCompleted},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			resetLocalizationForTest(t)
+			a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+			result := row.result
+			result.legacyOutputCleanupWarning = true
+			fyne.DoAndWait(func() {
+				a.State.Mode = "decrypt"
+				a.State.SetWorking(true)
+				session := a.newOperationSession()
+				defer session.cancel()
+				a.setOperationSession(session)
+				a.finalizeOperation(session, operationInput{mode: "decrypt"}, result, row.recursive)
+				snapshot := a.State.UISnapshot()
+				text := renderStatus(snapshot.Status, snapshot)
+				if snapshot.Status.Kind != row.kind || snapshot.Status.Color != util.YELLOW ||
+					a.State.WasKept() != row.result.kept ||
+					!strings.Contains(text, "could not confirm removal of all temporary files") {
+					t.Fatalf("completion with cleanup warning = %+v, %q", snapshot.Status, text)
+				}
+			})
+		})
+	}
+}

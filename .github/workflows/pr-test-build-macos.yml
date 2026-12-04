@@ -50,6 +50,14 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
+    - name: Check split and ZIP behavior without CGO
+      run: CGO_ENABLED=0 go -C src test -v -count=1 -run '^TestDarwinUnsupportedFullSyncRefusesSplitAndArchiveDurability$' ./internal/fileops
+
+    - name: Run native file operations race tests
+      run: |
+        cd src
+        go test -v -race -p 1 -timeout 15m ./internal/dircustody/... ./internal/fileops/...
+
     - name: Run native test suite
       run: bash .github/scripts/test-macos-pcv3.sh "$SHARD_INDEX" "$SHARD_COUNT"
       env:
@@ -60,7 +68,7 @@ jobs:
       # Native volume/PCV3 KDFs run above; Linux runs the full race suite.
       run: |
         cd src
-        go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/fileops/... ./internal/header/... ./internal/keyfile/... ./internal/util/...
+        go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/header/... ./internal/keyfile/... ./internal/util/...
         go test -v -race -p 1 -timeout 15m ./internal/pcv3publication/...
         GOMAXPROCS=1 go test -v -race -p 1 -timeout 15m ./internal/pcv3operation/internal/pcv3unicode/...
         sudo -n /usr/sbin/purge

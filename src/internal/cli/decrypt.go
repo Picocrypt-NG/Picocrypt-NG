@@ -730,21 +730,23 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	// Build request
 	var kept bool
 	var legacyMetadata header.LegacyMetadata
+	var outputCleanupWarning error
 	req := &volume.DecryptRequest{
-		InputFile:      inputFile,
-		OutputFile:     outputFile,
-		Password:       password,
-		Keyfiles:       decKeyfiles,
-		ForceDecrypt:   decForce,
-		VerifyFirst:    decVerifyFirst,
-		AutoUnzip:      decAutoUnzip,
-		SameLevel:      decSameLevel,
-		Recombine:      decRecombine,
-		Deniability:    decDeniability,
-		Reporter:       reporter,
-		RSCodecs:       rsCodecs,
-		Kept:           &kept,
-		LegacyMetadata: &legacyMetadata,
+		InputFile:            inputFile,
+		OutputFile:           outputFile,
+		Password:             password,
+		Keyfiles:             decKeyfiles,
+		ForceDecrypt:         decForce,
+		VerifyFirst:          decVerifyFirst,
+		AutoUnzip:            decAutoUnzip,
+		SameLevel:            decSameLevel,
+		Recombine:            decRecombine,
+		Deniability:          decDeniability,
+		Reporter:             reporter,
+		RSCodecs:             rsCodecs,
+		Kept:                 &kept,
+		LegacyMetadata:       &legacyMetadata,
+		OutputCleanupWarning: &outputCleanupWarning,
 	}
 	if useStdout {
 		req.EncryptedOutput = &encryptedOutput
@@ -772,8 +774,13 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	reporter.Finish()
 
 	if err != nil {
+		err = errors.Join(err, outputCleanupWarning)
 		reporter.PrintError("%v", err)
 		return err
+	}
+
+	if outputCleanupWarning != nil {
+		fmt.Fprintf(os.Stderr, "Warning: Output is available. Temporary cleanup could not be confirmed. %v\n", outputCleanupWarning)
 	}
 
 	switch legacyMetadata.SecurityWarning {

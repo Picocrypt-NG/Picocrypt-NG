@@ -68,17 +68,18 @@ type operationInput struct {
 }
 
 type operationResult struct {
-	pcv3                      *pcv3operation.Result
-	err                       error
-	cancelled                 bool
-	completed                 bool
-	kept                      bool
-	deleteFailed              bool
-	succeeded                 int
-	unverified                int
-	failed                    int
-	legacyHeaderUnverified    bool
-	legacyKeyfilePasswordOnly bool
+	pcv3                       *pcv3operation.Result
+	err                        error
+	cancelled                  bool
+	completed                  bool
+	kept                       bool
+	deleteFailed               bool
+	succeeded                  int
+	unverified                 int
+	failed                     int
+	legacyHeaderUnverified     bool
+	legacyKeyfilePasswordOnly  bool
+	legacyOutputCleanupWarning bool
 }
 
 type operationExecutor func(
@@ -1789,6 +1790,7 @@ func executeVolumeOperation(
 
 	kept := false
 	var legacyMetadata header.LegacyMetadata
+	var outputCleanupWarning error
 	req := &volume.DecryptRequest{
 		InputFile:               input.inputFile,
 		OutputFile:              input.outputFile,
@@ -1805,15 +1807,17 @@ func executeVolumeOperation(
 		RSCodecs:                input.rsCodecs,
 		Kept:                    &kept,
 		LegacyMetadata:          &legacyMetadata,
+		OutputCleanupWarning:    &outputCleanupWarning,
 	}
 	err := volume.Decrypt(ctx, req)
 	return operationResult{
-		err:                       err,
-		completed:                 err == nil,
-		kept:                      kept,
-		cancelled:                 errors.Is(err, context.Canceled),
-		legacyHeaderUnverified:    legacyMetadata.SecurityWarning == header.LegacyUnauthenticatedHeader,
-		legacyKeyfilePasswordOnly: legacyMetadata.SecurityWarning == header.LegacyPasswordOnlyAuthentication,
+		err:                        err,
+		completed:                  err == nil,
+		kept:                       kept,
+		cancelled:                  errors.Is(err, context.Canceled),
+		legacyHeaderUnverified:     legacyMetadata.SecurityWarning == header.LegacyUnauthenticatedHeader,
+		legacyKeyfilePasswordOnly:  legacyMetadata.SecurityWarning == header.LegacyPasswordOnlyAuthentication,
+		legacyOutputCleanupWarning: err == nil && outputCleanupWarning != nil,
 	}
 }
 
@@ -1938,6 +1942,7 @@ func (a *App) runRecursiveOperation(
 		aggregate.kept = aggregate.kept || result.kept
 		aggregate.legacyHeaderUnverified = aggregate.legacyHeaderUnverified || result.legacyHeaderUnverified
 		aggregate.legacyKeyfilePasswordOnly = aggregate.legacyKeyfilePasswordOnly || result.legacyKeyfilePasswordOnly
+		aggregate.legacyOutputCleanupWarning = aggregate.legacyOutputCleanupWarning || result.legacyOutputCleanupWarning
 		aggregate.deleteFailed = aggregate.deleteFailed || result.deleteFailed
 		if result.completed && result.err == nil {
 			if result.kept {
@@ -2226,6 +2231,7 @@ func (a *App) finalizeOperation(
 		a.progressModal.Hide()
 	}
 	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly)
+	a.State.SetLegacyOutputCleanupWarning(result.legacyOutputCleanupWarning)
 	a.State.SetAuthenticationBypassWarning(result.kept && result.unverified == 0 && (!result.completed || result.err != nil))
 	if clearCredentials {
 		a.clearCredentialEntries()

@@ -21,6 +21,10 @@ go build -tags migrated_fynedo -o picocrypt ./cmd/picocrypt
 
 ## Testing
 
+Use `mise run test:changed` while editing. Before sending a branch, use
+`mise run test:changed -- --base origin/main` to cover the full branch diff
+and your working tree. Use `--list` to inspect the selected packages.
+
 ```bash
 # Default suite; serialize packages that use the fixed 1 GiB KDF.
 go test -p 1 -tags migrated_fynedo ./...

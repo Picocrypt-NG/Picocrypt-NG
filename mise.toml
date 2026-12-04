@@ -5,9 +5,9 @@ min_version = "2026.10.0"
 go = "1.27.4"
 java = "temurin-21.0.13.1+2.0.LTS"
 golangci-lint = "2.15.0"
+jq = "1.8.2"
 hk = "2.14.0"
 jactionlint = "2.6.0"
-jouet = "0.0.6"
 shellcheck = "0.11.0"
 ruff = "0.17.6"
 "go:golang.org/x/mobile/cmd/gobind" = "v0.0.0-20261117202452-47699113848a"
@@ -119,6 +119,11 @@ description = "Run the default Go test suite with serialized KDF-heavy packages"
 alias = "t"
 dir = "src"
 run = "go test -p 1 -tags migrated_fynedo ./..."
+
+[tasks."test:changed"]
+description = "Run affected native Go tests (--list prints the selection)"
+dir = "src"
+run = "go run -mod=readonly ./internal/testchanged"
 
 [tasks."test:production-kdf"]
 description = "Run the complete Linux native production-KDF operation and CLI lane separately"

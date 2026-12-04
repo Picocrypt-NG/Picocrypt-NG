@@ -16,17 +16,21 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // UnpackOptions configures archive extraction
 type UnpackOptions struct {
-	ZipPath             string // Path to .zip file
+	workspaceParent     *os.Root // Borrowed from a plaintext archive staged on the destination mount.
+	ZipPath             string   // Path to .zip file
 	ZipFile             *os.File
 	Prepared            *PreparedZIPUnpack // Optional pre-publication metadata/workspace owner
 	ExtractDir          string             // Directory to extract to (empty = same as zip, minus .zip)
 	ExtractRoot         *os.Root
 	ExpectedExtractRoot os.FileInfo
-	SameLevel           bool // Extract to same directory as zip (not a subdirectory)
+	ReservedRootName    string // Optional root entry reserved for recovery of the original ZIP.
+	SameLevel           bool   // Extract to same directory as zip (not a subdirectory)
 	Progress            ProgressFunc
 	Status              StatusFunc
 	Cancel              CancelFunc                  // Cancellation check callback (optional)
@@ -48,6 +52,14 @@ const (
 // ErrUnpackCleanupIncomplete reports that absence of operation-owned unpack
 // residue was not proven. It does not assert that residue is present.
 var ErrUnpackCleanupIncomplete = errors.New("fileops: unpack cleanup incomplete")
+
+// ErrUnpackCleanupDurabilityUncertain reports directory sync failure after
+// a staging workspace was removed.
+var ErrUnpackCleanupDurabilityUncertain = errors.New("fileops: unpack cleanup durability uncertain")
+
+// ErrUnpackEmptyWorkspaceRetained reports an unretired staging directory that
+// was rejected before any archive data was written to it.
+var ErrUnpackEmptyWorkspaceRetained = errors.New("fileops: unused unpack workspace may remain")
 
 // UnpackResult is the sealed terminal view returned by UnpackWithResult.
 // Publication state and cleanup uncertainty remain orthogonal.
@@ -302,12 +314,22 @@ func verifyExtractionRootPath(extractDir string, expected os.FileInfo) error {
 
 // Unpack extracts a zip archive to the specified directory.
 func Unpack(opts UnpackOptions) error {
-	state := UnpackStateNotPublished
-	err := unpack(opts, false, &state)
-	if state == UnpackStatePublicationIndeterminate {
-		return fmt.Errorf("%w: %w", &unpackResult{state: state}, err)
+	err, warning := UnpackWithWorkspaceWarning(opts)
+	if warning == nil {
+		return err
 	}
-	return err
+	return errors.Join(err, warning)
+}
+
+// UnpackWithWorkspaceWarning uses legacy extraction semantics and reports
+// workspace cleanup warnings separately from an extraction failure.
+func UnpackWithWorkspaceWarning(opts UnpackOptions) (err, warning error) {
+	state := UnpackStateNotPublished
+	err = unpack(opts, false, &state, &warning)
+	if state == UnpackStatePublicationIndeterminate {
+		err = fmt.Errorf("%w: %w", &unpackResult{state: state}, err)
+	}
+	return err, warning
 }
 
 // UnpackWithResult extracts through the same engine as Unpack and additionally
@@ -316,11 +338,15 @@ func Unpack(opts UnpackOptions) error {
 // require proving durability of the root's entry in its parent directory.
 func UnpackWithResult(opts UnpackOptions) UnpackResult {
 	state := UnpackStateNotPublished
-	err := unpack(opts, true, &state)
+	var workspaceWarning error
+	err := unpack(opts, true, &state, &workspaceWarning)
+	if workspaceWarning != nil {
+		err = errors.Join(err, workspaceWarning)
+	}
 	return &unpackResult{state: state, err: err}
 }
 
-func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (retErr error) {
+func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, workspaceWarning *error) (retErr error) {
 	*state = UnpackStateNotPublished
 	var closeReader func() error
 	file := opts.ZipFile
@@ -477,6 +503,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 	// destinations before staging. Create missing directories after CRC checks.
 	stagedEntries := make([]stagedUnpackEntry, 0, len(reader.File))
 	seenTargets := make(map[string]struct{})
+	reserved := unpackDirectoryFold.String(norm.NFD.String(opts.ReservedRootName))
 	for _, f := range reader.File {
 		if opts.Cancel != nil && opts.Cancel() {
 			return errors.New("operation cancelled")
@@ -490,6 +517,12 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 		outPath := filepath.Join(extractDir, targetName)
 		if !filepath.IsLocal(targetName) || !isValidExtractionPath(outPath, extractDir) {
 			return errors.New("potentially malicious zip item path")
+		}
+		if reserved != "" {
+			first, _, _ := strings.Cut(targetName, string(filepath.Separator))
+			if unpackDirectoryFold.String(norm.NFD.String(first)) == reserved {
+				return fmt.Errorf("archive entry conflicts with the reserved recovery name %s: %w", opts.ReservedRootName, os.ErrExist)
+			}
 		}
 		if err := dirs.preflight(targetName, isDir); err != nil {
 			return err
@@ -524,6 +557,32 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 		return err
 	}
 
+	var workspace *unpackWorkspace
+	if len(stagedEntries) > 0 {
+		workspace, err = openUnpackWorkspace(extractRoot, opts.workspaceParent, workspaceWarning)
+		if err != nil {
+			if errors.Is(err, ErrUnpackCleanupIncomplete) {
+				*state = UnpackStatePublicationIndeterminate
+			}
+			return err
+		}
+		defer func() {
+			proven, cleanupErr := workspace.finish(stagedEntries)
+			if !proven && *state == UnpackStateNotPublished {
+				*state = UnpackStatePublicationIndeterminate
+			}
+			if cleanupErr != nil {
+				retErr = errors.Join(retErr, cleanupErr)
+			}
+			if workspace.warning != nil {
+				*workspaceWarning = errors.Join(*workspaceWarning, workspace.warning)
+			}
+		}()
+		if err := workspace.prepare(totalSize, opts.AvailableSpace); err != nil {
+			return err
+		}
+	}
+
 	// Second pass: extract files
 	// Note: File handles are closed manually at the end of each iteration (not using defer)
 	// to prevent file descriptor exhaustion when extracting large archives with many files.
@@ -532,27 +591,6 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 	defer secret.SecureZero(buf)
 	var done int64
 	startTime := time.Now()
-	defer func() {
-		var cleanupErrors zipCleanupErrors
-		cleanupIncomplete := false
-		for i := range stagedEntries {
-			cleanupProven, cleanupErr := stagedEntries[i].cleanup(extractRoot)
-			if cleanupErr != nil {
-				cleanupErrors.add(cleanupErr)
-			}
-			if !cleanupProven || cleanupErr != nil {
-				cleanupIncomplete = true
-				if !cleanupProven && *state == UnpackStateNotPublished {
-					*state = UnpackStatePublicationIndeterminate
-				}
-			}
-		}
-		retErr = errors.Join(retErr, cleanupErrors.err())
-		if cleanupIncomplete {
-			retErr = errors.Join(retErr, ErrUnpackCleanupIncomplete)
-		}
-	}()
-
 	nextStage := 0
 	for i, f := range reader.File {
 		// Check for cancellation between files
@@ -568,13 +606,16 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 		nextStage++
 		outPath := stagedEntry.outPath
 
+		if err := workspace.verifyPrivate(); err != nil {
+			return err
+		}
 		fileInArchive, err := f.Open()
 		if err != nil {
 			return fmt.Errorf("open %s in archive: %w", f.Name, err)
 		}
 
 		stageName := ".picocrypt-unpack-" + rand.Text()
-		stageFile, err := extractRoot.OpenFile(stageName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		stageFile, err := workspace.root.OpenFile(stageName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			_ = fileInArchive.Close()
 			return fmt.Errorf("create stage for %s: %w", outPath, err)
@@ -651,6 +692,9 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 			}
 			if readErr != nil {
 				_ = fileInArchive.Close()
+				if errors.Is(readErr, io.ErrUnexpectedEOF) {
+					return fmt.Errorf("read %s: %w: %w", f.Name, zip.ErrFormat, readErr)
+				}
 				return fmt.Errorf("read %s: %w", f.Name, readErr)
 			}
 		}
@@ -666,7 +710,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 			return fmt.Errorf("close %s: %w", outPath, err)
 		}
 		stagedEntry.file = nil
-		if err := stagedEntry.checkStage(extractRoot); err != nil {
+		if err := stagedEntry.checkStage(workspace.root); err != nil {
 			return err
 		}
 	}
@@ -684,23 +728,24 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 	if err := dirs.verifyExisting(); err != nil {
 		return err
 	}
+	if workspace != nil {
+		if err := workspace.verifyBinding(); err != nil {
+			return err
+		}
+	}
 	for i := range stagedEntries {
-		if err := stagedEntries[i].checkStage(extractRoot); err != nil {
+		if err := stagedEntries[i].checkStage(workspace.root); err != nil {
 			return err
 		}
 	}
 	if opts.Cancel != nil && opts.Cancel() {
 		return errZIPCancelled
 	}
-	stageDirectory, err := extractRoot.Open(".")
-	if err != nil {
-		return fmt.Errorf("open staging directory: %w", err)
-	}
-	defer func() {
-		if err := stageDirectory.Close(); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close staging directory: %w", err), ErrUnpackCleanupIncomplete)
+	if workspace != nil {
+		if err := workspace.openPublishDirectory(); err != nil {
+			return err
 		}
-	}()
+	}
 
 	for i := range dirs.missing {
 		if opts.Cancel != nil && opts.Cancel() {
@@ -718,7 +763,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState) (r
 		if opts.Cancel != nil && opts.Cancel() {
 			return errors.Join(errZIPCancelled, durabilityErrors.err())
 		}
-		published, durabilityErr, err := publishStagedUnpackEntry(extractRoot, stageDirectory, &dirs, &stagedEntries[i], opts.Cancel)
+		published, durabilityErr, err := publishStagedUnpackEntry(workspace, &dirs, &stagedEntries[i], opts.Cancel)
 		publicEffect = publicEffect || published
 		durabilityErrors.add(durabilityErr)
 		if err != nil {

@@ -506,10 +506,19 @@ authorizes replacing an input, keyfile, split chunk, an auto-unzip extraction
 root, or an existing archive entry. Picocrypt NG rejects an occupied
 non-`--same-level` extraction root before requesting credentials. If extraction
 later collides with an existing entry, decryption fails without replacing it.
-Picocrypt NG publishes the decrypted ZIP when its operation-owned extraction
-root can be rolled back safely; if a suffixless root was replaced or made
-nonempty concurrently, the foreign data and original encrypted volume are
-preserved instead.
+On Linux and macOS, when the output directory requires private staging,
+auto-unzip extracts from the private archive. For a distinct `.zip` output
+or `--same-level`, the requested archive name must be vacant, including with
+`--yes`. Successful extraction leaves only the extracted files. A malformed
+archive or entry-name collision can leave the authenticated ZIP at the vacant
+requested name for recovery.
+For a malformed archive, Picocrypt NG can restore the ZIP at the requested
+path after safely removing its empty extraction directory.
+If the output name has no suffix and a shared parent prevents removal of the
+empty extraction directory, Picocrypt NG can save a malformed, authenticated
+archive as `recovered.zip` inside that private directory. The error reports
+its path. A replaced or nonempty extraction directory is preserved, along
+with the original encrypted volume.
 
 ### Batch Processing
 

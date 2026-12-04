@@ -136,6 +136,7 @@ func (handoff *ArchiveHandoff) ExtractWithReview(ctx context.Context, root *os.R
 		result.state = unpack.State()
 		result.resourceLimited = errors.Is(unpack, fileops.ErrZIPMetadataLimit)
 		result.cleanupIncomplete = errors.Is(unpack, fileops.ErrUnpackCleanupIncomplete)
+		result.cleanupDurabilityUncertain = errors.Is(unpack, fileops.ErrUnpackCleanupDurabilityUncertain)
 	}
 	return result
 }

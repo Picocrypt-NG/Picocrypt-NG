@@ -9,7 +9,7 @@ import (
 func TestMacOSReleaseUsesCompleteNativeLaneBeforePackaging(t *testing.T) {
 	pr := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-macos.yml"), "pr-test-build-macos")
 	action := mustReadCompositeActionDoc(t, ".github/actions/build-macos/action.yml")
-	for _, name := range []string{"Run native test suite", "Run tests"} {
+	for _, name := range []string{"Run native file operations race tests", "Run native test suite", "Run tests"} {
 		want := mustStepNamed(t, pr, name)
 		want.Shell = "bash"
 		want.Env = map[string]string{"CGO_ENABLED": "1"}
@@ -29,6 +29,7 @@ func TestMacOSReleaseUsesCompleteNativeLaneBeforePackaging(t *testing.T) {
 		t.Fatal("both macOS lanes must check the same binaries and linked libraries")
 	}
 	mustContainInOrder(t, mustReadRepoFile(t, ".github/actions/build-macos/action.yml"),
+		"- name: Run native file operations race tests",
 		"- name: Run native test suite",
 		"- name: Run tests",
 		"- name: Build GUI",
@@ -58,6 +59,12 @@ func TestMacOSPRUsesOneRunnerForFullNativeSuiteAndPackaging(t *testing.T) {
 	if job.Needs != nil || job.If != "" || job.ContinueOnError != nil || !reflect.ValueOf(job.Strategy).IsZero() {
 		t.Fatal("the required macOS job must run directly without a matrix or softened result")
 	}
+	fileops := mustStepNamed(t, job, "Run native file operations race tests")
+	if fileops.Run != "cd src\ngo test -v -race -p 1 -timeout 15m ./internal/dircustody/... ./internal/fileops/...\n" ||
+		fileops.If != "" || fileops.ContinueOnError != nil {
+		t.Fatal("directory custody and file operations must run blocking native race tests")
+	}
+	mustNotContain(t, mustStepNamed(t, job, "Run tests").Run, "./internal/fileops")
 
 	run := mustStepNamed(t, job, "Run native test suite")
 	if run.Env["SHARD_INDEX"] != "0" || run.Env["SHARD_COUNT"] != "1" {

@@ -25,19 +25,19 @@ The fastlane tree lives at the repository root. The Android app lives in
 ## versionCode
 
 `versionCode` is derived from the repo-root `VERSION` file by the release workflow:
-`major*10000 + minor*100 + patch`. The base versionCode for `3.0.1` is `30001`.
+`major*10000 + minor*100 + patch`. The base versionCode for `3.1` is `30100`.
 
 Current source builds produce per-ABI APKs for `armeabi-v7a`, `arm64-v8a`,
 `x86` and `x86_64`, plus a universal APK. Gradle applies `10*base+offset`
 to every release output:
 
-| Output | Offset | 3.0.1 versionCode |
+| Output | Offset | 3.1 versionCode |
 | --- | --- | --- |
-| Universal | 0 | 300010 |
-| `armeabi-v7a` | 1 | 300011 |
-| `arm64-v8a` | 2 | 300012 |
-| `x86` | 3 | 300013 |
-| `x86_64` | 4 | 300014 |
+| Universal | 0 | 301000 |
+| `armeabi-v7a` | 1 | 301001 |
+| `arm64-v8a` | 2 | 301002 |
+| `x86` | 3 | 301003 |
+| `x86_64` | 4 | 301004 |
 
 An fdroiddata entry for these splits must match with
 `VercodeOperation: [10*%c+1, 10*%c+2, 10*%c+3, 10*%c+4]`.

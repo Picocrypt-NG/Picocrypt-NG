@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -340,7 +341,7 @@ func verifyAuthenticatedCommentLanguageRefresh(t *testing.T, a *App) {
 // Hover must not outlive the form when Enter starts an operation without mouse movement.
 func TestNormalPreviewEnterRetiresPendingAndVisibleHover(t *testing.T) {
 	for _, visible := range []bool{false, true} {
-		t.Run(strconv.FormatBool(visible), func(t *testing.T) {
+		scenario := func(t *testing.T) {
 			resetLocalizationForTest(t)
 			a := createUIReadyDropTestApp(t, newTestFyneApp(t))
 			t.Cleanup(func() { a.workers.wait(); fyne.DoAndWait(a.State.Reset) })
@@ -378,7 +379,7 @@ func TestNormalPreviewEnterRetiresPendingAndVisibleHover(t *testing.T) {
 				a.commentsLabel.MouseIn(&desktop.MouseEvent{PointEvent: fyne.PointEvent{AbsolutePosition: pos, Position: fyne.NewPos(10, 10)}})
 			})
 			if visible {
-				time.Sleep(850 * time.Millisecond)
+				synctest.Sleep(850 * time.Millisecond)
 				fyne.DoAndWait(func() {
 					if len(layer.Objects) == 0 {
 						t.Fatal("hover never became visible")
@@ -391,7 +392,7 @@ func TestNormalPreviewEnterRetiresPendingAndVisibleHover(t *testing.T) {
 					t.Fatal("Enter did not replace ready form with operation surface")
 				}
 			})
-			time.Sleep(850 * time.Millisecond)
+			synctest.Sleep(850 * time.Millisecond)
 			fyne.DoAndWait(func() {
 				if len(layer.Objects) != 0 {
 					t.Error("hidden ready comment hover survived Enter-start")
@@ -400,7 +401,8 @@ func TestNormalPreviewEnterRetiresPendingAndVisibleHover(t *testing.T) {
 			releaseOnce.Do(func() { close(release) })
 			a.workers.wait()
 			fyne.DoAndWait(func() {})
-		})
+		}
+		t.Run(strconv.FormatBool(visible), func(t *testing.T) { synctest.Test(t, scenario) })
 	}
 }
 
@@ -481,7 +483,7 @@ func TestResultCommentTooltipRequiresCurrentSingleReadContext(t *testing.T) {
 func TestNormalCommentArchiveFollowUpRetiresHoverWithoutClosingReview(t *testing.T) {
 	for _, visible := range []bool{false, true} {
 		for _, cancellable := range []bool{false, true} {
-			t.Run("visible="+strconv.FormatBool(visible)+"/cancellable="+strconv.FormatBool(cancellable), func(t *testing.T) {
+			scenario := func(t *testing.T) {
 				resetLocalizationForTest(t)
 				a := createUIReadyDropTestApp(t, newTestFyneApp(t))
 				var result *pcv3operation.Result
@@ -525,7 +527,7 @@ func TestNormalCommentArchiveFollowUpRetiresHoverWithoutClosingReview(t *testing
 				releaseWorker := func() { releaseOnce.Do(func() { close(release) }) }
 				ensurePCV3TestWorkersReleased(t, a, releaseWorker)
 				if visible {
-					time.Sleep(850 * time.Millisecond)
+					synctest.Sleep(850 * time.Millisecond)
 					fyne.DoAndWait(func() {
 						if len(layer.Objects) == 0 {
 							t.Fatal("result hover never became visible")
@@ -550,7 +552,7 @@ func TestNormalCommentArchiveFollowUpRetiresHoverWithoutClosingReview(t *testing
 						t.Error("removed result label did not retire its pending/visible hover")
 					}
 				})
-				time.Sleep(850 * time.Millisecond)
+				synctest.Sleep(850 * time.Millisecond)
 				fyne.DoAndWait(func() {
 					if len(layer.Objects) != 0 {
 						t.Error("result comment tooltip survived archive-follow-up progress")
@@ -572,6 +574,9 @@ func TestNormalCommentArchiveFollowUpRetiresHoverWithoutClosingReview(t *testing
 				releaseWorker()
 				a.workers.wait()
 				fyne.DoAndWait(func() {})
+			}
+			t.Run("visible="+strconv.FormatBool(visible)+"/cancellable="+strconv.FormatBool(cancellable), func(t *testing.T) {
+				synctest.Test(t, scenario)
 			})
 		}
 	}

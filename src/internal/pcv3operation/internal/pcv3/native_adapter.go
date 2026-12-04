@@ -514,6 +514,9 @@ func (handoff *NativeArchiveHandoff) ExtractWithReview(
 	if errors.Is(unpack, fileops.ErrUnpackCleanupIncomplete) {
 		result.cleanupIncomplete = true
 	}
+	if errors.Is(unpack, fileops.ErrUnpackCleanupDurabilityUncertain) {
+		result.cleanupDurabilityUncertain = true
+	}
 	return result
 }
 

@@ -6,6 +6,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/dircustody"
 	"Picocrypt-NG/internal/util"
 	"bytes"
 	"context"
@@ -16,6 +17,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -402,6 +404,9 @@ func split(
 	}
 
 	numChunks := int(math.Ceil(float64(totalSize) / float64(chunkSize)))
+	if numChunks > 0 && runtime.GOOS == "darwin" && !dircustody.Available() {
+		return nil, fmt.Errorf("private staging for split chunks: %w", errors.ErrUnsupported)
+	}
 
 	var existing string
 	if splitRoot != nil {

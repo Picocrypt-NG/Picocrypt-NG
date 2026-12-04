@@ -37,7 +37,7 @@ import (
 var newRSCodecs = encoding.NewRSCodecs
 
 // Version is the application version string.
-const Version = "v3.0.1"
+const Version = "v3.1"
 
 // PasswordInputMode represents the visibility state of password inputs.
 type PasswordInputMode int
@@ -180,18 +180,19 @@ const (
 )
 
 type StatusArgs struct {
-	Count                     int
-	OK                        int
-	Failed                    int
-	Index                     int
-	Total                     int
-	Error                     string
-	Unverified                int
-	Cancelled                 bool
-	DeleteFailed              bool
-	LegacyHeaderUnverified    bool
-	LegacyKeyfilePasswordOnly bool
-	AuthenticationBypassed    bool
+	Count                      int
+	OK                         int
+	Failed                     int
+	Index                      int
+	Total                      int
+	Error                      string
+	Unverified                 int
+	Cancelled                  bool
+	DeleteFailed               bool
+	LegacyHeaderUnverified     bool
+	LegacyKeyfilePasswordOnly  bool
+	LegacyOutputCleanupWarning bool
+	AuthenticationBypassed     bool
 }
 
 type StatusMessage struct {
@@ -1132,6 +1133,15 @@ func (s *State) SetLegacySecurityWarnings(headerUnverified, keyfilePasswordOnly 
 	s.Status.Args.LegacyHeaderUnverified = headerUnverified
 	s.Status.Args.LegacyKeyfilePasswordOnly = keyfilePasswordOnly
 	if (headerUnverified || keyfilePasswordOnly) && s.Status.Color == util.GREEN {
+		s.Status.Color = util.YELLOW
+	}
+}
+
+func (s *State) SetLegacyOutputCleanupWarning(enabled bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Status.Args.LegacyOutputCleanupWarning = enabled
+	if enabled && s.Status.Color == util.GREEN {
 		s.Status.Color = util.YELLOW
 	}
 }

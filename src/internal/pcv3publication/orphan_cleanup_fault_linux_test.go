@@ -137,6 +137,368 @@ func TestDesktopRecoveryPreservesLegacyAndUnjournaledStages(t *testing.T) {
 	}
 }
 
+func TestDesktopRecoveryResumesOwnedLegacyRetirement(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		interrupt string
+		protected string
+	}{
+		{name: "receipt only", interrupt: legacyRetirementReceiptName},
+		{name: "receipt and journal", interrupt: cleanupJournalName},
+		{name: "protected receipt", interrupt: cleanupJournalName, protected: legacyRetirementReceiptName},
+		{name: "protected journal", interrupt: cleanupJournalName, protected: cleanupJournalName},
+		{name: "protected destination", interrupt: cleanupJournalName, protected: "."},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			interruptLegacyRetirementForDesktop(t, parent, test.interrupt)
+
+			var selected []*os.File
+			if test.protected != "" {
+				file, err := os.Open(filepath.Join(parent, test.protected))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer file.Close()
+				selected = append(selected, file)
+			}
+			state, err := CleanupOrphanedStages(parent, selected)
+			receipt := filepath.Join(parent, legacyRetirementReceiptName)
+			journal := filepath.Join(parent, cleanupJournalName)
+			if test.protected != "" {
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("protected recovery = (%v, %v); want incomplete", state, err)
+				}
+				requireExistence(t, receipt, true)
+				requireExistence(t, journal, true)
+				return
+			}
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("desktop legacy retirement = (%v, %v); want cleaned", state, err)
+			}
+			requireAbsent(t, receipt)
+			requireAbsent(t, journal)
+
+			stage, err := createRetainedTestStage(t, filepath.Join(parent, "next-output"), []byte("next stage"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := stage.Cleanup(); err != nil {
+					t.Error(err)
+				}
+			}()
+			persistLeasedTestJournal(t, stage)
+		})
+	}
+}
+
+func TestDesktopRecoveryRetiresOnlyTerminalPrivateReceipt(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		workspace bool
+		protected bool
+		invalid   bool
+	}{
+		{name: "workspace already absent"},
+		{name: "workspace still present", workspace: true},
+		{name: "receipt is selected", protected: true},
+		{name: "receipt is invalid", invalid: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			sentinel := filepath.Join(parent, "preserved-output")
+			content := []byte("unrelated final output")
+			if err := os.WriteFile(sentinel, content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			stage := createTestStage(t, parent)
+			if err := stage.PersistCleanupJournal(); err != nil {
+				t.Fatal(err)
+			}
+			closeStageHandlesWithoutCleanup(t, stage)
+			workspace := filepath.Dir(stage.stagePath)
+			receiptName := privateRetirementName(stage.sourceName)
+			receipt := filepath.Join(parent, receiptName)
+			stop := receiptName
+			if test.workspace {
+				stop = stage.sourceName
+			}
+			operations := nativeJournalCleanupOperations()
+			interrupted := false
+			operations.remove = func(root *os.Root, name string) error {
+				if name == stop {
+					interrupted = true
+					return errors.New("private retirement interrupted")
+				}
+				return root.Remove(name)
+			}
+			state, err := cleanupJournaledStageWithOperations(parent, operations)
+			if !interrupted || state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+				t.Fatalf("preparing terminal v2 receipt = (%v, %v), interrupted=%v", state, err, interrupted)
+			}
+			requireExistence(t, workspace, test.workspace)
+			requireExistence(t, receipt, true)
+			target := filepath.Join(parent, stage.targetName)
+			if err := os.Rename(sentinel, target); err != nil {
+				t.Fatal(err)
+			}
+			if test.invalid {
+				if err := os.WriteFile(receipt, []byte("unrecognized receipt"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var selected []*os.File
+			if test.protected {
+				file, err := os.Open(receipt)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer file.Close()
+				selected = append(selected, file)
+			}
+
+			state, err = CleanupOrphanedStages(parent, selected)
+			requireFileBytes(t, target, content)
+			requireExistence(t, workspace, test.workspace)
+			if test.workspace || test.protected || test.invalid {
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("restricted v2 retirement = (%v, %v); want incomplete", state, err)
+				}
+				requireExistence(t, receipt, true)
+				return
+			}
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("desktop terminal v2 retirement = (%v, %v); want cleaned", state, err)
+			}
+			requireAbsent(t, receipt)
+		})
+	}
+}
+
+func TestDesktopRecoveryRetiresBoundReceiptAliases(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		legacy    bool
+		workspace bool
+		protected string
+	}{
+		{name: "legacy receipt", legacy: true},
+		{name: "legacy preparation selected", legacy: true, protected: "directory"},
+		{name: "legacy alias selected", legacy: true, protected: "alias"},
+		{name: "v2 workspace absent"},
+		{name: "v2 workspace present", workspace: true},
+		{name: "v2 preparation selected", protected: "directory"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			receiptName, prepName, journal := retirementAliasFixture(t, parent, test.legacy)
+			receipt := filepath.Join(parent, receiptName)
+			preparation := filepath.Join(parent, prepName)
+			alias := filepath.Join(preparation, preparedRetirementFileName)
+			if !test.legacy && !test.workspace {
+				if err := os.Remove(journal); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(filepath.Dir(journal)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var selected []*os.File
+			if test.protected != "" {
+				path := preparation
+				if test.protected == "alias" {
+					path = alias
+				}
+				file, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer file.Close()
+				selected = append(selected, file)
+			}
+
+			state, err := CleanupOrphanedStages(parent, selected)
+			if test.protected != "" || test.workspace {
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("restricted alias cleanup = (%v, %v); want incomplete", state, err)
+				}
+				requireExistence(t, receipt, true)
+				requireExistence(t, alias, true)
+				requireExistence(t, journal, test.legacy || test.workspace)
+				return
+			}
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("terminal alias cleanup = (%v, %v); want cleaned", state, err)
+			}
+			requireAbsent(t, receipt)
+			requireAbsent(t, preparation)
+			requireAbsent(t, journal)
+		})
+	}
+}
+
+func TestDesktopRecoveryPromotesVerifiedReadyRetirement(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		legacy    bool
+		workspace bool
+		protected string
+	}{
+		{name: "legacy receipt", legacy: true},
+		{name: "legacy ready file selected", legacy: true, protected: "file"},
+		{name: "legacy preparation selected", legacy: true, protected: "directory"},
+		{name: "v2 workspace absent"},
+		{name: "v2 workspace present", workspace: true},
+		{name: "v2 preparation selected", protected: "directory"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parent := t.TempDir()
+			stage, journal, _ := retirementPreparationFixture(t, parent, test.legacy)
+			operations := nativeJournalCleanupOperations()
+			nativeInstall := operations.installRetirement
+			var receiptName string
+			operations.installRetirement = func(source, destination *os.File, oldName, newName string) error {
+				if oldName == readyRetirementFileName {
+					receiptName = newName
+					return errors.New("terminal receipt installation interrupted")
+				}
+				return nativeInstall(source, destination, oldName, newName)
+			}
+			state, err := cleanupJournaledStageWithOperations(parent, operations)
+			if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) || receiptName == "" {
+				t.Fatalf("preparing ready receipt = (%v, %v); want interrupted terminal installation", state, err)
+			}
+			requireAbsent(t, stage)
+			receipt := filepath.Join(parent, receiptName)
+			requireAbsent(t, receipt)
+			entries, err := os.ReadDir(parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var preparation string
+			for _, entry := range entries {
+				if validRetirementPreparationName(entry.Name()) {
+					if preparation != "" {
+						t.Fatal("expected a single prepared receipt")
+					}
+					preparation = filepath.Join(parent, entry.Name())
+				}
+			}
+			if preparation == "" {
+				t.Fatal("sealed preparation directory was lost")
+			}
+			ready := filepath.Join(preparation, readyRetirementFileName)
+			requireExistence(t, ready, true)
+			if !test.legacy && !test.workspace {
+				if err := os.Remove(journal); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(filepath.Dir(journal)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var selected []*os.File
+			if test.protected != "" {
+				path := preparation
+				if test.protected == "file" {
+					path = ready
+				}
+				file, err := os.Open(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer file.Close()
+				selected = append(selected, file)
+			}
+			state, err = CleanupOrphanedStages(parent, selected)
+			if test.protected != "" || test.workspace {
+				if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+					t.Fatalf("restricted ready retirement = (%v, %v); want incomplete", state, err)
+				}
+				requireExistence(t, ready, true)
+				requireAbsent(t, receipt)
+				requireExistence(t, journal, test.legacy || test.workspace)
+				return
+			}
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("desktop ready retirement = (%v, %v); want cleaned", state, err)
+			}
+			requireAbsent(t, receipt)
+			requireAbsent(t, preparation)
+			requireAbsent(t, journal)
+		})
+	}
+}
+
+func TestDesktopRecoveryRechecksDurabilityOfAbsentLegacyReceipt(t *testing.T) {
+	parent := t.TempDir()
+	interruptLegacyRetirementForDesktop(t, parent, legacyRetirementReceiptName)
+	operations := nativeJournalCleanupOperations()
+	nativeSync := operations.syncDirectory
+	receiptRemoved := false
+	operations.remove = func(root *os.Root, name string) error {
+		err := root.Remove(name)
+		if err == nil && name == legacyRetirementReceiptName {
+			receiptRemoved = true
+		}
+		return err
+	}
+	operations.syncDirectory = func(directory *os.File) error {
+		if receiptRemoved {
+			return errors.New("retirement barrier failed")
+		}
+		return nativeSync(directory)
+	}
+	for _, attempt := range []string{"receipt removal", "absent receipt retry"} {
+		state, err := cleanupOrphanedStagesWithOperations(parent, nil, operations)
+		if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+			t.Fatalf("%s = (%v, %v); want incomplete", attempt, state, err)
+		}
+		requireAbsent(t, filepath.Join(parent, legacyRetirementReceiptName))
+	}
+	state, err := CleanupOrphanedStages(parent, nil)
+	if state != CleanupJournalAbsent || err != nil {
+		t.Fatalf("retry after successful barrier = (%v, %v); want absent", state, err)
+	}
+}
+
+func TestDesktopRecoveryPreservesUnknownLegacyRetirement(t *testing.T) {
+	parent := t.TempDir()
+	path := filepath.Join(parent, legacyRetirementReceiptName)
+	content := []byte("unrecognized retirement receipt")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state, err := CleanupOrphanedStages(parent, nil)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("unknown receipt cleanup = (%v, %v); want incomplete", state, err)
+	}
+	requireFileBytes(t, path, content)
+}
+
+func interruptLegacyRetirementForDesktop(t *testing.T, parent, name string) {
+	t.Helper()
+	stage, _ := newLegacyRecoveryJournal(t, parent)
+	operations := nativeJournalCleanupOperations()
+	interrupted := false
+	operations.remove = func(root *os.Root, candidate string) error {
+		if candidate == name {
+			interrupted = true
+			return errors.New("legacy retirement interrupted")
+		}
+		return root.Remove(candidate)
+	}
+	state, err := cleanupJournaledStageWithOperations(parent, operations)
+	if !interrupted || state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("preparing retired stage = (%v, %v), interrupted=%v", state, err, interrupted)
+	}
+	requireAbsent(t, stage)
+	requireExistence(t, filepath.Join(parent, legacyRetirementReceiptName), true)
+}
+
 func TestDesktopRecoveryPartialCleanupFailureRemainsIncomplete(t *testing.T) {
 	parent := t.TempDir()
 	child, kill := startDesktopCleanupChild(t, parent, "private stage", false)

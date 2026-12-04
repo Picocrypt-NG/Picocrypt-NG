@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -137,7 +138,7 @@ func TestSourceRemovalPinsParent(t *testing.T) {
 }
 
 func TestSourceRemovalErrorsPreserveOutputAndWarning(t *testing.T) {
-	for _, name := range []string{"open", "stat", "remove", "close", "missing-stat", "missing-remove", "missing-open", "missing-close", "cancel-close", "cancel-after-stat", "changed", "nonempty-directory"} {
+	for _, name := range []string{"open", "stat", "remove", "close", "missing-stat", "missing-remove", "missing-open", "missing-close", "cancel-close", "cancel-after-stat", "changed", "shared-parent", "nonempty-directory"} {
 		t.Run(name, func(t *testing.T) {
 			sourceRemovalHooks(t)
 			dir := t.TempDir()
@@ -159,7 +160,7 @@ func TestSourceRemovalErrorsPreserveOutputAndWarning(t *testing.T) {
 			case "stat":
 				sourceRemovalLstat = func(*os.Root, string) (os.FileInfo, error) { return nil, os.ErrPermission }
 			case "remove":
-				sourceRemovalRemove = func(*os.Root, string) error { return os.ErrPermission }
+				sourceRemovalRemove = func(*os.Root, string, os.FileInfo) error { return os.ErrPermission }
 			case "close":
 				wantDeleted = true
 				sourceRemovalClose = func(r *os.Root) error { return errors.Join(originalClose(r), os.ErrPermission) }
@@ -174,8 +175,7 @@ func TestSourceRemovalErrorsPreserveOutputAndWarning(t *testing.T) {
 				}
 			case "missing-remove":
 				wantDeleted = true
-				wantWarning = false
-				sourceRemovalRemove = func(r *os.Root, n string) error {
+				sourceRemovalRemove = func(r *os.Root, n string, _ os.FileInfo) error {
 					if err := r.Remove(n); err != nil {
 						return err
 					}
@@ -206,6 +206,13 @@ func TestSourceRemovalErrorsPreserveOutputAndWarning(t *testing.T) {
 				}
 			case "changed":
 				if err := os.WriteFile(source.path, []byte("changed source"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "shared-parent":
+				if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+					t.Skip("Unix directory permissions")
+				}
+				if err := os.Chmod(dir, 0o777); err != nil {
 					t.Fatal(err)
 				}
 			case "nonempty-directory":

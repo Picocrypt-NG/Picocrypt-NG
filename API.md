@@ -333,8 +333,8 @@ func (ctx *OperationContext) TempZipReader(r io.Reader) (io.Reader, error)
 func AddDeniability(volumePath string, password []byte, reporter ProgressReporter) error
 
 // RemoveDeniability decrypts a deniability-wrapped volume.
-// Returns an owned, random sibling stage containing the inner volume.
-// The caller must call Cleanup when the stage is no longer needed.
+// Returns an owned temporary stage containing the encrypted inner volume.
+// The caller reads the retained file and calls Cleanup when done.
 func RemoveDeniability(volumePath string, password []byte, reporter ProgressReporter,
     rs *encoding.RSCodecs) (*fileops.StagedFile, error)
 
@@ -791,6 +791,14 @@ after publication. It borrows the file; any replacement descriptor must match
 its original identity and extent. The caller closes the prepared owner after use.
 Legacy auto-unzip keeps its recoverable malformed-ZIP fallback; resource refusal
 does not authorize that fallback.
+If a shared parent prevents removing an empty, suffixless extraction directory,
+the operation can retain the authenticated archive as `recovered.zip` inside
+that verified owner-private directory. The extraction error reports the recovery
+path. An existing entry in the directory prevents this fallback.
+When the archive requires private staging, a distinct `.zip` output or
+same-level extraction requires a vacant recovery filename. Same-level entries
+cannot occupy that root name or its descendants, including case-folded and
+canonically equivalent spellings.
 Extraction refuses before opening entry payloads if the free-space probe fails
 or the declared total exceeds available space.
 

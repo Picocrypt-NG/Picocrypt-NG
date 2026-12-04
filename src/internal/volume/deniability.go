@@ -218,7 +218,7 @@ func wrapLegacyEncryptionStage(ctx *OperationContext, password []byte) (retErr e
 // CRITICAL: Must read salt(16) + nonce(24) from the beginning,
 // then decrypt with XChaCha20 using Argon2-derived key.
 func RemoveDeniability(volumePath string, password []byte, reporter ProgressReporter, rs *encoding.RSCodecs) (*fileops.StagedFile, error) {
-	return removeDeniability(context.Background(), volumePath, password, reporter, rs, nil, nil)
+	return removeDeniability(context.Background(), volumePath, password, reporter, rs, nil, nil, nil)
 }
 
 func removeDeniability(
@@ -229,13 +229,13 @@ func removeDeniability(
 	rs *encoding.RSCodecs,
 	expectedInput os.FileInfo,
 	preparedInput *os.File,
+	recombinedStage *fileops.StagedFile,
 ) (retStage *fileops.StagedFile, retErr error) {
 	fin := preparedInput
 	closeInput := false
 	if fin == nil {
-		// #nosec G304 -- volumePath is user-provided .pcv file
 		var err error
-		fin, err = os.Open(volumePath)
+		fin, err = fileops.OpenRegularRead(volumePath)
 		if err != nil {
 			return nil, fmt.Errorf("open volume: %w", err)
 		}
@@ -265,9 +265,9 @@ func removeDeniability(
 		reporter.Update()
 	}
 
-	stage, err := fileops.CreateSiblingTemp(volumePath)
+	stage, err := prepareLegacyDeniabilityStage(volumePath, total, recombinedStage)
 	if err != nil {
-		return nil, fmt.Errorf("create output: %w", err)
+		return nil, fmt.Errorf("create deniability intermediate: %w", err)
 	}
 	keepStage := false
 	defer func() {
