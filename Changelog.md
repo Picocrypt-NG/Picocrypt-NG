@@ -1,12 +1,14 @@
-# v3.0.1
+# v3.1
 
 - Linux x86-64 releases include native Arch Linux (`.pkg.tar.zst`) and Fedora (`.rpm`) packages.
 - AppImage builds, signing, and verification use digest-pinned toolchain images with verified provenance.
 - Android release builds stabilize R8 output to improve APK reproducibility.
 - ZIP extraction uses private staging on Linux and macOS. ZIP and PCV3 journal recovery preserve files when safe cleanup cannot be verified.
 - Legacy file decryption verifies private staging before writing temporary plaintext, including for shared output directories on Linux and macOS.
+- Legacy auto-unzip can recover an authenticated, malformed ZIP in a shared output directory and report its recovery path.
 - Legacy split decryption uses a protected temporary file when the chunk directory cannot support safe cleanup.
 - The AppStream history lists 3.0 as a stable release.
+- Contributors can run `mise run test:changed` to test the Go packages affected by a local change.
 
 # v3.0
 

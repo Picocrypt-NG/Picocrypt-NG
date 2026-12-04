@@ -37,7 +37,7 @@ import (
 var newRSCodecs = encoding.NewRSCodecs
 
 // Version is the application version string.
-const Version = "v3.0.1"
+const Version = "v3.1"
 
 // PasswordInputMode represents the visibility state of password inputs.
 type PasswordInputMode int
