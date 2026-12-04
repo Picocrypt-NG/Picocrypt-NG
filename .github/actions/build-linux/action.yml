@@ -97,6 +97,9 @@ runs:
         ARCH: ${{ inputs.arch }}
       run: |
         set -euo pipefail
+        # Plaintext staging tests need the runner filesystem mounted at HOME.
+        export TMPDIR="$HOME/test-tmp"
+        install -d -m 0700 -- "$TMPDIR"
         cd src
         if [ "$ARCH" = "amd64" ]; then
           # Keep package binaries serial and release UI renderer/race memory

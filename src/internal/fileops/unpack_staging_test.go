@@ -223,7 +223,11 @@ func TestUnpackCancellationAfterStagingPreventsPublication(t *testing.T) {
 			Cancel:     cancelled.Load,
 		})
 	}()
-	<-stageSyncEntered
+	select {
+	case <-stageSyncEntered:
+	case result := <-resultReady:
+		t.Fatalf("unpack returned before reaching stage synchronization: %v (cause: %v)", result, errors.Unwrap(result))
+	}
 	cancelled.Store(true)
 	close(releaseStageSync)
 	result := <-resultReady

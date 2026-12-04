@@ -67,7 +67,7 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Freeze the native tests, WASM compatibility, GUI smoke and all three package formats.
-	const want = "567b29676b192c565bcf075d09c14fb4b3b148c8ae8a3d0a5cd65dbc0117f61d"
+	const want = "50c9d05aaad8b05d47c89941579269b20f2e168730b6e651062930084d1feb5e"
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
 		t.Fatalf("Linux release packaging steps changed: digest %s, want %s", got, want)
 	}
