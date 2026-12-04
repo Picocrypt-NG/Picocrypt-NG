@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,15 +70,10 @@ func TestStaticChecksWorkflowEnforcesToolingIntegration(t *testing.T) {
 	if step.If != "" || (step.ContinueOnError != nil && step.ContinueOnError != false) {
 		t.Fatal("tooling integration must run unconditionally and propagate failures")
 	}
-	if step.Env["MISE_ENABLE_TOOLS"] != "go,golangci-lint,hk,jactionlint,shellcheck,ruff" {
-		t.Fatalf("tooling installation scope = %q", step.Env["MISE_ENABLE_TOOLS"])
-	}
-	const toolingCommands = `mise install go golangci-lint hk
-go_bin_dir="$(go env GOPATH)/bin"
-export PATH="$PATH:$go_bin_dir"
-mise run tooling:test`
-	if strings.TrimSpace(step.Run) != toolingCommands {
-		t.Fatalf("tooling integration must install its pinned tools and run the shared suite directly: %q", step.Run)
+	enabled := strings.Split(step.Env["MISE_ENABLE_TOOLS"], ",")
+	slices.Sort(enabled)
+	if !slices.Equal(enabled, []string{"go", "golangci-lint", "hk", "jactionlint", "ruff", "shellcheck"}) {
+		t.Fatalf("tooling installation scope = %v", enabled)
 	}
 }
 

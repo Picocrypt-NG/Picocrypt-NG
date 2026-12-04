@@ -249,6 +249,15 @@ func TestUnpackStagesPlaintextPrivatelyBeforePublishing(t *testing.T) {
 }
 
 func TestUnpackRetriesUnavailableArchiveWorkspaceParent(t *testing.T) {
+	// The system temp path on Darwin can start with /var, a symlink.
+	// Exercise that setup even on Linux before the subtests switch TMPDIR.
+	systemTemp := dircustodytest.TempDir(t)
+	alias := filepath.Join(t.TempDir(), "system-temp")
+	if err := os.Symlink(systemTemp, alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", alias)
+
 	for _, test := range []struct {
 		name     string
 		fault    error
