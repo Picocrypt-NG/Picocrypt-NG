@@ -150,7 +150,7 @@ func TestLegacyAutoUnzipMalformedArchiveInSharedDestination(t *testing.T) {
 	dir := dircustodytest.TempDir(t)
 	malformed := []byte("PK\x03\x04not-a-valid-zip-central-directory")
 	input, ciphertext := encryptSafetyFixture(t, dir, "malformed-archive", malformed)
-	for _, name := range []string{"recover", "parent became private", "occupied", "cancelled", "wrong password", "metadata limit", "moved reservation"} {
+	for _, name := range []string{"recover", "truncated deflate member", "parent became private", "occupied", "cancelled", "wrong password", "metadata limit", "moved reservation"} {
 		t.Run(name, func(t *testing.T) {
 			shared := filepath.Join(dircustodytest.TempDir(t), "shared")
 			if err := os.Mkdir(shared, 0o700); err != nil {
@@ -168,8 +168,12 @@ func TestLegacyAutoUnzipMalformedArchiveInSharedDestination(t *testing.T) {
 				Password: []byte("output-safety-password"), RSCodecs: newRSCodecsT(t),
 			}
 			sourceBytes := ciphertext
+			archiveBytes := malformed
 			if name == "metadata limit" {
 				req.InputFile, sourceBytes = encryptSafetyFixture(t, dir, "limited-archive", legacyResourceArchive(t))
+			} else if name == "truncated deflate member" {
+				archiveBytes = truncatedDeflateArchive(t)
+				req.InputFile, sourceBytes = encryptSafetyFixture(t, dir, "truncated-member", archiveBytes)
 			} else if name == "wrong password" {
 				req.Password = []byte("different password")
 			}
@@ -206,11 +210,14 @@ func TestLegacyAutoUnzipMalformedArchiveInSharedDestination(t *testing.T) {
 					t.Fatalf("want ZIP format error, got %v", err)
 				}
 				assertFileBytes(t, output, malformed)
-			case "recover":
+			case "recover", "truncated deflate member":
+				if name == "truncated deflate member" && !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatalf("want truncated ZIP payload error, got %v", err)
+				}
 				if !errors.Is(err, zip.ErrFormat) || !strings.Contains(err.Error(), recovery) {
 					t.Fatalf("want ZIP format error and verified recovery path; got %v", err)
 				}
-				assertFileBytes(t, recovery, malformed)
+				assertFileBytes(t, recovery, archiveBytes)
 				stat, err := os.Stat(recovery)
 				if err != nil || stat.Mode().Perm() != 0o600 {
 					t.Fatalf("recovered private archive = %v, %v", stat, err)
@@ -233,6 +240,39 @@ func TestLegacyAutoUnzipMalformedArchiveInSharedDestination(t *testing.T) {
 			assertFileBytes(t, req.InputFile, sourceBytes)
 			assertNoPicocryptStages(t, filepath.Dir(shared))
 		})
+	}
+}
+
+func truncatedDeflateArchive(t *testing.T) []byte {
+	t.Helper()
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	entry, err := writer.CreateRaw(&zip.FileHeader{
+		Name: "payload", Method: zip.Deflate, CompressedSize64: 1, UncompressedSize64: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Final uncompressed DEFLATE block with its length and body missing.
+	if _, err := entry.Write([]byte{0x01}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return archive.Bytes()
+}
+
+func TestSharedArchiveRecoveryRejectsUnexpectedEOFFromSpaceProbe(t *testing.T) {
+	dir := dircustodytest.TempDir(t)
+	archive := filepath.Join(dir, "valid.zip")
+	createStoredZipEntryForVolumeTest(t, archive, "payload", []byte("complete"))
+	err := fileops.Unpack(fileops.UnpackOptions{
+		ZipPath: archive, ExtractDir: dir, SameLevel: true,
+		AvailableSpace: func(string) (int64, error) { return 0, io.ErrUnexpectedEOF },
+	})
+	if !errors.Is(err, io.ErrUnexpectedEOF) || recoverableZIPError(err) {
+		t.Fatalf("space probe failure = %v; want an I/O failure ineligible for archive recovery", err)
 	}
 }
 

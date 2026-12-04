@@ -691,6 +691,9 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 			}
 			if readErr != nil {
 				_ = fileInArchive.Close()
+				if errors.Is(readErr, io.ErrUnexpectedEOF) {
+					return fmt.Errorf("read %s: %w: %w", f.Name, zip.ErrFormat, readErr)
+				}
 				return fmt.Errorf("read %s: %w", f.Name, readErr)
 			}
 		}
