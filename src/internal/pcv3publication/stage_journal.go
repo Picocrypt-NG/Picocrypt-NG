@@ -25,7 +25,6 @@ const (
 var (
 	errCleanupJournalPersist = errors.New("pcv3 publication: cleanup journal persistence failed")
 	errCleanupJournalExists  = errors.New("pcv3 publication: cleanup journal already exists")
-	errJournaledStageAbsent  = errors.New("pcv3 publication: directory scan did not find the journaled stage")
 )
 
 type cleanupJournal struct {
@@ -710,14 +709,12 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	stageName := record.Stage
 	stageInfo, err := root.Lstat(stageName)
 	stageRoot, stageParent := root, parent
-	if errors.Is(err, os.ErrNotExist) {
-		if record.Version == 1 {
-			stageName, stageInfo, err = findRenamedJournaledStage(parent, root, record.File, nil)
-		} else if trustedCleanupParent(destinationParent) {
-			stageRoot, stageParent = destination, destinationParent
-			stageName = record.Target
-			stageInfo, err = stageRoot.Lstat(stageName)
-		}
+	// V1 has no recorded publication target. A sibling can reuse the retired
+	// stage's inode between recovery attempts.
+	if errors.Is(err, os.ErrNotExist) && record.Version == cleanupJournalVersion && trustedCleanupParent(destinationParent) {
+		stageRoot, stageParent = destination, destinationParent
+		stageName = record.Target
+		stageInfo, err = stageRoot.Lstat(stageName)
 	}
 	if err != nil || stageInfo == nil || !stageInfo.Mode().IsRegular() || !record.File.matches(stageInfo) {
 		return CleanupJournalIncomplete, ErrCleanupIncomplete
@@ -779,22 +776,20 @@ func cleanupPinnedJournal(root *os.Root, parent *os.File, rootInfo os.FileInfo, 
 	return CleanupJournalCleaned, nil
 }
 
-func findRenamedJournaledStage(
+func confirmLegacyStageAbsent(
 	parent *os.File,
 	root *os.Root,
 	expected journalFileIdentity,
 	retirementReceipt os.FileInfo,
-) (string, os.FileInfo, error) {
+) error {
 	if _, err := parent.Seek(0, io.SeekStart); err != nil {
-		return "", nil, err
+		return err
 	}
-	var matchName string
-	var matchInfo os.FileInfo
 	// Desktop recovery can reach this scan in a crowded shared parent.
 	for {
 		entries, err := parent.ReadDir(128)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return "", nil, err
+			return err
 		}
 		for _, entry := range entries {
 			name := entry.Name()
@@ -803,32 +798,23 @@ func findRenamedJournaledStage(
 			}
 			info, statErr := root.Lstat(name)
 			if statErr != nil {
-				return "", nil, statErr
+				return statErr
 			}
-			if retirementReceipt != nil && name == legacyRetirementReceiptName {
+			if name == legacyRetirementReceiptName {
 				// The verified receipt can reuse the inode freed by retiring the stage.
 				if !os.SameFile(info, retirementReceipt) {
-					return "", nil, ErrCleanupIncomplete
+					return ErrCleanupIncomplete
 				}
 				continue
 			}
-			if !info.Mode().IsRegular() || !expected.matches(info) {
-				continue
+			if info.Mode().IsRegular() && expected.matches(info) {
+				return ErrCleanupIncomplete
 			}
-			if matchInfo != nil {
-				return "", nil, errors.New("multiple stage identity matches")
-			}
-			matchName = name
-			matchInfo = info
 		}
 		if errors.Is(err, io.EOF) {
-			break
+			return nil
 		}
 	}
-	if matchInfo == nil {
-		return "", nil, errJournaledStageAbsent
-	}
-	return matchName, matchInfo, nil
 }
 
 func readPinnedDirectory(parent *os.File) ([]os.DirEntry, error) {

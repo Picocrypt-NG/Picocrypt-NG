@@ -221,7 +221,11 @@ and removal authority before retiring the matching journal and any verified
 empty workspace. With a valid receipt and an absent workspace name, recovery
 syncs the selected parent and retires the receipt. Confirming absence after a
 restart requires a successful directory sync. An absent stage without recorded
-proof remains incomplete.
+proof remains incomplete. A v1 journal records only the original stage name.
+If that name is missing and retirement cannot be proven, recovery preserves
+the journal and any sibling with the recorded inode and attributes. An old
+operation whose stage was renamed can therefore continue to report incomplete
+cleanup. A v2 journal also records the publication target for recovery.
 
 When the no-replace fallback leaves both receipt names, recovery verifies
 the recorded private preparation directory and the shared file identity

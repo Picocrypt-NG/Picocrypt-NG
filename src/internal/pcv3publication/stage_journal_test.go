@@ -648,6 +648,36 @@ func newLegacyRecoveryJournal(t *testing.T, parent string) (string, []byte) {
 	return stagePath, journal
 }
 
+func TestLegacyJournalRecoveryPreservesUnrecordedNameWithMatchingIdentity(t *testing.T) {
+	parent := t.TempDir()
+	stagePath, journal := newLegacyRecoveryJournal(t, parent)
+	contents, err := os.ReadFile(stagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A rename gives the sibling the exact stored identity without relying on
+	// the filesystem allocator. V1 cannot distinguish this from inode reuse.
+	sibling := filepath.Join(parent, "preserve")
+	if err := os.Rename(stagePath, sibling); err != nil {
+		t.Fatal(err)
+	}
+	operations := nativeJournalCleanupOperations()
+	remove := operations.remove
+	operations.remove = func(root *os.Root, name string) error {
+		if name == filepath.Base(sibling) {
+			t.Error("attempted to remove a name absent from the legacy journal")
+			return os.ErrPermission
+		}
+		return remove(root, name)
+	}
+	state, err := cleanupJournaledStageWithOperations(parent, operations)
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("recovery = (%v, %v); want incomplete", state, err)
+	}
+	requireFileBytes(t, sibling, contents)
+	requireFileBytes(t, filepath.Join(parent, cleanupJournalName), journal)
+}
+
 func TestLegacyJournalRecoveryPreservesJournalAfterLosingParentAuthority(t *testing.T) {
 	parent := t.TempDir()
 	stagePath, journal := newLegacyRecoveryJournal(t, parent)

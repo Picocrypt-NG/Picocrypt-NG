@@ -180,35 +180,34 @@ func TestRetirementRecoveryResyncsSealedProof(t *testing.T) {
 	operations := nativeJournalCleanupOperations()
 	nativeSync := operations.syncDirectory
 	interrupted := false
+	resynced := false
 	operations.syncDirectory = func(directory *os.File) error {
-		info, err := directory.Stat()
+		var ready unix.Stat_t
+		err := unix.Fstatat(int(directory.Fd()), readyRetirementFileName, &ready, unix.AT_SYMLINK_NOFOLLOW)
+		if errors.Is(err, os.ErrNotExist) {
+			return nativeSync(directory)
+		}
 		if err != nil {
 			return err
 		}
-		entries, err := os.ReadDir(parent)
-		if err != nil {
+		if !interrupted {
+			interrupted = true
+			return errors.New("sealed receipt directory sync interrupted")
+		}
+		if err := nativeSync(directory); err != nil {
 			return err
 		}
-		for _, entry := range entries {
-			if !validRetirementPreparationName(entry.Name()) {
-				continue
-			}
-			preparation := filepath.Join(parent, entry.Name())
-			prep, err := os.Stat(preparation)
-			if err != nil {
-				return err
-			}
-			if !os.SameFile(info, prep) {
-				continue
-			}
-			if _, err := os.Lstat(filepath.Join(preparation, readyRetirementFileName)); err == nil {
-				interrupted = true
-				return errors.New("sealed receipt directory sync interrupted")
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
+		resynced = true
+		return nil
+	}
+	nativeInstall := operations.installRetirement
+	installed := false
+	operations.installRetirement = func(source, destination *os.File, oldName, newName string) error {
+		if !resynced {
+			t.Fatal("attempted receipt installation before its preparation directory was synced on retry")
 		}
-		return nativeSync(directory)
+		installed = true
+		return nativeInstall(source, destination, oldName, newName)
 	}
 
 	state, err := cleanupJournaledStageWithOperations(parent, operations)
@@ -219,9 +218,9 @@ func TestRetirementRecoveryResyncsSealedProof(t *testing.T) {
 	requireAbsent(t, filepath.Join(parent, legacyRetirementReceiptName))
 	requireExistence(t, journalPath, true)
 
-	state, err = CleanupJournaledStage(parent)
-	if state != CleanupJournalCleaned || err != nil {
-		t.Fatalf("recovery after seal barrier returns = (%v, %v); want cleaned", state, err)
+	state, err = cleanupJournaledStageWithOperations(parent, operations)
+	if state != CleanupJournalCleaned || err != nil || !installed {
+		t.Fatalf("recovery after seal barrier returns = (%v, %v), installed %v; want installed and cleaned", state, err, installed)
 	}
 	entries, err := os.ReadDir(parent)
 	if err != nil || len(entries) != 0 {

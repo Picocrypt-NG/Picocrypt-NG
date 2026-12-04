@@ -104,7 +104,8 @@ mise run test                    # default Go suite
 
 hk runs checks without fixes, staging or stashing. Go vet and lint keep the
 project's module and build tags and analyze the whole module. The commit and
-push hooks run all quality checks, including for deleted files. Production-KDF,
+push hooks run all quality checks, including for deleted files. Run the default
+Go suite separately with `mise run test`. Production-KDF,
 golden, race, WASM and Android test commands remain separate.
 
 Before a GitButler CLI commit, run `mise run hk:check`, inspect `but diff`,

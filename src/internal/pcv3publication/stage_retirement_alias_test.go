@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 type retirementAliasReceiptFixture struct {
@@ -111,6 +113,52 @@ func TestRetirementRecoveryCompletesBoundPreparationAlias(t *testing.T) {
 			requireAbsent(t, filepath.Join(parent, receiptName))
 			requireAbsent(t, filepath.Join(parent, prepName))
 			requireAbsent(t, journalPath)
+			requireFileBytes(t, unrelated, contents)
+		})
+	}
+}
+
+func TestRetirementRecoveryAfterLinkingReadyReceipt(t *testing.T) {
+	for _, version := range []string{"legacy v1", "private v2"} {
+		t.Run(version, func(t *testing.T) {
+			parent := t.TempDir()
+			unrelated := filepath.Join(parent, "preserve")
+			contents := []byte("unrelated file")
+			if err := os.WriteFile(unrelated, contents, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			stage, journal, _ := retirementPreparationFixture(t, parent, version == "legacy v1")
+			var terminal string
+			operations := nativeJournalCleanupOperations()
+			operations.installRetirement = func(source, destination *os.File, oldName, newName string) error {
+				if oldName != "ready-receipt" {
+					t.Fatalf("installing %q; want sealed ready-receipt", oldName)
+				}
+				if err := unix.Linkat(int(source.Fd()), oldName, int(destination.Fd()), newName, 0); err != nil {
+					t.Fatal(err)
+				}
+				terminal = filepath.Join(parent, newName)
+				return errors.New("receipt installation interrupted after linking")
+			}
+			state, err := cleanupJournaledStageWithOperations(parent, operations)
+			if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+				t.Fatalf("interrupted installation = (%v, %v); want incomplete", state, err)
+			}
+			var receipt unix.Stat_t
+			if err := unix.Lstat(terminal, &receipt); err != nil || receipt.Nlink != 2 {
+				t.Fatalf("terminal receipt has %d links, error %v; want two links", receipt.Nlink, err)
+			}
+			requireAbsent(t, stage)
+			requireExistence(t, journal, true)
+
+			state, err = CleanupJournaledStage(parent)
+			if state != CleanupJournalCleaned || err != nil {
+				t.Fatalf("recovery after linking = (%v, %v); want cleaned", state, err)
+			}
+			entries, err := os.ReadDir(parent)
+			if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(unrelated) {
+				t.Fatalf("recovery left entries %v, error %v; want only the unrelated file", entries, err)
+			}
 			requireFileBytes(t, unrelated, contents)
 		})
 	}
