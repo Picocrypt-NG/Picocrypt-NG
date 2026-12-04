@@ -64,15 +64,9 @@ func autoUnzipSharedSameLevel(ctx *OperationContext, req *DecryptRequest) (retEr
 	if err := pcv3operation.AdmitZIPWorkingMemory(ctx.Ctx, budget); err != nil {
 		return err
 	}
-	archive, err := ctx.stagedOutputFile()
-	if err != nil {
-		return err
-	}
 	ctx.SetStatus("Unzipping...")
-	unpackErr, warning := fileops.UnpackWithWorkspaceWarning(fileops.UnpackOptions{
-		Budget: budget, ZipPath: req.OutputFile, ZipFile: archive,
-		ExtractDir: path, ExtractRoot: parent, ExpectedExtractRoot: info,
-		SameLevel: true, ReservedRootName: name,
+	unpackErr, warning := stage.UnpackSameLevel(fileops.UnpackOptions{
+		Budget:   budget,
 		Progress: ctx.UpdateProgress, Status: ctx.SetStatus, Cancel: ctx.IsCancelled,
 	})
 	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(warning)) }()

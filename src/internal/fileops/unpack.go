@@ -22,7 +22,8 @@ import (
 
 // UnpackOptions configures archive extraction
 type UnpackOptions struct {
-	ZipPath             string // Path to .zip file
+	workspaceParent     *os.Root // Borrowed from a plaintext archive staged on the destination mount.
+	ZipPath             string   // Path to .zip file
 	ZipFile             *os.File
 	Prepared            *PreparedZIPUnpack // Optional pre-publication metadata/workspace owner
 	ExtractDir          string             // Directory to extract to (empty = same as zip, minus .zip)
@@ -558,7 +559,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 
 	var workspace *unpackWorkspace
 	if len(stagedEntries) > 0 {
-		workspace, err = openUnpackWorkspace(extractRoot, workspaceWarning)
+		workspace, err = openUnpackWorkspace(extractRoot, opts.workspaceParent, workspaceWarning)
 		if err != nil {
 			if errors.Is(err, ErrUnpackCleanupIncomplete) {
 				*state = UnpackStatePublicationIndeterminate

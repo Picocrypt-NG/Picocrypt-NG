@@ -4,9 +4,11 @@ package fileops
 
 import (
 	"Picocrypt-NG/internal/dircustody"
+	"Picocrypt-NG/internal/dircustody/dircustodytest"
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -200,7 +202,11 @@ func TestLegacyUnpackPreservesWorkspaceWarningSeparatelyFromExtractionFailure(t 
 }
 
 func TestUnpackStagesPlaintextPrivatelyBeforePublishing(t *testing.T) {
-	base := unpackTestTempDir(t)
+	base, err := filepath.EvalSymlinks(dircustodytest.TempDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(base, "missing"))
 	archive := filepath.Join(base, "source.zip")
 	createStoredZipEntriesForUnpackStagingTest(t, archive, map[string][]byte{
 		"first.txt":  []byte("first plaintext"),
@@ -242,6 +248,68 @@ func TestUnpackStagesPlaintextPrivatelyBeforePublishing(t *testing.T) {
 	requireNoUnpackStages(t, out)
 }
 
+func TestUnpackRetriesUnavailableArchiveWorkspaceParent(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		fault    error
+		fallback bool
+	}{
+		{"permission", os.ErrPermission, true},
+		{"read-only", syscall.EROFS, true},
+		{"quota", syscall.EDQUOT, true},
+		{"uncertain workspace", errors.Join(dircustody.ErrPrivateDirectoryUnverified, os.ErrPermission), false},
+		{"I/O failure", syscall.EIO, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			base := dircustodytest.TempDir(t)
+			archive := filepath.Join(base, "input.zip")
+			data := []byte("complete entry")
+			createStoredZipForUnpackStagingTest(t, archive, "payload", data)
+			out := filepath.Join(base, "shared")
+			if err := os.Mkdir(out, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(out, 0o770); err != nil {
+				t.Fatal(err)
+			}
+			preferred, err := os.OpenRoot(base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer preferred.Close()
+			temp := dircustodytest.TempDir(t)
+			t.Setenv("TMPDIR", temp)
+			create := unpackCreatePrivateDirectory
+			t.Cleanup(func() { unpackCreatePrivateDirectory = create })
+			attempted, fellBack := false, false
+			unpackCreatePrivateDirectory = func(root *os.Root, parent *os.File, name string) (*os.Root, *os.File, os.FileInfo, error) {
+				if root == preferred {
+					attempted = true
+					return nil, nil, nil, test.fault
+				}
+				fellBack = true
+				return create(root, parent, name)
+			}
+			err = Unpack(UnpackOptions{ZipPath: archive, ExtractDir: out, SameLevel: true, workspaceParent: preferred})
+			if !attempted || fellBack != test.fallback {
+				t.Fatalf("preferred attempted = %t, temporary fallback = %t; want true, %t", attempted, fellBack, test.fallback)
+			}
+			if test.fallback {
+				if err != nil {
+					t.Fatal(err)
+				}
+				requireUnpackFileBytes(t, filepath.Join(out, "payload"), data)
+			} else {
+				if !errors.Is(err, test.fault) {
+					t.Fatalf("error = %v; want %v", err, test.fault)
+				}
+				requireEmptyExtractionDir(t, out)
+			}
+			requireEmptyExtractionDir(t, temp)
+		})
+	}
+}
+
 func TestUnpackChecksFallbackWorkspaceCapacityBeforeWriting(t *testing.T) {
 	base := unpackTestTempDir(t)
 	archive := filepath.Join(base, "source.zip")
@@ -273,6 +341,27 @@ func TestUnpackChecksFallbackWorkspaceCapacityBeforeWriting(t *testing.T) {
 	}
 	requireEmptyExtractionDir(t, out)
 	requireEmptyExtractionDir(t, temp)
+
+	t.Run("bound archive workspace", func(t *testing.T) {
+		preferred, err := os.OpenRoot(base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer preferred.Close()
+		opts := options
+		opts.workspaceParent = preferred
+		opts.AvailableSpace = func(path string) (int64, error) {
+			if path != out && filepath.Dir(path) == base {
+				return 0, nil
+			}
+			return 1024, nil // Both the output and the system temporary mount have room.
+		}
+		result := UnpackWithResult(opts)
+		if result.State() != UnpackStateNotPublished || errors.Unwrap(result) == nil {
+			t.Fatalf("bound workspace capacity refusal = %v, %v", result.State(), errors.Unwrap(result))
+		}
+		requireEmptyExtractionDir(t, out)
+	})
 
 	syncStage := unpackStageSyncFn
 	t.Cleanup(func() { unpackStageSyncFn = syncStage })

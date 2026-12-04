@@ -9,17 +9,19 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 )
 
 type unpackWorkspace struct {
-	root            *os.Root
-	directory       *os.File
-	parent          *os.Root
-	parentDirectory *os.File
-	name            string
-	identity        os.FileInfo
-	fallback        bool
-	warning         error
+	root             *os.Root
+	directory        *os.File
+	parent           *os.Root
+	parentDirectory  *os.File
+	name             string
+	identity         os.FileInfo
+	separateCapacity bool
+	ownsParent       bool
+	warning          error
 }
 
 var (
@@ -27,7 +29,7 @@ var (
 	unpackSyncWorkspaceParent    = SyncDirectory
 )
 
-func openUnpackWorkspace(destination *os.Root, warning *error) (*unpackWorkspace, error) {
+func openUnpackWorkspace(destination, preferred *os.Root, warning *error) (*unpackWorkspace, error) {
 	if runtime.GOOS == "windows" {
 		return &unpackWorkspace{root: destination}, nil
 	}
@@ -35,20 +37,30 @@ func openUnpackWorkspace(destination *os.Root, warning *error) (*unpackWorkspace
 		return nil, fmt.Errorf("private workspace for ZIP extraction: %w", errors.ErrUnsupported)
 	}
 
-	parent, err := openUnpackWorkspaceParent(destination)
-	if err != nil {
-		return nil, err
-	}
-	if parent != nil {
-		workspace, err := createUnpackWorkspace(destination, parent, false)
+	for _, root := range []*os.Root{destination, preferred} {
+		if root == nil {
+			continue
+		}
+		parent, err := openUnpackWorkspaceParent(root)
+		if err != nil {
+			if root == preferred && unavailableUnpackParent(err) {
+				continue
+			}
+			return nil, err
+		}
+		if parent == nil {
+			continue
+		}
+		workspace, err := createUnpackWorkspace(root, parent, root != destination)
 		if err == nil {
 			return workspace, nil
 		}
 		var modeErr *dircustody.PrivateDirectoryModeError
-		if !errors.As(err, &modeErr) {
+		if errors.As(err, &modeErr) {
+			*warning = errors.Join(*warning, retireRejectedUnpackWorkspace(root, parent, modeErr.Info))
+		} else if root != preferred || !unavailableUnpackParent(err) {
 			return nil, errors.Join(err, parent.Close())
 		}
-		*warning = retireRejectedUnpackWorkspace(destination, parent, modeErr.Info)
 		if closeErr := parent.Close(); closeErr != nil {
 			return nil, errors.Join(err, closeErr)
 		}
@@ -58,7 +70,7 @@ func openUnpackWorkspace(destination *os.Root, warning *error) (*unpackWorkspace
 	if err != nil {
 		return nil, fmt.Errorf("open temporary parent for ZIP extraction: %w", err)
 	}
-	parent, err = openUnpackWorkspaceParent(temp)
+	parent, err := openUnpackWorkspaceParent(temp)
 	if err != nil {
 		return nil, errors.Join(err, temp.Close())
 	}
@@ -73,7 +85,16 @@ func openUnpackWorkspace(destination *os.Root, warning *error) (*unpackWorkspace
 		}
 		return nil, errors.Join(err, parent.Close(), temp.Close())
 	}
+	workspace.ownsParent = true
 	return workspace, nil
+}
+
+// A pre-creation refusal in an optional parent can fall back to TMPDIR.
+// Once mkdir succeeds, verification errors carry ErrPrivateDirectoryUnverified.
+func unavailableUnpackParent(err error) bool {
+	return !errors.Is(err, dircustody.ErrPrivateDirectoryUnverified) &&
+		(errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EROFS) ||
+			errors.Is(err, syscall.EDQUOT) || errors.Is(err, syscall.ENOSPC))
 }
 
 // A nil directory with no error means the parent is not suitable for staging.
@@ -95,7 +116,7 @@ func openUnpackWorkspaceParent(root *os.Root) (*os.File, error) {
 	return parent, nil
 }
 
-func createUnpackWorkspace(parent *os.Root, parentDirectory *os.File, fallback bool) (*unpackWorkspace, error) {
+func createUnpackWorkspace(parent *os.Root, parentDirectory *os.File, separateCapacity bool) (*unpackWorkspace, error) {
 	name := ".picocrypt-unpack-work-" + rand.Text()
 	root, directory, identity, err := unpackCreatePrivateDirectory(parent, parentDirectory, name)
 	if err != nil {
@@ -106,13 +127,13 @@ func createUnpackWorkspace(parent *os.Root, parentDirectory *os.File, fallback b
 		return nil, fmt.Errorf("create private ZIP workspace: %w", err)
 	}
 	return &unpackWorkspace{
-		root:            root,
-		directory:       directory,
-		parent:          parent,
-		parentDirectory: parentDirectory,
-		name:            name,
-		identity:        identity,
-		fallback:        fallback,
+		root:             root,
+		directory:        directory,
+		parent:           parent,
+		parentDirectory:  parentDirectory,
+		name:             name,
+		identity:         identity,
+		separateCapacity: separateCapacity,
 	}, nil
 }
 
@@ -151,7 +172,7 @@ func (workspace *unpackWorkspace) prepare(totalSize int64, probe func(string) (i
 	if workspace.identity == nil {
 		return nil
 	}
-	if workspace.fallback {
+	if workspace.separateCapacity {
 		var capacity int64
 		var err error
 		if probe != nil {
@@ -232,7 +253,7 @@ func (workspace *unpackWorkspace) close() (bool, error) {
 		retireErr = nil
 	}
 	closeErr := errors.Join(workspace.directory.Close(), workspace.root.Close(), workspace.parentDirectory.Close())
-	if workspace.fallback {
+	if workspace.ownsParent {
 		closeErr = errors.Join(closeErr, workspace.parent.Close())
 	}
 	if closeErr != nil {

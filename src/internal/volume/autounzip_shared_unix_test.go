@@ -13,7 +13,6 @@ import (
 
 func TestLegacyAutoUnzipInSharedOutputDirectory(t *testing.T) {
 	base := dircustodytest.TempDir(t)
-	t.Setenv("TMPDIR", base)
 	archive := filepath.Join(base, "fixture.zip")
 	payload := []byte("verified payload")
 	createStoredZipEntryForVolumeTest(t, archive, "payload.txt", payload)
@@ -30,6 +29,7 @@ func TestLegacyAutoUnzipInSharedOutputDirectory(t *testing.T) {
 	}{
 		{name: "distinct archive", output: "archive.zip"},
 		{name: "same level", output: "archive.zip", same: true},
+		{name: "same level without system temp", output: "archive.zip", same: true},
 		{name: "existing distinct archive", output: "archive.zip", occupied: true},
 		{name: "existing same level archive", output: "archive.zip", same: true, occupied: true},
 		{name: "reserved archive name", output: "payload.txt", same: true},
@@ -38,6 +38,9 @@ func TestLegacyAutoUnzipInSharedOutputDirectory(t *testing.T) {
 		{name: "recover malformed same level archive", output: "archive.zip", same: true, malformed: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.name == "same level without system temp" {
+				t.Setenv("TMPDIR", filepath.Join(base, "missing-temp-directory"))
+			}
 			volume, encryptedBytes := input, ciphertext
 			if test.malformed {
 				volume, encryptedBytes = malformedInput, malformedCiphertext

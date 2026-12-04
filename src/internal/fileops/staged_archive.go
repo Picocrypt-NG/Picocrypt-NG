@@ -14,6 +14,23 @@ func (s *StagedFile) UsesPrivateWorkspace() bool {
 	return s != nil && s.workspace != nil
 }
 
+// UnpackSameLevel extracts a private staged archive beside its selected target.
+// The stage retains ownership of its archive and directory handles.
+func (s *StagedFile) UnpackSameLevel(opts UnpackOptions) (err, warning error) {
+	if !s.UsesPrivateWorkspace() || !s.plaintext || s.file == nil {
+		return os.ErrInvalid, nil
+	}
+	if err := s.workspace.verify(); err != nil {
+		return err, nil
+	}
+	opts.ZipPath, opts.ZipFile = s.targetPath, s.file
+	opts.ExtractDir, opts.ExtractRoot = filepath.Dir(s.targetPath), s.root
+	opts.ExpectedExtractRoot = s.rootInfo
+	opts.SameLevel, opts.ReservedRootName = true, s.targetName
+	opts.workspaceParent = s.workspace.parent
+	return UnpackWithWorkspaceWarning(opts)
+}
+
 // RetainArchiveNoReplace links a complete private archive into the caller's
 // pinned directory. The caller still owns the original stage through Cleanup.
 func (s *StagedFile) RetainArchiveNoReplace(root *os.Root, name string) (retErr error) {
