@@ -208,6 +208,12 @@
     <string name="pcv3_password_not_allowed">Esborreu la contrasenya o trieu la política de credencials combinada.</string>
     <string name="pcv3_create">Crea PCV3</string>
     <string name="pcv3_start_decrypt">Desxifra PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">Desxifra amb contrasenya</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Desxifra amb fitxers clau</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Desxifra amb contrasenya i fitxers clau</string>
+    <string name="pcv3_add_keyfile">Afegeix un fitxer clau</string>
+    <string name="pcv3_keyfile_shortcut_count">%1$d de %2$d fitxers clau seleccionats (capçalera sense verificar)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Afegeix els fitxers clau en el mateix ordre que en xifrar.</string>
     <string name="pcv3_start_recovery">Inicia la recuperació</string>
     <string name="pcv3_start_force_recovery">Inicia la recuperació forçada</string>
     <string name="pcv3_cancel_decryption">Cancel·la el desxifratge</string>

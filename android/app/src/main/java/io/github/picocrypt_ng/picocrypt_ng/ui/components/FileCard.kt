@@ -42,6 +42,7 @@ import io.github.picocrypt_ng.picocrypt_ng.GoBridge
 import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
 import io.github.picocrypt_ng.picocrypt_ng.OperationManager
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3AndroidPolicyState
+import io.github.picocrypt_ng.picocrypt_ng.Pcv3NormalFactorHint
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3FormatIntent
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3Route
 import io.github.picocrypt_ng.picocrypt_ng.R
@@ -163,11 +164,15 @@ fun ChooseFile(
 
             when (route) {
                 Pcv3Route.NORMAL -> {
+                    val normalFactorHint = if (pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED) {
+                        withContext(Dispatchers.IO) { GoBridge.pcv3NormalFactorHint(copiedPath) }
+                    } else null
                     val cleanup = routeNormalPcv3Selection(
                         viewModel = viewModel,
                         selectedFilename = displayName,
                         copiedPath = copiedPath,
                         policyState = pcv3AndroidPolicyState,
+                        normalFactorHint = normalFactorHint,
                     )
                     val cleanupComplete = deleteOwnedCopies(context, cleanup)
                     if (pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED ||
@@ -409,9 +414,10 @@ internal fun routeNormalPcv3Selection(
     selectedFilename: String,
     copiedPath: String,
     policyState: Pcv3AndroidPolicyState,
+    normalFactorHint: Pcv3NormalFactorHint? = null,
 ): List<String> = when (policyState) {
     Pcv3AndroidPolicyState.CONFIGURED ->
-        listOfNotNull(viewModel.claimPcv3Normal(selectedFilename, copiedPath))
+        listOfNotNull(viewModel.claimPcv3Normal(selectedFilename, copiedPath, normalFactorHint))
     Pcv3AndroidPolicyState.UNCONFIGURED -> viewModel.retainRefusedPcv3(
         selectedFilename = selectedFilename,
         ownedCopyPath = copiedPath,

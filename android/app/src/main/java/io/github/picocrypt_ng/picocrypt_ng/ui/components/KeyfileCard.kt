@@ -3,6 +3,7 @@ package io.github.picocrypt_ng.picocrypt_ng.ui.components
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +57,11 @@ internal suspend fun <T> withKeyfileMutation(block: suspend () -> T): T {
 
 
 @Composable
-fun AddKeyfile(viewModel: MainViewModel) {
+fun AddKeyfile(
+    viewModel: MainViewModel,
+    @StringRes label: Int = R.string.add,
+    enabled: Boolean = true,
+) {
     val context = LocalContext.current
     val importScope = rememberCoroutineScope()
     val unknownErrorMsg = stringResource(R.string.error_unknown)
@@ -105,12 +110,12 @@ fun AddKeyfile(viewModel: MainViewModel) {
             }
         },
         modifier = Modifier.fillMaxWidth(),
-        enabled = pickerSelection == null && !formData.keyfileMutationPending && !formData.legacyStartPending,
+        enabled = enabled && pickerSelection == null && !formData.keyfileMutationPending && !formData.legacyStartPending,
     ) {
         if (formData.keyfileMutationPending) {
             Text(stringResource(R.string.copying))
         } else {
-            Text(stringResource(R.string.add))
+            Text(stringResource(label))
         }
     }
 }
@@ -181,15 +186,15 @@ fun RequireOrder(viewModel: MainViewModel) {
 
 
 @Composable
-fun KeyfileNames(viewModel: MainViewModel) {
+fun KeyfileNames(viewModel: MainViewModel, numbered: Boolean = false) {
     val formData by viewModel.formState.collectAsState()
     // Display the user-chosen display names
-    val displayNames = formData.keyfileFilenames.map { keyfileInfo ->
-        keyfileInfo.displayName
+    val displayNames = formData.keyfileFilenames.mapIndexed { index, keyfileInfo ->
+        if (numbered) "${index + 1}. ${keyfileInfo.displayName}" else keyfileInfo.displayName
     }
     Text(
         text = displayNames.joinToString(separator = "\n"),
-        minLines = 3,
+        minLines = if (numbered) 1 else 3,
     )
 }
 

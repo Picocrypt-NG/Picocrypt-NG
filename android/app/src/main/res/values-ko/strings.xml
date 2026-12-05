@@ -208,6 +208,12 @@
     <string name="pcv3_password_not_allowed">비밀번호를 지우거나 비밀번호와 키 파일 정책을 선택하세요.</string>
     <string name="pcv3_create">PCV3 생성</string>
     <string name="pcv3_start_decrypt">PCV3 복호화</string>
+    <string name="pcv3_start_decrypt_with_password">비밀번호로 복호화</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">키 파일로 복호화</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">비밀번호와 키 파일로 복호화</string>
+    <string name="pcv3_add_keyfile">키 파일 추가</string>
+    <string name="pcv3_keyfile_shortcut_count">키 파일 %1$d개 선택, 필요 %2$d개 (검증되지 않은 헤더)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">암호화할 때와 같은 순서로 키 파일을 추가하세요.</string>
     <string name="pcv3_start_recovery">복구 시작</string>
     <string name="pcv3_start_force_recovery">강제 복구 시작</string>
     <string name="pcv3_cancel_decryption">복호화 취소</string>

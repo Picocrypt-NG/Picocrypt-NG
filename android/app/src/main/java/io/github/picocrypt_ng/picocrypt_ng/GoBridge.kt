@@ -808,6 +808,15 @@ object GoBridge {
         "invalid" -> Pcv3Route.INVALID
         else -> error("unknown PCV3 route")
     }
+
+    internal fun pcv3NormalFactorHint(filePath: String): Pcv3NormalFactorHint? {
+        val hint = Mobile.readPCV3NormalFactorHint(filePath) ?: return null
+        val count = hint.keyfileCount()
+        val requiresPassword = hint.requiresPassword()
+        val ordered = hint.keyfilesOrdered()
+        if (count !in 0L..PCV3_MAX_KEYFILES.toLong() || (count == 0L && (!requiresPassword || ordered))) return null
+        return Pcv3NormalFactorHint(requiresPassword, count.toInt(), ordered)
+    }
     
     /**
      * Starts an encryption operation in the background.
