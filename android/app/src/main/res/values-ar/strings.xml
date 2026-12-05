@@ -228,6 +228,12 @@
     <string name="pcv3_password_not_allowed">امسح كلمة المرور أو اختر استخدام كلمة المرور مع ملفات المفاتيح.</string>
     <string name="pcv3_create">إنشاء PCV3</string>
     <string name="pcv3_start_decrypt">فك تشفير PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">فك التشفير بكلمة المرور</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">فك التشفير بملفات المفاتيح</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">فك التشفير بكلمة المرور وملفات المفاتيح</string>
+    <string name="pcv3_add_keyfile">إضافة ملف مفتاح</string>
+    <string name="pcv3_keyfile_shortcut_count">تم اختيار %1$d من أصل %2$d من ملفات المفاتيح (ترويسة غير متحقق منها)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">أضف ملفات المفاتيح بالترتيب نفسه الذي استُخدم عند التشفير.</string>
     <string name="pcv3_start_recovery">بدء الاسترداد</string>
     <string name="pcv3_start_force_recovery">بدء الاسترداد القسري</string>
     <string name="pcv3_cancel_decryption">إلغاء فك التشفير</string>

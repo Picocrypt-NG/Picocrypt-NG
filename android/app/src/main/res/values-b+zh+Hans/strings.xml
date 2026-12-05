@@ -194,6 +194,12 @@
     <string name="pcv3_password_not_allowed">请移除密码或选择组合凭据策略。</string>
     <string name="pcv3_create">创建 PCV3</string>
     <string name="pcv3_start_decrypt">解密 PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">使用密码解密</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">使用密钥文件解密</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">使用密码和密钥文件解密</string>
+    <string name="pcv3_add_keyfile">添加密钥文件</string>
+    <string name="pcv3_keyfile_shortcut_count">已选择 %1$d / %2$d 个密钥文件（文件头未经验证）</string>
+    <string name="pcv3_keyfile_shortcut_ordered">请按加密时的顺序添加密钥文件。</string>
     <string name="pcv3_start_recovery">开始恢复</string>
     <string name="pcv3_start_force_recovery">开始强制恢复</string>
     <string name="pcv3_cancel_decryption">取消解密</string>

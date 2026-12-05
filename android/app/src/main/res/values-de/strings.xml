@@ -198,6 +198,12 @@
     <string name="pcv3_password_not_allowed">Entfernen Sie das Passwort oder wählen Sie die kombinierte Faktorrichtlinie.</string>
     <string name="pcv3_create">PCV3 erstellen</string>
     <string name="pcv3_start_decrypt">PCV3 entschlüsseln</string>
+    <string name="pcv3_start_decrypt_with_password">Mit Passwort entschlüsseln</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Mit Schlüsseldateien entschlüsseln</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Mit Passwort und Schlüsseldateien entschlüsseln</string>
+    <string name="pcv3_add_keyfile">Schlüsseldatei hinzufügen</string>
+    <string name="pcv3_keyfile_shortcut_count">%1$d von %2$d Schlüsseldateien ausgewählt (ungeprüfter Header)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Füge die Schlüsseldateien in derselben Reihenfolge wie beim Verschlüsseln hinzu.</string>
     <string name="pcv3_start_recovery">Wiederherstellung starten</string>
     <string name="pcv3_start_force_recovery">Erzwungene Wiederherstellung starten</string>
     <string name="pcv3_cancel_decryption">Entschlüsselung abbrechen</string>

@@ -33,6 +33,26 @@ enum class Pcv3KeyfileOrderIntent { SELECTED, ANY }
 
 enum class Pcv3D1SuiteHintIntent { STANDARD, PARANOID }
 
+class Pcv3NormalFactorHint internal constructor(
+    val requiresPassword: Boolean,
+    val keyfileCount: Int,
+    val keyfilesOrdered: Boolean,
+) {
+    val policy: Pcv3FactorPolicyIntent
+        get() = when {
+            keyfileCount == 0 -> Pcv3FactorPolicyIntent.PASSWORD_ONLY
+            requiresPassword -> Pcv3FactorPolicyIntent.PASSWORD_AND_KEYFILES
+            else -> Pcv3FactorPolicyIntent.KEYFILES_ONLY
+        }
+
+    val keyfileOrder: Pcv3KeyfileOrderIntent?
+        get() = when {
+            keyfileCount == 0 -> null
+            keyfilesOrdered -> Pcv3KeyfileOrderIntent.SELECTED
+            else -> Pcv3KeyfileOrderIntent.ANY
+        }
+}
+
 /** Operation-local, authority-free intent. Null fields are explicit incomplete state. */
 data class Pcv3OperationIntent(
     val format: Pcv3FormatIntent,
@@ -40,6 +60,7 @@ data class Pcv3OperationIntent(
     val factorPolicy: Pcv3FactorPolicyIntent? = null,
     val keyfileOrder: Pcv3KeyfileOrderIntent? = null,
     val d1SuiteHint: Pcv3D1SuiteHintIntent? = null,
+    internal val normalFactorHint: Pcv3NormalFactorHint? = null,
 ) {
     val allowsD1SuiteHint: Boolean
         get() = format == Pcv3FormatIntent.D1 &&
@@ -170,6 +191,27 @@ data class FormData(
             )
     val isPcv3Selection: Boolean
         get() = pcv3Intent != null
+
+    internal val pcv3ShortcutHint: Pcv3NormalFactorHint?
+        get() {
+            val intent = pcv3Intent ?: return null
+            if (intent.format != Pcv3FormatIntent.NORMAL || pcvUnavailable || intent.factorPolicy != null ||
+                intent.keyfileOrder != null ||
+                (intent.action != null && intent.action != Pcv3ActionIntent.DECRYPT)
+            ) return null
+            return intent.normalFactorHint
+        }
+
+    internal fun withPcv3ShortcutIntent(): FormData? {
+        val intent = pcv3Intent ?: return null
+        val hint = pcv3ShortcutHint ?: return null
+        if (keyfileFilenames.size != hint.keyfileCount) return null
+        return copy(pcv3Intent = intent.copy(
+            action = Pcv3ActionIntent.DECRYPT,
+            factorPolicy = hint.policy,
+            keyfileOrder = hint.keyfileOrder,
+        ))
+    }
     /** All native creation uses PCV3; existing legacy volumes remain readable. */
     val isPcv3Creation: Boolean
         get() = isEncrypt

@@ -437,6 +437,109 @@ class MainViewModelTest {
     }
 
     @Test
+    fun passwordShortcutRequiresAnExplicitStartForTheSelectedVolume() {
+        val source = "/private/normal.pcv"
+        val target = "/private/output"
+        viewModel.claimPcv3Normal("normal.pcv", source, normalFactorHint = Pcv3NormalFactorHint(true, 0, false))
+        val selection = viewModel.formState.value.selectionGeneration
+
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        viewModel.updatePasswords(password = "test password".toCharArray())
+        val ownedPassword = viewModel.formState.value.passwordInput
+        assertNull(viewModel.formState.value.pcv3Intent?.factorPolicy)
+        assertNull(viewModel.takePcv3Operation(target))
+
+        val transfer = requireNotNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        val request = transfer.request as Pcv3Request
+        assertEquals("read-normal", request.mode)
+        assertEquals("password", request.factorPolicy)
+        assertEquals("none", request.keyfileOrder)
+        assertEquals(source, request.source)
+        assertTrue(request.keyfiles.isEmpty())
+        assertSame(ownedPassword, transfer.password)
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        transfer.password.fill('\u0000')
+    }
+
+    @Test
+    fun keyfileShortcutRequiresTheExactFactorsAndPreservesOrderedSelection() {
+        val source = "/private/normal.pcv"
+        val target = "/private/output"
+        val first = KeyfileInfo("/private/z.key", "z.key")
+        val second = KeyfileInfo("/private/a.key", "a.key")
+        val extra = KeyfileInfo("/private/extra.key", "extra.key")
+        val hint = Pcv3NormalFactorHint(requiresPassword = false, keyfileCount = 2, keyfilesOrdered = true)
+        viewModel.claimPcv3Normal("normal.pcv", source, normalFactorHint = hint)
+        val selection = viewModel.formState.value.selectionGeneration
+
+        viewModel.updateFormData(viewModel.formState.value.copy(keyfileFilenames = listOf(first)))
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        viewModel.updateFormData(viewModel.formState.value.copy(keyfileFilenames = listOf(first, second, extra)))
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        viewModel.updateFormData(viewModel.formState.value.copy(keyfileFilenames = listOf(first, second)))
+        assertNull(viewModel.formState.value.pcv3Intent?.factorPolicy)
+        assertNull(viewModel.takePcv3Operation(target))
+
+        val pending = requireNotNull(viewModel.beginKeyfileMutation(selection))
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        viewModel.finishKeyfileMutation(selection, pending)
+        val transfer = requireNotNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        val request = transfer.request as Pcv3Request
+        assertEquals("read-normal", request.mode)
+        assertEquals("keyfiles", request.factorPolicy)
+        assertEquals("ordered", request.keyfileOrder)
+        assertEquals(listOf(first.internalPath, second.internalPath), request.keyfiles)
+        assertTrue(transfer.password.isEmpty())
+    }
+
+    @Test
+    fun combinedShortcutRequiresPasswordAndKeyfiles() {
+        val target = "/private/output"
+        val hint = Pcv3NormalFactorHint(requiresPassword = true, keyfileCount = 1, keyfilesOrdered = false)
+        viewModel.claimPcv3Normal("normal.pcv", "/private/input.pcv", normalFactorHint = hint)
+        val selection = viewModel.formState.value.selectionGeneration
+        viewModel.updateFormData(viewModel.formState.value.copy(
+            keyfileFilenames = listOf(KeyfileInfo("/private/key", "key")),
+        ))
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        viewModel.updatePasswords(password = "test password".toCharArray())
+
+        val transfer = requireNotNull(viewModel.takePcv3Operation(target, shortcutSelection = selection))
+        try {
+            val request = transfer.request as Pcv3Request
+            assertEquals("password-and-keyfiles", request.factorPolicy)
+            assertEquals("unordered", request.keyfileOrder)
+            assertEquals(listOf("/private/key"), request.keyfiles)
+            assertArrayEquals("test password".toCharArray(), transfer.password)
+        } finally {
+            transfer.password.fill('\u0000')
+        }
+    }
+
+    @Test
+    fun stalePasswordShortcutCannotOpenAReplacementOrOverrideRecovery() {
+        val target = "/private/output"
+        val source = "/private/same-slot.pcv"
+        viewModel.claimPcv3Normal("first.pcv", source, normalFactorHint = Pcv3NormalFactorHint(true, 0, false))
+        val previous = viewModel.formState.value.selectionGeneration
+        viewModel.claimPcv3Normal("replacement.pcv", source, normalFactorHint = Pcv3NormalFactorHint(true, 0, false))
+        val current = viewModel.formState.value.selectionGeneration
+        val stalePassword = "previous password".toCharArray()
+        viewModel.updatePasswords(password = stalePassword, pcv3Selection = previous)
+        assertTrue(stalePassword.all { it == '\u0000' })
+        assertFalse(viewModel.formState.value.hasPassword)
+        viewModel.updatePasswords(password = "test password".toCharArray())
+
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = previous))
+        viewModel.setPcv3Action(Pcv3ActionIntent.RECOVERY)
+        assertNull(viewModel.takePcv3Operation(target, shortcutSelection = current))
+        viewModel.setPcv3FactorPolicy(Pcv3FactorPolicyIntent.PASSWORD_ONLY)
+        val transfer = requireNotNull(viewModel.takePcv3Operation(target))
+        assertEquals("recover-normal", (transfer.request as Pcv3Request).mode)
+        transfer.password.fill('\u0000')
+    }
+
+    @Test
     fun `replacement releases each app owned legacy and PCV3 source once and zeros credentials`() {
         val legacySource = "/app-private/input_file.txt"
         val pcv3Source = "/app-private/input_file.pcv"

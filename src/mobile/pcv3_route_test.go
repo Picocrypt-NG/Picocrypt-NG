@@ -116,6 +116,43 @@ func TestMobilePCV3RouteDiscriminatorSeparatesNormalFromRefusedClaims(t *testing
 	}
 }
 
+func TestMobilePCV3FactorHintUsesNormalHeaderClaims(t *testing.T) {
+	fixtures := filepath.Join("..", "internal", "pcv3operation", "internal", "pcv3", "testdata", "normal", "volumes")
+	for _, test := range []struct {
+		name     string
+		count    int
+		password bool
+		ordered  bool
+	}{
+		{"normal-standard-password-only-small.pcv", 0, true, false},
+		{"normal-standard-keyfiles-only-small.pcv", 2, false, true},
+		{"normal-standard-combined-unordered-rs-small.pcv", 2, true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			hint := ReadPCV3NormalFactorHint(filepath.Join(fixtures, test.name))
+			if hint == nil {
+				t.Fatal("expected a factor hint from the Normal header")
+			}
+			if hint.KeyfileCount() != test.count || hint.RequiresPassword() != test.password ||
+				hint.KeyfilesOrdered() != test.ordered {
+				t.Fatal("factor hint disagrees with the fixture's credential requirements")
+			}
+		})
+	}
+
+	incomplete := writeMobilePCV3Input(t, "incomplete.pcv", []byte{'P', 'C', 'V', 0})
+	if ReadPCV3NormalFactorHint(incomplete) != nil {
+		t.Fatal("incomplete header exposed a credential hint")
+	}
+	d1 := filepath.Join(fixtures, "..", "..", "d1", "independent", "d1.pcv")
+	if _, err := os.Stat(d1); err != nil {
+		t.Fatal(err)
+	}
+	if ReadPCV3NormalFactorHint(d1) != nil {
+		t.Fatal("D1 exposed a Normal credential hint")
+	}
+}
+
 func TestMobilePCV3AndroidPolicyStateIsClosed(t *testing.T) {
 	if got := PCV3AndroidPolicyState(); got != "unconfigured" {
 		t.Fatalf("PCV3AndroidPolicyState() = %q; want exact fail-closed state %q", got, "unconfigured")

@@ -72,8 +72,13 @@ class MainViewModel(
 
     /** Retains the content-claimed normal PCV3 copy without entering a legacy route. */
     @Synchronized
-    fun claimPcv3Normal(selectedFilename: String, ownedCopyPath: String): String? =
-        retainPcv3Selection(selectedFilename, ownedCopyPath, refusedError = null)
+    fun claimPcv3Normal(
+        selectedFilename: String,
+        ownedCopyPath: String,
+        normalFactorHint: Pcv3NormalFactorHint? = null,
+    ): String? = retainPcv3Selection(
+        selectedFilename, ownedCopyPath, refusedError = null, normalFactorHint = normalFactorHint,
+    )
 
     /** Retains bounded refusal metadata and returns every owned copy for immediate cleanup. */
     @Synchronized
@@ -92,6 +97,7 @@ class MainViewModel(
         selectedFilename: String,
         ownedCopyPath: String,
         refusedError: AppError.OperationError.PCVUnavailable?,
+        normalFactorHint: Pcv3NormalFactorHint? = null,
     ): String? {
         if (ownedCopyPath.isBlank()) {
             return null
@@ -119,7 +125,10 @@ class MainViewModel(
             suggestedOutputName = "",
             decryptionInfo = null,
             pcvUnavailable = refusedError != null,
-            pcv3Intent = Pcv3OperationIntent(format = Pcv3FormatIntent.NORMAL),
+            pcv3Intent = Pcv3OperationIntent(
+                format = Pcv3FormatIntent.NORMAL,
+                normalFactorHint = normalFactorHint,
+            ),
             pcv3OwnedSource = Pcv3OwnedSource(ownedCopyPath),
             selectionGeneration = nextSelectionGeneration.incrementAndGet(),
             keyfileMutationPending = false,
@@ -215,8 +224,14 @@ class MainViewModel(
      * buffer becomes the caller's owner. A stale second take always returns null.
      */
     @Synchronized
-    fun takePcv3Operation(target: String): Pcv3OperationTransfer? {
-        val current = _formState.value
+    fun takePcv3Operation(target: String, shortcutSelection: Long? = null): Pcv3OperationTransfer? {
+        val selected = _formState.value
+        val current = if (shortcutSelection == null) {
+            selected
+        } else {
+            if (selected.selectionGeneration != shortcutSelection) return null
+            selected.withPcv3ShortcutIntent() ?: return null
+        }
         val intent = current.pcv3Intent ?: return null
         val mode = intent.goModeOrNull() ?: return null
         val factorPolicy = intent.factorPolicyCodeOrNull() ?: return null
@@ -474,8 +489,13 @@ class MainViewModel(
      * @param confirmPassword Fresh caller-owned confirmation, consumed and wiped, or null to keep current
      */
     @Synchronized
-    fun updatePasswords(password: CharArray? = null, confirmPassword: CharArray? = null) {
+    fun updatePasswords(
+        password: CharArray? = null,
+        confirmPassword: CharArray? = null,
+        pcv3Selection: Long? = null,
+    ) {
         try {
+            if (pcv3Selection != null && _formState.value.selectionGeneration != pcv3Selection) return
             if (_formState.value.isPcv3Selection && _formState.value.pcvUnavailable) return
             _formState.update { current ->
                 // Store references to old password arrays for clearing

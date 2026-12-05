@@ -198,6 +198,12 @@
     <string name="pcv3_password_not_allowed">पासवर्ड हटाएँ या संयुक्त प्रमाणीकरण कारक नीति चुनें।</string>
     <string name="pcv3_create">PCV3 बनाएँ</string>
     <string name="pcv3_start_decrypt">PCV3 डिक्रिप्ट करें</string>
+    <string name="pcv3_start_decrypt_with_password">पासवर्ड से डिक्रिप्ट करें</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">कुंजी फ़ाइलों से डिक्रिप्ट करें</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">पासवर्ड और कुंजी फ़ाइलों से डिक्रिप्ट करें</string>
+    <string name="pcv3_add_keyfile">कुंजी फ़ाइल जोड़ें</string>
+    <string name="pcv3_keyfile_shortcut_count">%2$d में से %1$d कुंजी फ़ाइलें चुनी गईं (हेडर सत्यापित नहीं है)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">कुंजी फ़ाइलें उसी क्रम में जोड़ें जिस क्रम में एन्क्रिप्शन के लिए चुनी थीं।</string>
     <string name="pcv3_start_recovery">पुनर्प्राप्ति शुरू करें</string>
     <string name="pcv3_start_force_recovery">बलपूर्वक पुनर्प्राप्ति शुरू करें</string>
     <string name="pcv3_cancel_decryption">डिक्रिप्शन रद्द करें</string>
