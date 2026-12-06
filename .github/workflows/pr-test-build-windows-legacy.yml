@@ -18,8 +18,9 @@ jobs:
     uses: ./.github/workflows/pr-impact.yml
 
   pr-test-build-windows-legacy:
+    name: Legacy Windows native tests and build
     needs: impact
-    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
+    if: ${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     runs-on: windows-2022
     timeout-minutes: 120
     env:
@@ -144,3 +145,32 @@ jobs:
         path: src/Picocrypt-NG-cli-Legacy.exe
         if-no-files-found: error
         compression-level: 9
+
+  required:
+    name: pr-test-build-windows-legacy
+    needs: [impact, pr-test-build-windows-legacy]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+    - name: Check classification and native job result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        IMPACT: ${{ needs.impact.result }}
+        SCOPE: ${{ needs.impact.outputs.scope }}
+        RESULT: ${{ needs.pr-test-build-windows-legacy.result }}
+      run: |
+        if [[ $IMPACT == cancelled ]]; then
+          echo "PR classification was cancelled"
+          exit 1
+        fi
+        expected=success
+        if [[ $EVENT == pull_request && $IMPACT == success && ( $SCOPE == docs || $SCOPE == android ) ]]; then
+          expected=skipped
+        fi
+        if [[ $RESULT != "$expected" ]]; then
+          echo "Expected $expected, got $RESULT (event=$EVENT, impact=$IMPACT, scope=$SCOPE)"
+          exit 1
+        fi

@@ -1,45 +1,91 @@
 package workflowpolicy
 
 import (
+	"os/exec"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
-// Required contexts must be emitted for every PR. Only successful, recognized
-// narrow classifications may skip work. Manual and push runs skip classification
-// and retain full verification. Superseded work with a completed classifier
-// can be cancelled normally.
+// A skipped job counts as passing on GitHub. Put the required check name on
+// the gate so a cancelled classifier cannot masquerade as an intentional skip.
 func TestRequiredPlatformAndFormalJobsOnlySkipConfirmedNarrowPRs(t *testing.T) {
-	const scopeGuard = "${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}"
-	for _, workflow := range []struct {
-		file string
-		jobs []string
-	}{
-		{"pr-test-build-macos", []string{"pr-test-build-macos"}},
-		{"pr-test-build-windows", []string{"pr-test-build-windows"}},
-		{"pr-test-build-windows-legacy", []string{"pr-test-build-windows-legacy"}},
-		{"pr-test-installer-upgrade", []string{"installer-upgrade"}},
-		{"verify-easycrypt-models", []string{"go-source-contract", "model-proofs"}},
+	const scopeGuard = "${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}"
+	for _, tc := range []struct{ file, work, gate, context string }{
+		{"pr-test-build-macos", "pr-test-build-macos", "required", "pr-test-build-macos"},
+		{"pr-test-build-windows", "pr-test-build-windows", "required", "pr-test-build-windows"},
+		{"pr-test-build-windows-legacy", "pr-test-build-windows-legacy", "required", "pr-test-build-windows-legacy"},
+		{"pr-test-installer-upgrade", "installer-upgrade", "required", "installer-upgrade"},
+		{"verify-easycrypt-models", "go-source-contract", "required-go-source", "Go source contracts"},
+		{"verify-easycrypt-models", "model-proofs", "required-models", "EasyCrypt model proofs"},
 	} {
-		t.Run(workflow.file, func(t *testing.T) {
-			doc := mustReadWorkflowDoc(t, ".github/workflows/"+workflow.file+".yml")
+		t.Run(tc.context, func(t *testing.T) {
+			doc := mustReadWorkflowDoc(t, ".github/workflows/"+tc.file+".yml")
 			if !reflect.DeepEqual(doc.On.OtherEvents["pull_request"], map[string]any{"branches": []any{"main"}}) {
-				t.Fatal("path filtering the workflow would leave a required status pending")
+				t.Fatal("filtering the workflow would leave a required status pending")
 			}
 			impact := mustJob(t, doc, "impact")
 			if impact.Uses != "./.github/workflows/pr-impact.yml" || impact.If != "${{ github.event_name == 'pull_request' }}" || impact.Needs != nil {
 				t.Fatalf("expected the shared PR-only classifier, got %+v", impact)
 			}
-			for _, id := range workflow.jobs {
-				job := mustJob(t, doc, id)
-				if job.Needs != "impact" || job.If != scopeGuard || job.ContinueOnError != nil {
-					t.Fatalf("%s must run on unknown or failed classifications and propagate errors", id)
+			work := mustJob(t, doc, tc.work)
+			if work.Needs != "impact" || work.If != scopeGuard || work.ContinueOnError != nil {
+				t.Fatal("expensive work must stop on cancellation and run on unknown impact")
+			}
+			for id, job := range doc.Jobs {
+				name := job.Name
+				if name == "" {
+					name = id
 				}
-				if workflow.file != "verify-easycrypt-models" && job.Name != "" && job.Name != id {
-					t.Fatalf("changed required check name for %s: %q", id, job.Name)
+				if id != tc.gate && name == tc.context {
+					t.Fatalf("duplicate required context on %s", id)
 				}
 			}
+			gate := mustJob(t, doc, tc.gate)
+			if gate.Name != tc.context || gate.RunsOn != "ubuntu-slim" || gate.If != "${{ always() }}" ||
+				gate.ContinueOnError != nil || !reflect.DeepEqual(gate.Needs, []any{"impact", tc.work}) || len(gate.Steps) != 1 {
+				t.Fatalf("required context must inspect both results without a native runner: %+v", gate)
+			}
+			step := gate.Steps[0]
+			wantEnv := map[string]string{"EVENT": "${{ github.event_name }}", "IMPACT": "${{ needs.impact.result }}", "SCOPE": "${{ needs.impact.outputs.scope }}", "RESULT": "${{ needs." + tc.work + ".result }}"}
+			if step.Shell != "bash" || step.If != "${{ always() }}" || step.ContinueOnError != nil || !reflect.DeepEqual(step.Env, wantEnv) {
+				t.Fatalf("gate must receive the native job and PR classification results: %+v", step)
+			}
+			if runtime.GOOS == "linux" {
+				checkPlatformGateDecisions(t, step.Run)
+			}
 		})
+	}
+}
+
+func checkPlatformGateDecisions(t *testing.T, script string) {
+	t.Helper()
+	for _, tc := range []struct {
+		event, impact, scope, result string
+		pass                         bool
+	}{
+		{"pull_request", "success", "docs", "skipped", true},
+		{"pull_request", "success", "android", "skipped", true},
+		{"pull_request", "success", "full", "success", true},
+		{"pull_request", "success", "full", "skipped", false},
+		{"pull_request", "success", "full", "failure", false},
+		{"pull_request", "success", "full", "cancelled", false},
+		{"pull_request", "failure", "docs", "skipped", false},
+		{"pull_request", "failure", "", "success", true},
+		{"pull_request", "success", "unknown", "skipped", false},
+		{"pull_request", "success", "", "success", true},
+		{"pull_request", "cancelled", "docs", "skipped", false},
+		{"pull_request", "cancelled", "", "success", false},
+		{"workflow_dispatch", "skipped", "", "success", true},
+		{"workflow_dispatch", "success", "android", "skipped", false},
+		{"push", "skipped", "", "skipped", false},
+	} {
+		cmd := exec.Command("bash", "-eu", "-o", "pipefail", "-c", script)
+		cmd.Env = []string{"EVENT=" + tc.event, "IMPACT=" + tc.impact, "SCOPE=" + tc.scope, "RESULT=" + tc.result}
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != tc.pass {
+			t.Errorf("%s/%s/%s/%s: expected pass=%t, got %v: %s", tc.event, tc.impact, tc.scope, tc.result, tc.pass, err, out)
+		}
 	}
 }
 

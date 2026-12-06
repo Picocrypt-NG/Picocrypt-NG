@@ -1,6 +1,5 @@
 """Exercise the pull request classifier against actual merge trees."""
 
-import os
 import subprocess
 import sys
 import tempfile
@@ -22,10 +21,11 @@ class PullRequestImpactTest(unittest.TestCase):
         self.put("src/base.go")
         self.base = self.commit()
 
-    def git(self, *args):
-        return subprocess.check_output(
-            ["git", "-c", "core.hooksPath=/dev/null", *args], cwd=self.root, text=True
-        ).strip()
+    def git(self, *args, data=None):
+        output = subprocess.check_output(
+            ["git", "-c", "core.hooksPath=/dev/null", *args], cwd=self.root, input=data
+        )
+        return output.decode("ascii").strip()
 
     def put(self, path, text="file"):
         p = self.root / path
@@ -37,10 +37,32 @@ class PullRequestImpactTest(unittest.TestCase):
         self.git("commit", "-qm", "test")
         return self.git("rev-parse", "HEAD")
 
-    def scope(self, *, expected_head=None, expected_base=None):
-        head = self.commit()
+    def head_with_tree_entry(self, path, mode, contents):
+        # Build the entry in Git so Windows never has to create it on disk.
+        blob = self.git("hash-object", "-w", "--stdin", data=contents)
+        entries = [
+            entry
+            for entry in self.git("ls-tree", "-z", self.base).split("\0")
+            if entry and entry.partition("\t")[2] != path
+        ]
+        entries.append(f"{mode} blob {blob}\t{path}")
+        tree = self.git(
+            "mktree", "-z", data=("\0".join(entries) + "\0").encode("ascii")
+        )
+        return self.git("commit-tree", tree, "-p", self.base, "-m", "fixture")
+
+    def scope(self, *, head=None, expected_head=None, expected_base=None):
+        if head is None:
+            head = self.commit()
         merge = self.git(
-            "commit-tree", "HEAD^{tree}", "-p", self.base, "-p", head, "-m", "merge"
+            "commit-tree",
+            f"{head}^{{tree}}",
+            "-p",
+            self.base,
+            "-p",
+            head,
+            "-m",
+            "merge",
         )
         return subprocess.check_output(
             [
@@ -89,12 +111,14 @@ class PullRequestImpactTest(unittest.TestCase):
         self.assertEqual(self.scope(), "full")
 
     def test_path_with_newline_does_not_hide_unrelated_file(self):
-        self.put("src/unexpected\nCLI.md")
-        self.assertEqual(self.scope(), "full")
+        head = self.head_with_tree_entry("README.md\nCLI.md", "100644", b"file")
+        self.assertEqual(self.scope(head=head), "full")
 
     def test_reviewed_path_replaced_by_symlink(self):
-        os.symlink("../src/base.go", self.root / "CLI.md")
-        self.assertEqual(self.scope(), "full")
+        self.put("CLI.md")
+        self.base = self.commit()
+        head = self.head_with_tree_entry("CLI.md", "120000", b"src/base.go")
+        self.assertEqual(self.scope(head=head), "full")
 
     def test_parent_mismatch(self):
         self.put("CLI.md")

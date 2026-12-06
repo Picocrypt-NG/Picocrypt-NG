@@ -44,7 +44,7 @@ func TestMacOSPRUsesOneMacRunnerForFullNativeSuiteAndPackaging(t *testing.T) {
 	const path = ".github/workflows/pr-test-build-macos.yml"
 	mustNotContain(t, mustReadRepoFile(t, path), "brew install")
 	workflow := mustReadWorkflowDoc(t, path)
-	if len(workflow.Jobs) != 3 || mustJob(t, workflow, "impact").Uses != "./.github/workflows/pr-impact.yml" {
+	if len(workflow.Jobs) != 4 || mustJob(t, workflow, "impact").Uses != "./.github/workflows/pr-impact.yml" {
 		t.Fatal("only the shared impact check may precede the single macOS runner")
 	}
 	report := mustJob(t, workflow, "report")
@@ -52,7 +52,7 @@ func TestMacOSPRUsesOneMacRunnerForFullNativeSuiteAndPackaging(t *testing.T) {
 		t.Fatal("runner-acquisition failures must be reported outside the unavailable native runner")
 	}
 	job := mustJob(t, workflow, "pr-test-build-macos")
-	if job.RunsOn != "macos-26" || job.Env["CGO_ENABLED"] != "1" {
+	if job.Name != "Native macOS tests and packaging" || job.RunsOn != "macos-26" || job.Env["CGO_ENABLED"] != "1" {
 		t.Fatal("capacity changes must preserve native macOS ARM64 CGO execution")
 	}
 	if job.Env["MACOSX_DEPLOYMENT_TARGET"] != "15.0" ||

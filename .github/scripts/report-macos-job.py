@@ -86,6 +86,18 @@ def describe(job, messages, failed_tests):
     return "The native job did not pass; no failed native test step was established."
 
 
+def native_jobs(jobs):
+    return [
+        job
+        for job in jobs
+        if job["name"] == "Native macOS tests and packaging"
+        or (
+            job["name"] == "pr-test-build-macos"
+            and any(label.startswith("macos-") for label in job.get("labels", ()))
+        )
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=int)
@@ -105,7 +117,7 @@ def main():
     page = api(
         f"{route}/actions/runs/{args.run}/attempts/{args.attempt}/jobs?per_page=100"
     )
-    jobs = [job for job in page["jobs"] if job["name"] == "pr-test-build-macos"]
+    jobs = native_jobs(page["jobs"])
     if len(jobs) != 1 or page["total_count"] > len(page["jobs"]):
         raise SystemExit("No unique native macOS job in the selected attempt")
     job = jobs[0]

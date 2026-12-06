@@ -18,14 +18,18 @@ jobs:
     uses: ./.github/workflows/pr-impact.yml
 
   pr-test-build-windows:
+    name: Windows native tests and build
     needs: impact
-    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
+    if: ${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     runs-on: windows-2025
     timeout-minutes: 120
     env:
       UPX_SHA256: d127996c76615e431be810e9c8d2910dbe3dd400600c5c0c50276fc5a17a9705
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Test PR classification on Windows
+      run: python .github/scripts/pr-impact-test.py
 
     - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -160,3 +164,32 @@ jobs:
           dist/windows/Picocrypt-NG-Setup.exe
         if-no-files-found: error
         compression-level: 9
+
+  required:
+    name: pr-test-build-windows
+    needs: [impact, pr-test-build-windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+    - name: Check classification and native job result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        IMPACT: ${{ needs.impact.result }}
+        SCOPE: ${{ needs.impact.outputs.scope }}
+        RESULT: ${{ needs.pr-test-build-windows.result }}
+      run: |
+        if [[ $IMPACT == cancelled ]]; then
+          echo "PR classification was cancelled"
+          exit 1
+        fi
+        expected=success
+        if [[ $EVENT == pull_request && $IMPACT == success && ( $SCOPE == docs || $SCOPE == android ) ]]; then
+          expected=skipped
+        fi
+        if [[ $RESULT != "$expected" ]]; then
+          echo "Expected $expected, got $RESULT (event=$EVENT, impact=$IMPACT, scope=$SCOPE)"
+          exit 1
+        fi

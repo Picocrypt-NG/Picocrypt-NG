@@ -29,8 +29,9 @@ jobs:
     uses: ./.github/workflows/pr-impact.yml
 
   installer-upgrade:
+    name: Windows installer upgrade tests
     needs: impact
-    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
+    if: ${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -209,3 +210,32 @@ jobs:
         }
 
         Write-Host "All installer upgrade scenarios passed."
+
+  required:
+    name: installer-upgrade
+    needs: [impact, installer-upgrade]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+    - name: Check classification and native job result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        IMPACT: ${{ needs.impact.result }}
+        SCOPE: ${{ needs.impact.outputs.scope }}
+        RESULT: ${{ needs.installer-upgrade.result }}
+      run: |
+        if [[ $IMPACT == cancelled ]]; then
+          echo "PR classification was cancelled"
+          exit 1
+        fi
+        expected=success
+        if [[ $EVENT == pull_request && $IMPACT == success && ( $SCOPE == docs || $SCOPE == android ) ]]; then
+          expected=skipped
+        fi
+        if [[ $RESULT != "$expected" ]]; then
+          echo "Expected $expected, got $RESULT (event=$EVENT, impact=$IMPACT, scope=$SCOPE)"
+          exit 1
+        fi

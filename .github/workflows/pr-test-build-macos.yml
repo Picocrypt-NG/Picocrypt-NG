@@ -18,8 +18,9 @@ jobs:
     uses: ./.github/workflows/pr-impact.yml
 
   pr-test-build-macos:
+    name: Native macOS tests and packaging
     needs: impact
-    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
+    if: ${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     runs-on: macos-26
     timeout-minutes: 180
     env:
@@ -128,6 +129,31 @@ jobs:
           src/Picocrypt-NG-cli-macos
         if-no-files-found: error
         compression-level: 9
+
+  required:
+    name: pr-test-build-macos
+    needs: [impact, pr-test-build-macos]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+    - name: Validate selected workload result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        IMPACT: ${{ needs.impact.result }}
+        SCOPE: ${{ needs.impact.outputs.scope }}
+        RESULT: ${{ needs.pr-test-build-macos.result }}
+      run: |
+        expected=success
+        if [[ $EVENT == pull_request && $IMPACT == success && ( $SCOPE == docs || $SCOPE == android ) ]]; then
+          expected=skipped
+        fi
+        if [[ $IMPACT == cancelled || $RESULT != "$expected" ]]; then
+          echo "Classification=$IMPACT, expected workload=$expected, actual=$RESULT"
+          exit 1
+        fi
 
   report:
     needs: pr-test-build-macos
