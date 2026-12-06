@@ -56,17 +56,39 @@ func TestWindowsJobRequestAdmission(t *testing.T) {
 	}
 }
 
-const windowsJobCaseEnv = "PICOCRYPT_TEST_WINDOWS_JOB_CASE"
+const (
+	windowsJobCaseEnv       = "PICOCRYPT_TEST_WINDOWS_JOB_CASE"
+	windowsJobHostShortfall = "insufficient measured Windows host headroom"
+)
 
 func runWindowsJobCase(t *testing.T, scenario string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWindowsJobHelper$", "-test.timeout=25s")
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.v", "-test.run=^TestWindowsJobHelper$", "-test.timeout=25s")
 	cmd.Env = append(os.Environ(), windowsJobCaseEnv+"="+scenario)
 	output, err := cmd.CombinedOutput()
+	if err == nil && bytes.Contains(output, []byte("--- SKIP: TestWindowsJobHelper ")) &&
+		bytes.Contains(output, []byte(windowsJobHostShortfall)) {
+		t.Skipf("%s: %s", scenario, output)
+	}
 	if err != nil || !bytes.Contains(output, []byte("verified Windows job: "+scenario+"\n")) {
 		t.Fatalf("%s native job scenario did not finish: %v\n%s", scenario, err, output)
+	}
+}
+
+// Sample the helper's own raw OS counters before assigning any test job. A
+// refusal by the admission path under test must never become a fixture skip.
+func requireWindowsJobHostHeadroom(t *testing.T, workspace uint64) {
+	t.Helper()
+	status, statusOK := readWindowsMemoryStatus()
+	reserve, reserveOK := readWindowsPrivateCommit()
+	if !statusOK || !reserveOK || reserve > status.totalCommit {
+		t.Fatal("cannot measure Windows job fixture host prerequisites")
+	}
+	available := min(status.availablePhysical, status.availableCommit, status.availableVirtual)
+	if available < workspace || available-workspace < reserve {
+		t.Skipf("%s: available=%d workspace=%d private=%d bytes", windowsJobHostShortfall, available, workspace, reserve)
 	}
 }
 
@@ -78,10 +100,12 @@ func TestWindowsJobHelper(t *testing.T) {
 	admitter := newAdmitter(windowsSnapshotProvider{})
 	switch scenario {
 	case "roomy":
+		requireWindowsJobHostHeadroom(t, pcv3credential.FixedKDFMemoryKiB*1024)
 		joinWindowsTestJob(t, 0, 0)
 		requireWindowsKDFDecision(t, admitter, true)
 		requireWindowsZIPDecision(t, admitter, 8<<20, true)
 	case "nested":
+		requireWindowsJobHostHeadroom(t, 8<<20)
 		joinWindowsTestJob(t, windows.JOB_OBJECT_LIMIT_JOB_MEMORY, 512<<20)
 		joinWindowsTestJob(t, 0, 0)
 		snapshot := (windowsSnapshotProvider{}).Snapshot(t.Context())
@@ -93,11 +117,15 @@ func TestWindowsJobHelper(t *testing.T) {
 		requireWindowsKDFDecision(t, admitter, false)
 		requireWindowsZIPDecision(t, admitter, 768<<20, false)
 	case "process-cap":
+		requireWindowsJobHostHeadroom(t, 8<<20)
 		joinWindowsTestJob(t, windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY, 256<<20)
 		requireWindowsZIPDecision(t, admitter, 8<<20, true)
 		requireWindowsKDFDecision(t, admitter, false)
 		requireWindowsZIPDecision(t, admitter, 256<<20, false)
 	case "sibling-charge":
+		// The ancestor's 512 MiB limit, rather than global pressure, should
+		// reject a 256 MiB request once its sibling has committed 256 MiB.
+		requireWindowsJobHostHeadroom(t, 512<<20)
 		testWindowsSiblingCharge(t, admitter)
 	case "hold-commit":
 		var signal [1]byte

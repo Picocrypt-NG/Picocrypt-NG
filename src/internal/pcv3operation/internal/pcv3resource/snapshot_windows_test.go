@@ -3,11 +3,14 @@
 package pcv3resource
 
 import (
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"context"
+	"errors"
 	"math"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -28,6 +31,48 @@ func validWindowsSnapshotFacts() windowsSnapshotFacts {
 			availableVirtual:  8_192 * windowsTestMiB,
 		},
 		privateCommit: 256 * windowsTestMiB,
+	}
+}
+
+func TestWindowsMemoryReadDelayCountsTowardsAdmissionFreshness(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		delay     time.Duration
+		wantKDF   pcv3credential.KDFAdmission
+		wantCause Cause
+		wantZIP   error
+	}{
+		{"fresh", maximumSnapshotAge, pcv3credential.KDFAdmissionGranted, CauseNone, nil},
+		{"stale", maximumSnapshotAge + time.Nanosecond, pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable, errWorkingMemoryUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				facts := validWindowsSnapshotFacts()
+				observer := windowsSnapshotObserver{
+					jobMembership: func() (bool, bool) { return true, true },
+					memoryStatus: func() (memoryStatusEx, bool) {
+						time.Sleep(tc.delay)
+						return facts.status, true
+					},
+					privateCommit: func() (uint64, bool) { return facts.privateCommit, true },
+					alloc:         func(uintptr, uintptr, uint32, uint32) (uintptr, error) { return 1, nil },
+					free:          func(uintptr, uintptr, uint32) error { return nil },
+				}
+				admitter := func(requested uint64) *resourceAdmitter {
+					sample := observer.observe(t.Context(), requested)
+					return newAdmitter(&scriptedSnapshotProvider{snapshots: []Snapshot{sample}})
+				}
+				profile := pcv3credential.KDFProfile{MemoryKiB: pcv3credential.FixedKDFMemoryKiB}
+				got, cause := admitter(uint64(profile.MemoryKiB)*1024).admitKDF(t.Context(), profile)
+				if got != tc.wantKDF || cause != tc.wantCause {
+					t.Errorf("KDF after %s reading memory = %v, %v; want %v, %v", tc.delay, got, cause, tc.wantKDF, tc.wantCause)
+				}
+				const zipBytes = 256 << 20
+				if err := admitter(zipBytes).admitWorkingMemory(t.Context(), zipBytes); !errors.Is(err, tc.wantZIP) {
+					t.Errorf("ZIP after %s reading memory = %v; want %v", tc.delay, err, tc.wantZIP)
+				}
+			})
+		})
 	}
 }
 
@@ -83,7 +128,7 @@ func TestWindowsSnapshotNormalizationUsesMinimumApplicableHeadroom(t *testing.T)
 				test.mutate(&facts)
 			}
 
-			snapshot := snapshotFromWindowsFacts(facts)
+			snapshot := snapshotFromWindowsFacts(facts, time.Now())
 			if snapshot.source != snapshotSourceWindows || snapshot.state != snapshotStateReady {
 				t.Fatalf("snapshot source/state = %v/%v; want Windows/ready", snapshot.source, snapshot.state)
 			}
@@ -153,7 +198,7 @@ func TestWindowsSnapshotNormalizationFailsClosedOnUncertainFacts(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			facts := validWindowsSnapshotFacts()
 			test.mutate(&facts)
-			snapshot := snapshotFromWindowsFacts(facts)
+			snapshot := snapshotFromWindowsFacts(facts, time.Now())
 			if snapshot.source != snapshotSourceWindows || snapshot.state != snapshotStateUnknown {
 				t.Fatalf("snapshot source/state = %v/%v; want Windows/unknown", snapshot.source, snapshot.state)
 			}
@@ -252,18 +297,24 @@ func TestWindowsOverlappingRequestsCannotObserveEachOthersCommit(t *testing.T) {
 		}
 		return true, true
 	}
-	observer.memoryStatus = func() (memoryStatusEx, bool) {
+	checkCounterRead := func(name string) {
+		t.Helper()
 		if observer.mu.TryLock() {
 			observer.mu.Unlock()
-			t.Error("passive counters read outside the job charge transaction")
+			t.Errorf("%s read outside the job charge transaction", name)
 		}
 		if charged.Load() {
-			t.Error("counted another request's temporary commitment")
-			return memoryStatusEx{}, false
+			t.Errorf("%s counted another request's temporary commitment", name)
 		}
+	}
+	observer.memoryStatus = func() (memoryStatusEx, bool) {
+		checkCounterRead("system memory")
 		return facts.status, true
 	}
-	observer.privateCommit = func() (uint64, bool) { return facts.privateCommit, true }
+	observer.privateCommit = func() (uint64, bool) {
+		checkCounterRead("private commit")
+		return facts.privateCommit, true
+	}
 	observer.alloc = func(uintptr, uintptr, uint32, uint32) (uintptr, error) {
 		charged.Store(true)
 		first.Do(func() {

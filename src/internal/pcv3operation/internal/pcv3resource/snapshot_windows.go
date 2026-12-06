@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -100,6 +101,7 @@ func (observer *windowsSnapshotObserver) observe(ctx context.Context, requested 
 			return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 		}
 	}
+	observedAt := time.Now()
 	status, ok := observer.memoryStatus()
 	if !ok {
 		return unavailableWindowsSnapshot(CauseWindowsSystemMemory)
@@ -114,7 +116,7 @@ func (observer *windowsSnapshotObserver) observe(ctx context.Context, requested 
 	}
 	snapshot := snapshotFromWindowsFacts(windowsSnapshotFacts{
 		observed: ctx.Err() == nil, status: status, privateCommit: footprint,
-	})
+	}, observedAt)
 	if inJob && snapshot.state == snapshotStateReady {
 		return verifyWindowsJobCommit(ctx, snapshot, requested, observer.probeLocked)
 	}
@@ -127,12 +129,12 @@ func unavailableWindowsSnapshot(cause Cause) Snapshot {
 	return snapshot
 }
 
-func snapshotFromWindowsFacts(facts windowsSnapshotFacts) Snapshot {
+func snapshotFromWindowsFacts(facts windowsSnapshotFacts, observedAt time.Time) Snapshot {
 	effective, reserve, ok := normalizeWindowsSnapshotFacts(facts)
 	if !ok {
 		return unavailableWindowsSnapshot(CauseObservationUnavailable)
 	}
-	return newSnapshot(snapshotSourceWindows, snapshotStateReady, effective, 0, reserve)
+	return newSnapshotAt(snapshotSourceWindows, snapshotStateReady, effective, 0, reserve, false, observedAt)
 }
 
 func normalizeWindowsSnapshotFacts(facts windowsSnapshotFacts) (uint64, uint64, bool) {
