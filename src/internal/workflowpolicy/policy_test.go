@@ -1392,11 +1392,8 @@ func TestLinuxDebPackagingDoesNotUseExternalScaffold(t *testing.T) {
 			mustContain(t, content, `sed -i 's|^Exec=.*|Exec=/usr/bin/picocrypt-ng-gui %f|'`)
 			mustNotContain(t, content, `s|^Icon=`)
 			mustNotContain(t, content, `s|^StartupWMClass=`)
-			mustContain(t, content, `rsvg-convert --format png --width "$size" --height "$size" --output "$app_icon_png" images/key.svg`)
-			mustContain(t, content, `dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/scalable/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.svg' >/dev/null`)
-			for _, size := range []string{"16", "32", "48", "64", "128", "256"} {
-				mustContain(t, content, `dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/`+size+`x`+size+`/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null`)
-			}
+			mustContainInOrder(t, content, `dpkg-deb -Zxz --build --root-owner-group "$package_root"`,
+				`PICOCRYPT_TEST_DEB="$PWD/${package_root}.deb" go -C src test -count=1 -tags deb_package -run '^TestBuiltDebDesktopAssets$' ./internal/distmeta`)
 		})
 	}
 }

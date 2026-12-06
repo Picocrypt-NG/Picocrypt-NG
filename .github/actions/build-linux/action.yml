@@ -256,17 +256,7 @@ runs:
         sh -n "$package_root/DEBIAN/postinst"
         sh -n "$package_root/DEBIAN/postrm"
         dpkg-deb -Zxz --build --root-owner-group "$package_root"
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/applications/io\.github\.picocrypt_ng\.Picocrypt-NG\.desktop' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/scalable/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.svg' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/16x16/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/32x32/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/48x48/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/64x64/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/128x128/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/256x256/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/mime/packages/application-x-pcv\.xml' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/[0-9]+x[0-9]+/mimetypes/application-x-pcv\.png' >/dev/null
-        dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/scalable/mimetypes/application-x-pcv\.svg' >/dev/null
+        PICOCRYPT_TEST_DEB="$PWD/${package_root}.deb" go -C src test -count=1 -tags deb_package -run '^TestBuiltDebDesktopAssets$' ./internal/distmeta
 
     - name: Package for Arch Linux and Fedora
       shell: bash .github/scripts/run-linux-release-build.sh {0}
