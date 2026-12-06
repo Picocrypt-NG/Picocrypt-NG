@@ -34,6 +34,7 @@ const (
 	snapshotStateReady
 	snapshotStateUnsupported
 	snapshotStateUnconfigured
+	snapshotStateInsufficient
 )
 
 // Cause is a path-free support diagnostic. It carries no admission authority.
@@ -79,6 +80,16 @@ type Snapshot struct {
 
 type snapshotProvider interface {
 	Snapshot(context.Context) Snapshot
+}
+
+// Some platforms can prove headroom only for a specific allocation size.
+func (admitter *resourceAdmitter) snapshotForRequest(ctx context.Context, bytes uint64) Snapshot {
+	if sized, ok := admitter.provider.(interface {
+		snapshotForRequest(context.Context, uint64) Snapshot
+	}); ok {
+		return sized.snapshotForRequest(ctx, bytes)
+	}
+	return admitter.provider.Snapshot(ctx)
 }
 
 // kdfSnapshotProvider is implemented only when a platform's frozen policy is
@@ -210,10 +221,13 @@ func (admitter *resourceAdmitter) admitKDF(
 	if provider, ok := admitter.provider.(kdfSnapshotProvider); ok {
 		snapshot = provider.snapshotForKDF(ctx, profile)
 	} else {
-		snapshot = admitter.provider.Snapshot(ctx)
+		snapshot = admitter.snapshotForRequest(ctx, kdfBytes)
 	}
 	if ctx.Err() != nil || !admitter.acceptFreshSnapshot(snapshot) {
 		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
+	}
+	if snapshot.state == snapshotStateInsufficient && profile.MemoryKiB != 0 {
+		return pcv3credential.KDFAdmissionDeniedInsufficient, CauseInsufficient
 	}
 	if snapshot.state != snapshotStateReady || snapshot.codeOwnedReserve == 0 ||
 		profile.MemoryKiB == 0 {

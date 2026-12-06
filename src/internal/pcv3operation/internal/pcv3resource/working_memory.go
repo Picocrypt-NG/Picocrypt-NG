@@ -54,12 +54,18 @@ func (admitter *resourceAdmitter) admitWorkingMemory(ctx context.Context, bytes 
 	if provider, ok := admitter.provider.(workingMemorySnapshotProvider); ok {
 		snapshot = provider.snapshotForWorkingMemory(ctx)
 	} else {
-		snapshot = admitter.provider.Snapshot(ctx)
+		snapshot = admitter.snapshotForRequest(ctx, bytes)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !admitter.acceptFreshSnapshot(snapshot) || snapshot.state != snapshotStateReady || snapshot.codeOwnedReserve == 0 {
+	if !admitter.acceptFreshSnapshot(snapshot) {
+		return errWorkingMemoryUnknown
+	}
+	if snapshot.state == snapshotStateInsufficient {
+		return errWorkingMemoryInsufficient
+	}
+	if snapshot.state != snapshotStateReady || snapshot.codeOwnedReserve == 0 {
 		return errWorkingMemoryUnknown
 	}
 	if snapshot.platformLowMemory {

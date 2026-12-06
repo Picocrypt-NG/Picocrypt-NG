@@ -4,6 +4,7 @@
 - AppImage builds, signing, and verification use digest-pinned toolchain images with verified provenance.
 - Android shows the password and keyfile controls directly when opening a Normal PCV3 volume. For volumes that use keyfiles, it shows the expected count and indicates when order matters.
 - Android release builds stabilize R8 output to improve APK reproducibility.
+- On Windows, PCV3 encryption, decryption, and multi-file selection can now proceed inside a Job Object when Picocrypt NG can verify sufficient memory.
 - ZIP extraction uses private staging on Linux and macOS. ZIP and PCV3 journal recovery preserve files when safe cleanup cannot be verified.
 - Legacy file decryption verifies private staging before writing temporary plaintext, including for shared output directories on Linux and macOS.
 - Legacy auto-unzip can recover an authenticated, malformed ZIP in a shared output directory and report its recovery path.
