@@ -79,7 +79,7 @@ func runWindowsJobCase(t *testing.T, scenario string) {
 
 // Sample the helper's own raw OS counters before assigning any test job. A
 // refusal by the admission path under test must never become a fixture skip.
-func requireWindowsJobHostHeadroom(t *testing.T, workspace uint64) {
+func requireWindowsJobHostHeadroom(t *testing.T, workspace, siblingCommit uint64) {
 	t.Helper()
 	status, statusOK := readWindowsMemoryStatus()
 	reserve, reserveOK := readWindowsPrivateCommit()
@@ -87,8 +87,9 @@ func requireWindowsJobHostHeadroom(t *testing.T, workspace uint64) {
 		t.Fatal("cannot measure Windows job fixture host prerequisites")
 	}
 	available := min(status.availablePhysical, status.availableCommit, status.availableVirtual)
-	if available < workspace || available-workspace < reserve {
-		t.Skipf("%s: available=%d workspace=%d private=%d bytes", windowsJobHostShortfall, available, workspace, reserve)
+	if available < workspace || available-workspace < reserve || status.availableCommit-workspace-reserve < siblingCommit {
+		t.Skipf("%s: available=%d commit=%d workspace=%d private=%d sibling_commit=%d bytes",
+			windowsJobHostShortfall, available, status.availableCommit, workspace, reserve, siblingCommit)
 	}
 }
 
@@ -100,12 +101,12 @@ func TestWindowsJobHelper(t *testing.T) {
 	admitter := newAdmitter(windowsSnapshotProvider{})
 	switch scenario {
 	case "roomy":
-		requireWindowsJobHostHeadroom(t, pcv3credential.FixedKDFMemoryKiB*1024)
+		requireWindowsJobHostHeadroom(t, pcv3credential.FixedKDFMemoryKiB*1024, 0)
 		joinWindowsTestJob(t, 0, 0)
 		requireWindowsKDFDecision(t, admitter, true)
 		requireWindowsZIPDecision(t, admitter, 8<<20, true)
 	case "nested":
-		requireWindowsJobHostHeadroom(t, 8<<20)
+		requireWindowsJobHostHeadroom(t, 8<<20, 0)
 		joinWindowsTestJob(t, windows.JOB_OBJECT_LIMIT_JOB_MEMORY, 512<<20)
 		joinWindowsTestJob(t, 0, 0)
 		snapshot := (windowsSnapshotProvider{}).Snapshot(t.Context())
@@ -117,15 +118,14 @@ func TestWindowsJobHelper(t *testing.T) {
 		requireWindowsKDFDecision(t, admitter, false)
 		requireWindowsZIPDecision(t, admitter, 768<<20, false)
 	case "process-cap":
-		requireWindowsJobHostHeadroom(t, 8<<20)
+		requireWindowsJobHostHeadroom(t, 8<<20, 0)
 		joinWindowsTestJob(t, windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY, 256<<20)
 		requireWindowsZIPDecision(t, admitter, 8<<20, true)
 		requireWindowsKDFDecision(t, admitter, false)
 		requireWindowsZIPDecision(t, admitter, 256<<20, false)
 	case "sibling-charge":
-		// The ancestor's 512 MiB limit, rather than global pressure, should
-		// reject a 256 MiB request once its sibling has committed 256 MiB.
-		requireWindowsJobHostHeadroom(t, 512<<20)
+		// The sibling commits another 256 MiB but never touches those pages.
+		requireWindowsJobHostHeadroom(t, 256<<20, 256<<20)
 		testWindowsSiblingCharge(t, admitter)
 	case "hold-commit":
 		var signal [1]byte
