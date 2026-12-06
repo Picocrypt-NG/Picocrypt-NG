@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,10 +43,54 @@ func captureCLIContractCommand(cmd *exec.Cmd) cliTestResult {
 // instrumentation change writes an unexpected record to the test descriptor.
 var resourceTraceRecord = regexp.MustCompile(`^(zip-phase (native-prepare|recovery-prepare|extract-destination|extract-handoff|native-prepare-limit|recovery-prepare-limit|extract-metadata-limit)|zip-admission decision=(admitted|platform-low-memory|insufficient-headroom|unverified-observation|cancelled|preflight-refused) state=[0-9]+ available_bytes=[0-9]+ request_bytes=[0-9]+ threshold_bytes=[0-9]+ reserve_bytes=[0-9]+ required_bytes=[0-9]+ low_memory=(true|false))$`)
 
-func runCLIExtractWithResourceTrace(t *testing.T, binary string, args ...string) cliTestResult {
+func archiveFixturePurgeRequested(goos string) (bool, error) {
+	if os.Getenv("PICOCRYPT_TEST_CLI_MACOS_PURGE") != "1" {
+		return false, nil
+	}
+	if goos != "darwin" || os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+		return false, errors.New("cache preparation is restricted to GitHub-hosted macOS")
+	}
+	return true, nil
+}
+
+func TestArchiveFixtureCachePreparationRequiresHostedMacOS(t *testing.T) {
+	for _, tc := range []struct {
+		name, goos, actions, runner, optIn string
+		wantPurge, wantRefusal             bool
+	}{
+		{"ordinary local", "darwin", "", "", "", false, false},
+		{"local opt-in", "darwin", "", "", "1", false, true},
+		{"self hosted", "darwin", "true", "self-hosted", "1", false, true},
+		{"hosted Linux", "linux", "true", "github-hosted", "1", false, true},
+		{"hosted macOS", "darwin", "true", "github-hosted", "1", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PICOCRYPT_TEST_CLI_MACOS_PURGE", tc.optIn)
+			t.Setenv("GITHUB_ACTIONS", tc.actions)
+			t.Setenv("RUNNER_ENVIRONMENT", tc.runner)
+			purge, err := archiveFixturePurgeRequested(tc.goos)
+			if purge != tc.wantPurge || (err != nil) != tc.wantRefusal {
+				t.Fatalf("cache preparation: purge=%t err=%v", purge, err)
+			}
+		})
+	}
+}
+
+func runCLIArchiveContractCommand(t *testing.T, binary string, args ...string) cliTestResult {
 	t.Helper()
+	purge, err := archiveFixturePurgeRequested(runtime.GOOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if purge {
+		// Prepare after CLI compilation, before each fixture KDF process.
+		if err := exec.Command("/usr/bin/sudo", "-n", "/usr/sbin/purge").Run(); err != nil {
+			t.Fatalf("prepare cache before fixture %s: %v", args[0], err)
+		}
+		t.Logf("purged hosted macOS file cache before fixture %s", args[0])
+	}
 	cmd := exec.Command(binary, args...)
-	if os.Getenv("PICOCRYPT_TEST_CLI_ZIP_TRACE") != "1" {
+	if args[0] != "decrypt" || os.Getenv("PICOCRYPT_TEST_CLI_ZIP_TRACE") != "1" {
 		return captureCLIContractCommand(cmd)
 	}
 	out, err := os.CreateTemp(t.TempDir(), "resource-observations-")
@@ -713,7 +758,7 @@ func TestCLIInputContract(t *testing.T) {
 		output := filepath.Join(dir, "archive.pcv")
 		inputBytes := []byte("tmp-named source must survive and round trip")
 		mustWriteCLIContractFile(t, input, inputBytes)
-		result := runCLIInputContractCommand(t, binaryPath, "", "encrypt", input, "--compress", "-o", output, "-p", password, "-q", "-y")
+		result := runCLIArchiveContractCommand(t, binaryPath, "encrypt", input, "--compress", "-o", output, "-p", password, "-q", "-y")
 		requireNativePCV3Published(t, result, "")
 		got, err := os.ReadFile(input)
 		if err != nil || !bytes.Equal(got, inputBytes) {
@@ -723,7 +768,7 @@ func TestCLIInputContract(t *testing.T) {
 		if err := os.Mkdir(recovered, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		dec := runCLIExtractWithResourceTrace(t, binaryPath, "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
+		dec := runCLIArchiveContractCommand(t, binaryPath, "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
 		requireNativePCV3Published(t, dec, "")
 		assertCLIContractTree(t, recovered, map[string][]byte{filepath.Base(input): inputBytes})
 	})
@@ -739,7 +784,7 @@ func TestCLIInputContract(t *testing.T) {
 		leafBytes := []byte("tmp-named directory must survive and round trip")
 		mustWriteCLIContractFile(t, leaf, leafBytes)
 
-		result := runCLIInputContractCommand(t, binaryPath, "", "encrypt", selection, "-o", output, "-p", password, "-q", "-y")
+		result := runCLIArchiveContractCommand(t, binaryPath, "encrypt", selection, "-o", output, "-p", password, "-q", "-y")
 		requireNativePCV3Published(t, result, "")
 		got, err := os.ReadFile(leaf)
 		if err != nil || !bytes.Equal(got, leafBytes) {
@@ -749,7 +794,7 @@ func TestCLIInputContract(t *testing.T) {
 		if err := os.Mkdir(recovered, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		dec := runCLIExtractWithResourceTrace(t, binaryPath, "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
+		dec := runCLIArchiveContractCommand(t, binaryPath, "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
 		requireNativePCV3Published(t, dec, "")
 		assertCLIContractTree(t, recovered, map[string][]byte{filepath.ToSlash(filepath.Join(filepath.Base(selection), filepath.Base(leaf))): leafBytes})
 	})

@@ -110,7 +110,10 @@ the fixed KDF profile.
 
 The macOS lane runs the full CLI input contract first, then its two archive
 extraction cases individually. Run `bash .github/scripts/test-macos-cli-contract.sh`
-from the repository root to reproduce this sequence. The two test CLI processes
+from the repository root to reproduce this sequence. On GitHub-hosted macOS,
+the two fixtures purge the host file cache immediately before each encryption
+and decryption process. A failed preparation fails the test. Local runs leave
+the host cache alone. The two test CLI processes
 log the ZIP admission decision, phase and byte counters separately from their
 ordinary output. A zero required-byte count means admission stopped before
 the final sum was available. All three invocations must pass.

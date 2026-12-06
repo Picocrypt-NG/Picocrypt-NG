@@ -1194,7 +1194,7 @@ func TestLinuxWorkflowsBoundRaceParallelismAndSelectOnlyCLIIntegration(t *testin
 
 func TestMacOSWorkflowsRunCLIInputContract(t *testing.T) {
 	const raceCommand = "go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/header/... ./internal/keyfile/... ./internal/util/..."
-	const contractCommand = "bash ../.github/scripts/test-macos-cli-contract.sh"
+	const contractCommand = "PICOCRYPT_TEST_CLI_MACOS_PURGE=1 bash ../.github/scripts/test-macos-cli-contract.sh"
 
 	for _, tc := range []struct {
 		path string

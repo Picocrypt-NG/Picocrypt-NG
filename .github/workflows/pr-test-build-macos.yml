@@ -79,7 +79,7 @@ jobs:
         go test -v -race -p 1 -timeout 15m ./internal/pcv3publication/...
         GOMAXPROCS=1 go test -v -race -p 1 -timeout 15m ./internal/pcv3operation/internal/pcv3unicode/...
         sudo -n /usr/sbin/purge
-        bash ../.github/scripts/test-macos-cli-contract.sh
+        PICOCRYPT_TEST_CLI_MACOS_PURGE=1 bash ../.github/scripts/test-macos-cli-contract.sh
 
     - name: Build GUI
       run: |
