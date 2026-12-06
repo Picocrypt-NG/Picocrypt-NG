@@ -13,7 +13,7 @@ import (
 
 const (
 	reviewedWindowsSignPathAction = "signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b" // v3.2
-	windowsSigningProgramSHA256   = "3e337c11e871396deec6e50df55c53ecf42ea4afdd36deae689417c0928ceb4d"
+	windowsSigningProgramSHA256   = "e22a670aa7a4fd18b7be6198639af8550954c6997248736a1c1392a0da5080d5"
 	legacySigningProgramSHA256    = "432b2e41eee36780aba918e5f746616b420629f1d6c797f608f810fcfb37c328"
 )
 

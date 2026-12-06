@@ -441,7 +441,11 @@ func buildCLITestBinary(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("source dir: %v", err)
 	}
-	cmd := exec.Command("go", "build", "-tags", "cli")
+	tags := "cli"
+	if os.Getenv("PICOCRYPT_TEST_CLI_ZIP_TRACE") == "1" {
+		tags += ",pcv3_ci_zip_trace"
+	}
+	cmd := exec.Command("go", "build", "-tags", tags)
 	cmd.Dir = srcDir
 	cmd.Env = cmd.Environ()
 

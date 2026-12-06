@@ -108,6 +108,22 @@ one local run completed in about 15 minutes with two CPUs, a 4 GiB memory cap an
 no swap. CI uses `GOMEMLIMIT=2GiB` and `GOMAXPROCS=2`; these settings do not reduce
 the fixed KDF profile.
 
+The macOS lane runs the full CLI input contract first, then the two round
+trips involving a `.tmp` file or directory individually. Run `bash .github/scripts/test-macos-cli-contract.sh`
+from the repository root to reproduce this sequence. On GitHub-hosted macOS,
+the input-contract suite purges the host file cache before launching each real
+CLI process, including commands tested with an open stdin pipe. A failed
+preparation fails the test. Local runs leave the host cache alone. The archive
+round trips log the extraction admission decision, phase and byte counters
+separately from ordinary CLI output. A zero required-byte count means admission
+stopped before the final sum was available. All three invocations must pass.
+
+The macOS PR workflow reports failed native tests and unassigned hosted runners
+from a Linux job. If the run was cancelled before a report was written, use
+`uv run --no-project python .github/scripts/report-macos-job.py RUN_ID ATTEMPT`
+with an authenticated GitHub CLI. A capacity advisory alone does not establish
+why a job failed.
+
 ## Notes
 
 ### Local quality checks

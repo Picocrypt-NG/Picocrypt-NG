@@ -655,6 +655,7 @@ func runWithCoreOptions(
 			return result
 		}
 		budget := fileops.NewZIPResourceBudget()
+		pcv3resource.TraceZIPPhase("recovery-prepare")
 		archiveErr := pcv3resource.AdmitZIPWorkingMemory(ctx, budget)
 		if archiveErr != nil && ctx.Err() == nil {
 			result.semantic = operationSemantic{
@@ -687,6 +688,7 @@ func runWithCoreOptions(
 			return result
 		}
 		if errors.Is(archiveErr, fileops.ErrZIPMetadataLimit) {
+			pcv3resource.TraceZIPPhase("recovery-prepare-limit")
 			result.semantic = operationSemantic{
 				outcome: pcv3.OutcomeOperationFailed, stage: pcv3.StageResourceBudget,
 				code: pcv3.CodeOperationFailed,

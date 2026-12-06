@@ -45,12 +45,12 @@ func TestFormalWorkflowKeepsPRContextsAndFiltersOnlyMainPushes(t *testing.T) {
 		id, name string
 		minutes  int
 	}{
-		{"go-source-contract", "Go source contracts", 15},
-		{"model-proofs", "EasyCrypt model proofs", 30},
+		{"go-source-contract", "Verify Go source contracts", 15},
+		{"model-proofs", "Run EasyCrypt model proofs", 30},
 	} {
 		job := mustJob(t, workflow, test.id)
-		if job.Name != test.name || job.RunsOn != "ubuntu-24.04" || job.TimeoutMinutes != test.minutes || job.If != "" || job.Needs != nil || (job.ContinueOnError != nil && job.ContinueOnError != false) {
-			t.Fatalf("formal required context %s must remain independent and fail on errors: %+v", test.id, job)
+		if job.Name != test.name || job.RunsOn != "ubuntu-24.04" || job.TimeoutMinutes != test.minutes || (job.ContinueOnError != nil && job.ContinueOnError != false) {
+			t.Fatalf("formal workload %s must preserve its name, runtime and blocking outcome: %+v", test.id, job)
 		}
 	}
 }

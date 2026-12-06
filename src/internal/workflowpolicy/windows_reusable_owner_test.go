@@ -31,7 +31,11 @@ func TestWindowsReusableOwnerSeparatesDirectSigningAttestationAndStaging(t *test
 				t.Fatal(err)
 			}
 			wantInputs := []string{"source_sha", "version", "canonical_manifest_sha256", "raw_artifact_id", "raw_artifact_digest", "raw_producing_attempt", "signing_input_id", "signing_input_digest", "signing_input_attempt"}
-			if len(doc.On.Call.Inputs) != len(wantInputs)+3 {
+			optional := map[string]string{"publish_core_first": "boolean", "core_release_id": "string", "core_candidate_digest": "string"}
+			if owner == "build-windows" {
+				optional["batch_windows_components"] = "boolean"
+			}
+			if len(doc.On.Call.Inputs) != len(wantInputs)+len(optional) {
 				t.Fatal("owner needs source and two immutable input tuples")
 			}
 			for _, key := range wantInputs {
@@ -39,7 +43,7 @@ func TestWindowsReusableOwnerSeparatesDirectSigningAttestationAndStaging(t *test
 					t.Fatalf("required string %s", key)
 				}
 			}
-			for key, typ := range map[string]string{"publish_core_first": "boolean", "core_release_id": "string", "core_candidate_digest": "string"} {
+			for key, typ := range optional {
 				if v := doc.On.Call.Inputs[key]; v.Required || v.Type != typ {
 					t.Fatalf("optional %s %s", typ, key)
 				}
@@ -77,8 +81,8 @@ func TestWindowsReusableOwnerSeparatesDirectSigningAttestationAndStaging(t *test
 			if fmt.Sprint(attest.Needs) != "sign" || fmt.Sprint(stage.Needs) != "attest" {
 				t.Fatal("failed-only stage retry must retain successful signing and attestation outputs")
 			}
-			if sign.Concurrency.Group != "${{ github.repository }}-windows-signpath" || sign.Concurrency.Queue != "max" {
-				t.Fatal("SignPath waits must serialize without holding the publication lock")
+			if sign.Concurrency.Group != "${{ github.repository }}-"+strings.TrimPrefix(owner, "build-")+"-signpath" || sign.Concurrency.Queue != "max" {
+				t.Fatal("SignPath waits must serialize across all runs of their own platform without holding the publication lock")
 			}
 			for _, job := range []workflowJob{inspect, attest, stage} {
 				if job.Concurrency.Group != "${{ github.repository }}-release-publication" || job.Concurrency.Queue != "max" {
@@ -113,10 +117,14 @@ func TestWindowsReusableOwnerSeparatesDirectSigningAttestationAndStaging(t *test
 				mustStepNamed(t, sign, name)
 			}
 			for _, step := range sign.Steps {
-				if strings.HasPrefix(step.Uses, "signpath/") && step.If != "${{ "+direct+" }}" {
+				dispatchGuard, resumeGuard := direct, "steps.inventory.outputs.state == 'missing'"
+				if step.Name == "Sign uninstaller with SignPath" || step.Name == "Continue approved SignPath windows-uninstaller" {
+					dispatchGuard, resumeGuard = "!inputs.batch_windows_components && "+dispatchGuard, "!inputs.batch_windows_components && "+resumeGuard
+				}
+				if strings.HasPrefix(step.Uses, "signpath/") && step.If != "${{ "+dispatchGuard+" }}" {
 					t.Fatal("synchronous signing is limited to the direct workflow")
 				}
-				if step.Uses == "./.github/actions/resumable-signpath" && step.If != "${{ steps.inventory.outputs.state == 'missing' }}" {
+				if step.Uses == "./.github/actions/resumable-signpath" && step.If != "${{ "+resumeGuard+" }}" {
 					t.Fatal("resumable signing requires an empty locked owner inventory")
 				}
 			}

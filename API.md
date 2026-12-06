@@ -1028,8 +1028,11 @@ VERIFYING_RATE, DECRYPTING_RATE, REPAIRING_RATE, UNPACKING_RATE,
 ADDING_DENIABILITY_RATE, REMOVING_DENIABILITY_RATE
 ```
 
-Rate codes carry `StatusSpeedMiBPerSecond` and `StatusETA`. Unknown or malformed reporter text maps
-to `UNKNOWN`; Android falls back to localized **Working** rather than exposing the raw status.
+Legacy operations report a phase, numeric transfer rate and ETA to the Android bridge.
+Rate codes carry `StatusSpeedMiBPerSecond` in MiB/s and `StatusETA` as `HH:MM:SS`.
+Desktop and CLI text callbacks keep their existing English formatting. Android retains that
+text in `Status` for diagnostics. A nonempty text-only update has code `UNKNOWN` and
+displays localized **Working**.
 
 `InfoCode` is `NONE`, `PERCENT`, `ITEM_COUNT`, or `UNKNOWN`. `PERCENT` uses `Progress`;
 `ITEM_COUNT` uses `InfoCurrent` and `InfoTotal`. Malformed or unknown detail is hidden.

@@ -1,7 +1,7 @@
 package workflowpolicy
 
 import (
-	"os"
+	"fmt"
 	"os/exec"
 	"slices"
 	"strings"
@@ -43,8 +43,8 @@ func TestProductionKDFLocalCommandsUseCompleteSharedRunner(t *testing.T) {
 func TestLinuxProductionKDFJobRunsCompleteSharedLaneAndRetainsReports(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-linux.yml")
 	job := mustJob(t, workflow, "production-kdf")
-	if job.RunsOn != "ubuntu-24.04" || job.TimeoutMinutes != 75 || job.If != "" || job.Needs != nil || (job.ContinueOnError != nil && job.ContinueOnError != false) {
-		t.Fatalf("production-KDF must run independently on every PR with provisional 75m job budget: %+v", job)
+	if job.RunsOn != "ubuntu-24.04" || job.TimeoutMinutes != 75 || job.If != fullLinuxWork || job.Needs != "impact" || (job.ContinueOnError != nil && job.ContinueOnError != false) {
+		t.Fatalf("production-KDF must run on all full-scope PRs with provisional 75m job budget: %+v", job)
 	}
 	for name, want := range map[string]string{
 		"CGO_ENABLED": "1", "PICOCRYPT_RUN_CLI_INTEGRATION": "1",
@@ -91,42 +91,66 @@ func TestLinuxProductionKDFJobRunsCompleteSharedLaneAndRetainsReports(t *testing
 	}
 }
 
-func TestLinuxAggregateBashRejectsEveryNonSuccessDependency(t *testing.T) {
+func TestLinuxAggregateBashRequiresResultsForSelectedScope(t *testing.T) {
 	gate := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-linux.yml"), "pr-test-build-linux")
+	jobs := []string{"tests", "browser", "build", "production-kdf"}
 	needs, ok := gate.Needs.([]any)
-	if !ok || !slices.Equal(needs, []any{"build", "production-kdf"}) || gate.If != "${{ always() }}" || gate.TimeoutMinutes != 10 || (gate.ContinueOnError != nil && gate.ContinueOnError != false) {
-		t.Fatalf("cheap Linux aggregate must directly inspect both dependencies even after cancellation: %+v", gate)
+	if !ok || !slices.Equal(needs, []any{"impact", "tests", "browser", "build", "production-kdf"}) || gate.If != "${{ always() }}" || gate.ContinueOnError == true {
+		t.Fatalf("aggregate must inspect classification and all workload conclusions: %+v", gate)
+	}
+	if gate.Env["NARROW"] != narrowLinuxScope {
+		t.Fatalf("unexpected narrow scope %q", gate.Env["NARROW"])
 	}
 	step := mustStepNamed(t, gate, "Require all Linux matrix jobs to pass")
-	if len(gate.Steps) != 1 || step.If != "${{ always() }}" || step.Shell != "bash" || (step.ContinueOnError != nil && step.ContinueOnError != false) {
-		t.Fatalf("aggregate must run one unconditional Bash result check: %+v", step)
+	if step.If != "${{ always() }}" || step.Shell != "bash" || step.ContinueOnError == true {
+		t.Fatalf("aggregate must inspect conclusions even after a failure: %+v", step)
 	}
-	if step.Env["BUILD_RESULT"] != "${{ needs.build.result }}" || step.Env["PRODUCTION_KDF_RESULT"] != "${{ needs.production-kdf.result }}" {
-		t.Fatalf("aggregate dependency bindings = %#v", step.Env)
-	}
-	mustNotContain(t, step.Run, "${{")
-	// Execute the actual workflow body. An unknown or absent conclusion must
-	// fail closed just like failure, skipped, neutral, cancelled or timeout.
-	statuses := []string{"success", "failure", "skipped", "neutral", "cancelled", "timed_out", "", "unknown"}
-	for _, build := range statuses {
-		for _, kdf := range statuses {
-			t.Run(build+"/"+kdf, func(t *testing.T) {
-				command := exec.Command("bash", "--noprofile", "--norc", "-euo", "pipefail", "-c", step.Run)
-				command.Env = []string{"PATH=" + os.Getenv("PATH")}
-				if build != "" {
-					command.Env = append(command.Env, "BUILD_RESULT="+build)
-				}
-				if kdf != "" {
-					command.Env = append(command.Env, "PRODUCTION_KDF_RESULT="+kdf)
-				}
-				output, err := command.CombinedOutput()
-				if passed, want := err == nil, build == "success" && kdf == "success"; passed != want {
-					t.Fatalf("build=%q production-kdf=%q accepted=%v, want %v: %v\n%s", build, kdf, passed, want, err, output)
-				}
-			})
+	vars := []string{"NATIVE_RESULT", "BROWSER_RESULT", "BUILD_RESULT", "PRODUCTION_KDF_RESULT"}
+	for i, job := range jobs {
+		if step.Env[vars[i]] != "${{ needs."+job+".result }}" {
+			t.Fatalf("aggregate lost result for %q", job)
 		}
 	}
+	// The production Bash gate may accept skipped workloads only on a known narrow scope.
+	for _, narrow := range []bool{false, true} {
+		want := "success"
+		if narrow {
+			want = "skipped"
+		}
+		for _, variable := range vars {
+			for _, status := range []string{"success", "failure", "skipped", "neutral", "cancelled", "timed_out", "", "unknown"} {
+				cmd := exec.Command("bash", "-euo", "pipefail", "-c", step.Run)
+				cmd.Env = []string{fmt.Sprintf("NARROW=%t", narrow)}
+				for _, v := range vars {
+					value := want
+					if v == variable {
+						value = status
+					}
+					cmd.Env = append(cmd.Env, v+"="+value)
+				}
+				output, err := cmd.CombinedOutput()
+				if (err == nil) != (status == want) {
+					t.Fatalf("narrow=%v %s=%q want %q: %v\n%s", narrow, variable, status, want, err, output)
+				}
+			}
+		}
+	}
+	for _, name := range []string{"Check out narrow PR", "Setup Go for repository checks", "Test repository contracts"} {
+		s := mustStepNamed(t, gate, name)
+		if s.If != "env.NARROW == 'true'" || s.ContinueOnError == true {
+			t.Fatalf("narrow check %q must block on failure", name)
+		}
+	}
+	contracts := mustStepNamed(t, gate, "Test repository contracts")
+	if contracts.WorkingDirectory != "src" || contracts.Run != "go test -count=1 -p 1 -timeout 15m ./internal/workflowpolicy ./internal/distmeta" {
+		t.Fatal("narrow PRs must still exercise the repository contracts")
+	}
 }
+
+const (
+	narrowLinuxScope = "${{ needs.impact.result == 'success' && (needs.impact.outputs.scope == 'docs' || needs.impact.outputs.scope == 'android') }}"
+	fullLinuxWork    = "${{ !cancelled() && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}"
+)
 
 func TestStaticChecksEnforceProductionKDFHelperQuality(t *testing.T) {
 	job := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/pr-static-checks.yml"), "static-checks")

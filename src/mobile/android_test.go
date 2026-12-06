@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"Picocrypt-NG/internal/header"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/volume"
 	"bytes"
 	"context"
@@ -142,14 +143,14 @@ func TestCancelledOperationIgnoresLateReporterCallbacksAndCompletion(t *testing.
 
 	id := startOperation()
 	reporter := &androidProgressReporter{opID: id}
-	reporter.SetStatus("Deriving key...")
-	reporter.SetProgress(0.25, "1/10")
+	reporter.ReportStatus(legacyprogress.DerivingKey.Status())
+	reporter.ReportProgress(0.25, legacyprogress.Items(1, 10))
 	if _, err := CancelOperation(id); err != nil {
 		t.Fatal(err)
 	}
 
-	reporter.SetStatus("Encrypting at 12.34 MiB/s (ETA: 01:02:03)")
-	reporter.SetProgress(0.75, "3/10")
+	reporter.ReportStatus(legacyprogress.Rate(legacyprogress.Encrypting, 12.34, 3723))
+	reporter.ReportProgress(0.75, legacyprogress.Items(3, 10))
 	completeOperation(id, context.Canceled)
 
 	state, err := getProgress(id)
@@ -173,8 +174,8 @@ func TestCancelOperationPreservesSuccessfulTerminalSnapshot(t *testing.T) {
 
 	id := startOperation()
 	reporter := &androidProgressReporter{opID: id}
-	reporter.SetStatus("Deriving key...")
-	reporter.SetProgress(0.25, "1/10")
+	reporter.ReportStatus(legacyprogress.DerivingKey.Status())
+	reporter.ReportProgress(0.25, legacyprogress.Items(1, 10))
 	completeOperation(id, nil)
 
 	firstTerminal, err := getProgress(id)
@@ -198,8 +199,8 @@ func TestCancelOperationPreservesFailedTerminalSnapshot(t *testing.T) {
 
 	id := startOperation()
 	reporter := &androidProgressReporter{opID: id}
-	reporter.SetStatus("Decrypting at 12.34 MiB/s (ETA: 01:02:03)")
-	reporter.SetProgress(0.25, "1/10")
+	reporter.ReportStatus(legacyprogress.Rate(legacyprogress.Decrypting, 12.34, 3723))
+	reporter.ReportProgress(0.25, legacyprogress.Items(1, 10))
 	completeOperation(id, errors.New("diagnostic failure"))
 
 	firstTerminal, err := getProgress(id)
@@ -254,7 +255,7 @@ func TestCancelOperationReturnsCanonicalTerminalSnapshot(t *testing.T) {
 			resetProgressMap()
 			id := startOperation()
 			reporter := &androidProgressReporter{opID: id}
-			reporter.SetProgress(0.25, "1/10")
+			reporter.ReportProgress(0.25, legacyprogress.Items(1, 10))
 			tc.finish(id)
 
 			state, err := CancelOperation(id)
@@ -384,13 +385,13 @@ func TestAndroidProgressReporterUpdatesFieldFamiliesAtomically(t *testing.T) {
 		defer calls.Done()
 		ready.Done()
 		<-start
-		reporter.SetStatus("Encrypting at 12.34 MiB/s (ETA: 01:02:03)")
+		reporter.ReportStatus(legacyprogress.Rate(legacyprogress.Encrypting, 12.34, 3723))
 	}()
 	go func() {
 		defer calls.Done()
 		ready.Done()
 		<-start
-		reporter.SetProgress(0.75, "3/10")
+		reporter.ReportProgress(0.75, legacyprogress.Items(3, 10))
 	}()
 	ready.Wait()
 	close(start)
@@ -430,8 +431,8 @@ func reporterCallsBlockedOnProgressMapLock(timeout time.Duration) bool {
 			if !blockedOnRWMutex {
 				continue
 			}
-			statusBlocked = statusBlocked || strings.Contains(goroutine, "(*androidProgressReporter).SetStatus")
-			progressBlocked = progressBlocked || strings.Contains(goroutine, "(*androidProgressReporter).SetProgress")
+			statusBlocked = statusBlocked || strings.Contains(goroutine, "(*androidProgressReporter).ReportStatus")
+			progressBlocked = progressBlocked || strings.Contains(goroutine, "(*androidProgressReporter).ReportProgress")
 		}
 		if statusBlocked && progressBlocked {
 			return true

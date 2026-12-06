@@ -202,21 +202,55 @@ $signature.TimeStamperCertificate
 `Status` must be `Valid`, the fingerprint must match the value above, and
 `TimeStamperCertificate` must not be empty.
 
-Production release workflows submit three sequential requests from
+By default, production release workflows submit three sequential requests from
 `.github/workflows/build-windows.yml` and one from
 `.github/workflows/build-windows-legacy.yml`. Approve each request only when
 SignPath reports this repository, the `main` branch, the expected workflow, and
 the expected artifact configuration. Coordinated staging saves the request and
-its input identity, then releases the runner while approval is pending. Set the
-`SIGNPATH_APPROVAL_WINDOW_HOURS` repository variable to choose the time to
-approve and resume each request. The default is 12 hours and the range is
-1–24 hours. Once SignPath shows **Completed**, use **Re-run failed jobs** on
-the original `stage` run before the deadline in its summary. The retry uses
-the original SHA. The SignPath project's pipeline policy must permit the
-required rerun attempts.
+its input identity before polling. Open the request URL in the running job log.
+After approval the job retrieves the signed files and continues on its own.
+The repository variable `SIGNPATH_ACTIVE_WAIT_MINUTES` controls how long a
+Windows runner waits per request (default 45, range 0–45). Set it to 0 for
+immediate handoff. The separate `SIGNPATH_APPROVAL_WINDOW_HOURS` variable
+controls the receipt lifetime (default 12 hours, range 1–24).
+
+If the active wait ends, approve the existing request and use **Re-run failed
+jobs** on the original stage run before the receipt expires. This retrieves
+the same request and checks its original commit, run, attempt and unsigned
+artifact. For new requests, the SignPath connector documents a limit of three
+reruns after the initial build. The coordinator warns before submission on
+attempt 4 because SignPath has already refused a new request on that attempt
+in this project. Starting at attempt 5, it stops before uploading any new
+signing intent. A later attempt can still retrieve an existing, valid
+approval. After a refusal, inspect all existing requests and the staged
+candidate first. A fresh stage requires separate authorization for the exact
+source SHA. Never substitute a different run's receipt or signed payload.
 Direct signing workflows retain the one-hour per-request wait. The
 `signpath_release_dry_run` input exercises production signing and verification
 without uploading signed output or publishing a release.
+
+### Windows component batch (opt-in)
+
+The `batch_windows_components` dispatch input selects the modern signing recipe
+for the entire run, including retries. With it enabled, the first request
+contains exactly `Picocrypt-NG-portable.exe`, `Picocrypt-NG-cli.exe` and the
+exported `Uninstall.exe`. NSIS embeds those signed files before a second
+request signs `Picocrypt-NG-Setup.exe`. The final Windows verifier extracts
+the installer and compares each embedded executable with its signed input.
+The Legacy CLI keeps its own build, configuration and request. Its signing
+can proceed alongside the modern owner. Concurrent runs of the same owner
+queue on its signing lock.
+
+Before selecting the batch in production, have the SignPath project
+configurator install the reviewed `dist/signpath/windows-components.xml`
+under the exact slug `windows-components`. Keep the existing configurations
+available for earlier candidates. On an authorized direct `build-windows` run
+from `main`, set `batch_windows_components=true`, `signpath_test=true` and
+`publish_release=false` to validate the remote configuration and the full
+NSIS round trip with the test certificate. After the test succeeds and the
+configuration is approved for the release policy, select the input on a new
+approved stage. Leave it off to use the original recipe. Production approval
+and publication remain separate.
 
 ## Sigstore verification (keyless)
 

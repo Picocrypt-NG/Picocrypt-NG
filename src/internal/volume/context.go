@@ -30,6 +30,7 @@ import (
 	"Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
+	"Picocrypt-NG/internal/legacyprogress"
 	"context"
 	"errors"
 	"fmt"
@@ -238,6 +239,37 @@ func NewDecryptContext(ctx context.Context, req *DecryptRequest) *OperationConte
 		Reporter:                    req.Reporter,
 		collectOutputCleanupWarning: req.OutputCleanupWarning != nil,
 	}
+}
+
+func sendStatus(reporter ProgressReporter, status legacyprogress.Status) {
+	if typed, ok := reporter.(legacyprogress.Reporter); ok {
+		typed.ReportStatus(status)
+	} else {
+		reporter.SetStatus(status.Text)
+	}
+}
+
+func (ctx *OperationContext) reportStatus(status legacyprogress.Status) {
+	if ctx.Reporter != nil {
+		sendStatus(ctx.Reporter, status)
+		ctx.Reporter.Update()
+	}
+}
+
+func (ctx *OperationContext) reportProgress(fraction float32, detail legacyprogress.Detail) {
+	if ctx.Reporter != nil {
+		if typed, ok := ctx.Reporter.(legacyprogress.Reporter); ok {
+			typed.ReportProgress(fraction, detail)
+		} else {
+			ctx.Reporter.SetProgress(fraction, detail.Text)
+		}
+		ctx.Reporter.Update()
+	}
+}
+
+func (ctx *OperationContext) reportTransfer(fraction float32, detail legacyprogress.Detail, status legacyprogress.Status) {
+	ctx.reportProgress(fraction, detail)
+	ctx.reportStatus(status)
 }
 
 // UpdateProgress updates the progress reporter if available

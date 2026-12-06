@@ -6,7 +6,7 @@ import "testing"
 func TestWindowsNSISConsumersUseVerifiedPortableCompiler(t *testing.T) {
 	for _, tc := range []struct{ path, job, install string }{
 		{".github/workflows/build-windows.yml", "build", "Install NSIS"},
-		{".github/workflows/build-windows.yml", "sign", "Export unsigned NSIS uninstaller"},
+		{".github/workflows/build-windows.yml", "sign", "Prepare verified NSIS compiler"},
 		{".github/workflows/pr-test-build-windows.yml", "pr-test-build-windows", "Install NSIS"},
 		{".github/workflows/pr-test-installer-upgrade.yml", "installer-upgrade", "Install NSIS"},
 	} {
@@ -30,7 +30,6 @@ func TestWindowsNSISConsumersUseVerifiedPortableCompiler(t *testing.T) {
 	}
 	for _, tc := range []struct{ path, job, step, command string }{
 		{".github/workflows/build-windows.yml", "build", "Build NSIS installer", `& $env:NSIS_EXE`},
-		{".github/workflows/build-windows.yml", "sign", "Export unsigned NSIS uninstaller", `& $makensis`},
 		{".github/workflows/build-windows.yml", "sign", "Build NSIS installer from signed components", `& $env:NSIS_EXE`},
 		{".github/workflows/pr-test-build-windows.yml", "pr-test-build-windows", "Build NSIS installer", `& $env:NSIS_EXE`},
 	} {

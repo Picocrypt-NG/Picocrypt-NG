@@ -5,6 +5,7 @@ import (
 	"Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/util"
 	"context"
 	"errors"
@@ -77,7 +78,7 @@ func AddDeniability(volumePath string, password []byte, reporter ProgressReporte
 
 func writeDeniabilityWrapper(ctx context.Context, fout io.Writer, fin io.Reader, total int64, password []byte, reporter ProgressReporter) error {
 	if reporter != nil {
-		reporter.SetStatus("Adding plausible deniability...")
+		sendStatus(reporter, legacyprogress.AddingPlausibleDeniability.Status())
 		reporter.SetCanCancel(false)
 		reporter.Update()
 		defer func() {
@@ -149,9 +150,9 @@ func writeDeniabilityWrapper(ctx context.Context, fout io.Writer, fin io.Reader,
 			counter += int64(util.MiB)
 
 			if reporter != nil {
-				progress, speed, eta := util.Statify(done, total, startTime)
+				progress, speed, eta := util.TransferStats(done, total, startTime)
 				reporter.SetProgress(progress, "")
-				reporter.SetStatus(fmt.Sprintf("Adding deniability at %.2f MiB/s (ETA: %s)", speed, eta))
+				sendStatus(reporter, legacyprogress.Rate(legacyprogress.AddingDeniability, speed, eta))
 				reporter.Update()
 			}
 
@@ -259,7 +260,7 @@ func removeDeniability(
 	total := stat.Size()
 
 	if reporter != nil {
-		reporter.SetStatus("Removing deniability protection...")
+		sendStatus(reporter, legacyprogress.RemovingDeniabilityProtection.Status())
 		reporter.SetProgress(0, "")
 		reporter.SetCanCancel(false)
 		reporter.Update()
@@ -338,9 +339,9 @@ func removeDeniability(
 			counter += int64(util.MiB)
 
 			if reporter != nil {
-				progress, speed, eta := util.Statify(done, total, startTime)
+				progress, speed, eta := util.TransferStats(done, total, startTime)
 				reporter.SetProgress(progress, "")
-				reporter.SetStatus(fmt.Sprintf("Removing deniability at %.2f MiB/s (ETA: %s)", speed, eta))
+				sendStatus(reporter, legacyprogress.Rate(legacyprogress.RemovingDeniability, speed, eta))
 				reporter.Update()
 			}
 

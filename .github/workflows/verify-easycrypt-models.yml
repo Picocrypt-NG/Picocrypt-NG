@@ -24,8 +24,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  impact:
+    if: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/pr-impact.yml
+
   go-source-contract:
-    name: Go source contracts
+    needs: impact
+    if: ${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
+    name: Verify Go source contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -73,7 +79,9 @@ jobs:
         if-no-files-found: warn
 
   model-proofs:
-    name: EasyCrypt model proofs
+    needs: impact
+    if: ${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
+    name: Run EasyCrypt model proofs
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -139,3 +147,45 @@ jobs:
           verification/easycrypt/_build/runs/**/*.log
           verification/easycrypt/_build/runs/**/results.json
         if-no-files-found: warn
+
+  required-go-source:
+    name: Go source contracts
+    needs: [impact, go-source-contract]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+    - name: Validate selected workload result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        IMPACT: ${{ needs.impact.result }}
+        SCOPE: ${{ needs.impact.outputs.scope }}
+        RESULT: ${{ needs.go-source-contract.result }}
+      run: &verify-required-result |
+        expected=success
+        if [[ $EVENT == pull_request && $IMPACT == success && ( $SCOPE == docs || $SCOPE == android ) ]]; then
+          expected=skipped
+        fi
+        if [[ $IMPACT == cancelled || $RESULT != "$expected" ]]; then
+          echo "Classification=$IMPACT, expected workload=$expected, actual=$RESULT"
+          exit 1
+        fi
+
+  required-models:
+    name: EasyCrypt model proofs
+    needs: [impact, model-proofs]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+    - name: Validate selected workload result
+      if: ${{ always() }}
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        IMPACT: ${{ needs.impact.result }}
+        SCOPE: ${{ needs.impact.outputs.scope }}
+        RESULT: ${{ needs.model-proofs.result }}
+      run: *verify-required-result

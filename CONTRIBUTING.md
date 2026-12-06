@@ -92,6 +92,18 @@ AI assistance does not replace human judgment on security decisions.
 
 ## Pull Requests
 
+PR checks classify the complete change against the base of GitHub's test merge.
+The [path list](.github/scripts/pr-impact.py) selects two shorter runs. Changes
+limited to the listed guides run static checks and Linux repository-contract
+tests. Changes to the listed Android sources, translations or build inputs
+also run the Android build, lint and device tests. Including a guide in an
+Android PR keeps the Android checks.
+
+Other paths, including shared Go code, workflow changes and release metadata,
+keep the full PR checks. Renames count both paths. Each participating workflow
+reports the merge SHA and scope in its impact job summary; unrelated jobs
+may appear as skipped. Release validation and signing use their own workflows.
+
 ### Before Submitting
 
 - [ ] Default tests pass (`go test -p 1 -tags migrated_fynedo ./...`); relevant separate lanes and skips reported

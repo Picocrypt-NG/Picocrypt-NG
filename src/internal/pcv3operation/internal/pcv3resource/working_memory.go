@@ -29,7 +29,12 @@ func AdmitZIPWorkingMemory(ctx context.Context, budget *fileops.ZIPResourceBudge
 	return nil
 }
 
-func (admitter *resourceAdmitter) admitWorkingMemory(ctx context.Context, bytes uint64) error {
+func (admitter *resourceAdmitter) admitWorkingMemory(ctx context.Context, bytes uint64) (decision error) {
+	var snapshot Snapshot
+	var required uint64
+	if traceZIPAdmission {
+		defer func() { logZIPAdmission(snapshot, bytes, required, decision) }()
+	}
 	if admitter == nil || admitter.provider == nil || ctx == nil || bytes == 0 {
 		return errWorkingMemoryUnknown
 	}
@@ -46,7 +51,6 @@ func (admitter *resourceAdmitter) admitWorkingMemory(ctx context.Context, bytes 
 	// Retired parse/KDF workspaces may still occupy the Go heap. Collect before
 	// observing rather than discounting live allocations or tuning GC globally.
 	debug.FreeOSMemory()
-	var snapshot Snapshot
 	if provider, ok := admitter.provider.(workingMemorySnapshotProvider); ok {
 		snapshot = provider.snapshotForWorkingMemory(ctx)
 	} else {
@@ -61,7 +65,8 @@ func (admitter *resourceAdmitter) admitWorkingMemory(ctx context.Context, bytes 
 	if snapshot.platformLowMemory {
 		return errWorkingMemoryInsufficient
 	}
-	required, ok := checkedAdd(bytes, snapshot.platformThreshold)
+	var ok bool
+	required, ok = checkedAdd(bytes, snapshot.platformThreshold)
 	if !ok {
 		return errWorkingMemoryUnknown
 	}

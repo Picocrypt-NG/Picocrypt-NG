@@ -13,6 +13,7 @@ $organization = 'd6e78672-6bae-47d3-b2b8-fa464705b34e'
 $policy = 'release-signing'
 $phaseFiles = @{
     'windows-binaries' = @('Picocrypt-NG-cli.exe', 'Picocrypt-NG-portable.exe')
+    'windows-components' = @('Picocrypt-NG-cli.exe', 'Picocrypt-NG-portable.exe', 'Uninstall.exe')
     'windows-uninstaller' = @('Uninstall.exe')
     'windows-installer' = @('Picocrypt-NG-Setup.exe')
     'windows-legacy-cli' = @('Picocrypt-NG-cli-Legacy.exe')
@@ -31,6 +32,12 @@ $window = $env:SIGNPATH_APPROVAL_WINDOW_HOURS
 if (!$window) { $window = '12' }
 if ($window -notmatch '^(?:[1-9]|1[0-9]|2[0-4])$') {
     throw 'SIGNPATH_APPROVAL_WINDOW_HOURS must be an integer from 1 to 24'
+}
+
+$activeWait = $env:SIGNPATH_ACTIVE_WAIT_MINUTES
+if ([string]::IsNullOrEmpty($activeWait)) { $activeWait = '45' }
+if ($activeWait -cnotmatch '^(0|[1-9]|[1-3][0-9]|4[0-5])$') {
+    throw 'SIGNPATH_ACTIVE_WAIT_MINUTES must be an integer from 0 to 45'
 }
 
 $prefix = "signpath-$phase"
@@ -160,6 +167,13 @@ switch ($Operation) {
             if ($null -ne $unsigned -or $null -ne $signed) {
                 throw 'Signing intent exists without its request receipt. Inspect SignPath before starting another submission.'
             }
+            $runAttempt = [long]$env:GITHUB_RUN_ATTEMPT
+            if ($runAttempt -gt 4) {
+                throw "SignPath permits up to three reruns for a new signing request. Attempt $runAttempt cannot submit $phase. Inspect existing requests and the staged candidate before authorizing a fresh stage."
+            }
+            if ($runAttempt -eq 4) {
+                Write-Host "::warning::Attempt 4 is the last documented opportunity to submit $phase. This project has seen SignPath reject a new request on this attempt. If rejected, inspect existing requests and the staged candidate before starting another run."
+            }
             Set-ActionOutput 'submit' 'true'
         } else {
             if ($null -eq $unsigned) { throw 'Signing request has lost its original unsigned input' }
@@ -218,23 +232,34 @@ switch ($Operation) {
         if ($status.workflowStatus -cin @('Submitted', 'RetrievingArtifact')) {
             throw 'SignPath did not retrieve the unsigned artifact before the submission job ended'
         }
-        $request = Get-RequestData $id
-        Assert-RequestOrigin $request $checkpoint.attempt
-
-        if ($request.status -ceq 'Completed' -and $request.workflowStatus -ceq 'Completed' -and $request.isFinalStatus -eq $true) {
-            if (!$alreadyDownloaded) {
-                Get-SignedPayload $id
-                Set-ActionOutput 'downloaded' 'true'
+        $deadline = [Math]::Min([DateTimeOffset]::UtcNow.AddMinutes([int]$activeWait).ToUnixTimeSeconds(), [long]$checkpoint.expires_at)
+        $requestURL = "https://app.signpath.io/Web/$organization/SigningRequests/$id"
+        Write-Host "Checking $phase request $requestURL (workflow attempt $env:GITHUB_RUN_ATTEMPT)"
+        while ($true) {
+            $request = Get-RequestData $id
+            Assert-RequestOrigin $request $checkpoint.attempt
+            $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            if (!$alreadyDownloaded -and $now -ge [long]$checkpoint.expires_at) {
+                throw 'SignPath approval window expired'
             }
-            return
-        }
-        if ($alreadyDownloaded -or $request.isFinalStatus -ne $false -or
-            $request.workflowStatus -cnotin @('WaitingForApproval', 'QueuedForMalwareScanning', 'ScanningForMalware', 'QueuedForProcessing', 'Processing')) {
-            throw 'SignPath returned an unsuccessful or unexpected signing result'
+            if ($request.status -ceq 'Completed' -and $request.workflowStatus -ceq 'Completed' -and $request.isFinalStatus -eq $true) {
+                if (!$alreadyDownloaded) {
+                    Get-SignedPayload $id
+                    Set-ActionOutput 'downloaded' 'true'
+                }
+                return
+            }
+            if ($alreadyDownloaded -or $request.isFinalStatus -ne $false -or
+                $request.workflowStatus -cnotin @('WaitingForApproval', 'QueuedForMalwareScanning', 'ScanningForMalware', 'QueuedForProcessing', 'Processing')) {
+                throw 'SignPath returned an unsuccessful or unexpected signing result'
+            }
+            if ($now -ge $deadline) { break }
+            Start-Sleep -Seconds ([Math]::Min(30L, $deadline - $now))
         }
         @(
             "SignPath is waiting for $phase."
-            "Request: https://app.signpath.io/Web/$organization/SigningRequests/$id"
+            "Request: $requestURL"
+            "Workflow attempt: $env:GITHUB_RUN_ATTEMPT. The active wait has ended; the receipt is retained."
             "Continue with **Re-run failed jobs** in this run."
             "Resume by $([DateTimeOffset]::FromUnixTimeSeconds($checkpoint.expires_at).ToString('u'))."
         ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append

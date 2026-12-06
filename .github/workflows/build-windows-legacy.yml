@@ -149,7 +149,7 @@ jobs:
       actions: read
       contents: read
     concurrency:
-      group: ${{ github.repository }}-windows-signpath
+      group: ${{ github.repository }}-windows-legacy-signpath
       queue: max
     outputs:
       state: ${{ steps.inventory.outputs.state }}
@@ -172,6 +172,7 @@ jobs:
       SIGNING_ID: ${{ inputs.signing_input_id }}
       SIGNING_DIGEST: ${{ inputs.signing_input_digest }}
       SIGNING_ATTEMPT: ${{ inputs.signing_input_attempt }}
+      SIGNPATH_ACTIVE_WAIT_MINUTES: ${{ vars.SIGNPATH_ACTIVE_WAIT_MINUTES }}
       SIGNPATH_SIGNING_POLICY_SLUG: ${{ inputs.signpath_test && 'test-signing' || 'release-signing' }}
       SIGNPATH_TEST: ${{ inputs.signpath_test && 'true' || 'false' }}
       SIGNPATH_PRODUCTION_CERTIFICATE_SHA256: ${{ vars.SIGNPATH_PRODUCTION_CERTIFICATE_SHA256 }}

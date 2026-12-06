@@ -611,7 +611,7 @@ func TestWindowsReleaseAuthenticodeSigningPrecedesPackagingAndSigstore(t *testin
 		uploadStepID      string
 		outputDirectory   string
 	}{
-		{name: "Sign binaries with SignPath", configurationSlug: "windows-binaries", uploadStepID: "upload-signpath-binaries", outputDirectory: "signpath-signed-binaries"},
+		{name: "Sign binaries with SignPath", configurationSlug: "${{ inputs.batch_windows_components && 'windows-components' || 'windows-binaries' }}", uploadStepID: "upload-signpath-binaries", outputDirectory: "signpath-signed-binaries"},
 		{name: "Sign uninstaller with SignPath", configurationSlug: "windows-uninstaller", uploadStepID: "upload-signpath-uninstaller", outputDirectory: "signpath-signed-uninstaller"},
 		{name: "Sign installer with SignPath", configurationSlug: "windows-installer", uploadStepID: "upload-signpath-installer", outputDirectory: "signpath-signed-installer"},
 	} {
@@ -950,6 +950,7 @@ func TestSignPathArtifactConfigurationsAllowlistOnlyReleaseExecutables(t *testin
 		wantFiles []string
 	}{
 		{path: "dist/signpath/windows-binaries.xml", wantFiles: []string{"Picocrypt-NG-portable.exe", "Picocrypt-NG-cli.exe"}},
+		{path: "dist/signpath/windows-components.xml", wantFiles: []string{"Picocrypt-NG-portable.exe", "Picocrypt-NG-cli.exe", "Uninstall.exe"}},
 		{path: "dist/signpath/windows-uninstaller.xml", wantFiles: []string{"Uninstall.exe"}},
 		{path: "dist/signpath/windows-installer.xml", wantFiles: []string{"Picocrypt-NG-Setup.exe"}},
 		{path: "dist/signpath/windows-legacy-cli.xml", wantFiles: []string{"Picocrypt-NG-cli-Legacy.exe"}},
@@ -1025,15 +1026,14 @@ func TestLinuxPRGatesRequireEveryNativeTestGroup(t *testing.T) {
 		t.Fatalf("Linux aggregate if = %q, want final gate to inspect all results even after cancellation", gate.If)
 	}
 
-	needs, ok := gate.Needs.([]any)
-	if !ok || len(needs) != 2 || needs[0] != "build" || needs[1] != "production-kdf" {
-		t.Fatalf("Linux aggregate needs = %#v, want build matrix and production-KDF lane", gate.Needs)
+	if impact := mustJob(t, workflow, "impact"); impact.Uses != "./.github/workflows/pr-impact.yml" {
+		t.Fatal("Linux PR must use the shared classification")
 	}
 	build := mustJob(t, workflow, "build")
-	needs, ok = build.Needs.([]any)
-	if !ok || len(needs) != 2 || !slices.Contains(needs, "tests") || !slices.Contains(needs, "browser") ||
-		build.If != "${{ always() && !cancelled() }}" || build.Name != "pr-test-build-linux-${{ matrix.arch }}" {
-		t.Fatalf("native build must retain its check names and fail explicitly after failed test groups: %+v", build)
+	needs, ok := build.Needs.([]any)
+	if !ok || !slices.Equal(needs, []any{"tests", "browser"}) ||
+		build.If != "${{ !cancelled() && needs.tests.result == 'success' && needs.browser.result == 'success' }}" || build.Name != "pr-test-build-linux-${{ matrix.arch }}" {
+		t.Fatalf("native build must only allocate runners after both required test groups succeed: %+v", build)
 	}
 	buildCheck := mustStepNamed(t, build, "Require Linux native and browser tests to pass")
 	if build.Steps[0].Name != buildCheck.Name || buildCheck.If != "" ||
@@ -1045,7 +1045,7 @@ func TestLinuxPRGatesRequireEveryNativeTestGroup(t *testing.T) {
 		t.Fatal("packaging must consume both test results")
 	}
 	browser := mustJob(t, workflow, "browser")
-	if browser.Needs != nil || browser.If != "" || (browser.ContinueOnError != nil && browser.ContinueOnError != false) || browser.RunsOn != "ubuntu-24.04" {
+	if browser.Needs != "impact" || browser.If != fullLinuxWork || (browser.ContinueOnError != nil && browser.ContinueOnError != false) || browser.RunsOn != "ubuntu-24.04" {
 		t.Fatal("browser compatibility checks must run independently on Linux AMD64")
 	}
 	for _, name := range []string{"Test browser PCV3 and legacy compatibility", "Test PCV3 pure packages in browser/WASM", "Test Unicode 18 normalization conformance"} {
@@ -1055,7 +1055,7 @@ func TestLinuxPRGatesRequireEveryNativeTestGroup(t *testing.T) {
 		}
 	}
 	tests := mustJob(t, workflow, "tests")
-	if tests.If != "" || tests.Strategy.FailFast == nil || *tests.Strategy.FailFast || (tests.ContinueOnError != nil && tests.ContinueOnError != false) {
+	if tests.Needs != "impact" || tests.If != fullLinuxWork || tests.Strategy.FailFast == nil || *tests.Strategy.FailFast || (tests.ContinueOnError != nil && tests.ContinueOnError != false) {
 		t.Fatal("all native test groups must execute and propagate failures")
 	}
 	lanes := tests.Strategy.Matrix.Include
@@ -1064,13 +1064,6 @@ func TestLinuxPRGatesRequireEveryNativeTestGroup(t *testing.T) {
 		lanes[2].Arch != "arm64" || lanes[2].Runner != "ubuntu-24.04-arm" || lanes[2].Shard != 0 {
 		t.Fatalf("native Linux lanes = %+v, want both AMD64 race shards and native ARM64", lanes)
 	}
-
-	check := mustStepNamed(t, gate, "Require all Linux matrix jobs to pass")
-	mustContainInOrder(t, check.Run,
-		`if [[ ${BUILD_RESULT:-} != success || ${PRODUCTION_KDF_RESULT:-} != success ]]; then`,
-		`echo "Linux matrix result: ${BUILD_RESULT:-missing}; production-KDF result: ${PRODUCTION_KDF_RESULT:-missing}"`,
-		"exit 1",
-	)
 }
 
 func TestLinuxWorkflowsBoundRaceParallelismAndSelectOnlyCLIIntegration(t *testing.T) {
@@ -1201,7 +1194,7 @@ func TestLinuxWorkflowsBoundRaceParallelismAndSelectOnlyCLIIntegration(t *testin
 
 func TestMacOSWorkflowsRunCLIInputContract(t *testing.T) {
 	const raceCommand = "go test -v -race -p 1 -timeout 15m ./internal/encoding/... ./internal/header/... ./internal/keyfile/... ./internal/util/..."
-	const contractCommand = "go test -v -count=1 -p 1 -timeout 15m -run '^TestCLIInputContract$' ./internal/cli/..."
+	const contractCommand = "PICOCRYPT_TEST_CLI_MACOS_PURGE=1 bash ../.github/scripts/test-macos-cli-contract.sh"
 
 	for _, tc := range []struct {
 		path string
@@ -1220,7 +1213,6 @@ func TestMacOSWorkflowsRunCLIInputContract(t *testing.T) {
 			raceLineIndex := -1
 			contractLineIndex := -1
 			contractLineCount := 0
-			cliTestLineCount := 0
 			for lineIndex, line := range strings.Split(testStep.Run, "\n") {
 				line = strings.TrimSpace(line)
 				if strings.Contains(line, "go test") && !strings.Contains(line, "-p 1") {
@@ -1239,25 +1231,15 @@ func TestMacOSWorkflowsRunCLIInputContract(t *testing.T) {
 					}
 				}
 				if isCLITestLine {
-					cliTestLineCount++
-					if strings.Contains(line, "PICOCRYPT_RUN_CLI_INTEGRATION") {
-						t.Fatalf("macOS CLI test line must not set the integration gate: %q", line)
-					}
-					if strings.Contains(line, "-race") {
-						t.Fatalf("macOS CLI test line must not use -race: %q", line)
-					}
-					if line != contractCommand {
-						t.Fatalf("macOS CLI test line = %q, want only %q", line, contractCommand)
-					}
+					t.Fatalf("unexpected second macOS CLI test entry point: %q", line)
+				}
+				if line == contractCommand {
 					contractLineCount++
 					contractLineIndex = lineIndex
 				}
 			}
 			if raceLineIndex < 0 {
 				t.Fatalf("macOS Run tests step is missing selected race command %q", raceCommand)
-			}
-			if cliTestLineCount != 1 {
-				t.Fatalf("macOS CLI test line count = %d, want exactly 1", cliTestLineCount)
 			}
 			if contractLineCount != 1 {
 				t.Fatalf("macOS CLI input contract line count = %d, want exactly 1", contractLineCount)
@@ -1392,11 +1374,8 @@ func TestLinuxDebPackagingDoesNotUseExternalScaffold(t *testing.T) {
 			mustContain(t, content, `sed -i 's|^Exec=.*|Exec=/usr/bin/picocrypt-ng-gui %f|'`)
 			mustNotContain(t, content, `s|^Icon=`)
 			mustNotContain(t, content, `s|^StartupWMClass=`)
-			mustContain(t, content, `rsvg-convert --format png --width "$size" --height "$size" --output "$app_icon_png" images/key.svg`)
-			mustContain(t, content, `dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/scalable/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.svg' >/dev/null`)
-			for _, size := range []string{"16", "32", "48", "64", "128", "256"} {
-				mustContain(t, content, `dpkg-deb -c "${package_root}.deb" | grep -E 'usr/share/icons/hicolor/`+size+`x`+size+`/apps/io\.github\.picocrypt_ng\.Picocrypt-NG\.png' >/dev/null`)
-			}
+			mustContainInOrder(t, content, `dpkg-deb -Zxz --build --root-owner-group "$package_root"`,
+				`PICOCRYPT_TEST_DEB="$PWD/${package_root}.deb" go -C src test -count=1 -tags deb_package -run '^TestBuiltDebDesktopAssets$' ./internal/distmeta`)
 		})
 	}
 }
@@ -1505,8 +1484,28 @@ func TestAndroidPRWorkflowRunsBoundedDeviceSuites(t *testing.T) {
 func TestAndroidPRWorkflowBuildsReleaseWithR8(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/pr-test-build-android.yml")
 	job := mustJob(t, workflow, "pr-test-build-android")
-	if job.If != "" {
-		t.Fatalf("PR Android job if = %q, want unconditional release-build gate", job.If)
+	if impact := mustJob(t, workflow, "impact"); impact.Uses != "./.github/workflows/pr-impact.yml" {
+		t.Fatal("Android PR must use the shared classification")
+	}
+	if job.Needs != "impact" || job.If != "${{ !cancelled() && (needs.impact.result != 'success' || needs.impact.outputs.scope != 'docs') }}" {
+		t.Fatal("only positively classified documentation may skip Android builds")
+	}
+	gate := mustJob(t, workflow, "required")
+	if gate.Name != "pr-test-build-android" || gate.If != "${{ always() }}" || !reflect.DeepEqual(gate.Needs, []any{"impact", "pr-test-build-android"}) || gate.ContinueOnError == true {
+		t.Fatal("the required Android status must inspect both classification and actual build result")
+	}
+	check := mustStepNamed(t, gate, "Require Android checks unless the PR is documentation-only")
+	if check.If != "" || check.ContinueOnError == true || check.Env["EXPECTED"] != "${{ needs.impact.result == 'success' && needs.impact.outputs.scope == 'docs' && 'skipped' || 'success' }}" || check.Env["RESULT"] != "${{ needs.pr-test-build-android.result }}" {
+		t.Fatal("a missing or failed classification requires successful Android execution")
+	}
+	for _, expected := range []string{"success", "skipped"} {
+		for _, result := range []string{"success", "skipped", "failure", "cancelled", ""} {
+			cmd := exec.Command("bash", "-eu", "-c", check.Run)
+			cmd.Env = []string{"EXPECTED=" + expected, "RESULT=" + result}
+			if err := cmd.Run(); (err == nil) != (result == expected) {
+				t.Fatalf("required Android status: expected=%q result=%q err=%v", expected, result, err)
+			}
+		}
 	}
 	if job.ContinueOnError != nil && job.ContinueOnError != false {
 		t.Fatalf("PR Android job continue-on-error = %#v, want absent or false", job.ContinueOnError)
@@ -1712,7 +1711,11 @@ func TestAndroidBuildWorkflowsMatchPinnedJDK21(t *testing.T) {
 					t.Fatalf("%s job %s setup-java java-version = %#v, want mise toolchain %q", path, jobName, got, javaVersion)
 				}
 			}
-			if path == ".github/workflows/build-android.yml" {
+			if path == ".github/workflows/pr-test-build-android.yml" && (jobName == "impact" || jobName == "required") {
+				if setupSteps != 0 {
+					t.Fatalf("classification and result reporting must not install a JDK: %s", jobName)
+				}
+			} else if path == ".github/workflows/build-android.yml" {
 				if setupSteps != 0 {
 					t.Fatalf("Android release job %s must use the JDK from the checked archive", jobName)
 				}

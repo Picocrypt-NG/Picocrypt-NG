@@ -9,9 +9,15 @@ import (
 // Statify converts done bytes, total bytes, and starting time to progress, speed (MiB/s), and ETA string.
 // Returns: progress (0.0-1.0), speed in MiB/s, ETA as "HH:MM:SS"
 func Statify(done int64, total int64, start time.Time) (float32, float64, string) {
+	fraction, speed, seconds := TransferStats(done, total, start)
+	return fraction, speed, Timeify(seconds)
+}
+
+// TransferStats returns progress, MiB/s and whole seconds remaining.
+func TransferStats(done int64, total int64, start time.Time) (float32, float64, int) {
 	// Guard against division by zero
 	if total <= 0 {
-		return 0, 0, "00:00:00"
+		return 0, 0, 0
 	}
 
 	progress := float32(done) / float32(total)
@@ -20,7 +26,7 @@ func Statify(done int64, total int64, start time.Time) (float32, float64, string
 	elapsed := time.Since(start).Seconds()
 	if elapsed <= 0 {
 		// Just started, no meaningful speed/ETA yet
-		return float32(math.Min(float64(progress), 1)), 0, "00:00:00"
+		return float32(math.Min(float64(progress), 1)), 0, 0
 	}
 
 	// Speed in MiB/s: bytes / seconds / bytes_per_MiB
@@ -32,7 +38,7 @@ func Statify(done int64, total int64, start time.Time) (float32, float64, string
 		eta = int(math.Floor(float64(total-done) / (speed * float64(MiB))))
 	}
 
-	return float32(math.Min(float64(progress), 1)), speed, Timeify(eta)
+	return float32(math.Min(float64(progress), 1)), speed, eta
 }
 
 // Timeify converts seconds to "HH:MM:SS" format.

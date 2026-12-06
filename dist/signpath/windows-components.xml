@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Picocrypt-NG-portable.exe">
+      <authenticode-sign
+        hash-algorithm="sha256" />
+    </pe-file>
+    <pe-file path="Picocrypt-NG-cli.exe">
+      <authenticode-sign
+        hash-algorithm="sha256" />
+    </pe-file>
+    <pe-file path="Uninstall.exe">
+      <authenticode-sign
+        hash-algorithm="sha256" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

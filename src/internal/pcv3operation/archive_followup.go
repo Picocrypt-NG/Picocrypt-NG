@@ -4,6 +4,7 @@ import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3recovery"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"errors"
@@ -51,6 +52,7 @@ func (state *nativeArchiveFollowUpState) extract(ctx context.Context, root *os.R
 	// Cancelled extraction already has a closed no-output path below. Otherwise
 	// obtain fresh headroom before the extractor allocates archive bookkeeping.
 	if ctx == nil || ctx.Err() == nil {
+		pcv3resource.TraceZIPPhase("extract-handoff")
 		if err := AdmitZIPWorkingMemory(ctx, fileops.NewZIPResourceBudget()); err != nil {
 			cleanupErr := handoff.Close()
 			result := archiveWorkingMemoryRefusal(ctx, closeExtractionRoot(root))
@@ -661,6 +663,7 @@ func resultFromArchiveExtraction(ctx context.Context, extraction archiveExtracti
 			data.publicationStage = pcv3.StageCancellation
 			data.publicationCode = pcv3publication.CodeCancelled
 		} else if extraction.ResourceLimited() {
+			pcv3resource.TraceZIPPhase("extract-metadata-limit")
 			data.stage = pcv3.StageResourceBudget
 			data.diagnostic = DiagnosticResourceLimit
 			data.publicationAttempted = false
