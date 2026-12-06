@@ -105,6 +105,10 @@ jobs:
         & $makensis -VERSION
         if ($LASTEXITCODE -ne 0) { throw "NSIS version check failed ($LASTEXITCODE)" }
 
+    - name: Verify unsigned two-wave NSIS packaging with real application binaries
+      shell: pwsh
+      run: '& .github/scripts/test-nsis-component-batch.ps1'
+
     - name: Build NSIS installer
       shell: pwsh
       run: |

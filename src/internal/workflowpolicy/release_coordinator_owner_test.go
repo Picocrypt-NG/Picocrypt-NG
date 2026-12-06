@@ -343,6 +343,12 @@ func TestReleaseCoordinatorCallsMatchDeclaredOwnerSchemas(t *testing.T) {
 				t.Fatal("caller must match the actual owner schema without dummy or omitted inputs/secrets")
 			}
 			for key, input := range callee.On.Call.Inputs {
+				if key == "batch_windows_components" && owner == "windows" {
+					if input.Required || input.Type != "boolean" || call.With[key] != "${{ inputs.batch_windows_components }}" {
+						t.Fatal("Windows signing recipe must be fixed by the original dispatch")
+					}
+					continue
+				}
 				if key == "publish_core_first" && (owner == "windows" || owner == "windows-legacy") {
 					if input.Required || input.Type != "boolean" || call.With[key] != "${{ inputs.early_publish }}" {
 						t.Fatal("Windows release appends must be selected by the original stage dispatch input")

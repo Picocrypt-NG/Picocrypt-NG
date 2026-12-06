@@ -11,6 +11,11 @@ on:
         required: false
         type: boolean
         default: false
+      batch_windows_components:
+        description: Use the reviewed windows-components configuration for GUI, CLI and uninstaller.
+        required: false
+        type: boolean
+        default: false
       signpath_test:
         description: "Submit artifacts to SignPath with the self-signed test policy. Never publishes a GitHub release."
         required: false
@@ -51,6 +56,11 @@ on:
       signing_input_attempt:
         required: true
         type: string
+      batch_windows_components:
+        description: Use the reviewed windows-components configuration for GUI, CLI and uninstaller.
+        required: false
+        type: boolean
+        default: false
       publish_core_first:
         required: false
         type: boolean
@@ -171,6 +181,7 @@ jobs:
       SIGNING_ID: ${{ inputs.signing_input_id }}
       SIGNING_DIGEST: ${{ inputs.signing_input_digest }}
       SIGNING_ATTEMPT: ${{ inputs.signing_input_attempt }}
+      SIGNPATH_ACTIVE_WAIT_MINUTES: ${{ vars.SIGNPATH_ACTIVE_WAIT_MINUTES }}
       SIGNPATH_SIGNING_POLICY_SLUG: ${{ inputs.signpath_test && 'test-signing' || 'release-signing' }}
       SIGNPATH_TEST: ${{ inputs.signpath_test && 'true' || 'false' }}
       SIGNPATH_PRODUCTION_CERTIFICATE_SHA256: ${{ vars.SIGNPATH_PRODUCTION_CERTIFICATE_SHA256 }}
@@ -290,6 +301,22 @@ jobs:
           throw "Unexpected SignPath binary input: $($actual -join ', ')"
         }
 
+    - name: Prepare verified NSIS compiler
+      if: ${{ github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) || steps.inventory.outputs.state == 'missing' }}
+      shell: pwsh
+      run: |
+        $makensis = & .github/scripts/install-nsis.ps1
+        "NSIS_EXE=$makensis" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        & $makensis -VERSION
+        if ($LASTEXITCODE -ne 0) { throw "NSIS version check failed ($LASTEXITCODE)" }
+
+    - name: Prepare unsigned component batch
+      if: ${{ inputs.batch_windows_components && (github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) || steps.inventory.outputs.state == 'missing') }}
+      shell: pwsh
+      run: |
+        & .github/scripts/export-nsis-uninstaller.ps1 -BinaryDirectory signpath-input-binaries
+        Move-Item -LiteralPath dist/windows/Uninstall.exe -Destination signpath-input-binaries/Uninstall.exe
+
     - name: Upload unsigned binaries for SignPath
       if: ${{ github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) }}
       id: upload-signpath-binaries
@@ -316,7 +343,7 @@ jobs:
         organization-id: d6e78672-6bae-47d3-b2b8-fa464705b34e
         project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
         signing-policy-slug: ${{ env.SIGNPATH_SIGNING_POLICY_SLUG }}
-        artifact-configuration-slug: windows-binaries
+        artifact-configuration-slug: ${{ inputs.batch_windows_components && 'windows-components' || 'windows-binaries' }}
         github-artifact-id: ${{ steps.upload-signpath-binaries.outputs.artifact-id }}
         wait-for-completion: true
         wait-for-completion-timeout-in-seconds: 3600
@@ -326,13 +353,27 @@ jobs:
       if: ${{ steps.inventory.outputs.state == 'missing' }}
       uses: ./.github/actions/resumable-signpath
       with:
-        phase: windows-binaries
+        phase: ${{ inputs.batch_windows_components && 'windows-components' || 'windows-binaries' }}
         unsigned-path: signpath-input-binaries/
         output-path: signpath-signed-binaries
         project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
         api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
         github-token: ${{ github.token }}
         approval-window-hours: ${{ vars.SIGNPATH_APPROVAL_WINDOW_HOURS }}
+
+    - name: Separate signed batch for packaging
+      if: ${{ inputs.batch_windows_components && (github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) || steps.inventory.outputs.state == 'missing') }}
+      shell: pwsh
+      run: |
+        $expected = @('Picocrypt-NG-cli.exe', 'Picocrypt-NG-portable.exe', 'Uninstall.exe')
+        $entries = @(Get-ChildItem -LiteralPath signpath-signed-binaries -Force)
+        if ($entries.Count -ne $expected.Count -or
+            ($entries | Where-Object { $_.PSIsContainer -or $_.LinkType -or $_.Length -le 0 }) -or
+            (Compare-Object $expected $entries.Name -CaseSensitive)) {
+          throw 'Unexpected signed Windows component batch'
+        }
+        New-Item -ItemType Directory -Path signpath-signed-uninstaller | Out-Null
+        Move-Item -LiteralPath signpath-signed-binaries/Uninstall.exe -Destination signpath-signed-uninstaller/Uninstall.exe
 
     - name: Verify signed binaries before packaging
       if: ${{ github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) || steps.inventory.outputs.state == 'missing' }}
@@ -365,39 +406,12 @@ jobs:
         }
 
     - name: Export unsigned NSIS uninstaller
-      if: ${{ github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) || steps.inventory.outputs.state == 'missing' }}
+      if: ${{ !inputs.batch_windows_components && (github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) || steps.inventory.outputs.state == 'missing') }}
       shell: pwsh
-      run: |
-        Copy-Item signpath-signed-binaries/Picocrypt-NG-portable.exe src/Picocrypt-NG-portable.exe
-        Copy-Item signpath-signed-binaries/Picocrypt-NG-cli.exe src/Picocrypt-NG-cli.exe
-
-        $makensis = & .github/scripts/install-nsis.ps1
-        "NSIS_EXE=$makensis" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-        & $makensis -VERSION
-        if ($LASTEXITCODE -ne 0) { throw "NSIS version check failed ($LASTEXITCODE)" }
-
-        $version = (Get-Content -Path "VERSION" -Raw).Trim()
-        $scriptPath = (Resolve-Path "dist\windows\installer.nsi").Path
-        Remove-Item dist/windows/Uninstall.exe -Force -ErrorAction SilentlyContinue
-        Remove-Item dist/windows/Picocrypt-NG-Setup.exe -Force -ErrorAction SilentlyContinue
-        & $makensis `
-          -WX `
-          -V4 `
-          "-DVERSION=$version" `
-          "-DEXPORT_UNINST" `
-          "$scriptPath"
-        if ($LASTEXITCODE -ne 0) {
-          throw "makensis failed to export the uninstaller with exit code $LASTEXITCODE"
-        }
-
-        $uninstaller = Get-Item -LiteralPath "dist/windows/Uninstall.exe" -ErrorAction Stop
-        if ($uninstaller.Length -lt 10KB -or $uninstaller.Length -gt 10MB) {
-          throw "Uninstall.exe size outside expected range: $($uninstaller.Length) bytes"
-        }
-        Remove-Item dist/windows/Picocrypt-NG-Setup.exe -Force -ErrorAction Stop
+      run: '& .github/scripts/export-nsis-uninstaller.ps1 -BinaryDirectory signpath-signed-binaries'
 
     - name: Upload unsigned uninstaller for SignPath
-      if: ${{ github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) }}
+      if: ${{ !inputs.batch_windows_components && github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) }}
       id: upload-signpath-uninstaller
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -408,7 +422,7 @@ jobs:
         retention-days: 1
 
     - name: Sign uninstaller with SignPath
-      if: ${{ github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) }}
+      if: ${{ !inputs.batch_windows_components && github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) }}
       uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
       with:
         api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -422,7 +436,7 @@ jobs:
         output-artifact-directory: signpath-signed-uninstaller
 
     - name: Continue approved SignPath windows-uninstaller
-      if: ${{ steps.inventory.outputs.state == 'missing' }}
+      if: ${{ !inputs.batch_windows_components && steps.inventory.outputs.state == 'missing' }}
       uses: ./.github/actions/resumable-signpath
       with:
         phase: windows-uninstaller
@@ -456,6 +470,8 @@ jobs:
       if: ${{ github.workflow_ref == format('{0}/.github/workflows/build-windows.yml@{1}', github.repository, github.ref) || steps.inventory.outputs.state == 'missing' }}
       shell: pwsh
       run: |
+        Copy-Item signpath-signed-binaries/Picocrypt-NG-portable.exe src/Picocrypt-NG-portable.exe -Force
+        Copy-Item signpath-signed-binaries/Picocrypt-NG-cli.exe src/Picocrypt-NG-cli.exe -Force
         Copy-Item signpath-signed-uninstaller/Uninstall.exe dist/windows/Uninstall.exe -Force
 
         $version = (Get-Content -Path "VERSION" -Raw).Trim()

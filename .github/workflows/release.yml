@@ -21,6 +21,11 @@ on:
         required: false
         type: boolean
         default: true
+      batch_windows_components:
+        description: Use the reviewed windows-components configuration for GUI, CLI and uninstaller.
+        required: false
+        type: boolean
+        default: false
       stage_receipt_id:
         description: Artifact ID of the approved core or full stage receipt (publish only).
         required: false
@@ -782,6 +787,7 @@ jobs:
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
+      batch_windows_components: ${{ inputs.batch_windows_components }}
       raw_artifact_id: ${{ needs.build-windows.outputs.artifact-id }}
       raw_artifact_digest: ${{ needs.build-windows.outputs.artifact-digest }}
       raw_producing_attempt: ${{ needs.build-windows.outputs.run-attempt }}

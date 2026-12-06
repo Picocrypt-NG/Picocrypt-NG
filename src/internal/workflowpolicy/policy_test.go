@@ -611,7 +611,7 @@ func TestWindowsReleaseAuthenticodeSigningPrecedesPackagingAndSigstore(t *testin
 		uploadStepID      string
 		outputDirectory   string
 	}{
-		{name: "Sign binaries with SignPath", configurationSlug: "windows-binaries", uploadStepID: "upload-signpath-binaries", outputDirectory: "signpath-signed-binaries"},
+		{name: "Sign binaries with SignPath", configurationSlug: "${{ inputs.batch_windows_components && 'windows-components' || 'windows-binaries' }}", uploadStepID: "upload-signpath-binaries", outputDirectory: "signpath-signed-binaries"},
 		{name: "Sign uninstaller with SignPath", configurationSlug: "windows-uninstaller", uploadStepID: "upload-signpath-uninstaller", outputDirectory: "signpath-signed-uninstaller"},
 		{name: "Sign installer with SignPath", configurationSlug: "windows-installer", uploadStepID: "upload-signpath-installer", outputDirectory: "signpath-signed-installer"},
 	} {
@@ -950,6 +950,7 @@ func TestSignPathArtifactConfigurationsAllowlistOnlyReleaseExecutables(t *testin
 		wantFiles []string
 	}{
 		{path: "dist/signpath/windows-binaries.xml", wantFiles: []string{"Picocrypt-NG-portable.exe", "Picocrypt-NG-cli.exe"}},
+		{path: "dist/signpath/windows-components.xml", wantFiles: []string{"Picocrypt-NG-portable.exe", "Picocrypt-NG-cli.exe", "Uninstall.exe"}},
 		{path: "dist/signpath/windows-uninstaller.xml", wantFiles: []string{"Uninstall.exe"}},
 		{path: "dist/signpath/windows-installer.xml", wantFiles: []string{"Picocrypt-NG-Setup.exe"}},
 		{path: "dist/signpath/windows-legacy-cli.xml", wantFiles: []string{"Picocrypt-NG-cli-Legacy.exe"}},

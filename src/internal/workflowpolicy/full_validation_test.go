@@ -44,7 +44,7 @@ func TestFullValidationCoordinatorKeepsValidationReadOnlyAndProductionExplicit(t
 		t.Fatal(err)
 	}
 	mode := workflow.On.WorkflowDispatch.Inputs["mode"]
-	if len(workflow.On.WorkflowDispatch.Inputs) != 3 || mode.Type != "choice" || mode.Default != "validation" ||
+	if len(workflow.On.WorkflowDispatch.Inputs) != 4 || mode.Type != "choice" || mode.Default != "validation" ||
 		!reflect.DeepEqual(choices.On.Dispatch.Inputs["mode"].Options, []string{"validation", "stage", "publish"}) || len(workflow.On.OtherEvents) != 0 {
 		t.Fatal("the full coordinator must remain manual and validation-only by default, with explicit stage/publish choices")
 	}
