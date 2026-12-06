@@ -6,6 +6,7 @@ import (
 	"Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/secret"
 	"Picocrypt-NG/internal/volume"
@@ -1021,12 +1022,18 @@ type androidProgressReporter struct {
 }
 
 func (r *androidProgressReporter) SetStatus(text string) {
-	status := classifyStatus(text)
+	code := "UNKNOWN"
+	if text == "" {
+		code = "NONE"
+	}
+	r.ReportStatus(legacyprogress.Status{Code: code, Text: text})
+}
 
+func (r *androidProgressReporter) ReportStatus(status legacyprogress.Status) {
 	globalProgressMap.mu.Lock()
 	op, exists := globalProgressMap.ops[r.opID]
 	if exists && !op.Done {
-		op.Status = text
+		op.Status = status.Text
 		op.StatusCode = status.Code
 		op.StatusSpeedMiBPerSecond = status.SpeedMiBPerSecond
 		op.StatusETA = status.ETA
@@ -1039,16 +1046,22 @@ func (r *androidProgressReporter) SetStatus(text string) {
 }
 
 func (r *androidProgressReporter) SetProgress(fraction float32, info string) {
-	classified := classifyInfo(info)
+	code := "UNKNOWN"
+	if info == "" {
+		code = "NONE"
+	}
+	r.ReportProgress(fraction, legacyprogress.Detail{Code: code, Text: info})
+}
 
+func (r *androidProgressReporter) ReportProgress(fraction float32, detail legacyprogress.Detail) {
 	globalProgressMap.mu.Lock()
 	op, exists := globalProgressMap.ops[r.opID]
 	if exists && !op.Done {
 		op.Progress = fraction
-		op.Info = info
-		op.InfoCode = classified.Code
-		op.InfoCurrent = classified.Current
-		op.InfoTotal = classified.Total
+		op.Info = detail.Text
+		op.InfoCode = detail.Code
+		op.InfoCurrent = detail.Current
+		op.InfoTotal = detail.Total
 	}
 	globalProgressMap.mu.Unlock()
 

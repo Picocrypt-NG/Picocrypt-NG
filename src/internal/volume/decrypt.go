@@ -7,6 +7,7 @@ import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
 	"Picocrypt-NG/internal/keyfile"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/log"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/util"
@@ -253,15 +254,10 @@ func decryptPreprocess(ctx *OperationContext, req *DecryptRequest, preparedInput
 			ExpectedInputs: preparedInput.inputInfos,
 			FirstChunk:     firstChunk,
 			ValidateFirstChunk: func(*os.File) error {
-				ctx.SetStatus("Recombining chunks...")
+				ctx.reportStatus(legacyprogress.RecombiningChunks.Status())
 				return nil
 			},
-			Progress: func(p float32, info string) {
-				ctx.UpdateProgress(p, info)
-			},
-			Status: func(s string) {
-				ctx.SetStatus(s)
-			},
+			Transfer: ctx.reportTransfer,
 			Cancel: func() bool {
 				return ctx.IsCancelled()
 			},
@@ -371,7 +367,7 @@ func decryptReadHeader(ctx *OperationContext, req *DecryptRequest) error {
 	if err != nil {
 		return fmt.Errorf("open input: %w", err)
 	}
-	ctx.SetStatus("Reading values...")
+	ctx.reportStatus(legacyprogress.ReadingValues.Status())
 
 	reader := header.NewReader(fin, req.RSCodecs)
 	result, err := reader.ReadHeader()
@@ -403,7 +399,7 @@ func decryptReadHeader(ctx *OperationContext, req *DecryptRequest) error {
 }
 
 func decryptDeriveKeys(ctx *OperationContext, req *DecryptRequest) error { //nolint:unparam // (ctx, req) signature shared by decrypt steps; req unused here by design
-	ctx.SetStatus("Deriving key...")
+	ctx.reportStatus(legacyprogress.DerivingKey.Status())
 
 	key, err := admittedVolumeKey(ctx.Ctx, ctx.passwordBytes.Bytes(), ctx.Header.Salt, ctx.Header.Flags.Paranoid)
 	if err != nil {
@@ -426,7 +422,7 @@ func decryptProcessKeyfiles(ctx *OperationContext, req *DecryptRequest) error {
 		return perrors.NewValidationError("keyfiles", "keyfiles required but none provided")
 	}
 
-	ctx.SetStatus("Reading keyfiles...")
+	ctx.reportStatus(legacyprogress.ReadingKeyfiles.Status())
 
 	result, err := keyfile.Process(req.Keyfiles, ctx.Header.Flags.KeyfileOrdered, func(p float32) {
 		ctx.UpdateProgress(p, "")
@@ -445,7 +441,7 @@ func decryptProcessKeyfiles(ctx *OperationContext, req *DecryptRequest) error {
 
 func decryptVerifyAuth(ctx *OperationContext, req *DecryptRequest) error {
 	ctx.headerAuthenticated = false
-	ctx.SetStatus("Calculating values...")
+	ctx.reportStatus(legacyprogress.CalculatingValues.Status())
 
 	if ctx.IsLegacyV1 {
 		// v1: HKDF initialized AFTER keyfile XOR
@@ -483,7 +479,7 @@ func decryptVerifyAuth(ctx *OperationContext, req *DecryptRequest) error {
 			// does not let a wrong-password/tampered volume through.
 			if keyfile.IsDuplicateKeyfileKey(ctx.KeyfileKey.Bytes()) {
 				log.Warn("duplicate keyfiles detected (keys cancel out)")
-				ctx.SetStatus("Warning: duplicate keyfiles detected (keys cancel out)...")
+				ctx.reportStatus(legacyprogress.DuplicateKeyfilesWarning.Status())
 			}
 			// XORWithKey returns a NEW slice; setKey zeros the orphaned Argon2
 			// backing array and adopts the result. No two-step window.
@@ -661,7 +657,7 @@ func decryptVerifyMACFirst(ctx *OperationContext, req *DecryptRequest) error {
 // decrypt-pass retry or risk infinite recursion. The fastDecode=false invocation
 // never recurses again, so the retry is one-shot (T-03-05).
 func decryptVerifyMACFirstWithDecode(ctx *OperationContext, req *DecryptRequest, fastDecode bool) error {
-	ctx.SetStatus("Verifying integrity (pass 1 of 2)...")
+	ctx.reportStatus(legacyprogress.VerifyingIntegrity.Status())
 
 	// Read remaining subkeys (same order as decryptPayload)
 	macSubkey, err := ctx.SubkeyReader.MACSubkey()
@@ -757,9 +753,9 @@ func decryptVerifyMACFirstWithDecode(ctx *OperationContext, req *DecryptRequest,
 
 			done += verifyFirstProgressDelta(n) // display only
 
-			progress, speed, eta := util.Statify(done, ctx.Total, startTime)
-			ctx.UpdateProgress(progress/2, fmt.Sprintf("%.2f%% (verifying)", progress*50)) // Show 0-50% for pass 1
-			ctx.SetStatus(fmt.Sprintf("Verifying at %.2f MiB/s (ETA: %s)", speed, eta))
+			progress, speed, eta := util.TransferStats(done, ctx.Total, startTime)
+			ctx.reportProgress(progress/2, legacyprogress.Percent(progress/2, true)) // Show 0-50% for pass 1
+			ctx.reportStatus(legacyprogress.Rate(legacyprogress.Verifying, speed, eta))
 
 			// No rekey handling here: the verify pass holds no cipher to rekey. It
 			// MACs the identical ciphertext bytes with the identical keyed MAC
@@ -781,7 +777,7 @@ func decryptVerifyMACFirstWithDecode(ctx *OperationContext, req *DecryptRequest,
 	if subtle.ConstantTimeCompare(computedMAC, ctx.Header.AuthTag) != 1 {
 		if req.ForceDecrypt {
 			// Continue anyway - user forced it
-			ctx.SetStatus("MAC verification failed, continuing anyway...")
+			ctx.reportStatus(legacyprogress.MACVerificationFailedContinuing.Status())
 		} else if ctx.Header.Flags.ReedSolomon && fastDecode {
 			// DATA-01: the fast verify pass skips RS error correction, so
 			// correctable damage (<= 4 errors / 136-byte block) yields wrong
@@ -796,7 +792,7 @@ func decryptVerifyMACFirstWithDecode(ctx *OperationContext, req *DecryptRequest,
 			// keys + rebuild the HKDF stream first — otherwise the recursive read
 			// errors with "subkey already consumed". The verify pass writes no
 			// output, so there is no staged plaintext to reset.
-			ctx.SetStatus("Repairing (verifying)...")
+			ctx.reportStatus(legacyprogress.RepairingVerifying.Status())
 			if err := reDeriveForRetry(ctx, req); err != nil {
 				return err
 			}
@@ -807,7 +803,7 @@ func decryptVerifyMACFirstWithDecode(ctx *OperationContext, req *DecryptRequest,
 		}
 	}
 
-	ctx.SetStatus("Integrity verified, decrypting...")
+	ctx.reportStatus(legacyprogress.IntegrityVerifiedDecrypting.Status())
 	return nil
 }
 
@@ -957,12 +953,12 @@ func decryptPayloadWithFastDecode(ctx *OperationContext, req *DecryptRequest, fa
 			}
 			counter += int64(util.MiB)
 
-			progress, speed, eta := util.Statify(done, ctx.Total, startTime)
-			ctx.UpdateProgress(progress, fmt.Sprintf("%.2f%%", progress*100))
+			progress, speed, eta := util.TransferStats(done, ctx.Total, startTime)
+			ctx.reportProgress(progress, legacyprogress.Percent(progress, false))
 			if fastDecode {
-				ctx.SetStatus(fmt.Sprintf("Decrypting at %.2f MiB/s (ETA: %s)", speed, eta))
+				ctx.reportStatus(legacyprogress.Rate(legacyprogress.Decrypting, speed, eta))
 			} else {
-				ctx.SetStatus(fmt.Sprintf("Repairing at %.2f MiB/s (ETA: %s)", speed, eta))
+				ctx.reportStatus(legacyprogress.Rate(legacyprogress.Repairing, speed, eta))
 			}
 
 			// Rekey every 60 GiB
@@ -998,7 +994,7 @@ func decryptPayloadWithFastDecode(ctx *OperationContext, req *DecryptRequest, fa
 }
 
 func decryptFinalize(ctx *OperationContext, req *DecryptRequest) error {
-	ctx.SetStatus("Comparing values...")
+	ctx.reportStatus(legacyprogress.ComparingValues.Status())
 
 	// Verify MAC
 	computedMAC := ctx.CipherSuite.Sum()
@@ -1203,20 +1199,15 @@ func autoUnzipUnpublishedOutput(ctx *OperationContext, req *DecryptRequest) (ret
 		return fmt.Errorf("reserve auto-unzip output directory: %w", err)
 	}
 
-	ctx.SetStatus("Unzipping...")
+	ctx.reportStatus(legacyprogress.Unzipping.Status())
 	unpackErr, workspaceWarning := fileops.UnpackWithWorkspaceWarning(fileops.UnpackOptions{
 		Budget:              budget,
 		ZipPath:             req.OutputFile,
 		ZipFile:             archive,
 		ExtractDir:          extractDir,
 		ExpectedExtractRoot: outputInfo,
-		Progress: func(p float32, info string) {
-			ctx.UpdateProgress(p, info)
-		},
-		Status: func(s string) {
-			ctx.SetStatus(s)
-		},
-		Cancel: ctx.IsCancelled,
+		Transfer:            ctx.reportTransfer,
+		Cancel:              ctx.IsCancelled,
 	})
 	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(workspaceWarning)) }()
 	if unpackErr == nil {
@@ -1492,7 +1483,7 @@ func autoUnzipDecryptedOutput(
 		return errors.New("auto-unzip output path changed before extraction")
 	}
 
-	ctx.SetStatus("Unzipping...")
+	ctx.reportStatus(legacyprogress.Unzipping.Status())
 	unpackErr, workspaceWarning := fileops.UnpackWithWorkspaceWarning(fileops.UnpackOptions{
 		Budget:              budget,
 		Prepared:            prepared,
@@ -1502,13 +1493,8 @@ func autoUnzipDecryptedOutput(
 		ExtractRoot:         parentRoot,
 		ExpectedExtractRoot: parentInfo,
 		SameLevel:           true,
-		Progress: func(p float32, info string) {
-			ctx.UpdateProgress(p, info)
-		},
-		Status: func(s string) {
-			ctx.SetStatus(s)
-		},
-		Cancel: ctx.IsCancelled,
+		Transfer:            ctx.reportTransfer,
+		Cancel:              ctx.IsCancelled,
 	})
 	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(workspaceWarning)) }()
 	closeErr := archive.Close()

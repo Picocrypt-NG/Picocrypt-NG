@@ -2,6 +2,7 @@ package volume
 
 import (
 	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/pcv3operation"
 	"errors"
 	"fmt"
@@ -64,10 +65,10 @@ func autoUnzipSharedSameLevel(ctx *OperationContext, req *DecryptRequest) (retEr
 	if err := pcv3operation.AdmitZIPWorkingMemory(ctx.Ctx, budget); err != nil {
 		return err
 	}
-	ctx.SetStatus("Unzipping...")
+	ctx.reportStatus(legacyprogress.Unzipping.Status())
 	unpackErr, warning := stage.UnpackSameLevel(fileops.UnpackOptions{
 		Budget:   budget,
-		Progress: ctx.UpdateProgress, Status: ctx.SetStatus, Cancel: ctx.IsCancelled,
+		Transfer: ctx.reportTransfer, Cancel: ctx.IsCancelled,
 	})
 	defer func() { retErr = errors.Join(retErr, ctx.recordOutputCleanupWarning(warning)) }()
 	if unpackErr != nil {

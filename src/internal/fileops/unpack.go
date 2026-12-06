@@ -2,6 +2,7 @@ package fileops
 
 import (
 	"Picocrypt-NG/internal/diskspace"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/secret"
 	"Picocrypt-NG/internal/util"
 	"archive/zip"
@@ -33,6 +34,7 @@ type UnpackOptions struct {
 	SameLevel           bool   // Extract to same directory as zip (not a subdirectory)
 	Progress            ProgressFunc
 	Status              StatusFunc
+	Transfer            TransferFunc
 	Cancel              CancelFunc                  // Cancellation check callback (optional)
 	Budget              *ZIPResourceBudget          // Shared operation-local archive working budget
 	AvailableSpace      func(string) (int64, error) // Override free-space probe (optional, mainly for tests)
@@ -678,13 +680,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 				}
 
 				done += count
-				if opts.Progress != nil {
-					progress, speed, eta := util.Statify(done, totalSize, startTime)
-					opts.Progress(progress, fmt.Sprintf("%d/%d", i+1, len(reader.File)))
-					if opts.Status != nil {
-						opts.Status(fmt.Sprintf("Unpacking at %.2f MiB/s (ETA: %s)", speed, eta))
-					}
-				}
+				reportTransfer(opts.Transfer, opts.Progress, opts.Status, legacyprogress.Unpacking, i+1, len(reader.File), done, totalSize, startTime)
 			}
 
 			if readErr == io.EOF {

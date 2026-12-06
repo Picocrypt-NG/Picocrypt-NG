@@ -6,6 +6,7 @@ import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
 	"Picocrypt-NG/internal/keyfile"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/log"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/util"
@@ -120,7 +121,7 @@ func encryptLegacy(ctx context.Context, req *EncryptRequest) (retErr error) {
 }
 
 func encryptPCV3(ctx *OperationContext, req *EncryptRequest, options pcv3operation.ExecutionOptions) (result *pcv3operation.Result, retErr error) {
-	ctx.SetStatus("Generating values...")
+	ctx.reportStatus(legacyprogress.GeneratingValues.Status())
 	ctx.SetCanCancel(true)
 	if ctx.IsCancelled() {
 		return nil, ctx.CancellationError()
@@ -200,9 +201,9 @@ func encryptPCV3(ctx *OperationContext, req *EncryptRequest, options pcv3operati
 					ctx.UpdateProgress(float32(float64(args[0])/float64(args[1])), "")
 				}
 			case pcv3operation.StatusDerivingKey:
-				ctx.SetStatus("Deriving key...")
+				ctx.reportStatus(legacyprogress.DerivingKey.Status())
 			case pcv3operation.StatusPublishing:
-				ctx.SetStatus("Writing values...")
+				ctx.reportStatus(legacyprogress.WritingValues.Status())
 			}
 			return nil
 		},
@@ -214,7 +215,7 @@ func encryptPCV3(ctx *OperationContext, req *EncryptRequest, options pcv3operati
 	if result.CompletionClass() != pcv3operation.CompletionClean {
 		return result, result
 	}
-	ctx.UpdateProgress(1, "100.00%")
+	ctx.reportProgress(1, legacyprogress.Percent(1, false))
 	return result, nil
 }
 
@@ -295,7 +296,7 @@ func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, b
 			}
 		}
 
-		ctx.SetStatus("Compressing files...")
+		ctx.reportStatus(legacyprogress.CompressingFiles.Status())
 		zipReq := *req
 		zipReq.InputFiles = inputFiles
 
@@ -314,7 +315,7 @@ func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, b
 		tempZip, err := fileops.CreateTempZip(ctx.Ctx, fileops.TempZipOptions{
 			Files: inputFiles, InputIdentities: identities, RootDir: commonRoot, EntryNames: entryNames, SingleSource: spoolSource,
 			NearPath: req.OutputFile, Compress: req.Compress, MaxPhysicalBytes: maxPhysical,
-			Budget: budget, Progress: ctx.UpdateProgress, Status: ctx.SetStatus, Cancel: ctx.IsCancelled,
+			Budget: budget, Transfer: ctx.reportTransfer, Cancel: ctx.IsCancelled,
 		})
 		if err != nil {
 			if errors.Is(err, fileops.ErrTempZipCleanupIncomplete) {
@@ -362,7 +363,7 @@ func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, b
 }
 
 func encryptGenerateValues(ctx *OperationContext, req *EncryptRequest) error {
-	ctx.SetStatus("Generating values...")
+	ctx.reportStatus(legacyprogress.GeneratingValues.Status())
 
 	// Generate random cryptographic values
 	salt, err := crypto.RandomBytes(header.SaltSize)
@@ -438,7 +439,7 @@ func encryptWriteHeader(ctx *OperationContext, req *EncryptRequest) error {
 }
 
 func encryptDeriveKeys(ctx *OperationContext, req *EncryptRequest) error {
-	ctx.SetStatus("Deriving key...")
+	ctx.reportStatus(legacyprogress.DerivingKey.Status())
 
 	// Feed the KDF the NFC-normalized password so new volumes derive a
 	// canonical, cross-platform-stable key regardless of how it was typed (#19).
@@ -459,7 +460,7 @@ func encryptProcessKeyfiles(ctx *OperationContext, req *EncryptRequest) error {
 		return nil
 	}
 
-	ctx.SetStatus("Reading keyfiles...")
+	ctx.reportStatus(legacyprogress.ReadingKeyfiles.Status())
 	ctx.UseKeyfiles = true
 
 	result, err := keyfile.Process(req.Keyfiles, req.KeyfileOrdered, func(p float32) {
@@ -476,7 +477,7 @@ func encryptProcessKeyfiles(ctx *OperationContext, req *EncryptRequest) error {
 }
 
 func encryptComputeAuth(ctx *OperationContext, req *EncryptRequest) error { //nolint:unparam // (ctx, req) signature shared by encrypt steps; req unused here by design
-	ctx.SetStatus("Calculating values...")
+	ctx.reportStatus(legacyprogress.CalculatingValues.Status())
 
 	// v2: Initialize HKDF BEFORE keyfile XOR
 	hkdfStream := crypto.NewHKDFStream(ctx.Key.Bytes(), ctx.Header.HKDFSalt)
@@ -614,9 +615,9 @@ func encryptPayload(ctx *OperationContext, req *EncryptRequest) error {
 			done += int64(n)
 			counter += int64(util.MiB)
 
-			progress, speed, eta := util.Statify(done, ctx.Total, startTime)
-			ctx.UpdateProgress(progress, fmt.Sprintf("%.2f%%", progress*100))
-			ctx.SetStatus(fmt.Sprintf("Encrypting at %.2f MiB/s (ETA: %s)", speed, eta))
+			progress, speed, eta := util.TransferStats(done, ctx.Total, startTime)
+			ctx.reportProgress(progress, legacyprogress.Percent(progress, false))
+			ctx.reportStatus(legacyprogress.Rate(legacyprogress.Encrypting, speed, eta))
 
 			// Rekey every 60 GiB
 			if counter >= crypto.RekeyThreshold {
@@ -644,7 +645,7 @@ func encryptPayload(ctx *OperationContext, req *EncryptRequest) error {
 }
 
 func encryptFinalize(ctx *OperationContext, req *EncryptRequest) error {
-	ctx.SetStatus("Writing values...")
+	ctx.reportStatus(legacyprogress.WritingValues.Status())
 
 	fout, err := ctx.stagedOutputFile()
 	if err != nil {
@@ -682,7 +683,7 @@ func encryptFinalize(ctx *OperationContext, req *EncryptRequest) error {
 	outputInfo := ctx.publishedOutputInfo
 
 	if req.Split {
-		ctx.SetStatus("Splitting...")
+		ctx.reportStatus(legacyprogress.Splitting.Status())
 		if outputInfo == nil {
 			return errors.New("published output identity is unavailable")
 		}
@@ -691,12 +692,7 @@ func encryptFinalize(ctx *OperationContext, req *EncryptRequest) error {
 			ExpectedInput: outputInfo,
 			ChunkSize:     req.ChunkSize,
 			Unit:          req.ChunkUnit,
-			Progress: func(p float32, info string) {
-				ctx.UpdateProgress(p, info)
-			},
-			Status: func(s string) {
-				ctx.SetStatus(s)
-			},
+			Transfer:      ctx.reportTransfer,
 			Cancel: func() bool {
 				return ctx.IsCancelled()
 			},

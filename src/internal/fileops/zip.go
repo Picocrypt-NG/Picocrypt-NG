@@ -1,6 +1,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/secret"
 	"Picocrypt-NG/internal/util"
 	"archive/zip"
@@ -41,6 +42,7 @@ type ZipOptions struct {
 	Compress        bool     // Use Deflate compression
 	Progress        ProgressFunc
 	Status          StatusFunc
+	Transfer        TransferFunc
 	Cancel          CancelFunc
 	Budget          *ZIPResourceBudget
 	singleSource    *ZIPSequentialSource
@@ -165,14 +167,7 @@ func emitZIP(dst io.Writer, opts ZipOptions) error {
 	// report drives the progress bar and the speed/ETA status line, mirroring
 	// split.go/recombine.go so the compression pass shows an ETA like the others.
 	report := func(fileIndex int) {
-		if opts.Progress == nil {
-			return
-		}
-		progress, speed, eta := util.Statify(done, totalSize, startTime)
-		opts.Progress(progress, fmt.Sprintf("%d/%d", fileIndex+1, len(opts.Files)))
-		if opts.Status != nil {
-			opts.Status(fmt.Sprintf("Compressing at %.2f MiB/s (ETA: %s)", speed, eta))
-		}
+		reportTransfer(opts.Transfer, opts.Progress, opts.Status, legacyprogress.Compressing, fileIndex+1, len(opts.Files), done, totalSize, startTime)
 	}
 
 	for i, path := range opts.Files {

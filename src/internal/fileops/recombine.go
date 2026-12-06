@@ -1,6 +1,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/util"
 	"errors"
 	"fmt"
@@ -49,6 +50,7 @@ type RecombineOptions struct {
 	ValidateFirstChunk func(*os.File) error // Optional validation before output creation
 	Progress           ProgressFunc
 	Status             StatusFunc
+	Transfer           TransferFunc
 	Cancel             CancelFunc
 }
 
@@ -340,13 +342,7 @@ func Recombine(opts RecombineOptions) (retErr error) {
 				totalDone += int64(n)
 				remaining -= int64(n)
 
-				if opts.Progress != nil {
-					progress, speed, eta := util.Statify(totalDone, totalSize, startTime)
-					opts.Progress(progress, fmt.Sprintf("%d/%d", i+1, numChunks))
-					if opts.Status != nil {
-						opts.Status(fmt.Sprintf("Recombining at %.2f MiB/s (ETA: %s)", speed, eta))
-					}
-				}
+				reportTransfer(opts.Transfer, opts.Progress, opts.Status, legacyprogress.Recombining, i+1, numChunks, totalDone, totalSize, startTime)
 			}
 
 			if readErr == io.EOF && remaining == 0 {

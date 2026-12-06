@@ -24,6 +24,7 @@ type TempZipOptions struct {
 	MaxPhysicalBytes uint64
 	Progress         ProgressFunc
 	Status           StatusFunc
+	Transfer         TransferFunc
 	Cancel           CancelFunc
 	Budget           *ZIPResourceBudget
 }
@@ -53,7 +54,7 @@ func createTempZip(ctx context.Context, opts TempZipOptions, syncFile func(*os.F
 	if cancel() {
 		return nil, errZIPCancelled
 	}
-	zipOpts := ZipOptions{Files: opts.Files, InputIdentities: opts.InputIdentities, RootDir: opts.RootDir, EntryNames: opts.EntryNames, Compress: opts.Compress, Progress: opts.Progress, Status: opts.Status, Cancel: cancel, Budget: opts.Budget, singleSource: opts.SingleSource}
+	zipOpts := ZipOptions{Files: opts.Files, InputIdentities: opts.InputIdentities, RootDir: opts.RootDir, EntryNames: opts.EntryNames, Compress: opts.Compress, Progress: opts.Progress, Status: opts.Status, Transfer: opts.Transfer, Cancel: cancel, Budget: opts.Budget, singleSource: opts.SingleSource}
 	budget := opts.Budget
 	if budget == nil {
 		budget = NewZIPResourceBudget()

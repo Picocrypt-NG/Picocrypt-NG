@@ -7,6 +7,7 @@ package fileops
 
 import (
 	"Picocrypt-NG/internal/dircustody"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/util"
 	"bytes"
 	"context"
@@ -132,7 +133,8 @@ type SplitOptions struct {
 	RequireDirectorySync bool               // Require durable chunk creation and rollback removal
 	Progress             ProgressFunc       // Progress callback (optional)
 	Status               StatusFunc         // Status message callback (optional)
-	Cancel               CancelFunc         // Cancellation check callback (optional)
+	Transfer             TransferFunc
+	Cancel               CancelFunc // Cancellation check callback (optional)
 }
 
 // ChunkSizeToBytes converts a chunk size expressed in unit to a byte count,
@@ -485,13 +487,7 @@ func split(
 				chunkDone += int64(n)
 				totalDone += int64(n)
 
-				if opts.Progress != nil {
-					progress, speed, eta := util.Statify(totalDone, totalSize, startTime)
-					opts.Progress(progress, fmt.Sprintf("%d/%d", i+1, numChunks))
-					if opts.Status != nil {
-						opts.Status(fmt.Sprintf("Splitting at %.2f MiB/s (ETA: %s)", speed, eta))
-					}
-				}
+				reportTransfer(opts.Transfer, opts.Progress, opts.Status, legacyprogress.SplittingRate, i+1, numChunks, totalDone, totalSize, startTime)
 			}
 
 			if readErr == io.EOF {

@@ -3,6 +3,7 @@ package mobile
 import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
+	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/pcv3publication"
 	"bytes"
@@ -950,8 +951,7 @@ func newOperationID() string {
 
 // startOperation creates a new operation and returns its ID
 func startOperation() string {
-	status := classifyStatus("Starting...")
-	info := classifyInfo("")
+	status := legacyprogress.Starting.Status()
 	for {
 		id := newOperationID()
 		baseCtx, cancel := context.WithCancel(context.Background()) //nolint:gosec // G118: stored in registry and released by cancellation/cleanup
@@ -965,15 +965,13 @@ func startOperation() string {
 		}
 		globalProgressMap.ops[id] = &ProgressState{
 			ID:                      id,
-			Status:                  "Starting...",
+			Status:                  status.Text,
 			StatusCode:              status.Code,
 			StatusSpeedMiBPerSecond: status.SpeedMiBPerSecond,
 			StatusETA:               status.ETA,
 			Progress:                0.0,
 			Info:                    "",
-			InfoCode:                info.Code,
-			InfoCurrent:             info.Current,
-			InfoTotal:               info.Total,
+			InfoCode:                "NONE",
 			resourceSession:         resourceSession,
 		}
 		globalProgressMap.ctxs[id] = ctx
@@ -1775,23 +1773,22 @@ func completeLegacyOperation(id string, err error, kept bool, metadata header.Le
 		}
 		op.Done = true
 		if err != nil {
-			status := classifyStatus("Error")
+			status := legacyprogress.Error.Status()
 			op.Error = err.Error()
 			op.Code = errorCode(err)
-			op.Status = "Error"
+			op.Status = status.Text
 			op.StatusCode = status.Code
 			op.StatusSpeedMiBPerSecond = status.SpeedMiBPerSecond
 			op.StatusETA = status.ETA
 		} else {
-			text := "Completed"
+			status := legacyprogress.Completed.Status()
 			op.LegacyVersion = metadata.Version
 			op.CommentAuthenticity = string(metadata.CommentAuthenticity)
 			op.LegacySecurityWarning = string(metadata.SecurityWarning)
 			if kept {
-				text = "Completed (unverified)"
+				status = legacyprogress.CompletedUnverified.Status()
 			}
-			status := classifyStatus(text)
-			op.Status = text
+			op.Status = status.Text
 			op.StatusCode = status.Code
 			op.StatusSpeedMiBPerSecond = status.SpeedMiBPerSecond
 			op.StatusETA = status.ETA
@@ -1854,8 +1851,8 @@ func cancelOperationAndGetProgress(id string) (*ProgressState, error) {
 
 	if !op.Done {
 		cancel()
-		status := classifyStatus("Cancelled")
-		op.Status = "Cancelled"
+		status := legacyprogress.Cancelled.Status()
+		op.Status = status.Text
 		op.StatusCode = status.Code
 		op.StatusSpeedMiBPerSecond = status.SpeedMiBPerSecond
 		op.StatusETA = status.ETA

@@ -129,9 +129,9 @@ Unknown major versions fail closed even under force decrypt.
 ### Android mobile status and error boundary
 
 ```text
-volume/fileops reporter text
+volume/fileops phase, transfer rate and item counts
          ↓
-src/mobile classifier -> typed ProgressResult codes and arguments
+legacyprogress -> src/mobile ProgressResult codes and arguments
          ↓
 gomobile getters -> GoBridge
          ↓
