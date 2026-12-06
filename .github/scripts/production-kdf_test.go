@@ -131,7 +131,9 @@ func TestProcessDeadlineKillsOwnedDescendantAndPreservesPartialOutput(t *testing
 	if !strings.Contains(stdout.String(), "before deadline") {
 		t.Fatalf("partial stdout lost: %q", stdout.String())
 	}
-	if processRunning(pid) {
+	// The driver is reaped, but its descendant can still be completing exit
+	// after the group SIGKILL. Keep the original overall five-second bound.
+	if !waitForProcessExit(pid, started.Add(5*time.Second)) {
 		t.Fatalf("deadline left descendant %d running", pid)
 	}
 }
@@ -151,14 +153,53 @@ func TestProcessKilledChildCannotPass(t *testing.T) {
 
 func processRunning(pid int) bool {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-	if os.IsNotExist(err) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
 		return false
 	}
-	if err == nil {
-		fields := strings.Fields(string(data)[strings.LastIndex(string(data), ")")+1:])
-		return len(fields) == 0 || fields[0] != "Z"
+	if err != nil {
+		return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 	}
-	return syscall.Kill(pid, 0) == nil
+	return !terminalProcessStat(data)
+}
+
+func terminalProcessStat(data []byte) bool {
+	end := bytes.LastIndexByte(data, ')')
+	if end < 0 {
+		return false
+	}
+	fields := bytes.Fields(data[end+1:])
+	return len(fields) > 0 && (string(fields[0]) == "Z" || string(fields[0]) == "X")
+}
+
+func waitForProcessExit(pid int, deadline time.Time) bool {
+	for processRunning(pid) {
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return true
+}
+
+func TestDescendantExitObservation(t *testing.T) {
+	for _, tc := range []struct {
+		stat     string
+		terminal bool
+	}{
+		{"123 (worker) X 1", true},
+		{"123 (worker) Z 1", true},
+		{"123 (name with ) inside) S 1", false},
+		{"123 (worker) R 1", false},
+		{"123 (worker)", false},
+		{"X", false},
+	} {
+		if got := terminalProcessStat([]byte(tc.stat)); got != tc.terminal {
+			t.Errorf("terminalProcessStat(%q) = %t, want %t", tc.stat, got, tc.terminal)
+		}
+	}
+	if waitForProcessExit(os.Getpid(), time.Now().Add(5*time.Millisecond)) {
+		t.Fatal("live process reported as exited")
+	}
 }
 
 func TestRunnerProcessFixture(t *testing.T) {
@@ -275,11 +316,7 @@ func TestOwnedDescendant(t *testing.T) {
 					}
 				})
 			}
-			deadline := time.Now().Add(2 * time.Second)
-			for processRunning(pid) && time.Now().Before(deadline) {
-				time.Sleep(time.Millisecond)
-			}
-			if processRunning(pid) {
+			if !waitForProcessExit(pid, time.Now().Add(2*time.Second)) {
 				t.Fatalf("independent %s left descendant %d running", mode, pid)
 			}
 			data, err = os.ReadFile(filepath.Join(r.Output, "report.json"))

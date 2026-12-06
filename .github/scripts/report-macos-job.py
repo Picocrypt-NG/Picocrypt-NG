@@ -23,13 +23,12 @@ def api(path):
 
 
 def test_failures(repo, job_id, steps):
-    # Escape codes are accepted only into a pipe. Print no raw log content.
-    command = [
-        "gh",
-        "api",
-        "--allow-escape-sequences",
-        f"repos/{repo}/actions/jobs/{job_id}/logs",
-    ]
+    # New gh versions refuse raw escape sequences even through a pipe.
+    # Older gh versions stream logs without this option.
+    command = ["gh", "api"]
+    if b"--allow-escape-sequences" in subprocess.check_output(["gh", "api", "--help"]):
+        command.append("--allow-escape-sequences")
+    command.append(f"repos/{repo}/actions/jobs/{job_id}/logs")
     intervals = [
         (s["started_at"][:19], s["completed_at"][:19])
         for s in steps
@@ -37,8 +36,14 @@ def test_failures(repo, job_id, steps):
     ]
     cases = set()
     observed = False
-    with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
+    # Do not expose raw job content even if the caller enables gh HTTP tracing.
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ) as proc:
         for line in proc.stdout:
+            if b"--- FAIL:" not in line:
+                continue
+            line = re.sub(rb"\x1b\[[0-9;:]*m", b"", line)
             match = re.match(
                 rb"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?Z\s+--- FAIL: ((?:Test|Fuzz)\S+) \([\d.]+s\)\s*$",
                 line,
