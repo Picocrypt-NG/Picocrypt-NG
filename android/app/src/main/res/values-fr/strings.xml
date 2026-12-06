@@ -206,7 +206,7 @@
     <string name="pcv3_start_decrypt_with_keyfiles">Déchiffrer avec des fichiers-clés</string>
     <string name="pcv3_start_decrypt_with_password_and_keyfiles">Déchiffrer avec un mot de passe et des fichiers-clés</string>
     <string name="pcv3_add_keyfile">Ajouter un fichier-clé</string>
-    <string name="pcv3_keyfile_shortcut_count">%1$d fichiers-clés sur %2$d sélectionnés (en-tête non vérifié)</string>
+    <string name="pcv3_keyfile_shortcut_count">Fichiers-clés sélectionnés (%1$d/%2$d, en-tête non vérifié)</string>
     <string name="pcv3_keyfile_shortcut_ordered">Ajoutez les fichiers-clés dans le même ordre que lors du chiffrement.</string>
     <string name="pcv3_start_recovery">Démarrer la récupération</string>
     <string name="pcv3_start_force_recovery">Démarrer la récupération forcée</string>
