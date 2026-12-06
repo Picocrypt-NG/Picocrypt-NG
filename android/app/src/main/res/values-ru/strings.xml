@@ -220,6 +220,12 @@
     <string name="pcv3_password_not_allowed">Удалите пароль или выберите сочетание пароля и ключевых файлов.</string>
     <string name="pcv3_create">Создать PCV3</string>
     <string name="pcv3_start_decrypt">Расшифровать PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">Расшифровать с паролем</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Расшифровать с ключевыми файлами</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Расшифровать с паролем и ключевыми файлами</string>
+    <string name="pcv3_add_keyfile">Добавить ключевой файл</string>
+    <string name="pcv3_keyfile_shortcut_count">Ключевые файлы %1$d из %2$d (по непроверенному заголовку)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Добавляйте ключевые файлы в том же порядке, что при шифровании.</string>
     <string name="pcv3_start_recovery">Начать восстановление</string>
     <string name="pcv3_start_force_recovery">Начать принудительное восстановление</string>
     <string name="pcv3_cancel_decryption">Отменить расшифрование</string>

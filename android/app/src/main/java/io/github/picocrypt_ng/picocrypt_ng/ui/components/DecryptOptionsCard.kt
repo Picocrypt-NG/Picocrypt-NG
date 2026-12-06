@@ -1,5 +1,6 @@
 package io.github.picocrypt_ng.picocrypt_ng.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import io.github.picocrypt_ng.picocrypt_ng.Pcv3ActionIntent
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3D1SuiteHintIntent
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3FactorPolicyIntent
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3KeyfileOrderIntent
+import io.github.picocrypt_ng.picocrypt_ng.Pcv3NormalFactorHint
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3OperationIntent
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3Presentation
 import io.github.picocrypt_ng.picocrypt_ng.R
@@ -112,6 +114,14 @@ private fun Pcv3IntentOptionsCard(
     modifier: Modifier,
 ) {
     val formData by viewModel.formState.collectAsState()
+    val shortcut = formData.pcv3ShortcutHint
+    val policy = intent.factorPolicy ?: shortcut?.policy
+    val showPassword = policy == Pcv3FactorPolicyIntent.PASSWORD_ONLY ||
+        policy == Pcv3FactorPolicyIntent.PASSWORD_AND_KEYFILES || formData.hasPassword
+    val showKeyfiles = policy == Pcv3FactorPolicyIntent.KEYFILES_ONLY ||
+        policy == Pcv3FactorPolicyIntent.PASSWORD_AND_KEYFILES || formData.hasKeyfiles
+    val passwordAllowed = policy != Pcv3FactorPolicyIntent.KEYFILES_ONLY
+    val showInputsOutsideOptions = intent.normalFactorHint != null
     ExpandableCard(
         title = stringResource(R.string.pcv3_decrypt_options),
         modifier = modifier,
@@ -184,26 +194,9 @@ private fun Pcv3IntentOptionsCard(
                 onClick = { onFactorPolicy(Pcv3FactorPolicyIntent.PASSWORD_AND_KEYFILES) },
             )
 
-            if (intent.factorPolicy == Pcv3FactorPolicyIntent.PASSWORD_ONLY ||
-                intent.factorPolicy == Pcv3FactorPolicyIntent.PASSWORD_AND_KEYFILES ||
-                formData.hasPassword
-            ) {
-                Pcv3PasswordInput(
-                    viewModel = viewModel,
-                    passwordAllowed = intent.factorPolicy !=
-                        Pcv3FactorPolicyIntent.KEYFILES_ONLY,
-                )
-            }
-
-            if (intent.factorPolicy == Pcv3FactorPolicyIntent.KEYFILES_ONLY ||
-                intent.factorPolicy == Pcv3FactorPolicyIntent.PASSWORD_AND_KEYFILES ||
-                formData.hasKeyfiles
-            ) {
-                AddKeyfile(viewModel)
-                if (formData.hasKeyfiles) {
-                    ClearKeyfiles(viewModel)
-                    KeyfileNames(viewModel)
-                }
+            if (!showInputsOutsideOptions) {
+                if (showPassword) Pcv3PasswordInput(viewModel, passwordAllowed)
+                if (showKeyfiles) Pcv3KeyfileInputs(viewModel)
             }
 
             if (intent.factorPolicy == Pcv3FactorPolicyIntent.KEYFILES_ONLY ||
@@ -226,13 +219,44 @@ private fun Pcv3IntentOptionsCard(
             }
         }
     }
+    if (showInputsOutsideOptions) {
+        if (showPassword) Pcv3PasswordInput(viewModel, passwordAllowed, showMissingPasswordError = shortcut == null)
+        if (showKeyfiles) Pcv3KeyfileInputs(viewModel, shortcut?.takeIf { it.keyfileCount > 0 })
+    }
 }
 
 @Composable
-private fun Pcv3PasswordInput(viewModel: MainViewModel, passwordAllowed: Boolean) {
+private fun Pcv3KeyfileInputs(viewModel: MainViewModel, shortcut: Pcv3NormalFactorHint? = null) {
     val formData by viewModel.formState.collectAsState()
-    val passwordState = remember(formData.pcv3OwnedSource) { TextFieldState() }
-    var visible by remember(formData.pcv3OwnedSource) { mutableStateOf(false) }
+    val count = formData.keyfileFilenames.size
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (shortcut == null) {
+            AddKeyfile(viewModel)
+        } else {
+            Text(stringResource(R.string.pcv3_keyfile_shortcut_count, count, shortcut.keyfileCount))
+            Text(stringResource(
+                if (shortcut.keyfilesOrdered) R.string.pcv3_keyfile_shortcut_ordered
+                else R.string.pcv3_keyfile_order_any,
+            ))
+            AddKeyfile(viewModel, R.string.pcv3_add_keyfile, enabled = count < shortcut.keyfileCount)
+        }
+        if (formData.hasKeyfiles) {
+            KeyfileNames(viewModel, numbered = shortcut?.keyfilesOrdered == true)
+            ClearKeyfiles(viewModel)
+        }
+    }
+}
+
+@Composable
+private fun Pcv3PasswordInput(
+    viewModel: MainViewModel,
+    passwordAllowed: Boolean,
+    showMissingPasswordError: Boolean = true,
+) {
+    val formData by viewModel.formState.collectAsState()
+    val selection = formData.selectionGeneration
+    val passwordState = remember(selection) { TextFieldState() }
+    var visible by remember(selection) { mutableStateOf(false) }
 
     PreventAutofillSaveEffect()
     DisposableEffect(passwordState) {
@@ -244,7 +268,7 @@ private fun Pcv3PasswordInput(viewModel: MainViewModel, passwordAllowed: Boolean
             .collect { text ->
                 val password = CharArray(text.length) { text[it] }
                 try {
-                    viewModel.updatePasswords(password = password)
+                    viewModel.updatePasswords(password = password, pcv3Selection = selection)
                 } finally {
                     password.fill('\u0000')
                 }
@@ -254,7 +278,7 @@ private fun Pcv3PasswordInput(viewModel: MainViewModel, passwordAllowed: Boolean
         state = passwordState,
         visible = visible,
         icon = { PasswordIcon(visible) { visible = !visible } },
-        isError = !passwordAllowed || (passwordAllowed && !formData.hasPassword),
+        isError = !passwordAllowed || (showMissingPasswordError && !formData.hasPassword),
         errorMessage = stringResource(
             if (passwordAllowed) {
                 R.string.enter_password

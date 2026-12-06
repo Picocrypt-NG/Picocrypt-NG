@@ -213,6 +213,12 @@
     <string name="pcv3_password_not_allowed">Eemalda parool või vali parooli ja võtmefailidega autentimine.</string>
     <string name="pcv3_create">Loo PCV3</string>
     <string name="pcv3_start_decrypt">Dekrüpteeri PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">Dekrüpteeri parooliga</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Dekrüpteeri võtmefailidega</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Dekrüpteeri parooli ja võtmefailidega</string>
+    <string name="pcv3_add_keyfile">Lisa võtmefail</string>
+    <string name="pcv3_keyfile_shortcut_count">Valitud %1$d võtmefaili %2$d-st (kontrollimata päis)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Lisa võtmefailid krüpteerimisel kasutatud järjekorras.</string>
     <string name="pcv3_start_recovery">Alusta taastamist</string>
     <string name="pcv3_start_force_recovery">Alusta sundtaastamist</string>
     <string name="pcv3_cancel_decryption">Tühista dekrüpteerimine</string>

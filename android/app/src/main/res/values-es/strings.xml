@@ -202,6 +202,12 @@
     <string name="pcv3_password_not_allowed">Quita la contraseña o elige la política de credenciales combinada.</string>
     <string name="pcv3_create">Crear PCV3</string>
     <string name="pcv3_start_decrypt">Descifrar PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">Descifrar con contraseña</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Descifrar con archivos de clave</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Descifrar con contraseña y archivos de clave</string>
+    <string name="pcv3_add_keyfile">Añadir archivo de clave</string>
+    <string name="pcv3_keyfile_shortcut_count">%1$d de %2$d archivos de clave seleccionados (cabecera sin verificar)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Añade los archivos de clave en el mismo orden que al cifrar.</string>
     <string name="pcv3_start_recovery">Iniciar recuperación</string>
     <string name="pcv3_start_force_recovery">Iniciar recuperación forzada</string>
     <string name="pcv3_cancel_decryption">Cancelar descifrado</string>

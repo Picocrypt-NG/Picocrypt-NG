@@ -23,6 +23,7 @@ import io.github.picocrypt_ng.picocrypt_ng.OperationViewModel
 import io.github.picocrypt_ng.picocrypt_ng.AppError
 import io.github.picocrypt_ng.picocrypt_ng.FileCopyService
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3ActionIntent
+import io.github.picocrypt_ng.picocrypt_ng.Pcv3FactorPolicyIntent
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3Presentation
 import io.github.picocrypt_ng.picocrypt_ng.R
 import io.github.picocrypt_ng.picocrypt_ng.StartupCleanup
@@ -48,9 +49,16 @@ fun WorkButton(
         return
     }
     
+    val shortcut = formData.pcv3ShortcutHint
     val text = when {
         formData.isEncrypt -> stringResource(R.string.encrypt_file)
         formData.isDecrypt -> stringResource(R.string.decrypt_file)
+        shortcut?.policy == Pcv3FactorPolicyIntent.PASSWORD_ONLY ->
+            stringResource(R.string.pcv3_start_decrypt_with_password)
+        shortcut?.policy == Pcv3FactorPolicyIntent.KEYFILES_ONLY ->
+            stringResource(R.string.pcv3_start_decrypt_with_keyfiles)
+        shortcut?.policy == Pcv3FactorPolicyIntent.PASSWORD_AND_KEYFILES ->
+            stringResource(R.string.pcv3_start_decrypt_with_password_and_keyfiles)
         formData.pcv3Intent?.action == Pcv3ActionIntent.RECOVERY -> stringResource(R.string.pcv3_start_recovery)
         formData.pcv3Intent?.action == Pcv3ActionIntent.FORCE_WITH_UNVERIFIED_CONSENT ->
             stringResource(R.string.pcv3_start_force_recovery)
@@ -59,13 +67,17 @@ fun WorkButton(
     var showErrorDialog by remember { mutableStateOf<AppError?>(null) }
     
     val isOperationActive = operationState != null && !operationState!!.done
-    val isButtonEnabled = formData.canStartOperation && !isOperationActive
+    val operationForm = if (shortcut == null) formData else formData.withPcv3ShortcutIntent()
+    val isButtonEnabled = operationForm?.canStartOperation == true && !isOperationActive
     
     Button(
         onClick = {
             try {
                 if (formData.isPcv3Selection) {
-                    dispatchPcv3Selection(context, mainViewModel, operationViewModel)
+                    dispatchPcv3Selection(
+                        context, mainViewModel, operationViewModel,
+                        shortcutSelection = formData.selectionGeneration.takeIf { shortcut != null },
+                    )
                 } else if (formData.isPcv3Creation) {
                     dispatchPcv3Creation(context, mainViewModel, operationViewModel)
                 } else {
@@ -105,11 +117,12 @@ internal fun dispatchPcv3Selection(
     context: Context,
     mainViewModel: MainViewModel,
     operationViewModel: OperationViewModel,
+    shortcutSelection: Long? = null,
 ) {
     if (!StartupCleanup.allowsPcv3Dispatch()) return
     val applicationContext = context.applicationContext
     val target = FileCopyService.getPcv3RetainedOutputPath(applicationContext)
-    mainViewModel.takePcv3Operation(target)?.let { transfer ->
+    mainViewModel.takePcv3Operation(target, shortcutSelection)?.let { transfer ->
         operationViewModel.startPcv3(applicationContext, transfer)
     }
 }

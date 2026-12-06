@@ -651,6 +651,50 @@ func DetectPCV3Route(filePath string) (route string, retErr error) {
 	return "legacy", nil
 }
 
+// PCV3NormalFactorHint describes unverified credential requirements for the Android form.
+type PCV3NormalFactorHint struct {
+	factors pcv3operation.FactorRequirements
+}
+
+func (hint *PCV3NormalFactorHint) RequiresPassword() bool {
+	return hint.factors.Policy() != pcv3operation.FactorPolicyKeyfilesOnly
+}
+
+func (hint *PCV3NormalFactorHint) KeyfileCount() int {
+	return int(hint.factors.KeyfileCount())
+}
+
+func (hint *PCV3NormalFactorHint) KeyfilesOrdered() bool {
+	return hint.factors.KeyfileMode() == pcv3operation.KeyfileModeOrdered
+}
+
+// ReadPCV3NormalFactorHint returns nil when the Normal header is unavailable.
+func ReadPCV3NormalFactorHint(filePath string) (hint *PCV3NormalFactorHint) {
+	source, err := openPCV3Regular(filePath)
+	if err != nil {
+		return nil
+	}
+	defer func() {
+		if source.Close() != nil {
+			hint = nil
+		}
+	}()
+
+	info, err := source.Stat()
+	if err != nil {
+		return nil
+	}
+	preview, err := pcv3operation.PreviewNormal(context.Background(), source, info.Size())
+	if err != nil {
+		return nil
+	}
+	factors, ok := preview.Factors()
+	if !ok {
+		return nil
+	}
+	return &PCV3NormalFactorHint{factors: factors}
+}
+
 // EncryptRequestJSON represents the JSON structure for encryption requests
 type EncryptRequestJSON struct {
 	OperationID    string   `json:"operationID"`
