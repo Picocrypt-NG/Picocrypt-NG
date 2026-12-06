@@ -12,7 +12,7 @@ func TestMacOSCLIContractFailsIfAnySelectedTestFailsOrNeverRuns(t *testing.T) {
 	script := filepath.Join(repoRoot(t), ".github/scripts/test-macos-cli-contract.sh")
 	const source = "TestCLIInputContract/tmp-named_source_round_trips_with_compression"
 	const directory = "TestCLIInputContract/tmp-named_directory_round_trips"
-	for _, defect := range []string{"none", "failure-full", "failure-source", "missing-directory"} {
+	for _, defect := range []string{"none", "failure-full", "failure-source", "missing-directory", "late-failure-full"} {
 		t.Run(defect, func(t *testing.T) {
 			dir := t.TempDir()
 			stub := `#!/bin/bash
@@ -29,6 +29,7 @@ echo "$group" >> "$CALLS"
 [[ "$DEFECT" != "failure-$group" ]] || exit 1
 [[ "$DEFECT" != "missing-$group" ]] || exit 0
 for name in "${cases[@]}"; do echo "    --- PASS: $name (0.01s)"; done
+[[ "$DEFECT" != "late-failure-$group" ]] || exit 1
 `
 			if err := os.WriteFile(filepath.Join(dir, "go"), []byte(stub), 0o700); err != nil {
 				t.Fatal(err)
