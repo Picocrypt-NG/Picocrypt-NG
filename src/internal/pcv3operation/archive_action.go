@@ -3,6 +3,7 @@ package pcv3operation
 import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"errors"
@@ -125,6 +126,7 @@ func (plan *archiveReadPlan) apply(ctx context.Context, read *Result) (result *R
 		return plan.reject(ctx, followUp)
 	}
 
+	pcv3resource.TraceZIPPhase("extract-destination")
 	if err := AdmitZIPWorkingMemory(ctx, fileops.NewZIPResourceBudget()); err != nil {
 		closed := followUp.Close()
 		result = archiveWorkingMemoryRefusal(ctx, closed == nil)

@@ -24,7 +24,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  impact:
+    if: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/pr-impact.yml
+
   go-source-contract:
+    needs: impact
+    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     name: Go source contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -73,6 +79,8 @@ jobs:
         if-no-files-found: warn
 
   model-proofs:
+    needs: impact
+    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     name: EasyCrypt model proofs
     runs-on: ubuntu-24.04
     timeout-minutes: 30

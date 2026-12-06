@@ -108,6 +108,19 @@ one local run completed in about 15 minutes with two CPUs, a 4 GiB memory cap an
 no swap. CI uses `GOMEMLIMIT=2GiB` and `GOMAXPROCS=2`; these settings do not reduce
 the fixed KDF profile.
 
+The macOS lane runs the full CLI input contract first, then its two archive
+extraction cases individually. Run `bash .github/scripts/test-macos-cli-contract.sh`
+from the repository root to reproduce this sequence. The two test CLI processes
+log the ZIP admission decision, phase and byte counters separately from their
+ordinary output. A zero required-byte count means admission stopped before
+the final sum was available. All three invocations must pass.
+
+The macOS PR workflow reports failed native tests and unassigned hosted runners
+from a Linux job. If the run was cancelled before a report was written, use
+`uv run --no-project python .github/scripts/report-macos-job.py RUN_ID ATTEMPT`
+with an authenticated GitHub CLI. A capacity advisory alone does not establish
+why a job failed.
+
 ## Notes
 
 ### Local quality checks

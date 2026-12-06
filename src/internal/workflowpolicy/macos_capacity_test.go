@@ -40,12 +40,16 @@ func TestMacOSReleaseUsesCompleteNativeLaneBeforePackaging(t *testing.T) {
 	)
 }
 
-func TestMacOSPRUsesOneRunnerForFullNativeSuiteAndPackaging(t *testing.T) {
+func TestMacOSPRUsesOneMacRunnerForFullNativeSuiteAndPackaging(t *testing.T) {
 	const path = ".github/workflows/pr-test-build-macos.yml"
 	mustNotContain(t, mustReadRepoFile(t, path), "brew install")
 	workflow := mustReadWorkflowDoc(t, path)
-	if len(workflow.Jobs) != 1 {
-		t.Fatalf("macOS PR must require one runner acquisition, got %d jobs", len(workflow.Jobs))
+	if len(workflow.Jobs) != 3 || mustJob(t, workflow, "impact").Uses != "./.github/workflows/pr-impact.yml" {
+		t.Fatal("only the shared impact check may precede the single macOS runner")
+	}
+	report := mustJob(t, workflow, "report")
+	if report.Needs != "pr-test-build-macos" || report.RunsOn != "ubuntu-24.04" || report.If != "${{ always() && (needs.pr-test-build-macos.result == 'failure' || needs.pr-test-build-macos.result == 'cancelled') }}" {
+		t.Fatal("runner-acquisition failures must be reported outside the unavailable native runner")
 	}
 	job := mustJob(t, workflow, "pr-test-build-macos")
 	if job.RunsOn != "macos-26" || job.Env["CGO_ENABLED"] != "1" {
@@ -56,8 +60,8 @@ func TestMacOSPRUsesOneRunnerForFullNativeSuiteAndPackaging(t *testing.T) {
 		job.Env["CGO_LDFLAGS"] != "-mmacosx-version-min=15.0" {
 		t.Fatal("PR builds must target macOS 15.0")
 	}
-	if job.Needs != nil || job.If != "" || job.ContinueOnError != nil || !reflect.ValueOf(job.Strategy).IsZero() {
-		t.Fatal("the required macOS job must run directly without a matrix or softened result")
+	if job.ContinueOnError != nil || !reflect.ValueOf(job.Strategy).IsZero() {
+		t.Fatal("the required macOS job must run without a matrix or softened result")
 	}
 	fileops := mustStepNamed(t, job, "Run native file operations race tests")
 	if fileops.Run != "cd src\ngo test -v -race -p 1 -timeout 15m ./internal/dircustody/... ./internal/fileops/...\n" ||

@@ -840,6 +840,7 @@ func runNativeReadSession(
 			if err == nil && info.Mode().IsRegular() && info.Size() >= 0 {
 				var reader *fileops.ZIPReader
 				budget := fileops.NewZIPResourceBudget()
+				pcv3resource.TraceZIPPhase("native-prepare")
 				err = pcv3resource.AdmitZIPWorkingMemory(ctx, budget)
 				if err == nil {
 					reader, err = fileops.OpenZIPReader(file, info.Size(), fileops.ZIPReadOptions{
@@ -863,6 +864,7 @@ func runNativeReadSession(
 				if ctx.Err() != nil {
 					result.stage = StageCancellation
 				} else if errors.Is(err, fileops.ErrZIPMetadataLimit) {
+					pcv3resource.TraceZIPPhase("native-prepare-limit")
 					result.stage = StageResourceBudget
 				}
 				sink.abortUncommitted()

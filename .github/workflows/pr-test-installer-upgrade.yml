@@ -24,7 +24,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  impact:
+    if: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/pr-impact.yml
+
   installer-upgrade:
+    needs: impact
+    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     runs-on: windows-2025
     timeout-minutes: 90
     steps:

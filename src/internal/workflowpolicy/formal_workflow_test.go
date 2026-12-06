@@ -49,8 +49,8 @@ func TestFormalWorkflowKeepsPRContextsAndFiltersOnlyMainPushes(t *testing.T) {
 		{"model-proofs", "EasyCrypt model proofs", 30},
 	} {
 		job := mustJob(t, workflow, test.id)
-		if job.Name != test.name || job.RunsOn != "ubuntu-24.04" || job.TimeoutMinutes != test.minutes || job.If != "" || job.Needs != nil || (job.ContinueOnError != nil && job.ContinueOnError != false) {
-			t.Fatalf("formal required context %s must remain independent and fail on errors: %+v", test.id, job)
+		if job.Name != test.name || job.RunsOn != "ubuntu-24.04" || job.TimeoutMinutes != test.minutes || (job.ContinueOnError != nil && job.ContinueOnError != false) {
+			t.Fatalf("formal required context %s must preserve its name, runtime and blocking outcome: %+v", test.id, job)
 		}
 	}
 }

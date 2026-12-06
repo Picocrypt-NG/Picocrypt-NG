@@ -13,7 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  impact:
+    if: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/pr-impact.yml
+
   pr-test-build-macos:
+    needs: impact
+    if: ${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     runs-on: macos-26
     timeout-minutes: 180
     env:
@@ -72,7 +78,7 @@ jobs:
         go test -v -race -p 1 -timeout 15m ./internal/pcv3publication/...
         GOMAXPROCS=1 go test -v -race -p 1 -timeout 15m ./internal/pcv3operation/internal/pcv3unicode/...
         sudo -n /usr/sbin/purge
-        go test -v -count=1 -p 1 -timeout 15m -run '^TestCLIInputContract$' ./internal/cli/...
+        bash ../.github/scripts/test-macos-cli-contract.sh
 
     - name: Build GUI
       run: |
@@ -122,3 +128,25 @@ jobs:
           src/Picocrypt-NG-cli-macos
         if-no-files-found: error
         compression-level: 9
+
+  report:
+    needs: pr-test-build-macos
+    if: ${{ always() && (needs.pr-test-build-macos.result == 'failure' || needs.pr-test-build-macos.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        sparse-checkout: .github/scripts/report-macos-job.py
+        sparse-checkout-cone-mode: false
+
+    - name: Report native runner and test outcome
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 .github/scripts/report-macos-job.py "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+      shell: bash

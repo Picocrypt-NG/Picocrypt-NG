@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,10 @@ func runCLIInputContractCommand(t *testing.T, binaryPath, dir string, args ...st
 	t.Helper()
 	cmd := exec.Command(binaryPath, args...)
 	cmd.Dir = dir
+	return captureCLIContractCommand(cmd)
+}
+
+func captureCLIContractCommand(cmd *exec.Cmd) cliTestResult {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -31,6 +36,54 @@ func runCLIInputContractCommand(t *testing.T, binaryPath, dir string, args ...st
 		}
 	}
 	return cliTestResult{exitCode: exitCode, stdout: stdout.Bytes(), stderr: stderr.String()}
+}
+
+// Keep credentials, paths and plaintext out of diagnostic logs even if a future
+// instrumentation change writes an unexpected record to the test descriptor.
+var resourceTraceRecord = regexp.MustCompile(`^(zip-phase (native-prepare|recovery-prepare|extract-destination|extract-handoff|native-prepare-limit|recovery-prepare-limit|extract-metadata-limit)|zip-admission decision=(admitted|platform-low-memory|insufficient-headroom|unverified-observation|cancelled|preflight-refused) state=[0-9]+ available_bytes=[0-9]+ request_bytes=[0-9]+ threshold_bytes=[0-9]+ reserve_bytes=[0-9]+ required_bytes=[0-9]+ low_memory=(true|false))$`)
+
+func runCLIExtractWithResourceTrace(t *testing.T, binary string, args ...string) cliTestResult {
+	t.Helper()
+	cmd := exec.Command(binary, args...)
+	if os.Getenv("PICOCRYPT_TEST_CLI_ZIP_TRACE") != "1" {
+		return captureCLIContractCommand(cmd)
+	}
+	out, err := os.CreateTemp(t.TempDir(), "resource-observations-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.ExtraFiles = []*os.File{out}
+	cmd.Env = append(cmd.Environ(), "PICOCRYPT_TEST_ZIP_FD=3")
+	result := captureCLIContractCommand(cmd)
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	records, err := os.ReadFile(out.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	phase := ""
+	sawExtraction := false
+	for _, line := range strings.Split(strings.TrimSpace(string(records)), "\n") {
+		if line == "" {
+			continue
+		}
+		if !resourceTraceRecord.MatchString(line) {
+			t.Error("unrecognized resource diagnostic (redacted)")
+			continue
+		}
+		t.Log(line)
+		if strings.HasPrefix(line, "zip-phase ") {
+			phase = strings.TrimPrefix(line, "zip-phase ")
+		}
+		if phase == "extract-handoff" && strings.HasPrefix(line, "zip-admission decision=admitted ") {
+			sawExtraction = true
+		}
+	}
+	if result.exitCode == 0 && !sawExtraction {
+		t.Error("successful extraction lacks the admission snapshot from the CLI process")
+	}
+	return result
 }
 
 func runCLIInputContractCommandWithOpenStdin(t *testing.T, binaryPath, dir string, args ...string) cliTestResult {
@@ -670,7 +723,7 @@ func TestCLIInputContract(t *testing.T) {
 		if err := os.Mkdir(recovered, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		dec := runCLIInputContractCommand(t, binaryPath, "", "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
+		dec := runCLIExtractWithResourceTrace(t, binaryPath, "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
 		requireNativePCV3Published(t, dec, "")
 		assertCLIContractTree(t, recovered, map[string][]byte{filepath.Base(input): inputBytes})
 	})
@@ -696,7 +749,7 @@ func TestCLIInputContract(t *testing.T) {
 		if err := os.Mkdir(recovered, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		dec := runCLIInputContractCommand(t, binaryPath, "", "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
+		dec := runCLIExtractWithResourceTrace(t, binaryPath, "decrypt", output, "--pcv3-factors=password", "-o", recovered+".unused", "-p", password, "--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-q", "-y")
 		requireNativePCV3Published(t, dec, "")
 		assertCLIContractTree(t, recovered, map[string][]byte{filepath.ToSlash(filepath.Join(filepath.Base(selection), filepath.Base(leaf))): leafBytes})
 	})

@@ -13,7 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  impact:
+    uses: ./.github/workflows/pr-impact.yml
+
   pr-test-build-android:
+    name: Android build and device tests
+    needs: impact
+    if: ${{ !cancelled() && (needs.impact.result != 'success' || needs.impact.outputs.scope != 'docs') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -228,3 +234,20 @@ jobs:
         path: out/*.apk
         if-no-files-found: error
         compression-level: 9
+
+  required:
+    name: pr-test-build-android
+    needs: [impact, pr-test-build-android]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+    - name: Require Android checks unless the PR is documentation-only
+      env:
+        EXPECTED: ${{ needs.impact.result == 'success' && needs.impact.outputs.scope == 'docs' && 'skipped' || 'success' }}
+        RESULT: ${{ needs.pr-test-build-android.result }}
+      run: |
+        if [[ $RESULT != "$EXPECTED" ]]; then
+          echo "Android build and device tests: expected $EXPECTED, got $RESULT"
+          exit 1
+        fi

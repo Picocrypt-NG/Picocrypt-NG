@@ -13,7 +13,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  impact:
+    uses: ./.github/workflows/pr-impact.yml
+
   tests:
+    needs: impact
+    if: ${{ !cancelled() && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     name: Linux native tests (${{ matrix.arch }}, shard ${{ matrix.shard }})
     strategy:
       fail-fast: false
@@ -131,6 +136,8 @@ jobs:
         fi
 
   browser:
+    needs: impact
+    if: ${{ !cancelled() && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     name: Linux browser and Unicode compatibility
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -178,7 +185,7 @@ jobs:
   build:
     name: pr-test-build-linux-${{ matrix.arch }}
     needs: [tests, browser]
-    if: ${{ always() && !cancelled() }}
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.browser.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -397,6 +404,8 @@ jobs:
         compression-level: 9
 
   production-kdf:
+    needs: impact
+    if: ${{ !cancelled() && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
     name: Linux native production-KDF tests
     runs-on: ubuntu-24.04
     # Initial budget from one 15m pilot (two CPUs, 4 GiB); hosted timing pending.
@@ -446,19 +455,44 @@ jobs:
         retention-days: 7
 
   pr-test-build-linux:
-    needs: [build, production-kdf]
+    needs: [impact, tests, browser, build, production-kdf]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     if: ${{ always() }}
+    env:
+      NARROW: ${{ needs.impact.result == 'success' && (needs.impact.outputs.scope == 'docs' || needs.impact.outputs.scope == 'android') }}
     steps:
     - name: Require all Linux matrix jobs to pass
       if: ${{ always() }}
       shell: bash
       env:
+        NATIVE_RESULT: ${{ needs.tests.result }}
+        BROWSER_RESULT: ${{ needs.browser.result }}
         BUILD_RESULT: ${{ needs.build.result }}
         PRODUCTION_KDF_RESULT: ${{ needs.production-kdf.result }}
       run: |
-        if [[ ${BUILD_RESULT:-} != success || ${PRODUCTION_KDF_RESULT:-} != success ]]; then
-          echo "Linux matrix result: ${BUILD_RESULT:-missing}; production-KDF result: ${PRODUCTION_KDF_RESULT:-missing}"
+        expected=success
+        if [[ $NARROW == true ]]; then expected=skipped; fi
+        if [[ $NATIVE_RESULT != "$expected" || $BROWSER_RESULT != "$expected" ||
+              $BUILD_RESULT != "$expected" || $PRODUCTION_KDF_RESULT != "$expected" ]]; then
+          echo "Expected $expected: native=$NATIVE_RESULT browser=$BROWSER_RESULT build=$BUILD_RESULT production-kdf=$PRODUCTION_KDF_RESULT"
           exit 1
         fi
+
+    - name: Check out narrow PR
+      if: env.NARROW == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup Go for repository checks
+      if: env.NARROW == 'true'
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: "1.27.4"
+        cache-dependency-path: src/go.sum
+
+    - name: Test repository contracts
+      if: env.NARROW == 'true'
+      working-directory: src
+      run: go test -count=1 -p 1 -timeout 15m ./internal/workflowpolicy ./internal/distmeta

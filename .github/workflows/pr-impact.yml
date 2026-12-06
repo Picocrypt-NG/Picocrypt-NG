@@ -1,0 +1,43 @@
+name: PR impact
+
+on:
+  workflow_call:
+    outputs:
+      scope:
+        description: Reviewed scope of the exact PR merge tree
+        value: ${{ jobs.classify.outputs.scope }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.impact.outputs.scope }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        sparse-checkout: .github/scripts/pr-impact.py
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
+
+    - name: Classify changes with the base revision's policy
+      id: impact
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        set -euo pipefail
+        scope=full
+        if [[ "$EVENT_NAME" == pull_request ]] &&
+           git show "$BASE_SHA:.github/scripts/pr-impact.py" > "$RUNNER_TEMP/pr-impact.py"; then
+          scope=$(python3 -I "$RUNNER_TEMP/pr-impact.py" "$GITHUB_SHA" "$BASE_SHA" "$HEAD_SHA")
+        fi
+        echo "scope=$scope" >> "$GITHUB_OUTPUT"
+        echo "PR checks for \`$GITHUB_SHA\`: **$scope**" >> "$GITHUB_STEP_SUMMARY"

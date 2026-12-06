@@ -1,6 +1,47 @@
 package workflowpolicy
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
+
+// Required contexts must be emitted for every PR. Only successful, recognized
+// narrow classifications may skip work. Manual and push runs skip classification
+// and retain full verification. Superseded work with a completed classifier
+// can be cancelled normally.
+func TestRequiredPlatformAndFormalJobsOnlySkipConfirmedNarrowPRs(t *testing.T) {
+	const scopeGuard = "${{ (!cancelled() || needs.impact.result == 'cancelled') && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}"
+	for _, workflow := range []struct {
+		file string
+		jobs []string
+	}{
+		{"pr-test-build-macos", []string{"pr-test-build-macos"}},
+		{"pr-test-build-windows", []string{"pr-test-build-windows"}},
+		{"pr-test-build-windows-legacy", []string{"pr-test-build-windows-legacy"}},
+		{"pr-test-installer-upgrade", []string{"installer-upgrade"}},
+		{"verify-easycrypt-models", []string{"go-source-contract", "model-proofs"}},
+	} {
+		t.Run(workflow.file, func(t *testing.T) {
+			doc := mustReadWorkflowDoc(t, ".github/workflows/"+workflow.file+".yml")
+			if !reflect.DeepEqual(doc.On.OtherEvents["pull_request"], map[string]any{"branches": []any{"main"}}) {
+				t.Fatal("path filtering the workflow would leave a required status pending")
+			}
+			impact := mustJob(t, doc, "impact")
+			if impact.Uses != "./.github/workflows/pr-impact.yml" || impact.If != "${{ github.event_name == 'pull_request' }}" || impact.Needs != nil {
+				t.Fatalf("expected the shared PR-only classifier, got %+v", impact)
+			}
+			for _, id := range workflow.jobs {
+				job := mustJob(t, doc, id)
+				if job.Needs != "impact" || job.If != scopeGuard || job.ContinueOnError != nil {
+					t.Fatalf("%s must run on unknown or failed classifications and propagate errors", id)
+				}
+				if workflow.file != "verify-easycrypt-models" && job.Name != "" && job.Name != id {
+					t.Fatalf("changed required check name for %s: %q", id, job.Name)
+				}
+			}
+		})
+	}
+}
 
 // This is CI policy coverage: positive native resource tests must run with
 // genuine OS facts outside the runner job, using the selected toolchain.
