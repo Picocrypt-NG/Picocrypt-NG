@@ -4,6 +4,9 @@ package pcv3resource
 
 import (
 	"context"
+	"errors"
+	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -23,7 +26,6 @@ type windowsSnapshotFacts struct {
 	observed      bool
 	status        memoryStatusEx
 	privateCommit uint64
-	outsideJob    bool
 }
 
 type memoryStatusEx struct {
@@ -56,42 +58,69 @@ func newPlatformSnapshotProvider() snapshotProvider {
 	return windowsSnapshotProvider{}
 }
 
-func (windowsSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
-	return observeWindowsSnapshot(ctx, windowsProcessOutsideJob, readWindowsMemoryStatus, readWindowsPrivateCommit)
+func (p windowsSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
+	return p.snapshotForRequest(ctx, 0)
 }
 
-func observeWindowsSnapshot(
-	ctx context.Context,
-	outsideJob func() bool,
-	memoryStatus func() (memoryStatusEx, bool),
-	privateCommit func() (uint64, bool),
-) Snapshot {
+func (windowsSnapshotProvider) snapshotForRequest(ctx context.Context, requested uint64) Snapshot {
+	return nativeWindowsObserver.observe(ctx, requested)
+}
+
+type windowsSnapshotObserver struct {
+	mu            sync.Mutex
+	releaseFailed bool
+	jobMembership func() (bool, bool)
+	memoryStatus  func() (memoryStatusEx, bool)
+	privateCommit func() (uint64, bool)
+	alloc         func(uintptr, uintptr, uint32, uint32) (uintptr, error)
+	free          func(uintptr, uintptr, uint32) error
+}
+
+var nativeWindowsObserver = windowsSnapshotObserver{
+	jobMembership: windowsJobMembership, memoryStatus: readWindowsMemoryStatus, privateCommit: readWindowsPrivateCommit,
+	alloc: windows.VirtualAlloc, free: windows.VirtualFree,
+}
+
+func (observer *windowsSnapshotObserver) observe(ctx context.Context, requested uint64) Snapshot {
 	if ctx == nil || ctx.Err() != nil {
-		return snapshotFromWindowsFacts(windowsSnapshotFacts{})
+		return unavailableWindowsSnapshot(CauseObservationUnavailable)
 	}
-	if !outsideJob() {
+	inJob, known := observer.jobMembership()
+	if !known || (inJob && requested == 0) {
 		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 	}
-
-	status, ok := memoryStatus()
+	if inJob {
+		// A temporary charge raises this process's private commit and reduces
+		// its available commit. Other snapshots must not observe our own probe.
+		observer.mu.Lock()
+		defer observer.mu.Unlock()
+		if ctx.Err() != nil {
+			return unavailableWindowsSnapshot(CauseObservationUnavailable)
+		}
+		if observer.releaseFailed {
+			return unavailableWindowsSnapshot(CauseWindowsJobLimits)
+		}
+	}
+	observedAt := time.Now()
+	status, ok := observer.memoryStatus()
 	if !ok {
 		return unavailableWindowsSnapshot(CauseWindowsSystemMemory)
 	}
-	footprint, ok := privateCommit()
+	footprint, ok := observer.privateCommit()
 	if !ok || footprint > status.totalCommit {
 		return unavailableWindowsSnapshot(CauseWindowsProcessMemory)
 	}
 	// A process can join a job while Windows is collecting the memory counters.
-	if !outsideJob() {
+	if currentJob, known := observer.jobMembership(); !known || currentJob != inJob {
 		return unavailableWindowsSnapshot(CauseWindowsJobLimits)
 	}
-
-	return snapshotFromWindowsFacts(windowsSnapshotFacts{
-		observed:      ctx.Err() == nil,
-		status:        status,
-		privateCommit: footprint,
-		outsideJob:    true,
-	})
+	snapshot := snapshotFromWindowsFacts(windowsSnapshotFacts{
+		observed: ctx.Err() == nil, status: status, privateCommit: footprint,
+	}, observedAt)
+	if inJob && snapshot.state == snapshotStateReady {
+		return verifyWindowsJobCommit(ctx, snapshot, requested, observer.probeLocked)
+	}
+	return snapshot
 }
 
 func unavailableWindowsSnapshot(cause Cause) Snapshot {
@@ -100,18 +129,17 @@ func unavailableWindowsSnapshot(cause Cause) Snapshot {
 	return snapshot
 }
 
-func snapshotFromWindowsFacts(facts windowsSnapshotFacts) Snapshot {
+func snapshotFromWindowsFacts(facts windowsSnapshotFacts, observedAt time.Time) Snapshot {
 	effective, reserve, ok := normalizeWindowsSnapshotFacts(facts)
 	if !ok {
 		return unavailableWindowsSnapshot(CauseObservationUnavailable)
 	}
-	return newSnapshot(snapshotSourceWindows, snapshotStateReady, effective, 0, reserve)
+	return newSnapshotAt(snapshotSourceWindows, snapshotStateReady, effective, 0, reserve, false, observedAt)
 }
 
 func normalizeWindowsSnapshotFacts(facts windowsSnapshotFacts) (uint64, uint64, bool) {
 	if !facts.observed || !validWindowsMemoryStatus(facts.status) ||
-		facts.privateCommit == 0 || facts.privateCommit > facts.status.totalCommit ||
-		!facts.outsideJob {
+		facts.privateCommit == 0 || facts.privateCommit > facts.status.totalCommit {
 		return 0, 0, false
 	}
 
@@ -163,15 +191,36 @@ func readWindowsPrivateCommit() (uint64, bool) {
 	return uint64(counters.privateUsage), true
 }
 
-// QueryInformationJobObject(NULL) observes only the immediate job, while
-// ancestor commit limits and sibling usage also constrain this process. Until
-// complete chain headroom can be proven, job membership denies admission.
-func windowsProcessOutsideJob() bool {
-	var inJob int32
+func windowsJobMembership() (inJob, known bool) {
+	var member int32
 	result, _, _ := isProcessInJob.Call(
 		uintptr(windows.CurrentProcess()),
 		0,
-		uintptr(unsafe.Pointer(&inJob)),
+		uintptr(unsafe.Pointer(&member)),
 	)
-	return result != 0 && inJob == 0
+	return member != 0, result != 0
+}
+
+// The OS charges all applicable jobs, including ancestors with other active
+// processes. Never touch the pages. A charge is only a point-in-time proof for
+// this request, not a reservation for later allocations.
+func (observer *windowsSnapshotObserver) probeLocked(ctx context.Context, required uint64) Cause {
+	if ctx.Err() != nil || required == 0 || required > maxWindowsJobProbeBytes {
+		return CauseWindowsJobLimits
+	}
+	address, err := observer.alloc(0, uintptr(required), windows.MEM_RESERVE|windows.MEM_COMMIT, windows.PAGE_READWRITE)
+	if err != nil {
+		switch {
+		case errors.Is(err, windows.ERROR_COMMITMENT_LIMIT), errors.Is(err, windows.ERROR_NOT_ENOUGH_MEMORY), errors.Is(err, windows.ERROR_NOT_ENOUGH_QUOTA):
+			return CauseInsufficient
+		default:
+			return CauseWindowsJobLimits
+		}
+	}
+	if err := observer.free(address, 0, windows.MEM_RELEASE); err != nil {
+		// Avoid accumulating another charge if the process cannot release this one.
+		observer.releaseFailed = true
+		return CauseWindowsJobLimits
+	}
+	return CauseNone
 }

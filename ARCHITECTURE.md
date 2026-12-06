@@ -262,6 +262,16 @@ artifact inspection. Android can submit fresh observations only through the
 operation-scoped resource challenge; it cannot choose admission policy. Routing
 probes return ownership and coarse errors without exposing parsed capsule state.
 
+On Windows, KDF and ZIP admission check available physical memory, commit, and
+virtual address space. A launcher can place the process in a Job Object whose
+memory allowance it shares with other processes. In that case Picocrypt NG asks
+Windows to commit the requested workspace plus a reserve equal to the process's
+current private commit. It immediately releases the untouched pages. Windows
+enforces limits throughout the job hierarchy during this check. Probes run one
+at a time per process and are capped at 2 GiB. If the passive checks pass but
+the probe would exceed this cap, admission reports unverified resources. A
+successful check measures headroom at that instant.
+
 Normal and D1 stream serializers accept readers/writers and contain no filesystem
 publication steps. D1 filesystem staging lives in `d1_native_writer.go`; stream
 encoding lives in `d1_writer.go`. Native adapters remain in the same private codec
