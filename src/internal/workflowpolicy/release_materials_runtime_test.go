@@ -59,6 +59,7 @@ func TestLinuxReleaseMaterialsRejectsSymlinkedNativePackageLock(t *testing.T) {
 	for _, path := range []string{
 		script,
 		".github/toolchains/linux-release/manifest.json",
+		".github/toolchains/linux-release/Dockerfile",
 		".github/toolchains/linux-release/os-packages-amd64.lock",
 		".github/toolchains/release-go.json",
 		"src/go.mod",
@@ -237,6 +238,7 @@ func releaseMaterialsFixture(t *testing.T, owner, arch string) map[string]any {
 		result["go_sha256"] = goRelease.Archives["linux-"+arch]
 		result["toolchain_lock_sha256"] = hash(lock)
 		result["packages_sha256"] = hash(".github/toolchains/linux-release/os-packages-" + arch + ".lock")
+		result["dockerfile_sha256"] = hash(".github/toolchains/linux-release/Dockerfile")
 		if arch == "amd64" {
 			const nativeLock = ".github/toolchains/linux-release/native-packages.json"
 			var native struct {
