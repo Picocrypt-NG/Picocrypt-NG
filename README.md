@@ -60,9 +60,11 @@ To open it, use one of these methods:
 The CLI-only build avoids the `.app` bundle path and is useful for terminal-only use.
 
 ## Linux
+Starting with 3.1, the native amd64 and arm64 binaries are built on Ubuntu 22.04 (glibc 2.35). The amd64 `.deb` is tested on Ubuntu 22.04 and 24.04.
+
 Download the raw binary for <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest/download/Picocrypt-NG">amd64</a> or <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest/download/Picocrypt-NG-arm64">arm64</a> (you may need the packages below). CLI-only builds are also available for <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest/download/Picocrypt-NG-cli">amd64</a> and <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest/download/Picocrypt-NG-cli-arm64">arm64</a>. Alternatively, try the <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest/download/Picocrypt-NG.deb">.deb</a> or <a href="https://flathub.org/en/apps/io.github.picocrypt_ng.Picocrypt-NG">Flatpak</a>.
 ```
-sudo apt install -y libc6 libgcc-s1 libgl1 libgtk-3-0 libstdc++6 libx11-6
+sudo apt install -y libc6 libgcc-s1 libgl1 libgtk-3-0 libstdc++6 libwayland-client0 libx11-6
 ```
 
 ## Android

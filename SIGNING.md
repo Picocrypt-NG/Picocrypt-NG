@@ -9,14 +9,16 @@ digests, which the verifier compares against its own checkout of the release
 source. The Android verifier checks the unsigned APK carrier's build materials
 before loading signing credentials.
 
-- Linux AMD64 and ARM64 use architecture-specific Ubuntu 24.04 image digests
+- Linux AMD64 and ARM64 use architecture-specific Ubuntu 22.04 image digests
   and package locks in `.github/toolchains/linux-release/`. The package
-  records come from Ubuntu's signed `noble`, `noble-updates` and
-  `noble-security` snapshot at `20261105T000000Z`. Preparation verifies each
+  records come from Ubuntu's signed `jammy`, `jammy-updates` and
+  `jammy-security` snapshot at `20261130T130000Z`. Preparation verifies each
   downloaded package's hash, name, architecture and version. Installation
   resolves against a generated local index with networking disabled. The
   native test, GUI and CLI build, UPX compression and DEB steps then use the
-  resulting local image with networking disabled.
+  resulting local image with networking disabled. Before compression, both
+  binaries are checked against the glibc 2.35 baseline and the AMD64 GUI
+  supplies the shared-library dependencies for the DEB control file.
 - On AMD64, the offline build packages the same installed GUI, desktop entry,
   icons and MIME metadata for Arch and Fedora. The Linux payload records the
   digest of the nFPM archive and the native-package lock. Before upload, the
