@@ -269,21 +269,31 @@ workflow you select below.
 Install [cosign](https://docs.sigstore.dev/cosign/installation/) **3.1.3 or newer** and the
 [GitHub CLI](https://cli.github.com/).
 
+Run the commands below from a checkout containing the release tag. Choose the tag you intended to download and the producing workflow from the table. The example verifies the Linux ARM64 CLI for 3.0.
+
+```bash
+artifact=Picocrypt-NG-cli-arm64
+workflow=build-linux
+source_commit=$(git rev-parse --verify '3.0^{commit}')
+```
+
 ### 1. Authenticity (cosign, pinned producing workflow)
 
 ```bash
-cosign verify-blob <artifact> \
-  --bundle <artifact>.sigstore.json \
-  --certificate-identity 'https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/<workflow>.yml@refs/heads/main' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+cosign verify-blob "$artifact" \
+  --bundle "$artifact.sigstore.json" \
+  --certificate-identity "https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/$workflow.yml@refs/heads/main" \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  --certificate-github-workflow-sha "${source_commit:?release commit required}"
 ```
 
 ### 2. Provenance (GitHub CLI)
 
 ```bash
-gh attestation verify <artifact> \
+gh attestation verify "$artifact" \
   --repo Picocrypt-NG/Picocrypt-NG \
-  --signer-workflow Picocrypt-NG/Picocrypt-NG/.github/workflows/<workflow>.yml
+  --signer-workflow "Picocrypt-NG/Picocrypt-NG/.github/workflows/$workflow.yml" \
+  --source-digest "${source_commit:?release commit required}"
 ```
 
 ### `<workflow>` per artifact

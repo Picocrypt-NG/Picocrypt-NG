@@ -369,6 +369,11 @@ recursive processing is disabled.
 `ExecutionOptions.ArchiveAction` keeps the existing caller behavior at `ArchiveDefault`.
 Ordinary reads can select `ArchiveSave`, `ArchivePrepare`, `ArchiveExtract`, or
 `ArchiveExtractSameLevel`; these actions cannot be combined with retained-output delivery.
+For an ordinary Normal read with the default archive handoff, the CLI can set
+`ExecutionOptions.DeferOutputVacancy` when the user chose to extract or close
+the archive. The private stage can then coexist with an unrelated file at the
+fallback output path. Publishing a raw payload still requires the name to be
+vacant both when staging begins and when publication commits.
 Extraction uses the authenticated private stage and a destination pinned before credential work.
 `ArchiveReview` optionally approves the declared file count and expanded size before
 extraction. Approval replaces the compression-ratio heuristic with per-file and total

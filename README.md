@@ -50,12 +50,7 @@ This port is maintained outside this repository and is not published by the Pico
 
 **Apple Silicon vs Intel:** The released macOS app is built for Apple Silicon and targets macOS 15.0+. Intel Mac users and users on older macOS releases need to <a href="src/README.md">build from source</a> or use the CLI-only version where appropriate.
 
-**Gatekeeper Warning:** The release is ad-hoc signed but not notarized (notarization needs a paid Apple Developer ID), so macOS shows a Gatekeeper warning the first time you open it. This is a Gatekeeper prompt, not a Picocrypt NG runtime error.
-
-To open it, use one of these methods:
-- **Right-click → Open** (instead of double-clicking), then confirm
-- **System Settings → Privacy & Security** → scroll down → "Open Anyway"
-- **Terminal:** `xattr -cr /Applications/Picocrypt-NG.app` removes quarantine attributes if macOS reports "app is damaged and can't be opened"
+The release has an ad-hoc signature. On first launch, macOS 15 and later may ask for approval because the app has no Apple notarization. Verify the downloaded disk image using the [release verification instructions](SIGNING.md#sigstore-verification-keyless). Try opening the app once, then go to **System Settings → Privacy & Security**, find the message for Picocrypt NG, and choose **Open Anyway**. [Apple’s Gatekeeper guidance](https://developer.apple.com/news/?id=saqachfa).
 
 The CLI-only build avoids the `.app` bundle path and is useful for terminal-only use.
 

@@ -10,6 +10,10 @@
 - Legacy file decryption verifies private staging before writing temporary plaintext, including for shared output directories on Linux and macOS.
 - Legacy auto-unzip can recover an authenticated, malformed ZIP in a shared output directory and report its recovery path.
 - Legacy split decryption uses a protected temporary file when the chunk directory cannot support safe cleanup.
+- Folder archives preserve empty subdirectories. The CLI accepts mixed relative and absolute inputs and saves a folder's encrypted volume beside it with or without a trailing slash.
+- Split-by-count creates the requested number of nonempty parts. The CLI can reassemble a volume from its base name when only numbered parts remain.
+- The CLI reports failed stdout delivery and invalid commands as errors. D1 comments can be read from a file and suppressed when decrypting.
+- The desktop app masks both password fields after a new selection and keeps the selected output name when toggling compression. Android recognizes uppercase `.PCV` files and resets compression when the input changes.
 - The AppStream history lists 3.0 as a stable release.
 - Contributors can run `mise run test:changed` to test the Go packages affected by a local change.
 

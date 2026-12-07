@@ -83,6 +83,10 @@ picocrypt encrypt [PATH...]
 
 `PATH` operands are literal: a name such as `report[1].txt` is not treated as a pattern. At least one literal `PATH` operand or one `--glob` pattern is required. Use quoted `--glob`/`-g` only when pattern matching is intended, for example `--glob "*.jpg" --glob "*.png"`. The option is repeatable; malformed patterns and patterns with no matches fail rather than silently selecting nothing. Use `--` before a literal path that begins with `-`. The removed `-i`/`--input` flag now errors with migration guidance; pass paths as operands instead.
 
+A named folder such as `documents/` produces `documents.zip.pcv` beside the
+folder. When selecting `.`, `..`, or a filesystem root on its own, specify
+`--output` explicitly.
+
 #### Credential Flags
 
 | Flag | Short | Type | Description |
@@ -97,7 +101,7 @@ New encryption uses PCV3 with a password, keyfiles, or both. `--pcv3` remains an
 selection; `--pcv3=false` is rejected. Pass `-p ""` explicitly for keyfile-only PCV3, including D1.
 Legacy v1/v2 volumes remain readable.
 
-Do not pass real passwords with `-p` in routine use: the value can remain in shell history and process listings. Prefer an interactive prompt, `--password-stdin` when fd 0 is free, or `--password-fd` when stdin carries payload data. Piped password input accepts up to 1 MiB per line, excluding the line ending.
+Do not pass real passwords with `-p` in routine use: the value can remain in shell history and process listings. Prefer an interactive prompt, `--password-stdin` when fd 0 is free, or `--password-fd` when stdin carries payload data. With a terminal attached, omit `-P` to use the masked prompt. Piped password input accepts up to 1 MiB per line, excluding the line ending.
 
 Direct Linux executables disable kernel core dumps and ordinary peer debugger attachment before reading application input. If this startup protection fails, operations are refused; help and version remain available. Flatpak and the packaged Snap executable retain their existing process policy to preserve desktop portal access. This protection does not erase argv, swap, hibernation images, or existing dumps, and does not prevent privileged or in-process access.
 
@@ -107,6 +111,7 @@ Direct Linux executables disable kernel core dumps and ordinary peer debugger at
 |------|------|---------|-------------|
 | `--pcv3` | bool | true | Create PCV3; disabling is unsupported |
 | `--comments` | string | | Header comment: plaintext in Normal, encrypted inside D1 |
+| `--comment-file` | path | | Read the comment from a regular UTF-8 file (up to 99,999 bytes, including any final newline). Choose this or `--comments`. |
 | `--paranoid` | bool | false | Enable Serpent-CTR + XChaCha20 cascade |
 | `--reed-solomon` | bool | false | Enable Reed-Solomon error correction |
 | `--deniability` | bool | false | Create PCV3 D1; `--paranoid` is optional |
@@ -129,7 +134,10 @@ for Normal and D1 is available in the desktop GUI.
 | `--split-size` | int | | Size of each chunk (required with `--split`) |
 | `--split-unit` | string | MiB | Unit: `KiB`, `MiB`, `GiB`, `TiB`, or `Total` |
 
-When using `--split-unit=Total`, `--split-size` specifies the total number of chunks.
+Pass `--split` when specifying either split option. With `--split-unit=Total`,
+`--split-size` specifies the exact number of nonempty chunks. A count that
+cannot satisfy the minimum chunk size fails. Both sizing modes check that the
+list of parts will fit the reader’s metadata budget before creating the first part.
 PCV3 publishes every chunk durably before removing the complete encrypted container.
 If all chunks are complete and verified but their final directory durability cannot be
 confirmed, Picocrypt NG keeps the chunks, the complete encrypted container, and the source
@@ -142,7 +150,7 @@ recombines an operation-owned copy.
 | Flag | Short | Type | Description |
 |------|-------|------|-------------|
 | `--quiet` | `-q` | bool | Suppress progress output |
-| `--yes` | `-y` | bool | Skip the prompt before replacing an existing output |
+| `--yes` | `-y` | bool | Accepted for scripts. PCV3 creation always requires a vacant output path. |
 | `--follow-symlinks` | | bool | Follow symlinks to regular files |
 
 ### Global Flags (all commands)
@@ -185,6 +193,7 @@ picocrypt decrypt VOLUME
 | `--verify-first` | bool | false | Legacy only: authenticate the payload before decryption; adds a read and KDF |
 | `--auto-unzip` | bool | false | Legacy only: automatically extract ZIP output when no authentication check was bypassed |
 | `--same-level` | bool | false | Legacy only: extract to the output directory instead of a subdirectory |
+| `--no-comments` | bool | false | Suppress comment text in diagnostic output. |
 
 #### Volume State Flags
 
@@ -233,7 +242,16 @@ even when `--yes` is present. For `--auto-unzip` without `--same-level`, the
 extraction root must not already exist: it is the requested output path for a
 suffixless output, or the output path with the final `.zip` removed.
 PCV3 creation, decryption, and recovery use no-replace publication. An occupied
-PCV3 destination is rejected before KDF work, and `--yes` does not replace it.
+PCV3 destination is normally rejected before KDF work. On an ordinary Normal
+PCV3 read with `--pcv3-archive=extract` or `close`, the command authenticates the payload before
+deciding whether it needs the file named by `-o`. An archive can be extracted
+elsewhere even when that file exists. Raw file output, recovery, and Force still require a vacant path.
+
+When extracting a PCV3 archive, Picocrypt NG creates files with new modification times.
+To retain the timestamps recorded in the ZIP, save the authenticated ZIP and extract it with a tool that restores them.
+
+D1 encrypts comments inside the volume. Passing text with `--comments` also puts it in the command line.
+Use `--comment-file` to keep it out of shell history and process listings. Use `--no-comments` when decrypting if stderr is logged. Quiet mode suppresses progress and can still print comments.
 
 Explicit Normal/D1 recovery uses a compact evidence map with an 8 MiB working
 budget; there is no fixed 64 GiB plaintext limit. Missing tails do not allocate
@@ -387,13 +405,16 @@ require known sizes, so plaintext stdin and decrypted stdout use private encrypt
 temporary staging with a fresh per-operation key. Ordinary decryption authenticates
 the volume and the complete temporary stream before writing stdout. A hard crash
 can leave ciphertext, and cleanup uncertainty is reported. A successful plaintext
-stdout transfer reports `Publication: not-attempted`: no destination file was published.
+stdout transfer reports `Publication: not-attempted`. A stdout write failure returns
+exit code 1. Discard any bytes the receiver got from a failed transfer.
 
 Decryption from stdin stages the incoming ciphertext in a private temporary
 file. The limit is two thirds of the space left after subtracting 10 MiB from
 the free space measured at the start of staging. The command fails before
 decryption if the stream exceeds this budget or the temporary file cannot be
-written.
+written. A short stream can fit in a temporary directory with 32 MiB free.
+Staging an output for stdout has its own space checks. For an output of unknown
+size, the initial output check budgets 160 MiB.
 
 ### Basic Streaming
 
@@ -428,16 +449,9 @@ cat secret.txt | picocrypt encrypt - -o - --password-fd=3 3< <(secret-command) |
 ```bash
 set -o pipefail
 
-# Encrypt and upload in one pipeline
-tar czf - /home/user/documents | picocrypt encrypt - -o - --password-fd=3 3< <(secret-command) | \
-    curl --fail --show-error -X PUT -T - https://storage.example.com/backup.pcv
-
 # Download, decrypt, and extract
 curl --fail --silent --show-error https://storage.example.com/backup.pcv | \
     picocrypt decrypt - -o - --pcv3-factors=password --password-fd=3 3< <(secret-command) | tar xzf -
-
-# Encrypt database dump directly
-pg_dump mydb | picocrypt encrypt - -o - --password-fd=3 3< <(secret-command) > mydb.pcv
 
 # Stream decrypt to database restore
 picocrypt decrypt mydb.pcv -o - --pcv3-factors=password --password-fd=3 3< <(secret-command) | psql mydb
@@ -494,7 +508,7 @@ picocrypt encrypt data.db -o data.pcv -P -q < /path/to/password-file
 
 ### Non-interactive Mode
 
-PCV3 always requires a vacant destination. `--yes` (`-y`) remains accepted for
+Publishing a PCV3 output file always requires a vacant name. `--yes` (`-y`) remains accepted for
 script compatibility but does not replace existing PCV3 outputs:
 
 ```bash
@@ -557,36 +571,36 @@ fi
 
 ### Backup Script Example
 
+This Linux example stages the encrypted volume in the backup directory. If either tar or Picocrypt NG fails, the trap removes the staged file. After both succeed, GNU `ln -T` gives the completed volume its final name atomically and refuses an occupied name. The backup filesystem must support hard links.
+
 ```bash
 #!/bin/bash
 set -euo pipefail
 
 BACKUP_DIR="/backup"
 PASSWORD_FILE="/root/.backup-password"
-DATE=$(date +%Y%m%d)
+backup="$BACKUP_DIR/backup-$(date +%Y%m%d).pcv"
+stage=$(mktemp -d -- "$BACKUP_DIR/.picocrypt-backup.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
 
-# Create encrypted backup with Reed-Solomon protection
-tar czf - /home/user/documents | \
-    picocrypt encrypt - -o "$BACKUP_DIR/backup-$DATE.pcv" \
+tar -czf - -C /home/user documents | \
+    picocrypt encrypt - -o "$stage/backup.pcv" \
     --password-fd=3 3< "$PASSWORD_FILE" --reed-solomon --paranoid -q
 
-echo "Backup completed: backup-$DATE.pcv"
+ln -T -- "$stage/backup.pcv" "$backup"
+echo "Backup completed: $backup"
 ```
 
-### Streaming Backup Example
+For a database backup, replace `tar -czf - -C /home/user documents` with
+`pg_dump mydb`, keeping the staged output and the same publication step.
+
+To upload the completed volume, add one of these commands to the same script
+after `ln` succeeds.
 
 ```bash
-#!/bin/bash
-set -euo pipefail
-
-# Encrypt and stream directly to remote storage
-
-DATE=$(date +%Y%m%d)
-
-# Backup to stdout, pipe to remote storage
-tar czf - /home/user/documents | \
-    picocrypt encrypt - -o - --password-fd=3 3< <(secret-command) --reed-solomon -q | \
-    aws s3 cp - "s3://my-bucket/backups/backup-$DATE.pcv"
+curl --fail --show-error -T "$backup" https://storage.example.com/backup.pcv
+# Or upload to S3.
+aws s3 cp "$backup" "s3://my-bucket/backups/$(basename "$backup")"
 ```
 
 ## Exit Codes
@@ -634,7 +648,7 @@ physical role when unverified Force requires them.
 
 ### Split Volume Issues
 
-Split volumes are automatically detected when the filename contains `.pcv.N` pattern (e.g., `file.pcv.0`, `file.pcv.1`). The CLI will automatically enable `--recombine`.
+Split volumes are automatically detected from a numbered filename such as `file.pcv.0` or `file.pcv.1`. With `--recombine` you can also supply `file.pcv` when only its numbered parts exist.
 
 Ensure all chunk files are in the same directory before decryption.
 
