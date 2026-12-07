@@ -583,16 +583,33 @@ BACKUP_DIR="/backup"
 PASSWORD_FILE="/root/.backup-password"
 backup="$BACKUP_DIR/backup-$(date +%Y%m%d).pcv"
 stage=$(mktemp -d -- "$BACKUP_DIR/.picocrypt-backup.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
+keep_stage=false
+trap 'if [[ $keep_stage == false ]]; then rm -rf -- "$stage"; fi' EXIT
 
 tar -czf - -C /home/user documents | \
     picocrypt encrypt - -o "$stage/backup.pcv" \
     --password-fd=3 3< "$PASSWORD_FILE" --reed-solomon --paranoid -q
 
-ln -T -- "$stage/backup.pcv" "$backup"
-sync -- "$BACKUP_DIR"
+keep_stage=true
+if ! ln -T -- "$stage/backup.pcv" "$backup"; then
+    keep_stage=false
+    exit 1
+fi
+if ! sync -- "$BACKUP_DIR"; then
+    printf 'Backup durability unconfirmed. Keep %s and %s for recovery.\n' \
+        "$stage/backup.pcv" "$backup" >&2
+    exit 1
+fi
+keep_stage=false
 echo "Backup completed: $backup"
 ```
+
+If synchronizing fails, keep the staged volume. Once storage is healthy, use
+the staged and final paths printed by the script. If the final path is absent,
+repeat `ln -T -- "$stage/backup.pcv" "$backup"`. Run
+`test "$stage/backup.pcv" -ef "$backup" && sync -- "$BACKUP_DIR"` to confirm that
+the paths refer to the same file and flush its final name. Remove the staged
+copy only after that command succeeds.
 
 For a database backup, replace `tar -czf - -C /home/user documents` with
 `pg_dump mydb`, keeping the staged output and the same publication step.

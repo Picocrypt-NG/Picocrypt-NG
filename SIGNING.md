@@ -280,6 +280,19 @@ workflow=build-linux
 source_commit=$(git rev-parse --verify '3.0^{commit}')
 ```
 
+### macOS downloads from release 2.18
+
+The published `Picocrypt-NG.dmg` and `Picocrypt-NG-cli-macos` for 2.18 were
+rebuilt on `main` after the release tag was created. For either download, set
+`artifact` to its full path and use the build commit below in both verification
+commands. The other 2.18 downloads use the release-tag commit.
+[macOS build run](https://github.com/Picocrypt-NG/Picocrypt-NG/actions/runs/28881016097)
+
+```bash
+workflow=build-macos
+source_commit=aef712a97a1df05e72929ac9e60c4f833bd5af29
+```
+
 ### 1. Authenticity (cosign, pinned producing workflow)
 
 ```bash
