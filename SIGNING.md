@@ -267,12 +267,15 @@ GitHub. Signature verification also checks the producing CI identity against the
 workflow you select below.
 
 Install [cosign](https://docs.sigstore.dev/cosign/installation/) **3.1.3 or newer** and the
-[GitHub CLI](https://cli.github.com/).
+[GitHub CLI](https://cli.github.com/) **2.68.0 or newer**.
 
-Run the commands below from a checkout containing the release tag. Choose the tag you intended to download and the producing workflow from the table. The example verifies the Linux ARM64 CLI for 3.0.
+Run the commands below from a checkout containing the release tag. Save the
+artifact and its `.sigstore.json` bundle in the same directory. Set `artifact`
+to the full path of the downloaded artifact and choose the tag and producing
+workflow for your download. This example verifies the Linux ARM64 CLI for 3.0.
 
 ```bash
-artifact=Picocrypt-NG-cli-arm64
+artifact="$HOME/Downloads/Picocrypt-NG-cli-arm64"
 workflow=build-linux
 source_commit=$(git rev-parse --verify '3.0^{commit}')
 ```

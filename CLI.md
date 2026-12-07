@@ -405,8 +405,10 @@ require known sizes, so plaintext stdin and decrypted stdout use private encrypt
 temporary staging with a fresh per-operation key. Ordinary decryption authenticates
 the volume and the complete temporary stream before writing stdout. A hard crash
 can leave ciphertext, and cleanup uncertainty is reported. A successful plaintext
-stdout transfer reports `Publication: not-attempted`. A stdout write failure returns
-exit code 1. Discard any bytes the receiver got from a failed transfer.
+stdout transfer reports `Publication: not-attempted`. A write failure reported
+by Picocrypt NG returns exit code 1. On Unix, a downstream process that closes
+the pipe can end the CLI with SIGPIPE (status 141 in Bash). Discard any bytes
+the receiver got from a failed transfer.
 
 Decryption from stdin stages the incoming ciphertext in a private temporary
 file. The limit is two thirds of the space left after subtracting 10 MiB from
@@ -571,7 +573,7 @@ fi
 
 ### Backup Script Example
 
-This Linux example stages the encrypted volume in the backup directory. If either tar or Picocrypt NG fails, the trap removes the staged file. After both succeed, GNU `ln -T` gives the completed volume its final name atomically and refuses an occupied name. The backup filesystem must support hard links.
+This Linux example stages the encrypted volume in the backup directory. If either tar or Picocrypt NG fails, the trap removes the staged file. After both succeed, GNU `ln -T` gives the completed volume its final name atomically and refuses an occupied name. GNU `sync` flushes the backup directory before the script reports success. The backup filesystem must support hard links.
 
 ```bash
 #!/bin/bash
@@ -588,6 +590,7 @@ tar -czf - -C /home/user documents | \
     --password-fd=3 3< "$PASSWORD_FILE" --reed-solomon --paranoid -q
 
 ln -T -- "$stage/backup.pcv" "$backup"
+sync -- "$BACKUP_DIR"
 echo "Backup completed: $backup"
 ```
 
@@ -595,7 +598,7 @@ For a database backup, replace `tar -czf - -C /home/user documents` with
 `pg_dump mydb`, keeping the staged output and the same publication step.
 
 To upload the completed volume, add one of these commands to the same script
-after `ln` succeeds.
+after `sync` succeeds.
 
 ```bash
 curl --fail --show-error -T "$backup" https://storage.example.com/backup.pcv
