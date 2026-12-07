@@ -63,8 +63,11 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 			}
 			matched := false
 			for diagnostic, code := range map[pcv3operation.Diagnostic]string{
-				pcv3operation.DiagnosticNone: "passed", pcv3operation.DiagnosticResourceBusy: "resource-busy",
-				pcv3operation.DiagnosticResourceUnknown: "resource-unknown", pcv3operation.DiagnosticResourceInsufficient: "resource-insufficient",
+				pcv3operation.DiagnosticNone:                 "passed",
+				pcv3operation.DiagnosticResourceBusy:         "resource-busy",
+				pcv3operation.DiagnosticResourceUnknown:      "resource-unknown",
+				pcv3operation.DiagnosticResourceInsufficient: "resource-insufficient",
+				pcv3operation.DiagnosticCancellation:         "cancelled",
 			} {
 				if canvasTreeContainsLabelWithText(view, pcv3ResourceRecheckText(diagnostic)) &&
 					strings.Contains(copied, "Latest resource check: "+code) {
