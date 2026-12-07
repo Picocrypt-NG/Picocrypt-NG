@@ -10,6 +10,8 @@ import (
 // TempDirOverride is set by --temp-dir flag
 var TempDirOverride string
 
+var availableTempDirSpace = diskspace.Available
+
 const (
 	// minBuffer is extra space required beyond estimated size (10 MB)
 	minBuffer int64 = 10 * 1024 * 1024
@@ -34,20 +36,20 @@ func ChooseTempDir(estimatedSize int64, outputPath string) (string, error) {
 	}
 	required := requiredSpace(estimatedSize)
 
-	return chooseTempDir(isStdin, required, outputPath)
+	return chooseTempDir(isStdin, required, required, outputPath)
 }
 
 // A bounded input stream measures actual available space again when it opens
 // the staging file and charges every write to that budget.
 func chooseStdinTempDir(outputPath string) (string, error) {
-	return chooseTempDir(true, minBuffer+2, outputPath)
+	return chooseTempDir(true, minBuffer+2, requiredSpace(defaultEstimate), outputPath)
 }
 
-func chooseTempDir(isStdin bool, required int64, outputPath string) (string, error) {
+func chooseTempDir(isStdin bool, required, preferred int64, outputPath string) (string, error) {
 	// Check explicit override first
 	if TempDirOverride != "" {
 		if isWritable(TempDirOverride) {
-			space, err := diskspace.Available(TempDirOverride)
+			space, err := availableTempDirSpace(TempDirOverride)
 			if err == nil && space >= required {
 				return TempDirOverride, nil
 			}
@@ -67,7 +69,9 @@ func chooseTempDir(isStdin bool, required int64, outputPath string) (string, err
 		candidates = buildCandidates(outputPath)
 	}
 
-	// Try candidates in order
+	// Prefer a candidate with enough space for the usual workload. Only fall
+	// back to smaller directories when no preferred candidate is usable.
+	var smallerCandidate string
 	systemTemp := os.TempDir()
 	for _, dir := range candidates {
 		if dir == "" {
@@ -76,8 +80,14 @@ func chooseTempDir(isStdin bool, required int64, outputPath string) (string, err
 		if !isWritable(dir) {
 			continue
 		}
-		space, err := diskspace.Available(dir)
+		space, err := availableTempDirSpace(dir)
 		if err != nil || space < required {
+			continue
+		}
+		if space < preferred {
+			if smallerCandidate == "" {
+				smallerCandidate = dir
+			}
 			continue
 		}
 		// Warn when not using system default (unless stdin mode where it's expected)
@@ -85,6 +95,9 @@ func chooseTempDir(isStdin bool, required int64, outputPath string) (string, err
 			fmt.Fprintf(os.Stderr, "Warning: using %s for temp files (system temp dir has insufficient space)\n", dir)
 		}
 		return dir, nil
+	}
+	if smallerCandidate != "" {
+		return smallerCandidate, nil
 	}
 
 	return "", fmt.Errorf("no temp directory with sufficient space (need %d bytes)", required)

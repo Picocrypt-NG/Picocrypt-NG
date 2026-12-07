@@ -88,16 +88,24 @@ func TestDecryptOperandSeparatesDirectoryAndSplitSuffixes(t *testing.T) {
 	middle := len(encoded) / 2
 	mustWriteCLIContractFile(t, splitBase+".0", encoded[:middle])
 	mustWriteCLIContractFile(t, splitBase+".1", encoded[middle:])
+	overflowingChunk := filepath.Join(dir, "standalone.pcv.99999999999999999999")
+	mustWriteCLIContractFile(t, overflowingChunk, encoded)
 	for _, tc := range []struct {
-		name, path string
-		recombine  bool
+		name, path, defaultOutput string
+		recombine                 bool
 	}{
-		{"unrelated numeric parent", volume, false},
-		{"explicit base without a full container", splitBase, true},
+		{name: "unrelated numeric parent", path: volume},
+		{name: "explicit base without a full container", path: splitBase, recombine: true},
+		{name: "numbered chunk", path: splitBase + ".0"},
+		{name: "overflowing suffix on standalone volume", path: overflowingChunk, defaultOutput: overflowingChunk + ".decrypted"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			target := filepath.Join(t.TempDir(), "restored")
-			args := []string{"decrypt", tc.path, "-o", target, "--pcv3-factors=password", "-p", "public workload", "-q"}
+			target := tc.defaultOutput
+			args := []string{"decrypt", tc.path, "--pcv3-factors=password", "-p", "public workload", "-q"}
+			if target == "" {
+				target = filepath.Join(t.TempDir(), "restored")
+				args = append(args, "-o", target)
+			}
 			if tc.recombine {
 				args = append(args, "--recombine")
 			}

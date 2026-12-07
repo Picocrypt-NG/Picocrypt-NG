@@ -298,6 +298,57 @@ func TestChooseTempDir_StdinFallsBackToUserCache(t *testing.T) {
 	}
 }
 
+func TestChooseStdinTempDirPreservesAdequateSpaceFallback(t *testing.T) {
+	const mib = 1 << 20
+	systemTemp := t.TempDir()
+	switch runtime.GOOS {
+	case "windows":
+		t.Setenv("TMP", systemTemp)
+		t.Setenv("TEMP", systemTemp)
+	default:
+		t.Setenv("TMPDIR", systemTemp)
+	}
+	cache, err := userCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOverride, oldAvailable := TempDirOverride, availableTempDirSpace
+	t.Cleanup(func() { TempDirOverride, availableTempDirSpace = oldOverride, oldAvailable })
+	for _, tc := range []struct {
+		name     string
+		cache    int64
+		temp     int64
+		override string
+		want     string
+	}{
+		{name: "adequate system temp beats small cache", cache: 32 * mib, temp: 1024 * mib, want: systemTemp},
+		{name: "adequate cache retains priority", cache: 200 * mib, temp: 1024 * mib, want: cache},
+		{name: "small cache can still accept short streams", cache: 32 * mib, temp: 16 * mib, want: cache},
+		{name: "small system temp works if cache is full", cache: 8 * mib, temp: 16 * mib, want: systemTemp},
+		{name: "explicit small cache remains authoritative", cache: 32 * mib, temp: 1024 * mib, override: cache, want: cache},
+		{name: "explicit full cache refuses without fallback", cache: 8 * mib, temp: 1024 * mib, override: cache},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			TempDirOverride = tc.override
+			availableTempDirSpace = func(path string) (int64, error) {
+				switch path {
+				case cache:
+					return tc.cache, nil
+				case systemTemp:
+					return tc.temp, nil
+				default:
+					t.Fatalf("unexpected temp directory %q", path)
+					return 0, nil
+				}
+			}
+			got, err := chooseStdinTempDir("")
+			if got != tc.want || (err != nil) != (tc.want == "") {
+				t.Fatalf("chooseStdinTempDir() = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestChooseTempDir_KnownSizePrefersSystemTemp(t *testing.T) {
 	TempDirOverride = ""
 

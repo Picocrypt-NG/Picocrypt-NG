@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -347,9 +348,14 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 	}
 
-	autoDetectedSplit := !useStdin && !decRecombine && fileops.IsSplitChunkPath(inputPath)
-	if autoDetectedSplit {
-		decRecombine = true
+	chunkBase, namedChunk := fileops.SplitChunkBase(inputPath)
+	autoDetectedSplit := false
+	if !useStdin && !decRecombine && namedChunk {
+		// The recombiner uses int indices. A suffix outside that range cannot
+		// name a usable chunk and should leave a standalone filename intact.
+		_, err := strconv.Atoi(inputPath[len(chunkBase)+1:])
+		autoDetectedSplit = err == nil
+		decRecombine = autoDetectedSplit
 	}
 
 	// Auto-quiet when outputting to stdout
@@ -372,7 +378,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 			outputFile = "decrypted"
 		} else {
 			base := inputPath
-			if chunkBase, ok := fileops.SplitChunkBase(inputPath); ok {
+			if decRecombine && namedChunk {
 				base = chunkBase
 			}
 			ext := filepath.Ext(base)
@@ -396,7 +402,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		inputFile = stdinTempFile
 	} else {
 		selectedPath := inputPath
-		if decRecombine && !fileops.IsSplitChunkPath(inputPath) {
+		if decRecombine && !namedChunk {
 			selectedPath = inputPath + ".0"
 		}
 		leafInfo, err := os.Lstat(selectedPath)
