@@ -34,7 +34,7 @@
 !define APPNAME     "Picocrypt-NG"
 !define COMPANYNAME "Picocrypt-NG developers"
 !define DESCRIPTION "Small, secure file encryption tool"
-!define HELPURL     "https://github.com/Picocrypt/Picocrypt-NG"
+!define HELPURL     "https://github.com/Picocrypt-NG/Picocrypt-NG"
 !define PROGID      "PicocryptNG.pcv"
 !define EXPLORER_ENCRYPT_VERB "PicocryptNG.Encrypt"
 !define ARP         "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}"
