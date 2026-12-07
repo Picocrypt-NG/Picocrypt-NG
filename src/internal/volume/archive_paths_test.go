@@ -42,3 +42,23 @@ func TestBuildZipEntryNamesUsesCommonSelectionRoot(t *testing.T) {
 		t.Fatalf("Entry for fileB = %q", names[fileB])
 	}
 }
+
+func TestArchiveNamesMixAbsoluteAndRelativeSelections(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	a := filepath.Join(root, "first", "a.txt")
+	b := filepath.Join("second", "b.txt")
+	_, names, err := buildZipEntryNames(&EncryptRequest{InputFiles: []string{a, b}, OnlyFiles: []string{b, a}})
+	if err != nil || names[a] != "first/a.txt" || names[b] != "second/b.txt" {
+		t.Fatalf("archive names = %v, %v", names, err)
+	}
+}
+
+func TestEmptyWorkingDirectoryHasNamedArchiveEntry(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	_, names, err := buildZipEntryNames(&EncryptRequest{InputFiles: []string{"."}, OnlyFolders: []string{"."}})
+	if err != nil || names["."] != filepath.Base(root) {
+		t.Fatalf("empty directory archive name = %q, %v", names["."], err)
+	}
+}

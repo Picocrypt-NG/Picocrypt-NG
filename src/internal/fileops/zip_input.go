@@ -77,8 +77,8 @@ func CaptureZIPInput(path string, followSymlinks bool) (ZIPInputIdentity, error)
 	return candidate.Capture(followSymlinks)
 }
 
-// Open reopens one selected regular file without following a substituted leaf,
-// and compares the descriptor identity before the caller can read any bytes.
+// Open reopens the selected file or walked empty directory through its original
+// directory authority and checks the descriptor before returning it.
 func (input ZIPInputIdentity) Open() (*os.File, error) {
 	if input.info == nil || (input.parent == nil && !input.explicitLeaf) {
 		return nil, errors.New("archive input identity is unavailable")
@@ -92,7 +92,11 @@ func (input ZIPInputIdentity) Open() (*os.File, error) {
 		if openErr != nil {
 			return nil, openErr
 		}
-		file, err = openZIPInputInRoot(root, filepath.Base(input.readPath))
+		if input.info.IsDir() {
+			file, err = root.Open(".")
+		} else {
+			file, err = openZIPInputInRoot(root, filepath.Base(input.readPath))
+		}
 		err = errors.Join(err, root.Close())
 	}
 	if err != nil {
@@ -118,7 +122,7 @@ func (input ZIPInputIdentity) CheckFile(file *os.File) error {
 
 // CheckInfo binds a descriptor's metadata to the original discovery identity.
 func (input ZIPInputIdentity) CheckInfo(info os.FileInfo) error {
-	if input.info == nil || info == nil || !info.Mode().IsRegular() || !os.SameFile(input.info, info) {
+	if input.info == nil || info == nil || input.info.Mode().Type() != info.Mode().Type() || !os.SameFile(input.info, info) {
 		return fmt.Errorf("archive input %q changed after selection", input.selectedPath)
 	}
 	return nil

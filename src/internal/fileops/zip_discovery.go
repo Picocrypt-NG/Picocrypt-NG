@@ -197,6 +197,7 @@ func walkZIPInputCandidates(ctx context.Context, root string, initial *ZIPInputC
 		if errors.Is(readErr, ErrZIPMetadataLimit) {
 			return readErr
 		}
+		candidate.emptyDirectory = readErr == nil && len(names) == 0
 		if err := visit(candidate, readErr); err != nil || readErr != nil {
 			if err == filepath.SkipDir { //nolint:errorlint // filepath.Walk consumes only bare SkipDir; wrapped callback errors stay terminal.
 				return nil
