@@ -153,7 +153,9 @@ func emitZIP(dst io.Writer, opts ZipOptions) error {
 	// Calculate total size for progress
 	var totalSize int64
 	for _, identity := range opts.InputIdentities {
-		totalSize += identity.info.Size()
+		if !identity.info.IsDir() {
+			totalSize += identity.info.Size()
+		}
 	}
 
 	if opts.singleSource != nil {
@@ -176,10 +178,13 @@ func emitZIP(dst io.Writer, opts ZipOptions) error {
 		}
 
 		report(i)
+		name, err := entryNameForPath(opts, path)
+		if err != nil {
+			return err
+		}
 
 		var fin io.ReadCloser
 		var stat os.FileInfo
-		var err error
 		if opts.singleSource != nil {
 			stat = opts.singleSource.Info
 			fin, err = opts.singleSource.Open()
@@ -205,11 +210,12 @@ func emitZIP(dst io.Writer, opts ZipOptions) error {
 				return fmt.Errorf("create header for %s: %w", path, err)
 			}
 
-			name, err := entryNameForPath(opts, path)
-			if err != nil {
+			header.Name = name
+			if stat.IsDir() {
+				header.Name += "/"
+				_, err := writer.CreateHeader(header)
 				return err
 			}
-			header.Name = name
 
 			if opts.Compress {
 				header.Method = zip.Deflate

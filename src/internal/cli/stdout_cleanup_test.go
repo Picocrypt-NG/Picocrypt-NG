@@ -47,7 +47,7 @@ func TestStdoutActionPreservesCleanupFactsWithoutReportingSavedBytesAsTransportF
 			if len(want) != 0 {
 				wantExit = ExitPCV3Warning
 			}
-			if exit := renderPCV3CLIResult(&terminal, result); exit != wantExit {
+			if exit := renderPCV3CLIResult(&terminal, result, false, nil); exit != wantExit {
 				t.Fatalf("cleanup terminal exit=%d; want %d: %q", exit, wantExit, terminal.String())
 			}
 		})

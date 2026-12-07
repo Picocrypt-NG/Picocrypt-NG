@@ -147,6 +147,12 @@ func nonASCIIPasswordNote(confirm bool, password []byte) string {
 }
 
 func ReadPasswordInteractive(confirm, allowEmpty bool) ([]byte, error) {
+	input := passwordLineInput{source: os.Stdin}
+	defer input.clear()
+	return readPasswordInteractiveFromInput(confirm, allowEmpty, &input)
+}
+
+func readPasswordInteractiveFromInput(confirm, allowEmpty bool, input *passwordLineInput) ([]byte, error) {
 	// Once the prompt(s) have returned normally, clear the saved tty state so a
 	// later unrelated signal does not re-poke the terminal.
 	defer savedTerminalState.Store(nil)
@@ -154,11 +160,9 @@ func ReadPasswordInteractive(confirm, allowEmpty bool) ([]byte, error) {
 		return readPasswordInteractive(confirm, allowEmpty, readTerminalPassword)
 	}
 
-	input := passwordLineInput{source: os.Stdin}
-	defer input.clear()
 	return readPasswordInteractive(confirm, allowEmpty, func(prompt string) ([]byte, error) {
 		fmt.Fprint(os.Stderr, prompt)
-		password, err := readPasswordLine(&input)
+		password, err := readPasswordLine(input)
 		if err != nil {
 			return nil, fmt.Errorf("reading password: %w", err)
 		}
@@ -204,9 +208,25 @@ func readPasswordInteractive(confirm, allowEmpty bool, read func(string) ([]byte
 	return password, nil
 }
 
+func validatePasswordStdin(selected bool) error {
+	if selected && isTerminal() {
+		return errors.New("--password-stdin requires redirected stdin; omit -P for a hidden terminal prompt")
+	}
+	return nil
+}
+
 // ReadPasswordFromStdin reads password from stdin (for piped input with -P flag).
 func ReadPasswordFromStdin() ([]byte, error) {
-	pw, err := readPipedPassword(os.Stdin)
+	input := passwordLineInput{source: os.Stdin}
+	defer input.clear()
+	return readPasswordFromStdin(&input)
+}
+
+func readPasswordFromStdin(input *passwordLineInput) ([]byte, error) {
+	if err := validatePasswordStdin(true); err != nil {
+		return nil, err
+	}
+	pw, err := readPasswordLine(input)
 	if err != nil {
 		return nil, fmt.Errorf("reading password from stdin: %w", err)
 	}

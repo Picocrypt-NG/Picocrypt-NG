@@ -43,6 +43,9 @@ func newVerifyCommand() *cobra.Command {
 		if passwordFD != -1 && passwordFD < 3 {
 			return errors.New("--password-fd requires an inherited descriptor of 3 or higher")
 		}
+		if err := validatePasswordStdin(passwordStdin); err != nil {
+			return err
+		}
 		passwordSources := 0
 		for _, selected := range []bool{cmd.Flags().Changed("password"), passwordStdin, passwordFD >= 3} {
 			if selected {
@@ -59,22 +62,7 @@ func newVerifyCommand() *cobra.Command {
 		if policy == pcv3operation.FactorPolicyKeyfilesOnly && (passwordStdin || passwordFD >= 3) {
 			return errors.New("keyfiles-only PCV3 policy cannot read a password")
 		}
-		passwordBytes := []byte(password)
-		password = ""
-		defer func() { secret.SecureZero(passwordBytes) }()
-		switch {
-		case passwordFD >= 3:
-			passwordBytes, err = ReadPasswordFromFD(passwordFD)
-		case passwordStdin:
-			passwordBytes, err = ReadPasswordFromStdin()
-		case policy != pcv3operation.FactorPolicyKeyfilesOnly && len(passwordBytes) == 0:
-			passwordBytes, err = ReadPasswordInteractive(false, false)
-		}
-		if err != nil {
-			return err
-		}
-		request := &pcv3operation.D1VerifyRequest{Factors: pcv3operation.NewPinnedFactorRequest(policy, keyMode, passwordBytes)}
-		passwordBytes = nil
+		request := &pcv3operation.D1VerifyRequest{}
 		defer func() {
 			cleanupFailed := false
 			if request.Factors != nil {
@@ -91,6 +79,22 @@ func newVerifyCommand() *cobra.Command {
 		if err != nil {
 			return errors.New("D1 source could not be opened safely")
 		}
+		passwordBytes := []byte(password)
+		password = ""
+		defer func() { secret.SecureZero(passwordBytes) }()
+		switch {
+		case passwordFD >= 3:
+			passwordBytes, err = ReadPasswordFromFD(passwordFD)
+		case passwordStdin:
+			passwordBytes, err = ReadPasswordFromStdin()
+		case policy != pcv3operation.FactorPolicyKeyfilesOnly && len(passwordBytes) == 0:
+			passwordBytes, err = ReadPasswordInteractive(false, false)
+		}
+		if err != nil {
+			return err
+		}
+		request.Factors = pcv3operation.NewPinnedFactorRequest(policy, keyMode, passwordBytes)
+		passwordBytes = nil
 		for _, path := range keyfiles {
 			file, err := fileops.OpenRegularReadNoSymlink(path)
 			if err != nil {

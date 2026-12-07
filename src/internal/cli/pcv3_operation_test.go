@@ -183,7 +183,7 @@ func TestPCV3CLIPreservesResultAxes(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var output strings.Builder
-			exit := renderPCV3CLIResult(&output, test.result)
+			exit := renderPCV3CLIResult(&output, test.result, false, nil)
 			if exit != test.wantExit {
 				t.Fatalf("exit = %d; want %d", exit, test.wantExit)
 			}
@@ -230,7 +230,7 @@ func TestPCV3CLIResourceRefusalExplainsCauseWithoutExposingBackendError(t *testi
 				class:          pcv3operation.CompletionRefused,
 			}
 			var output strings.Builder
-			exit := renderPCV3CLIResult(&output, result)
+			exit := renderPCV3CLIResult(&output, result, false, nil)
 			want := "Outcome: operation-failed\nPublication: not-attempted\n" + test.wantNotice +
 				"Warning: cleanup of operation-owned temporary files could not be confirmed\n"
 			if exit != ExitGeneralError || output.String() != want {
@@ -420,7 +420,7 @@ func TestPCV3CLITerminalContract(t *testing.T) {
 		"clean", "degraded", "force-partial", "force-unverified-quiet",
 		"cleanup-warning", "durability-uncertain", "publication-indeterminate",
 		"refusal", "not-published", "unknown", "attacker-bounded",
-		"archive-close", "archive-extract", "archive-expired",
+		"archive-no-action", "archive-close", "archive-extract", "archive-expired",
 	}
 	tests := []struct {
 		id         string
@@ -443,7 +443,8 @@ func TestPCV3CLITerminalContract(t *testing.T) {
 		{id: "not-published", scenario: "not-published", wantExit: 1, wantStderr: "Outcome: operation-failed\nPublication: not-published\n"},
 		{id: "unknown", scenario: "unknown", wantExit: 1, wantStderr: "Outcome: unknown-outcome\nPublication: unknown-state\nWarning: operation completed with a caution\n"},
 		{id: "attacker-bounded", scenario: "unknown", attacker: attacker, wantExit: 1, wantStderr: "Outcome: unknown-outcome\nPublication: unknown-state\nWarning: operation completed with a caution\n"},
-		{id: "archive-close", scenario: "archive-close", archive: "close", wantExit: 1, wantStderr: "Outcome: operation-failed\nPublication: not-attempted\n"},
+		{id: "archive-no-action", scenario: "archive-close", wantExit: 1, wantStderr: authenticatedArchiveHint + "\nOutcome: operation-failed\nPublication: not-attempted\n"},
+		{id: "archive-close", scenario: "archive-close", archive: "close", wantExit: 1, wantStderr: authenticatedArchiveHint + "\nOutcome: operation-failed\nPublication: not-attempted\n"},
 		{id: "archive-extract", scenario: "archive-extract", archive: "extract", extract: true, wantExit: 0, wantStderr: "Outcome: success\nPublication: published-durable\n"},
 		{id: "archive-expired", scenario: "archive-expired", archive: "extract", extract: true, wantExit: 1, wantStderr: "Outcome: unknown-outcome\nPublication: not-attempted\n"},
 	}

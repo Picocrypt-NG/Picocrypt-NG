@@ -107,6 +107,7 @@ import (
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"context"
 	"runtime"
+	"time"
 )
 
 type darwinSnapshotProvider struct{}
@@ -116,16 +117,21 @@ func newPlatformSnapshotProvider() snapshotProvider {
 }
 
 func (darwinSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
-	return snapshotFromDarwinFacts(readDarwinSnapshotFacts(ctx, false))
+	started := time.Now()
+	facts := readDarwinSnapshotFacts(ctx, false)
+	facts.observedAt = started
+	return snapshotFromDarwinFacts(facts)
 }
 
 func (darwinSnapshotProvider) snapshotForKDF(
 	ctx context.Context,
 	_ pcv3credential.KDFProfile,
 ) Snapshot {
+	started := time.Now()
 	var memory runtime.MemStats
 	runtime.ReadMemStats(&memory)
 	facts := readDarwinSnapshotFacts(ctx, true)
+	facts.observedAt = started
 	facts.releasedHeapBytes = memory.HeapReleased
 	return kdfSnapshotFromDarwinFacts(facts)
 }

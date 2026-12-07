@@ -70,7 +70,7 @@ class WorkButtonTest {
 
         mainViewModel.updateFormData(
             FormData(
-                selectedFilename = "test.pcv",
+                selectedFilename = "test.PCV",
                 copiedFilePath = "/data/test/input_file.pcv",
                 comments = "",
                 passwordInput = "secret".toCharArray(),

@@ -25,6 +25,12 @@ class LegacyMetadataDeviceTest {
     )
 
     @Test
+    fun frozenV2WithUppercaseExtensionUsesTheLegacyReadPathAndRestoresExactBytes() = readFrozen(
+        "pico_test_v2.txt.pcv", "v2.00", LegacySecurityWarning.NONE,
+        sourceName = "source.PCV",
+    )
+
+    @Test
     fun frozenV2KeyfileReadKeepsPasswordOnlyHeaderAuthenticationWarning() = readFrozen(
         "pico_test_v2_keyfile_single.txt.pcv", "v2.08", LegacySecurityWarning.V2_PASSWORD_ONLY_AUTHENTICATION,
         keyfile = "keyfile_alpha.bin",
@@ -60,7 +66,8 @@ class LegacyMetadataDeviceTest {
     }
 
     private fun readFrozen(fixtureName: String, version: String, warning: LegacySecurityWarning,
-        keyfile: String? = null, wrongPassword: Boolean = false, lowMemory: Boolean = false) {
+        keyfile: String? = null, wrongPassword: Boolean = false, lowMemory: Boolean = false,
+        sourceName: String = "source.pcv") {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val directory = File(app.cacheDir, "legacy-metadata-${System.nanoTime()}")
@@ -69,7 +76,8 @@ class LegacyMetadataDeviceTest {
         var settled = false
         try {
             val ciphertext = assets.open(fixtureName).use { it.readBytes() }
-            val source = File(directory, "source.pcv").apply { writeBytes(ciphertext) }
+            val source = File(directory, sourceName).apply { writeBytes(ciphertext) }
+            assertFalse(GoBridge.detectOperation(source.path).getOrThrow())
             val target = File(directory, "plaintext")
             val factors = keyfile?.let { name -> listOf(File(directory, "factor").apply {
                 writeBytes(assets.open(name).use { it.readBytes() })

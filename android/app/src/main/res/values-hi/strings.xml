@@ -111,6 +111,7 @@
     <string name="status_cancelled">रद्द</string>
     <string name="status_error">त्रुटि</string>
     <string name="status_compressing_files">फ़ाइलें कंप्रेस हो रही हैं…</string>
+    <string name="status_preparing_archive">आर्काइव तैयार हो रहा है…</string>
     <string name="status_generating_values">मान बनाए जा रहे हैं…</string>
     <string name="status_deriving_key">कुंजी व्युत्पन्न की जा रही है…</string>
     <string name="status_reading_keyfiles">कुंजी फ़ाइलें पढ़ी जा रही हैं…</string>
@@ -168,7 +169,7 @@
     <string name="error_copy_failed">फ़ाइल कॉपी नहीं हो सकी।</string>
     <string name="error_save_failed">फ़ाइल सहेजी नहीं जा सकी।</string>
     <string name="error_delete_failed">फ़ाइल हटाई नहीं जा सकी।</string>
-    <string name="error_insufficient_storage">इस चयन को एन्क्रिप्ट करने के लिए पर्याप्त खाली स्थान नहीं है। %1$d बाइट चाहिए; %2$d बाइट उपलब्ध हैं।</string>
+    <string name="error_insufficient_storage">आंतरिक स्टोरेज में पर्याप्त खाली जगह नहीं है। %1$.2f GiB चाहिए, %2$.2f GiB उपलब्ध हैं।</string>
     <string name="error_could_not_open_folder">फ़ोल्डर नहीं खोला जा सका।</string>
     <string name="error_selected_folder_empty">चुना गया फ़ोल्डर खाली है।</string>
     <string name="error_read_folder_failed">फ़ोल्डर नहीं पढ़ा जा सका: %1$s</string>

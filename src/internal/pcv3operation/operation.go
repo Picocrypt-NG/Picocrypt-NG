@@ -158,6 +158,9 @@ type ExecutionOptions struct {
 	LinuxDesktopCleanup   bool
 	DesktopProtectedFiles []*os.File
 	ArchiveAction         ArchiveAction
+	// DeferOutputVacancy permits staging when an authenticated archive may be
+	// extracted elsewhere. Ordinary file publication still requires a vacant target.
+	DeferOutputVacancy bool
 	// ArchiveReview approves the declared extraction budget after authentication.
 	// It is valid only with ArchiveExtract or ArchiveExtractSameLevel.
 	ArchiveReview func(context.Context, ArchiveSummary) error
@@ -279,6 +282,8 @@ func runWithSeamsAndOptions(
 		(owner.d1SuiteHint != 0 && (owner.mode != ModeForceUnverifiedD1 ||
 			(owner.d1SuiteHint != SuiteStandard && owner.d1SuiteHint != SuiteParanoid))) ||
 		options.ArchiveAction > ArchiveExtractSameLevel ||
+		(options.DeferOutputVacancy && (owner.mode != ModeReadNormal || options.EncryptedStream ||
+			options.RetainDurableOutput || options.ArchiveAction != ArchiveDefault)) ||
 		(options.ArchiveReview != nil && options.ArchiveAction != ArchiveExtract && options.ArchiveAction != ArchiveExtractSameLevel) ||
 		(options.LinuxDesktopCleanup && options.JournalPrivateStage) ||
 		(options.EncryptedStream && (options.RetainDurableOutput || options.ArchiveAction != ArchiveDefault)) ||
@@ -460,6 +465,7 @@ func runNormalRead(
 		JournalPrivateStage: options.JournalPrivateStage,
 		LeasedPrivateStage:  options.LinuxDesktopCleanup && linuxDesktopCleanupSupported(),
 		PrepareArchive:      preparesArchive(options.ArchiveAction),
+		DeferOutputVacancy:  options.DeferOutputVacancy,
 		EncryptedStream:     options.EncryptedStream,
 	}
 	var archive *pcv3.NativeArchiveHandoff

@@ -20,9 +20,10 @@ case "$1:$2" in
     build-linux.yml:amd64|build-linux.yml:arm64)
         lock=.github/toolchains/linux-release/manifest.json
         packages=$(digest ".github/toolchains/linux-release/os-packages-$2.lock")
+        dockerfile=$(digest .github/toolchains/linux-release/Dockerfile)
         platform=linux-$2
-        extra=$(jq -ce --arg arch "$2" --arg packages_sha256 "$packages" \
-            '.architectures[$arch] + {snapshot:$ARGS.named.snapshot,packages_sha256:$packages_sha256}' \
+        extra=$(jq -ce --arg arch "$2" --arg packages_sha256 "$packages" --arg dockerfile_sha256 "$dockerfile" \
+            '.architectures[$arch] + {snapshot:$ARGS.named.snapshot,$packages_sha256,$dockerfile_sha256}' \
             --arg snapshot "$(jq -er .snapshot "$lock")" "$lock")
         if [[ $2 == amd64 ]]; then
             native_lock=.github/toolchains/linux-release/native-packages.json

@@ -3,6 +3,7 @@ package pcv3resource
 import (
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"testing"
+	"time"
 )
 
 func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
@@ -100,6 +101,7 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			sample := facts
+			sample.observedAt = time.Now()
 			if test.mutate != nil {
 				test.mutate(&sample)
 			}
@@ -120,5 +122,17 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 
 	if snapshot := snapshotFromDarwinFacts(facts); snapshot.effectiveAvailable != 64*mib {
 		t.Fatalf("ordinary working-memory snapshot credited reusable heap: %d", snapshot.effectiveAvailable)
+	}
+}
+
+func TestDarwinBothMemoryChecksPreserveTheAgeOfTheHostFacts(t *testing.T) {
+	facts := darwinSnapshotFacts{
+		observed: true, observedAt: time.Now().Add(-maximumSnapshotAge - time.Second),
+		freePages: 1 << 20, pageSize: 4096, physicalFootprint: 32 << 20, virtualSize: 2 << 30,
+	}
+	for _, sample := range []Snapshot{snapshotFromDarwinFacts(facts), kdfSnapshotFromDarwinFacts(facts)} {
+		if sample.state != snapshotStateReady || newAdmitter(nil).acceptFreshSnapshot(sample) {
+			t.Errorf("valid Darwin facts aged beyond the freshness window became usable: %+v", sample)
+		}
 	}
 }

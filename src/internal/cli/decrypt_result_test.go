@@ -78,8 +78,8 @@ func TestDecryptStdoutFinalizesEncryptedOutput(t *testing.T) {
 			var stageInfo os.FileInfo
 			var stageBytes []byte
 			replacement := []byte("foreign pathname replacement")
-			pcv3CLIRunOperation = func(ctx context.Context, request *pcv3operation.Request, retain bool) pcv3CLIResult {
-				result := originalRun(ctx, request, retain)
+			pcv3CLIRunOperation = func(ctx context.Context, request *pcv3operation.Request, options pcv3operation.ExecutionOptions) pcv3CLIResult {
+				result := originalRun(ctx, request, options)
 				adapter, ok := result.(pcv3CLIResultAdapter)
 				if !ok {
 					t.Fatal("production runner did not return its actual result")
@@ -180,6 +180,10 @@ func TestDecryptStdoutFinalizesEncryptedOutput(t *testing.T) {
 			}
 			if !strings.Contains(string(log), "Publication: not-attempted") {
 				t.Errorf("stdout publication truth omitted: %s", log)
+			}
+			if scenario == "broken-pipe" && (!strings.Contains(string(log), "Outcome: operation-failed") ||
+				!strings.Contains(string(log), "Stdout delivery failed") || strings.Contains(string(log), "Outcome: success")) {
+				t.Errorf("incomplete stdout was reported as successful: %s", log)
 			}
 			cleanupWarning := strings.Contains(string(log), pcv3CLIWarningText(pcv3operation.WarningCleanupIncomplete))
 			if scenario == "path-replacement" {

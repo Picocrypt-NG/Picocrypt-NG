@@ -16,7 +16,7 @@ func TestPCV3CLIDistinguishesCleanupDurabilityAndReturnsWarningExit(t *testing.T
 		class:           pcv3operation.CompletionWarning,
 	}
 	var output strings.Builder
-	if code := renderPCV3CLIResult(&output, result); code != ExitPCV3Warning {
+	if code := renderPCV3CLIResult(&output, result, false, nil); code != ExitPCV3Warning {
 		t.Fatalf("cleanup durability exit = %d; want nonzero warning exit", code)
 	}
 	const warning = "Warning: The app could not confirm that deleted temporary files will stay deleted after a power loss. Keep the source files."

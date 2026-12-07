@@ -18,6 +18,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ type operationInput struct {
 	inputFile       string
 	inputFiles      []string
 	inputIdentities []fileops.ZIPInputIdentity
+	emptyFolders    []app.EmptyArchiveDirectory
 	recombineInputs []os.FileInfo
 	onlyFiles       []string
 	onlyFolders     []string
@@ -198,7 +200,7 @@ func captureOperationDeletionManifestWithBudget(ctx context.Context, input opera
 	var filePaths []string
 	var folderPaths []string
 	switch {
-	case input.mode == "encrypt" && len(input.inputFiles) > 0:
+	case input.mode == "encrypt" && (len(input.inputFiles) > 0 || len(input.onlyFolders) > 0):
 		filePaths = input.inputFiles
 		folderPaths = input.onlyFolders
 	case input.mode == "encrypt":
@@ -259,6 +261,32 @@ func captureOperationDeletionManifestWithBudget(ctx context.Context, input opera
 		manifest.files = append(manifest.files, source)
 	}
 
+	// A second walk may find new directories. Only ancestors of archived
+	// files and the explicitly captured empty leaves can be removed.
+	var archivePaths []string
+	directoryPrefix := func(path string) string {
+		return strings.TrimSuffix(path, string(filepath.Separator)) + string(filepath.Separator)
+	}
+	emptyLeafIdentities := make(map[string]fileops.ZIPInputIdentity)
+	if len(folderPaths) > 0 {
+		// The file path strings above are already reserved and absolute.
+		archivePaths = make([]string, 0, len(manifest.files))
+		for _, file := range manifest.files {
+			archivePaths = append(archivePaths, file.path)
+		}
+		for _, directory := range input.emptyFolders {
+			if err := reservePath(directory.Path); err != nil {
+				return nil, err
+			}
+			path, err := filepath.Abs(directory.Path)
+			if err != nil {
+				return nil, err
+			}
+			emptyLeafIdentities[path] = directory.Identity
+			archivePaths = append(archivePaths, directoryPrefix(path))
+		}
+		sort.Strings(archivePaths)
+	}
 	seenDirectories := make(map[string]deletionSource)
 	for _, rootPath := range folderPaths {
 		if err := reservePath(rootPath); err != nil {
@@ -269,6 +297,18 @@ func captureOperationDeletionManifestWithBudget(ctx context.Context, input opera
 			return nil, fmt.Errorf("resolve source folder %q: %w", rootPath, err)
 		}
 		err = fileops.WalkZIPInputs(ctx, root, budget, func(path string, entry os.FileInfo, walkErr error) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			represented := false
+			if entry != nil && entry.IsDir() {
+				prefix := directoryPrefix(path)
+				index := sort.SearchStrings(archivePaths, prefix)
+				represented = index < len(archivePaths) && strings.HasPrefix(archivePaths[index], prefix)
+				if !represented && path != root {
+					return filepath.SkipDir
+				}
+			}
 			if walkErr != nil {
 				return walkErr
 			}
@@ -281,6 +321,22 @@ func captureOperationDeletionManifestWithBudget(ctx context.Context, input opera
 			source, err := captureDeletionSource(path, true)
 			if err != nil {
 				return err
+			}
+			if !os.SameFile(entry, source.info) {
+				return errSourceDeletionChanged
+			}
+			if !represented {
+				// Validate the explicitly selected root even when it contains
+				// no archived entry. It grants no removal authority.
+				return filepath.SkipDir
+			}
+			if pinned, ok := emptyLeafIdentities[source.path]; ok {
+				if err := pinned.CheckInfo(source.info); err != nil {
+					return err
+				}
+			}
+			if previous, ok := seenDirectories[source.path]; ok && !os.SameFile(previous.info, source.info) {
+				return errSourceDeletionChanged
 			}
 			seenDirectories[source.path] = source
 			return nil
@@ -458,11 +514,8 @@ func cancelledOperationStatus() string {
 }
 
 func splitSizeReady(snap app.UISnapshot) bool {
-	if !snap.Split {
-		return true
-	}
-	size, err := strconv.ParseInt(strings.TrimSpace(snap.SplitSize), 10, 64)
-	return err == nil && size > 0
+	_, err := parseSplitSize(snap.Split, snap.SplitSize)
+	return err == nil
 }
 
 // onClickStart handles the Start button click.
@@ -479,7 +532,7 @@ func (a *App) onClickStart() {
 	}
 	pcv3Output := uiSnap.PCV3Route == app.PCV3RouteReady ||
 		uiSnap.Mode == "encrypt"
-	if pcv3Output {
+	if pcv3Output && !uiSnap.Recursively {
 		if _, err := os.Lstat(uiSnap.OutputFile); err == nil {
 			a.State.SetStatus(
 				tr("status.pcv3_output_exists", "PCV3 output already exists. Choose a different name."),
@@ -518,12 +571,11 @@ func (a *App) onClickStart() {
 	a.startWork()
 }
 
-func parseSplitSize(value string) (int, error) {
-	chunkSize := 1
-	if value == "" {
-		return chunkSize, nil
+func parseSplitSize(enabled bool, value string) (int, error) {
+	if !enabled {
+		return 1, nil
 	}
-	n, err := strconv.Atoi(value)
+	n, err := strconv.Atoi(strings.TrimSpace(value))
 	if err != nil || n <= 0 {
 		return 0, errors.New("invalid split size")
 	}
@@ -533,10 +585,11 @@ func parseSplitSize(value string) (int, error) {
 func validateOperationInputSafety(input operationInput) error {
 	var err error
 	if input.mode == "encrypt" {
+		archive := input.withArchiveDirectories()
 		err = (&volume.EncryptRequest{
 			InputFile:       input.inputFile,
-			InputFiles:      input.inputFiles,
-			InputIdentities: input.inputIdentities,
+			InputFiles:      archive.inputFiles,
+			InputIdentities: archive.inputIdentities,
 			OnlyFiles:       input.onlyFiles,
 			OnlyFolders:     input.onlyFolders,
 			OutputFile:      input.outputFile,
@@ -556,6 +609,17 @@ func validateOperationInputSafety(input operationInput) error {
 	return validateDeletionSafety(input)
 }
 
+func (input operationInput) withArchiveDirectories() operationInput {
+	input.inputFiles = slices.Grow(input.inputFiles, len(input.emptyFolders))
+	input.inputIdentities = slices.Grow(input.inputIdentities, len(input.emptyFolders))
+	for _, directory := range input.emptyFolders {
+		input.inputFiles = append(input.inputFiles, directory.Path)
+		input.inputIdentities = append(input.inputIdentities, directory.Identity)
+	}
+	input.emptyFolders = nil
+	return input
+}
+
 func validateDeletionSafety(input operationInput) error {
 	if !input.delete {
 		return nil
@@ -564,7 +628,7 @@ func validateDeletionSafety(input operationInput) error {
 	deleteFiles := make([]string, 0, len(input.inputFiles)+1)
 	deleteFolders := make([]string, 0, len(input.onlyFolders))
 	if input.mode == "encrypt" {
-		if len(input.inputFiles) > 0 {
+		if len(input.inputFiles) > 0 || len(input.onlyFolders) > 0 {
 			deleteFiles = append(deleteFiles, input.inputFiles...)
 			deleteFolders = append(deleteFolders, input.onlyFolders...)
 		} else if input.inputFile != "" {
@@ -660,7 +724,7 @@ func (a *App) captureOperationInput(snap app.Snapshot) (operationInput, error) {
 	chunkSize := 1
 	if snap.Mode == "encrypt" {
 		var err error
-		chunkSize, err = parseSplitSize(snap.SplitSize)
+		chunkSize, err = parseSplitSize(snap.Split, snap.SplitSize)
 		if err != nil {
 			return operationInput{}, err
 		}
@@ -671,6 +735,7 @@ func (a *App) captureOperationInput(snap app.Snapshot) (operationInput, error) {
 		inputFile:       snap.InputFile,
 		inputFiles:      append([]string(nil), snap.InputFiles...),
 		inputIdentities: append([]fileops.ZIPInputIdentity(nil), snap.InputIdentities...),
+		emptyFolders:    snap.EmptyFolders,
 		onlyFiles:       append([]string(nil), snap.OnlyFiles...),
 		onlyFolders:     append([]string(nil), snap.OnlyFolders...),
 		outputFile:      snap.OutputFile,
@@ -762,7 +827,7 @@ func (a *App) startWork() {
 	mobile := isMobile()
 
 	if uiSnap.Recursively && !uiSnap.RecursiveD1 && snap.Mode == "encrypt" {
-		if _, err := parseSplitSize(snap.SplitSize); err != nil {
+		if _, err := parseSplitSize(snap.Split, snap.SplitSize); err != nil {
 			a.State.SetStatusMessage(app.StatusInvalidSplitSize, util.RED, app.StatusArgs{})
 			a.updateUIState()
 			return
@@ -1735,7 +1800,7 @@ func (a *App) runCapturedOperation(
 			deletionManifest.budget.Release(deletionManifest.charged)
 		}()
 	}
-	result := executor(ctx, input, reporter)
+	result := executor(ctx, input.withArchiveDirectories(), reporter)
 	if result.completed && result.err == nil {
 		if result.kept {
 			result.unverified = 1

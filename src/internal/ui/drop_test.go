@@ -2203,6 +2203,22 @@ func TestStatusFreeSpaceMultiplier(t *testing.T) {
 
 	const base = int64(1024 * 1024) // 1 MiB
 
+	t.Run("CompressSingleFile", func(t *testing.T) {
+		a := createUIReadyDropTestApp(t, fyneApp)
+		fyne.DoAndWait(func() {
+			a.State.Mode = "encrypt"
+			a.State.Compress = true
+			a.State.OnlyFiles = []string{"movie.mp4"}
+			a.State.AllFiles = []string{"movie.mp4"}
+			a.State.SetReadyStatus()
+			a.State.RequiredFreeSpace = 10 << 30
+			a.updateUIState()
+		})
+		if got := statusLabelText(t, a); !strings.Contains(got, "20.00 GiB") {
+			t.Fatalf("single archive needs room for its staging and final volume: %q", got)
+		}
+	})
+
 	t.Run("SingleFileNoOptions", func(t *testing.T) {
 		a := createUIReadyDropTestApp(t, fyneApp)
 		fyne.DoAndWait(func() {
@@ -2216,7 +2232,7 @@ func TestStatusFreeSpaceMultiplier(t *testing.T) {
 			a.updateUIState()
 		})
 
-		want := tr("status.ready_free_space", "Ready (ensure >{{.Size}} free)", map[string]any{
+		want := tr("status.ready_free_space", "Ready (estimated space needed: {{.Size}})", map[string]any{
 			"Size": util.Sizeify(base * 1),
 		})
 		if got := statusLabelText(t, a); got != want {
@@ -2240,7 +2256,7 @@ func TestStatusFreeSpaceMultiplier(t *testing.T) {
 			a.updateUIState()
 		})
 
-		want := tr("status.ready_free_space", "Ready (ensure >{{.Size}} free)", map[string]any{
+		want := tr("status.ready_free_space", "Ready (estimated space needed: {{.Size}})", map[string]any{
 			"Size": util.Sizeify(base * 4),
 		})
 		if got := statusLabelText(t, a); got != want {

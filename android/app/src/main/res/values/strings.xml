@@ -126,6 +126,7 @@
     <string name="status_cancelled">Cancelled</string>
     <string name="status_error">Error</string>
     <string name="status_compressing_files">Compressing files…</string>
+    <string name="status_preparing_archive">Preparing archive…</string>
     <string name="status_generating_values">Generating values…</string>
     <string name="status_deriving_key">Deriving key…</string>
     <string name="status_reading_keyfiles">Reading keyfiles…</string>
@@ -184,7 +185,7 @@
     <string name="error_copy_failed">Failed to copy file.</string>
     <string name="error_save_failed">Failed to save file.</string>
     <string name="error_delete_failed">Failed to delete file.</string>
-    <string name="error_insufficient_storage">Not enough free space to encrypt this selection. Need %1$d bytes; available %2$d bytes.</string>
+    <string name="error_insufficient_storage">Not enough free space in internal storage. Need %1$.2f GiB, available %2$.2f GiB.</string>
     <string name="error_could_not_open_folder">Could not open folder.</string>
     <string name="error_selected_folder_empty">The selected folder is empty.</string>
     <string name="error_read_folder_failed">Failed to read folder: %1$s</string>

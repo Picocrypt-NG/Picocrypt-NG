@@ -24,6 +24,16 @@ class FormDataTest {
     }
     
     @Test
+    fun `legacy selection and output name agree for every PCV suffix casing`() {
+        for (suffix in listOf(".pcv", ".PCV", ".Pcv")) {
+            val formData = TestDataBuilders.createDecryptFormData(selectedFilename = "notes.txt$suffix")
+            assertTrue(formData.isDecrypt)
+            assertFalse(formData.isEncrypt)
+            assertEquals("notes.txt", formData.suggestedOutputNameFor(OperationType.DECRYPT))
+        }
+    }
+
+    @Test
     fun `isEncrypt and isDecrypt return false for empty filename`() {
         val formData = TestDataBuilders.createEncryptFormData(selectedFilename = "")
         assertFalse(formData.isEncrypt)

@@ -53,6 +53,25 @@ class LegacyCommentTrustUiTest {
         compose.onNodeWithText(app.getString(R.string.legacy_v1_security_warning)).performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun decryptionInfoCardDoesNotTreatAnUnreadableKeyfileRequirementAsNo() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val info = GoBridge.parseDecryptionInfo("""{
+            "keyfilesRequired":false,"keyfileOrdered":false,"reedSolomon":false,
+            "deniability":true,"paranoid":false,"comments":"","readable":false
+        }""")
+        val viewModel = MainViewModel(app, SavedStateHandle()).apply {
+            updateFormData(TestDataBuilders.createDecryptFormData(decryptionInfo = info))
+        }
+        compose.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) { DecryptionInfoCard(viewModel) }
+        }
+        compose.onNodeWithText(app.getString(R.string.encryption_settings)).performClick()
+        compose.onNodeWithText(app.getString(R.string.required, app.getString(R.string.unknown)))
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.required, app.getString(R.string.no))).assertDoesNotExist()
+    }
+
     private fun previewViewModel(app: Application, version: String, authenticity: String): MainViewModel {
         val info = GoBridge.parseDecryptionInfo("""{
             "keyfilesRequired":true,"keyfileOrdered":false,"reedSolomon":false,

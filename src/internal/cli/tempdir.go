@@ -10,12 +10,14 @@ import (
 // TempDirOverride is set by --temp-dir flag
 var TempDirOverride string
 
+var availableTempDirSpace = diskspace.Available
+
 const (
 	// minBuffer is extra space required beyond estimated size (10 MB)
 	minBuffer int64 = 10 * 1024 * 1024
 	// sizeMultiplier is the factor applied to estimated size (1.5x)
 	sizeMultiplier float64 = 1.5
-	// defaultEstimate for unknown stdin size (100 MB)
+	// defaultEstimate for temporary output with unknown size (100 MiB)
 	defaultEstimate int64 = 100 * 1024 * 1024
 	// cacheDirName is the fallback cache directory name
 	cacheDirName = "picocrypt"
@@ -23,8 +25,8 @@ const (
 
 // ChooseTempDir selects an appropriate temp directory for buffering.
 // For known-size files: system temp > output dir > cwd > ~/.cache/picocrypt
-// For stdin (size=0): user cache > system temp
-// estimatedSize is the expected file size (0 for unknown stdin).
+// For unknown size (size=0): prefer the user cache, then the system temp.
+// Bounded stdin readers use chooseStdinTempDir instead of estimating their length.
 // outputPath is used to determine the output directory as a fallback.
 func ChooseTempDir(estimatedSize int64, outputPath string) (string, error) {
 	isStdin := estimatedSize == 0
@@ -34,10 +36,20 @@ func ChooseTempDir(estimatedSize int64, outputPath string) (string, error) {
 	}
 	required := requiredSpace(estimatedSize)
 
+	return chooseTempDir(isStdin, required, required, outputPath)
+}
+
+// A bounded input stream measures actual available space again when it opens
+// the staging file and charges every write to that budget.
+func chooseStdinTempDir(outputPath string) (string, error) {
+	return chooseTempDir(true, minBuffer+2, requiredSpace(defaultEstimate), outputPath)
+}
+
+func chooseTempDir(isStdin bool, required, preferred int64, outputPath string) (string, error) {
 	// Check explicit override first
 	if TempDirOverride != "" {
 		if isWritable(TempDirOverride) {
-			space, err := diskspace.Available(TempDirOverride)
+			space, err := availableTempDirSpace(TempDirOverride)
 			if err == nil && space >= required {
 				return TempDirOverride, nil
 			}
@@ -57,7 +69,9 @@ func ChooseTempDir(estimatedSize int64, outputPath string) (string, error) {
 		candidates = buildCandidates(outputPath)
 	}
 
-	// Try candidates in order
+	// Prefer a candidate with enough space for the usual workload. Only fall
+	// back to smaller directories when no preferred candidate is usable.
+	var smallerCandidate string
 	systemTemp := os.TempDir()
 	for _, dir := range candidates {
 		if dir == "" {
@@ -66,8 +80,14 @@ func ChooseTempDir(estimatedSize int64, outputPath string) (string, error) {
 		if !isWritable(dir) {
 			continue
 		}
-		space, err := diskspace.Available(dir)
+		space, err := availableTempDirSpace(dir)
 		if err != nil || space < required {
+			continue
+		}
+		if space < preferred {
+			if smallerCandidate == "" {
+				smallerCandidate = dir
+			}
 			continue
 		}
 		// Warn when not using system default (unless stdin mode where it's expected)
@@ -75,6 +95,9 @@ func ChooseTempDir(estimatedSize int64, outputPath string) (string, error) {
 			fmt.Fprintf(os.Stderr, "Warning: using %s for temp files (system temp dir has insufficient space)\n", dir)
 		}
 		return dir, nil
+	}
+	if smallerCandidate != "" {
+		return smallerCandidate, nil
 	}
 
 	return "", fmt.Errorf("no temp directory with sufficient space (need %d bytes)", required)

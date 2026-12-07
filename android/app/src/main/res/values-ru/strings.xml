@@ -130,6 +130,7 @@
     <string name="status_cancelled">Отменено</string>
     <string name="status_error">Ошибка</string>
     <string name="status_compressing_files">Сжатие файлов…</string>
+    <string name="status_preparing_archive">Подготовка архива…</string>
     <string name="status_generating_values">Создание значений…</string>
     <string name="status_deriving_key">Формирование ключа…</string>
     <string name="status_reading_keyfiles">Чтение ключевых файлов…</string>
@@ -190,7 +191,7 @@
     <string name="error_copy_failed">Не удалось скопировать файл.</string>
     <string name="error_save_failed">Не удалось сохранить файл.</string>
     <string name="error_delete_failed">Не удалось удалить файл.</string>
-    <string name="error_insufficient_storage">Недостаточно свободного места для шифрования выбранных данных. Нужно %1$d байт; доступно %2$d байт.</string>
+    <string name="error_insufficient_storage">Во внутреннем хранилище мало места. Нужно %1$.2f ГиБ, доступно %2$.2f ГиБ.</string>
     <string name="error_could_not_open_folder">Не удалось открыть папку.</string>
     <string name="error_selected_folder_empty">Выбранная папка пуста.</string>
     <string name="error_read_folder_failed">Не удалось прочитать папку: %1$s</string>

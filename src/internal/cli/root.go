@@ -96,7 +96,9 @@ var rootCmd = &cobra.Command{
   - BLAKE2b-512 for message authentication (or HMAC-SHA3 in paranoid mode)
   - Optional Serpent-CTR as second cipher layer (paranoid mode)
   - Reed-Solomon error correction for data recovery`,
-	Version: Version,
+	Version:       Version,
+	SilenceErrors: true,
+	SilenceUsage:  true,
 }
 
 // Global reporter for signal handling (atomic for safe concurrent access)
@@ -153,17 +155,21 @@ func Execute(version string) bool {
 // Run/RunE functions can read plaintext, credentials, or create output. Embedded
 // callers of Execute keep responsibility for their own host process policy.
 func ExecuteWithStartupError(version string, startupErr error) bool {
-	Version = version
-	rootCmd.Version = version
-
 	if !detectCLIMode(os.Args[1:]) {
 		return false
 	}
 
-	if code := executeCLICommandWithStartupError(startupErr); code != 0 {
+	if code := RunCLIOnly(version, startupErr); code != 0 {
 		os.Exit(code)
 	}
 	return true
+}
+
+// RunCLIOnly sends every argument to Cobra, including unknown commands and flags.
+func RunCLIOnly(version string, startupErr error) int {
+	Version = version
+	rootCmd.Version = version
+	return executeCLICommandWithStartupError(startupErr)
 }
 
 // executeCLICommand owns signal registration until command cleanup and result

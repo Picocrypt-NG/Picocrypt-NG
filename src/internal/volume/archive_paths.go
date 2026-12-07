@@ -11,7 +11,7 @@ func selectionRoots(req *EncryptRequest) []string {
 	var roots []string
 
 	for _, folder := range req.OnlyFolders {
-		roots = append(roots, filepath.Dir(folder))
+		roots = append(roots, filepath.Dir(filepath.Clean(folder)))
 	}
 	for _, file := range req.OnlyFiles {
 		roots = append(roots, filepath.Dir(file))
@@ -31,9 +31,15 @@ func commonPathRoot(paths []string) (string, error) {
 		return "", errors.New("no input roots")
 	}
 
-	root := filepath.Clean(paths[0])
+	root, err := filepath.Abs(paths[0])
+	if err != nil {
+		return "", err
+	}
 	for _, path := range paths[1:] {
-		path = filepath.Clean(path)
+		path, err = filepath.Abs(path)
+		if err != nil {
+			return "", err
+		}
 		for {
 			rel, err := filepath.Rel(root, path)
 			if err != nil {
@@ -66,11 +72,19 @@ func buildZipEntryNames(req *EncryptRequest) (string, map[string]string, error) 
 
 	entryNames := make(map[string]string, len(req.InputFiles))
 	for _, path := range req.InputFiles {
-		rel, err := filepath.Rel(commonRoot, path)
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return "", nil, err
+		}
+		rel, err := filepath.Rel(commonRoot, absolute)
 		if err != nil {
 			return "", nil, fmt.Errorf("build zip path for %s: %w", path, err)
 		}
 		rel = filepath.Clean(rel)
+		if rel == "." {
+			// A selected empty working directory still needs a named ZIP entry.
+			rel = filepath.Base(absolute)
+		}
 		if !filepath.IsLocal(rel) {
 			return "", nil, fmt.Errorf("non-local archive path %q for %s", rel, path)
 		}

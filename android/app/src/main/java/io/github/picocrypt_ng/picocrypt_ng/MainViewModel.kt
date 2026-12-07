@@ -604,6 +604,7 @@ class MainViewModel(
             verifyFirst = false,
             keyfileFilenames = emptyList(),
             keyfileOrdered = false,
+            compress = false,
             inputFiles = emptyList(),
             onlyFolders = emptyList(),
             onlyFiles = emptyList(),

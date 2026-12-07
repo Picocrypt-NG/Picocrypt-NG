@@ -27,9 +27,10 @@ const (
 )
 
 type scannedFile struct {
-	path     string
-	size     int64
-	identity fileops.ZIPInputIdentity
+	path           string
+	size           int64
+	identity       fileops.ZIPInputIdentity
+	emptyDirectory bool
 }
 
 type scannedFileBatch func(context.Context, []scannedFile) error
@@ -249,6 +250,10 @@ func (a *App) appendScannedFiles(files []scannedFile) {
 	}
 
 	for _, file := range files {
+		if file.emptyDirectory {
+			a.State.EmptyFolders = append(a.State.EmptyFolders, app.EmptyArchiveDirectory{Path: file.path, Identity: file.identity})
+			continue
+		}
 		a.State.AllFiles = append(a.State.AllFiles, file.path)
 		a.State.InputIdentities = append(a.State.InputIdentities, file.identity)
 		a.State.CompressTotal += file.size
@@ -290,7 +295,7 @@ func scanFoldersWithBudget(ctx context.Context, roots []string, budget *fileops.
 }
 
 func scanFolderCandidatesWithBudget(ctx context.Context, roots []fileops.ZIPInputCandidate, budget *fileops.ZIPResourceBudget, emit scannedFileBatch, metadata *fileops.ZIPInputMetadataReservation) error {
-	if err := pcv3operation.AdmitZIPWorkingMemory(ctx, budget); err != nil {
+	if err := admitSelectionMemory(ctx, budget); err != nil {
 		return err
 	}
 	const batchWorkspace = 8 << 10
@@ -336,7 +341,7 @@ func scanFolderCandidatesWithBudget(ctx context.Context, roots []fileops.ZIPInpu
 			if walkErr != nil {
 				return walkErr
 			}
-			if !info.Mode().IsRegular() {
+			if !info.Mode().IsRegular() && !candidate.IsEmptyDirectory() {
 				return nil
 			}
 
@@ -349,7 +354,7 @@ func scanFolderCandidatesWithBudget(ctx context.Context, roots []fileops.ZIPInpu
 			if err != nil {
 				return err
 			}
-			pendingFiles = append(pendingFiles, scannedFile{path: path, size: info.Size(), identity: identity})
+			pendingFiles = append(pendingFiles, scannedFile{path: path, size: info.Size(), identity: identity, emptyDirectory: candidate.IsEmptyDirectory()})
 			if len(pendingFiles) >= dropScanBatchSize || time.Since(lastFlush) >= dropScanFlushInterval {
 				return flushPendingFiles()
 			}
@@ -361,6 +366,22 @@ func scanFolderCandidatesWithBudget(ctx context.Context, roots []fileops.ZIPInpu
 	}
 
 	return flushPendingFiles()
+}
+
+var errSelectionMemory = errors.New("selection working memory unavailable")
+
+func admitSelectionMemory(ctx context.Context, budget *fileops.ZIPResourceBudget) error {
+	if err := pcv3operation.AdmitZIPWorkingMemory(ctx, budget); err != nil {
+		return errors.Join(errSelectionMemory, err)
+	}
+	return nil
+}
+
+func selectionResourceStatus(err error) string {
+	if errors.Is(err, errSelectionMemory) {
+		return tr("selection.memory_unavailable", "Cannot confirm enough available memory for this selection.")
+	}
+	return tr("selection.metadata_limit", "This selection exceeds the file list and path limit.")
 }
 
 func (a *App) folderScanCanApply(ctx context.Context, generation uint64) bool {
@@ -417,7 +438,7 @@ func (a *App) runFolderScan(ctx context.Context, job folderScanJob, emit scanned
 			return
 		case errors.Is(err, fileops.ErrZIPMetadataLimit):
 			a.applyFolderWalkError()
-			a.State.SetStatus(resourceLimitCopy().Title, util.RED)
+			a.State.SetStatus(selectionResourceStatus(err), util.RED)
 			a.refreshUI()
 		default:
 			a.applyFolderWalkError()
@@ -460,9 +481,9 @@ func (a *App) applyDropSelection(names []string, intent StartupIntent) bool {
 	var metadata fileops.ZIPInputMetadataReservation
 	var roots []fileops.ZIPInputCandidate
 	if len(names) > 1 {
-		if err := pcv3operation.AdmitZIPWorkingMemory(context.Background(), budget); err != nil {
+		if err := admitSelectionMemory(context.Background(), budget); err != nil {
 			a.applyFolderWalkError()
-			a.State.SetStatus(resourceLimitCopy().Title, util.RED)
+			a.State.SetStatus(selectionResourceStatus(err), util.RED)
 			a.refreshUI()
 			return false
 		}
@@ -470,7 +491,7 @@ func (a *App) applyDropSelection(names []string, intent StartupIntent) bool {
 	for _, name := range names {
 		if _, err := fileops.ReserveZIPInputPath(budget, len(name)); err != nil {
 			a.applyFolderWalkError()
-			a.State.SetStatus(resourceLimitCopy().Title, util.RED)
+			a.State.SetStatus(selectionResourceStatus(err), util.RED)
 			a.refreshUI()
 			return false
 		}
@@ -507,7 +528,7 @@ func (a *App) applyDropSelection(names []string, intent StartupIntent) bool {
 		if err != nil {
 			if errors.Is(err, fileops.ErrZIPMetadataLimit) {
 				a.applyFolderWalkError()
-				a.State.SetStatus(resourceLimitCopy().Title, util.RED)
+				a.State.SetStatus(selectionResourceStatus(err), util.RED)
 				a.refreshUI()
 				return false
 			}
@@ -534,7 +555,7 @@ func (a *App) applyDropSelection(names []string, intent StartupIntent) bool {
 		if stat.IsDir() {
 			if err := metadata.RetainCandidate(budget, candidate); err != nil {
 				a.applyFolderWalkError()
-				a.State.SetStatus(resourceLimitCopy().Title, util.RED)
+				a.State.SetStatus(selectionResourceStatus(err), util.RED)
 				a.refreshUI()
 				return false
 			}
@@ -734,6 +755,7 @@ func (a *App) applyNormalPreview(result droppedRouteResult) {
 // The recursive operation itself remains live: this must not call resetUI,
 // cancel the operation session, or change its generation.
 func (a *App) prepareRecursiveDropSelection() {
+	a.encryptOutputChoice = ""
 	a.pcv3ArchiveSummary = nil
 	a.State.ClosePCV3Source()
 	a.State.PCVUnavailable = false
@@ -745,6 +767,7 @@ func (a *App) prepareRecursiveDropSelection() {
 	a.State.OnlyFolders = nil
 	a.State.AllFiles = nil
 	a.State.InputIdentities = nil
+	a.State.EmptyFolders = nil
 	a.State.Recombine = false
 	a.State.CompressTotal = 0
 	a.State.RequiredFreeSpace = 0
@@ -1041,7 +1064,7 @@ func (a *App) handleMultipleDrop(names []string, budget *fileops.ZIPResourceBudg
 		if err != nil {
 			if errors.Is(err, fileops.ErrZIPMetadataLimit) {
 				a.applyFolderWalkError()
-				a.State.SetStatus(resourceLimitCopy().Title, util.RED)
+				a.State.SetStatus(selectionResourceStatus(err), util.RED)
 				a.refreshUI()
 				return nil, false
 			}
@@ -1055,7 +1078,7 @@ func (a *App) handleMultipleDrop(names []string, budget *fileops.ZIPResourceBudg
 		if stat.IsDir() {
 			if err := metadata.RetainCandidate(budget, candidate); err != nil {
 				a.applyFolderWalkError()
-				a.State.SetStatus(resourceLimitCopy().Title, util.RED)
+				a.State.SetStatus(selectionResourceStatus(err), util.RED)
 				a.refreshUI()
 				return nil, false
 			}

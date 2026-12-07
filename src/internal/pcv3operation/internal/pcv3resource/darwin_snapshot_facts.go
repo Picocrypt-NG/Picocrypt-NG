@@ -1,8 +1,12 @@
 package pcv3resource
 
-import "math"
+import (
+	"math"
+	"time"
+)
 
 type darwinSnapshotFacts struct {
+	observedAt        time.Time
 	observed          bool
 	freePages         uint64
 	inactivePages     uint64
@@ -30,7 +34,7 @@ func kdfSnapshotFromDarwinFacts(facts darwinSnapshotFacts) Snapshot {
 	}
 	pages, ok := checkedAdd(facts.freePages, reclaimablePages)
 	if !ok {
-		return snapshotFromDarwinFacts(darwinSnapshotFacts{})
+		return snapshotFromDarwinFacts(darwinSnapshotFacts{observedAt: facts.observedAt})
 	}
 	// Go marks released heap pages MADV_FREE_REUSABLE. Keep a count of
 	// reusable pages independently from the potentially cached Mach estimate.
@@ -56,9 +60,9 @@ func kdfSnapshotFromDarwinFacts(facts darwinSnapshotFacts) Snapshot {
 func snapshotFromDarwinFacts(facts darwinSnapshotFacts) Snapshot {
 	effective, reserve, ok := normalizeDarwinSnapshotFacts(facts)
 	if !ok {
-		return newSnapshot(snapshotSourceDarwin, snapshotStateUnknown, 0, 0, 0)
+		return newSnapshotAt(snapshotSourceDarwin, snapshotStateUnknown, 0, 0, 0, false, facts.observedAt)
 	}
-	return newSnapshot(snapshotSourceDarwin, snapshotStateReady, effective, 0, reserve)
+	return newSnapshotAt(snapshotSourceDarwin, snapshotStateReady, effective, 0, reserve, false, facts.observedAt)
 }
 
 func normalizeDarwinSnapshotFacts(facts darwinSnapshotFacts) (uint64, uint64, bool) {

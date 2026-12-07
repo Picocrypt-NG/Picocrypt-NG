@@ -3,14 +3,18 @@ package cli
 import (
 	"Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/header"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/secret"
 	"Picocrypt-NG/internal/volume"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 )
@@ -82,6 +86,7 @@ var (
 	encKeyfileOrder   bool
 	encPCV3           bool
 	encComments       string
+	encCommentFile    string
 	encParanoid       bool
 	encReedSolomon    bool
 	encDeniability    bool
@@ -112,7 +117,8 @@ func init() {
 	encryptCmd.Flags().BoolVar(&encPCV3, "pcv3", true, "Create a PCV3 volume (default; disabling is unsupported)")
 
 	// Security options
-	encryptCmd.Flags().StringVarP(&encComments, "comments", "c", "", "Comments to store in header (NOT encrypted)")
+	encryptCmd.Flags().StringVarP(&encComments, "comments", "c", "", "Comment (plaintext in Normal PCV3; encrypted inside D1; command-line arguments may be visible)")
+	encryptCmd.Flags().StringVar(&encCommentFile, "comment-file", "", "Read a UTF-8 comment verbatim from a regular file instead of --comments")
 	encryptCmd.Flags().BoolVar(&encParanoid, "paranoid", false, "Enable paranoid mode (Serpent + XChaCha20)")
 	encryptCmd.Flags().BoolVar(&encReedSolomon, "reed-solomon", false, "Enable Reed-Solomon error correction")
 	encryptCmd.Flags().BoolVar(&encDeniability, "deniability", false, "Create PCV3 D1 (optional --paranoid)")
@@ -125,7 +131,7 @@ func init() {
 
 	// Other
 	encryptCmd.Flags().BoolVarP(&encQuiet, "quiet", "q", false, "Suppress progress output")
-	encryptCmd.Flags().BoolVarP(&encYes, "yes", "y", false, "Overwrite output file without prompting")
+	encryptCmd.Flags().BoolVarP(&encYes, "yes", "y", false, "Skip confirmation; an existing PCV3 output is never replaced")
 	encryptCmd.Flags().BoolVar(&encFollowSymlinks, "follow-symlinks", false, "Follow symlinks to regular files")
 }
 
@@ -140,6 +146,10 @@ func defaultEncryptOutput(rawInput string, allFiles []string, onlyFolders []stri
 	}
 
 	if payloadZip && len(onlyFolders) == 1 && rawInput != "" {
+		rawInput = namedDirectoryBase(rawInput)
+		if rawInput == "" {
+			return ""
+		}
 		return rawInput + extension
 	}
 	if len(allFiles) == 1 && len(onlyFolders) == 0 {
@@ -151,6 +161,19 @@ func defaultEncryptOutput(rawInput string, allFiles []string, onlyFolders []stri
 	return "encrypted" + extension
 }
 
+// Keep ".." in earlier components: removing it can change which directory
+// contains the output when a preceding component is a symlink.
+func namedDirectoryBase(path string) string {
+	for len(path) > 0 && os.IsPathSeparator(path[len(path)-1]) {
+		path = path[:len(path)-1]
+	}
+	base := filepath.Base(path)
+	if len(path) <= len(filepath.VolumeName(path)) || base == "." || base == ".." {
+		return ""
+	}
+	return path
+}
+
 func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 	if !encPCV3 {
 		return errors.New("new encryption requires PCV3; --pcv3=false is unsupported")
@@ -160,6 +183,10 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 	}
 	if len(args) == 0 && len(encGlob) == 0 {
 		return errors.New("at least one input path or --glob pattern is required")
+	}
+
+	if encOutput == "" && len(args) == 1 && args[0] != "" && len(encGlob) == 0 && namedDirectoryBase(args[0]) == "" {
+		return errors.New("choose --output explicitly for the current, parent or root directory")
 	}
 
 	// Check for stdin/stdout
@@ -176,6 +203,9 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 	useStdin := len(args) == 1 && hasStdinInput && len(encGlob) == 0
 	passwordFDSet := cmd.Flags().Changed("password-fd")
 
+	if err := validatePasswordStdin(encPasswordStdin); err != nil {
+		return err
+	}
 	// Validate stdin/stdout constraints
 	if hasStdinInput && !useStdin {
 		return errors.New("stdin (-) cannot be combined with other input paths or --glob")
@@ -198,6 +228,9 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 	// overwrite confirmation, or credential prompting.
 	var chunkSize int
 	var chunkUnit fileops.SplitUnit
+	if !encSplit && (cmd.Flags().Changed("split-size") || cmd.Flags().Changed("split-unit")) {
+		return errors.New("--split-size and --split-unit require --split")
+	}
 	if encSplit {
 		if encSplitSize <= 0 {
 			return errors.New("--split-size is required when --split is enabled")
@@ -219,6 +252,18 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 			return fmt.Errorf("invalid split unit: %s (must be KiB, MiB, GiB, TiB, or Total)", encSplitUnit)
 		}
 		if _, err := fileops.ChunkSizeToBytes(chunkSize, chunkUnit); err != nil {
+			return err
+		}
+	}
+
+	comments := encComments
+	if cmd.Flags().Changed("comment-file") {
+		if cmd.Flags().Changed("comments") {
+			return errors.New("--comment-file and --comments cannot be combined")
+		}
+		var err error
+		comments, err = readCommentFile(encCommentFile)
+		if err != nil {
 			return err
 		}
 	}
@@ -313,6 +358,9 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 			rawInput = inputs.selections[0]
 		}
 		outputFile = defaultEncryptOutput(rawInput, allFiles, onlyFolders, useStdin, payloadZip)
+		if outputFile == "" {
+			return errors.New("choose --output explicitly for the current, parent or root directory")
+		}
 	}
 
 	// Add .pcv extension if missing (not for stdout temp)
@@ -391,7 +439,7 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 		Keyfiles:        encKeyfiles,
 		KeyfileOrdered:  encKeyfileOrder,
 		PCV3:            encPCV3,
-		Comments:        encComments,
+		Comments:        comments,
 		Paranoid:        encParanoid,
 		ReedSolomon:     encReedSolomon,
 		Deniability:     encDeniability,
@@ -474,7 +522,7 @@ func finishPCV3Encryption(operationCtx context.Context, result *pcv3operation.Re
 	}
 	adapter := pcv3CLIResultAdapter{result: result}
 	transportErr := finishPCV3CLIStdout(operationCtx, adapter, useStdout)
-	exitCode := renderPCV3CLIResult(os.Stderr, adapter)
+	exitCode := renderPCV3CLIResult(os.Stderr, adapter, false, transportErr)
 	if transportErr != nil {
 		return errors.Join(transportErr, operationErr)
 	}
@@ -482,4 +530,23 @@ func finishPCV3Encryption(operationCtx context.Context, result *pcv3operation.Re
 		return errors.Join(newExitCodeError(exitCode, "PCV3 encryption did not complete cleanly"), operationErr)
 	}
 	return operationErr
+}
+
+// readCommentFile preserves embedded and trailing newlines, unlike a password line.
+func readCommentFile(path string) (comment string, retErr error) {
+	file, err := fileops.OpenRegularReadNoSymlink(path)
+	if err != nil {
+		return "", errors.New("comment file could not be opened safely")
+	}
+	defer func() { retErr = errors.Join(retErr, file.Close()) }()
+	buf := make([]byte, header.MaxCommentLen+1)
+	defer secret.SecureZero(buf)
+	n, err := io.ReadFull(file, buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", errors.New("comment file could not be read")
+	}
+	if n > header.MaxCommentLen || !utf8.Valid(buf[:n]) {
+		return "", errors.New("comment file must contain at most 99999 bytes of valid UTF-8")
+	}
+	return string(buf[:n]), nil
 }

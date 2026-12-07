@@ -93,14 +93,22 @@ type Stage struct {
 // Create validates a publication request and creates its private stage through
 // the native fail-closed platform operations.
 func Create(target string, protected []string, policy Policy) (*Stage, error) {
-	return createWithOperations(target, protected, policy, nativeOperations())
+	return createStage(target, protected, policy, nativeOperations(), false)
 }
 
-func createWithOperations(
+// CreateWithDeferredVacancy stages privately when the caller may consume the
+// stage without publishing. Publication refuses a target occupied at either
+// stage creation or commit.
+func CreateWithDeferredVacancy(target string, protected []string) (*Stage, error) {
+	return createStage(target, protected, PolicyNoReplace, nativeOperations(), true)
+}
+
+func createStage(
 	target string,
 	protected []string,
 	policy Policy,
 	operations platformOperations,
+	deferVacancy bool,
 ) (*Stage, error) {
 	if policy != PolicyNoReplace && policy != PolicySafeReplace {
 		return nil, newResult(StateNotPublished, pcv3.StageOutputPublication, CodeInvalidRequest)
@@ -195,17 +203,16 @@ func createWithOperations(
 	targetInfo, targetErr := root.Lstat(targetName)
 	switch policy {
 	case PolicyNoReplace:
-		if targetErr == nil {
+		if targetErr == nil && !deferVacancy {
 			_ = parent.Close()
 			_ = root.Close()
 			return nil, newResult(StateNotPublished, pcv3.StageOutputPublication, CodeDestinationExists)
 		}
-		if !errors.Is(targetErr, os.ErrNotExist) {
+		if targetErr != nil && !errors.Is(targetErr, os.ErrNotExist) {
 			_ = parent.Close()
 			_ = root.Close()
 			return nil, newResult(StateNotPublished, pcv3.StageOutputPublication, CodeStageFailure)
 		}
-		targetInfo = nil
 	case PolicySafeReplace:
 		if targetErr != nil || !targetInfo.Mode().IsRegular() {
 			_ = parent.Close()
@@ -730,6 +737,9 @@ func (stage *Stage) targetIdentityCode() Code {
 	current, err := stage.root.Lstat(stage.targetName)
 	switch stage.policy {
 	case PolicyNoReplace:
+		if stage.targetInfo != nil {
+			return CodeDestinationExists
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			return 0
 		}

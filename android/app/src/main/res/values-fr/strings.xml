@@ -114,6 +114,7 @@
     <string name="status_cancelled">Annulé</string>
     <string name="status_error">Erreur</string>
     <string name="status_compressing_files">Compression des fichiers…</string>
+    <string name="status_preparing_archive">Préparation de l’archive…</string>
     <string name="status_generating_values">Génération des valeurs…</string>
     <string name="status_deriving_key">Dérivation de la clé…</string>
     <string name="status_reading_keyfiles">Lecture des fichiers-clés…</string>
@@ -172,7 +173,7 @@
     <string name="error_copy_failed">Impossible de copier le fichier.</string>
     <string name="error_save_failed">Impossible d’enregistrer le fichier.</string>
     <string name="error_delete_failed">Impossible de supprimer le fichier.</string>
-    <string name="error_insufficient_storage">Espace libre insuffisant pour chiffrer cette sélection. Requis : %1$d octets ; disponible : %2$d octets.</string>
+    <string name="error_insufficient_storage">Espace libre insuffisant dans le stockage interne. Il faut %1$.2f Gio et %2$.2f Gio sont disponibles.</string>
     <string name="error_could_not_open_folder">Impossible d’ouvrir le dossier.</string>
     <string name="error_selected_folder_empty">Le dossier sélectionné est vide.</string>
     <string name="error_read_folder_failed">Impossible de lire le dossier : %1$s</string>

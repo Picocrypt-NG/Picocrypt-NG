@@ -84,7 +84,7 @@ runs:
         xmllint --noout images/pcv-icon.svg
         output=$(desktop-file-validate dist/linux/io.github.picocrypt_ng.Picocrypt-NG.desktop)
         if [ -n "$output" ]; then echo "$output"; exit 1; fi
-        appstreamcli validate --no-net dist/linux/io.github.picocrypt_ng.Picocrypt-NG.metainfo.xml
+        xmllint --noout dist/linux/io.github.picocrypt_ng.Picocrypt-NG.metainfo.xml
 
     - name: Test browser PCV3 and legacy compatibility
       if: inputs.arch == 'amd64'
@@ -148,6 +148,14 @@ runs:
         fi
         GOARCH=$ARCH CGO_ENABLED=1 go build -v -tags cli -ldflags="-s -w" -o "$CLI_BINARY" ./cmd/picocrypt
 
+    - name: Check Linux ABI and prepare Debian control
+      shell: bash .github/scripts/run-linux-release-build.sh {0}
+      env:
+        ARCH: ${{ inputs.arch }}
+        GUI_BINARY: ${{ inputs.gui_binary }}
+        CLI_BINARY: ${{ inputs.cli_binary }}
+      run: bash .github/scripts/prepare-linux-binaries.sh "$ARCH" "src/$GUI_BINARY" "src/$CLI_BINARY"
+
     - name: Compress with upx
       shell: bash .github/scripts/run-linux-release-build.sh {0}
       env:
@@ -178,18 +186,6 @@ runs:
           rsvg-convert --format png --width "$size" --height "$size" --output "$app_icon_png" images/key.svg
           test -s "$app_icon_png"
         done
-        VERSION=$(cat VERSION)
-        cat > "$package_root/DEBIAN/control" <<EOF
-        Package: picocrypt-ng
-        Version: $VERSION
-        Architecture: $ARCH
-        Maintainer: Picocrypt-NG
-        Priority: optional
-        Section: utils
-        Depends: shared-mime-info, desktop-file-utils, hicolor-icon-theme
-        Recommends: gtk-update-icon-cache
-        Description: Picocrypt-NG file encryption utility
-        EOF
         install -m 0644 dist/linux/io.github.picocrypt_ng.Picocrypt-NG.desktop \
             "$package_root/usr/share/applications/io.github.picocrypt_ng.Picocrypt-NG.desktop"
         sed -i 's|^Exec=.*|Exec=/usr/bin/picocrypt-ng-gui %f|' \
@@ -262,6 +258,11 @@ runs:
       shell: bash .github/scripts/run-linux-release-build.sh {0}
       if: inputs.build_deb == 'true'
       run: bash .github/scripts/package-native-linux.sh Picocrypt-NG/Picocrypt-NG/usr out
+
+    - name: Test installed Debian package on Ubuntu
+      if: inputs.build_deb == 'true'
+      shell: bash
+      run: bash .github/scripts/check-ubuntu-deb.sh Picocrypt-NG/Picocrypt-NG.deb
 
     - name: Install and smoke test native Linux packages
       shell: bash

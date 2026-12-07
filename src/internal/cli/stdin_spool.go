@@ -71,7 +71,7 @@ func bufferEncryptedInput(ctx context.Context, input io.Reader, outputPath strin
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	dir, err := ChooseTempDir(0, outputPath)
+	dir, err := chooseStdinTempDir(outputPath)
 	if err != nil {
 		return nil, fmt.Errorf("selecting stdin temporary directory: %w", err)
 	}

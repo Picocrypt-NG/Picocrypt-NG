@@ -7,12 +7,14 @@ import (
 	"context"
 	"math"
 	"testing"
+	"time"
 )
 
 const darwinTestMiB = uint64(1 << 20)
 
 func validDarwinSnapshotFacts() darwinSnapshotFacts {
 	return darwinSnapshotFacts{
+		observedAt:        time.Now(),
 		observed:          true,
 		freePages:         1_048_576,
 		pageSize:          4_096,
@@ -222,6 +224,7 @@ func TestDarwinKDFAdmissionCountsOnlyInactiveFileHeadroom(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			facts := darwinSnapshotFacts{
+				observedAt:        time.Now(),
 				observed:          true,
 				freePages:         test.freePages,
 				inactivePages:     test.inactivePages,
@@ -250,6 +253,7 @@ func TestDarwinKDFAdmissionCountsOnlyInactiveFileHeadroom(t *testing.T) {
 
 func TestDarwinKDFHeadroomDoesNotBroadenZIPWorkingMemorySnapshot(t *testing.T) {
 	facts := darwinSnapshotFacts{
+		observedAt:        time.Now(),
 		observed:          true,
 		freePages:         32_768,
 		inactivePages:     576_715,

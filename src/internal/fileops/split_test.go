@@ -305,6 +305,112 @@ func TestSplitUnits(t *testing.T) {
 	}
 }
 
+func TestTotalSplitHonorsRequestedCountAndMinimumPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		input   string
+		count   int
+		minimum int64
+		want    []string
+	}{
+		{"abcdefghij", 6, 0, []string{"ab", "cd", "ef", "gh", "i", "j"}},
+		{"abcdefghij", 3, 4, []string{"abcd", "efgh", "ij"}},
+		{"abcdefghi", 4, 4, nil},
+		{"ab", 3, 0, nil},
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "source")
+		if err := os.WriteFile(path, []byte(tc.input), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		chunks, err := Split(SplitOptions{InputPath: path, ChunkSize: tc.count, Unit: SplitUnitTotal, MinimumChunkSize: tc.minimum})
+		if tc.want == nil {
+			if err == nil {
+				t.Errorf("%d bytes split into %d below minimum: %v", len(tc.input), tc.count, chunks)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 1 {
+				t.Errorf("failed split left artifacts: %v, %v", entries, err)
+			}
+			continue
+		}
+		if err != nil || len(chunks) != tc.count {
+			t.Errorf("%d bytes into %d parts: %v, %v", len(tc.input), tc.count, chunks, err)
+			continue
+		}
+		for i, path := range chunks {
+			part, err := os.ReadFile(path)
+			if err != nil || string(part) != tc.want[i] {
+				t.Errorf("part %d = %q, %v; want %q", i, part, err, tc.want[i])
+			}
+		}
+	}
+}
+
+func TestSplitAdmitsOnlyChunkSetsTheReaderCanEnumerate(t *testing.T) {
+	const numChunks = 12
+	const input = "archive.pcv"
+	data := bytes.Repeat([]byte{0x42}, numChunks*1024-7)
+	for _, tc := range []struct {
+		name string
+		unit SplitUnit
+		size int
+	}{
+		{"total count", SplitUnitTotal, numChunks},
+		{"fixed size", SplitUnitKiB, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			absolute, err := filepath.Abs(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The first ten indexes use one digit, and the next two use two.
+			metadataLimit := func(base string) uint64 {
+				return uint64((128 << 10) + numChunks*(1024+8*(len(base)+len(input)+1)) + 8*(10+2*2))
+			}
+			exact := metadataLimit(absolute)
+			if err := os.WriteFile(input, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			opts := SplitOptions{InputPath: input, ChunkSize: tc.size, Unit: tc.unit}
+			if _, err := split(opts, nil, nil, nil, nil, splitDirectorySyncFn, &ZIPResourceBudget{limit: exact - 1}); !errors.Is(err, ErrChunkMetadataLimit) {
+				t.Fatalf("split below reader budget: %v", err)
+			}
+			entries, err := os.ReadDir(".")
+			if err != nil || len(entries) != 1 || entries[0].Name() != input {
+				t.Fatalf("refused split changed the directory: %v, %v", entries, err)
+			}
+			original, err := os.ReadFile(input)
+			if err != nil || !bytes.Equal(original, data) {
+				t.Fatalf("refused split changed the input: %v", err)
+			}
+			chunks, err := split(opts, nil, nil, nil, nil, splitDirectorySyncFn, &ZIPResourceBudget{limit: exact})
+			if err != nil || len(chunks) != numChunks {
+				t.Fatalf("split at exact reader budget produced %d parts: %v", len(chunks), err)
+			}
+			for _, base := range []string{input, absolute} {
+				limit := metadataLimit(base)
+				if _, _, err := countChunks(base, nil, nil, &ZIPResourceBudget{limit: limit - 1}); !errors.Is(err, ErrChunkMetadataLimit) {
+					t.Fatalf("reader below exact budget for %q: %v", base, err)
+				}
+				count, size, err := countChunks(base, nil, nil, &ZIPResourceBudget{limit: limit})
+				if err != nil || count != numChunks || size != int64(len(data)) {
+					t.Fatalf("reader at exact budget for %q = %d parts, %d bytes: %v", base, count, size, err)
+				}
+			}
+			const restored = "restored"
+			if err := Recombine(RecombineOptions{InputBase: absolute, OutputPath: restored}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(restored)
+			if err != nil || !bytes.Equal(got, data) {
+				t.Fatalf("recombined contents differ: %v", err)
+			}
+		})
+	}
+}
+
 func TestSplitDoesNotDeleteSidecarFiles(t *testing.T) {
 	tmpDir := t.TempDir()
 	inputPath := filepath.Join(tmpDir, "archive.pcv")

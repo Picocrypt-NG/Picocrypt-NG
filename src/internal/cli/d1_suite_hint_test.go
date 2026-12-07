@@ -81,7 +81,7 @@ func TestPCV3CLIUnknownD1ProfileExplainsExplicitUnverifiedChoice(t *testing.T) {
 		outcome: pcv3operation.OutcomeOperationFailed, stage: pcv3operation.StageD1Bootstrap,
 		code: pcv3operation.CodeOperationFailed, class: pcv3operation.CompletionNoOutput,
 		diagnosticCode: pcv3operation.DiagnosticD1ProfileRequired,
-	})
+	}, false, nil)
 	if exit != ExitGeneralError || !strings.Contains(output.String(), "--pcv3-d1-suite") || !strings.Contains(output.String(), "--pcv3-role") {
 		t.Fatalf("unknown hidden profile lost its safe next action: exit=%d output=%q", exit, output.String())
 	}

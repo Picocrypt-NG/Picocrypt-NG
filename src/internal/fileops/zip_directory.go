@@ -12,12 +12,16 @@ import (
 // It is immutable metadata, with no descriptor ownership. Capture is required
 // before retaining a regular input; Path continues to name the archive entry.
 type ZIPInputCandidate struct {
-	Path         string
-	Info         os.FileInfo
-	parent       *zipDirectoryIdentity
-	name         string
-	explicitLeaf bool
+	Path           string
+	Info           os.FileInfo
+	parent         *zipDirectoryIdentity
+	name           string
+	explicitLeaf   bool
+	emptyDirectory bool
 }
+
+// IsEmptyDirectory reports a directory observed empty during a successful walk.
+func (candidate ZIPInputCandidate) IsEmptyDirectory() bool { return candidate.emptyDirectory }
 
 // A root stores one absolute path; descendants store one component and share
 // their immutable ancestors. No node retains a descriptor or full ancestor list.
@@ -321,15 +325,31 @@ func (candidate ZIPInputCandidate) resolveWithMetadata(remaining int, metadata *
 	return ZIPInputCandidate{Path: parent.path(), Info: parent.info, parent: parent, name: "."}, nil
 }
 
-// Capture binds a candidate to a regular source, preserving lexical entry names.
+// Capture binds a regular file or a walked empty directory to its lexical entry name.
 // Following links is opt-in and pins the resolved target independently of later
-// changes to the selected link. Directory and broken links remain non-inputs.
+// changes to the selected link. Links to directories and broken links are excluded.
 func (candidate ZIPInputCandidate) Capture(followSymlinks bool) (ZIPInputIdentity, error) {
 	return candidate.capture(followSymlinks, nil)
 }
 
 func (candidate ZIPInputCandidate) capture(followSymlinks bool, metadata *ZIPInputMetadataReservation) (ZIPInputIdentity, error) {
 	selectedPath := candidate.Path
+	if candidate.emptyDirectory {
+		directory, err := candidate.directoryWithMetadata(metadata)
+		if err != nil {
+			return ZIPInputIdentity{}, err
+		}
+		if metadata != nil {
+			length, err := directory.pathBytes("")
+			if err != nil {
+				return ZIPInputIdentity{}, err
+			}
+			if err := metadata.admitReadPath(selectedPath, length); err != nil {
+				return ZIPInputIdentity{}, err
+			}
+		}
+		return ZIPInputIdentity{selectedPath: selectedPath, readPath: directory.path(), info: candidate.Info, parent: directory}, nil
+	}
 	var err error
 	if followSymlinks {
 		candidate, err = candidate.resolveWithMetadata(255, metadata)

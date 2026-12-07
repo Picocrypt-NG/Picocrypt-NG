@@ -4,6 +4,7 @@ import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
 import java.nio.file.Files
+import java.util.Locale
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -176,18 +177,32 @@ class StagingServiceTest {
         assertEquals(false, StagingService.hasSpaceFor(total = 1000, usable = 3000))
         assertEquals(true, StagingService.hasSpaceFor(total = 1000, usable = 3L * 1000 + StagingService.SPACE_MARGIN_BYTES))
     }
-    @Test fun insufficientStorageError_includesRequiredAndAvailableBytes() {
-        val required = StagingService.requiredBytes(1000)
+    @Test fun insufficientStorageError_includesRequiredAndAvailableGiB() {
+        val gib = 1L shl 30
         val context = mockk<Context>()
         every {
-            context.getString(R.string.error_insufficient_storage, required, 3000L)
-        } returns "Need $required bytes; available 3000 bytes."
+            context.getString(R.string.error_insufficient_storage, 30.02, 20.25)
+        } returns "Not enough space in internal storage. Need 30.02 GiB, available 20.25 GiB."
 
-        val error = StagingService.insufficientStorageError(context, total = 1000, usable = 3000)
+        val error = StagingService.insufficientStorageError(context, total = 10 * gib, usable = 20 * gib + gib / 4)
 
         assertEquals(R.string.error_insufficient_storage, error.messageResId)
-        assertEquals(listOf(required, 3000L), error.messageArgs)
-        assertEquals("Need $required bytes; available 3000 bytes.", error.localizedMessage(context))
+        assertEquals(listOf(30.02, 20.25), error.messageArgs)
+        assertEquals("Not enough space in internal storage. Need 30.02 GiB, available 20.25 GiB.", error.localizedMessage(context))
+    }
+
+    @Test fun insufficientStorageError_keepsRequiredAndAvailableDistinctNearTheLimit() {
+        val gib = 1L shl 30
+        val context = mockk<Context>(relaxed = true)
+        val cases = listOf(
+            Triple(10 * gib, 30 * gib + StagingService.SPACE_MARGIN_BYTES - 1, "30.02 / 30.01"),
+            Triple((12_000_001 * gib - StagingService.SPACE_MARGIN_BYTES) / 3, 12_000_001 * gib - 1, "12000001.00 / 12000000.99"),
+        )
+        for ((total, usable, expected) in cases) {
+            assertFalse(StagingService.hasSpaceFor(total, usable))
+            val error = StagingService.insufficientStorageError(context, total, usable)
+            assertEquals(expected, String.format(Locale.ROOT, "%.2f / %.2f", *error.messageArgs.toTypedArray()))
+        }
     }
 
     @Test

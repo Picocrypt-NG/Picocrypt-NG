@@ -32,7 +32,8 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 	a := createUIReadyDropTestApp(t, fyneApp)
 	dir := t.TempDir()
 	folder := filepath.Join(dir, "folder")
-	if err := os.Mkdir(folder, 0o700); err != nil {
+	const emptyLeaf = "folder/empty/nested"
+	if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(emptyLeaf)), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"top.txt": "top-level content", "folder/inner.txt": "nested content"}
@@ -174,11 +175,9 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 					t.Fatal("PCV3 result still shows inactive inputs or the stale preflight error footer")
 				}
 				if tc.autoUnzip {
-					// The selected folder contributes its regular file; the ZIP
-					// writer does not add a separate directory entry.
 					summary := a.pcv3ArchiveSummary
-					if summary == nil || summary.Files != 2 || summary.Directories != 0 || summary.UnpackedBytes != wantUnpackedBytes {
-						t.Fatalf("real decryption did not review the authenticated archive's exact contents: %+v", summary)
+					if summary == nil || summary.Files != 2 || summary.Directories != 1 || summary.UnpackedBytes != wantUnpackedBytes {
+						t.Errorf("real decryption did not review the authenticated archive's exact contents: %+v", summary)
 					}
 				} else if a.pcv3ArchiveSummary != nil {
 					t.Fatalf("keeping ZIP unexpectedly requested archive extraction review: %+v", a.pcv3ArchiveSummary)
@@ -191,6 +190,9 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 					t.Fatalf("open authenticated ZIP: %v", err)
 				}
 				defer archive.Close()
+				if info, err := fs.Stat(archive, emptyLeaf); err != nil || !info.IsDir() {
+					t.Fatalf("archived empty directory: %v, %v", info, err)
+				}
 				for _, entry := range archive.File {
 					if entry.FileInfo().IsDir() {
 						continue
@@ -223,6 +225,9 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 				}
 				if _, err := os.Lstat(readOutput); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("automatic extraction left a published ZIP: %v", err)
+				}
+				if info, err := os.Lstat(filepath.Join(extracted, filepath.FromSlash(emptyLeaf))); err != nil || !info.IsDir() {
+					t.Fatalf("restored empty directory: %v, %v", info, err)
 				}
 				if err := filepath.WalkDir(extracted, func(path string, entry fs.DirEntry, walkErr error) error {
 					if walkErr != nil {
@@ -285,6 +290,74 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 					t.Fatal("reset retained a warning after proven cleanup")
 				}
 			})
+		})
+	}
+}
+
+func TestArchiveDeletionOnlyConsumesDirectoriesRepresentedByTheSelection(t *testing.T) {
+	requireNativePCV3DeletionSupport(t)
+	for _, tc := range []struct {
+		name         string
+		addAfterScan bool
+		emptyRoot    bool
+	}{
+		{name: "captured empty leaf"},
+		{name: "additional empty directory after selection", addAfterScan: true},
+		{name: "empty selected root", emptyRoot: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+			dir := t.TempDir()
+			root := filepath.Join(dir, "notes")
+			if err := os.Mkdir(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.emptyRoot {
+				if err := os.MkdirAll(filepath.Join(root, "encoded", "leaf"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, "note.txt"), []byte("original"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fyne.DoAndWait(func() { a.onDrop([]string{root}) })
+			waitForDropProcessing(t, a)
+			late := filepath.Join(root, "not-in-archive")
+			if tc.addAfterScan {
+				if err := os.Mkdir(late, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(late, 0o700) })
+			}
+			var in operationInput
+			var captureErr error
+			fyne.DoAndWait(func() {
+				a.State.Password = "public archive fixture"
+				a.State.CPassword = a.State.Password
+				a.State.Delete = true
+				in, captureErr = a.captureOperationInput(a.State.Snapshot())
+			})
+			if captureErr != nil {
+				t.Fatal(captureErr)
+			}
+			result := a.runCapturedOperation(t.Context(), executeVolumeOperation, nil, in)
+			requireNativePCV3Operation(t, result)
+			if !result.pcv3.SourceDeletionAllowed() || result.deleteFailed != tc.addAfterScan {
+				t.Fatalf("durable publication deletion authority=%t cleanup warning=%t", result.pcv3.SourceDeletionAllowed(), result.deleteFailed)
+			}
+			if tc.addAfterScan {
+				info, err := os.Lstat(late)
+				if err != nil || !info.IsDir() {
+					t.Fatal("cleanup removed a directory missing from the archived selection")
+				}
+				for _, name := range []string{"encoded", "note.txt"} {
+					if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
+						t.Fatalf("archived source %s not removed: %v", name, err)
+					}
+				}
+			} else if _, err := os.Lstat(root); !os.IsNotExist(err) {
+				t.Fatalf("failed to remove all archived sources: %v", err)
+			}
 		})
 	}
 }

@@ -111,6 +111,7 @@
     <string name="status_cancelled">Abgebrochen</string>
     <string name="status_error">Fehler</string>
     <string name="status_compressing_files">Dateien werden komprimiert…</string>
+    <string name="status_preparing_archive">Archiv wird vorbereitet…</string>
     <string name="status_generating_values">Werte werden erzeugt…</string>
     <string name="status_deriving_key">Schlüssel wird abgeleitet…</string>
     <string name="status_reading_keyfiles">Schlüsseldateien werden gelesen…</string>
@@ -168,7 +169,7 @@
     <string name="error_copy_failed">Datei konnte nicht kopiert werden.</string>
     <string name="error_save_failed">Datei konnte nicht gespeichert werden.</string>
     <string name="error_delete_failed">Datei konnte nicht gelöscht werden.</string>
-    <string name="error_insufficient_storage">Nicht genügend freier Speicherplatz, um die Auswahl zu verschlüsseln. Erforderlich: %1$d Byte; verfügbar: %2$d Byte.</string>
+    <string name="error_insufficient_storage">Nicht genügend freier Platz im internen Speicher. Es werden %1$.2f GiB benötigt, %2$.2f GiB sind verfügbar.</string>
     <string name="error_could_not_open_folder">Ordner konnte nicht geöffnet werden.</string>
     <string name="error_selected_folder_empty">Der ausgewählte Ordner ist leer.</string>
     <string name="error_read_folder_failed">Ordner konnte nicht gelesen werden: %1$s</string>

@@ -136,6 +136,7 @@
     <string name="status_cancelled">أُلغيت العملية</string>
     <string name="status_error">خطأ</string>
     <string name="status_compressing_files">جارٍ ضغط الملفات…</string>
+    <string name="status_preparing_archive">جارٍ إعداد الأرشيف…</string>
     <string name="status_generating_values">جارٍ توليد القيم…</string>
     <string name="status_deriving_key">جارٍ اشتقاق المفتاح…</string>
     <string name="status_reading_keyfiles">جارٍ قراءة ملفات المفاتيح…</string>
@@ -198,7 +199,7 @@
     <string name="error_copy_failed">تعذّر نسخ الملف.</string>
     <string name="error_save_failed">تعذّر حفظ الملف.</string>
     <string name="error_delete_failed">تعذّر حذف الملف.</string>
-    <string name="error_insufficient_storage">المساحة الحرة لا تكفي لتشفير العناصر المحددة. المطلوب %1$d بايت، والمتاح %2$d بايت.</string>
+    <string name="error_insufficient_storage">لا توجد مساحة كافية في وحدة التخزين الداخلية. المطلوب %1$.2f غيبي بايت، والمتاح %2$.2f غيبي بايت.</string>
     <string name="error_could_not_open_folder">تعذّر فتح المجلد.</string>
     <string name="error_selected_folder_empty">المجلد المحدد فارغ.</string>
     <string name="error_read_folder_failed">تعذّرت قراءة المجلد: %1$s</string>

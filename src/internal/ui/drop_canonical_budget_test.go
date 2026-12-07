@@ -80,7 +80,7 @@ func TestFolderScanCanonicalReadPathsUseSharedBudget(t *testing.T) {
 				if len(paths) != 0 || len(identities) != 0 {
 					t.Fatalf("canonical path expansion bypassed scan budget: files=%d identities=%d", len(paths), len(identities))
 				}
-				if statusLabelText(t, a) != resourceLimitCopy().Title {
+				if statusLabelText(t, a) != tr("selection.metadata_limit", "This selection exceeds the file list and path limit.") {
 					t.Fatalf("canonical refusal did not report resource limit: %q", statusLabelText(t, a))
 				}
 			} else {

@@ -1366,7 +1366,6 @@ func TestLinuxDebPackagingDoesNotUseExternalScaffold(t *testing.T) {
 			}
 			mustNotContain(t, content, "github.com/user-attachments/files/21703014/Picocrypt-NG.zip")
 			mustContain(t, content, "xmllint --noout images/key.svg")
-			mustContain(t, content, `cat > "$package_root/DEBIAN/control"`)
 			mustContain(t, content, `install -d "$package_root/usr/share/icons/hicolor/scalable/apps"`)
 			mustContain(t, content, `install -m 0644 images/key.svg`)
 			mustContain(t, content, `"$package_root/usr/share/icons/hicolor/scalable/apps/io.github.picocrypt_ng.Picocrypt-NG.svg"`)

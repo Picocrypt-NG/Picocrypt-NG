@@ -187,8 +187,8 @@ func TestCLIRoundTrip(t *testing.T) {
 			if tc.wantErr {
 				realRun := pcv3CLIRunOperation
 				t.Cleanup(func() { pcv3CLIRunOperation = realRun })
-				pcv3CLIRunOperation = func(ctx context.Context, request *pcv3operation.Request, retain bool) pcv3CLIResult {
-					actualDecrypt = realRun(ctx, request, retain)
+				pcv3CLIRunOperation = func(ctx context.Context, request *pcv3operation.Request, options pcv3operation.ExecutionOptions) pcv3CLIResult {
+					actualDecrypt = realRun(ctx, request, options)
 					return actualDecrypt
 				}
 			}
@@ -471,12 +471,14 @@ func TestPCV3CLIRoundTrip(t *testing.T) {
 
 	d1Volume := filepath.Join(dir, "deniable.pcv")
 	d1Output := filepath.Join(dir, "deniable.out")
-	d1Comment := "authenticated D1 note\nsecond line"
+	d1Comment := "authenticated D1 note\nsecond line\n"
+	d1CommentFile := filepath.Join(dir, "private-comment.txt")
+	mustWriteCLIContractFile(t, d1CommentFile, []byte(d1Comment))
 	encrypted = runCLITestCommand(
 		t,
 		binary,
 		"encrypt", input, "-o", d1Volume, "--pcv3", "--deniability",
-		"-p", "d1-password", "--comments", d1Comment, "--quiet",
+		"-p", "d1-password", "--comment-file", d1CommentFile, "--quiet",
 	)
 	requireNativePCV3Published(t, encrypted, "")
 	decrypted = runCLITestCommand(
@@ -495,6 +497,13 @@ func TestPCV3CLIRoundTrip(t *testing.T) {
 	}
 	if !bytes.Equal(got, plaintext) {
 		t.Fatalf("PCV3 D1 round-trip mismatch: got %q, want %q", got, plaintext)
+	}
+	hiddenOutput := filepath.Join(dir, "deniable-hidden-comment.out")
+	hidden := runCLITestCommand(t, binary, "decrypt", d1Volume, "-o", hiddenOutput, "--pcv3-format=d1",
+		"--pcv3-factors=password", "-p", "d1-password", "--quiet", "--no-comments")
+	requireNativePCV3Published(t, hidden, "")
+	if data, err := os.ReadFile(hiddenOutput); err != nil || !bytes.Equal(data, plaintext) {
+		t.Fatalf("suppressed comment changed plaintext: %v", err)
 	}
 	wrongD1Output := filepath.Join(dir, "deniable-wrong.out")
 	wrongD1 := runCLITestCommand(

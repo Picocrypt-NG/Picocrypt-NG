@@ -21,6 +21,7 @@ func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *p
 
 	status := wrappedPCV3Label("")
 	status.Hide()
+	latestReport := ""
 	recheck := widget.NewButton(tr("pcv3.resource.recheck", "Check again"), nil)
 	recheck.OnTapped = func() {
 		if !current() || recheck.Disabled() {
@@ -36,13 +37,17 @@ func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *p
 		reservation.launch(func(ctx context.Context) {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			checked, _ := pcv3operation.CheckResources(ctx)
+			checked, cause := pcv3operation.CheckResources(ctx)
 			if a.workers.isStopping() {
 				return
 			}
 			fyne.Do(func() {
 				if current() {
 					status.SetText(pcv3ResourceRecheckText(checked))
+					latestReport = "\nLatest resource check: " + resourceCheckCode(checked)
+					if cause != "" {
+						latestReport += "\nLatest cause: " + cause
+					}
 					recheck.Enable()
 				}
 			})
@@ -52,21 +57,32 @@ func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *p
 		if !current() || a.fyneApp == nil {
 			return
 		}
-		reason := "resource-unknown"
-		if diagnostic == pcv3operation.DiagnosticResourceInsufficient {
-			reason = "resource-insufficient"
-		}
-		report := fmt.Sprintf("Picocrypt NG %s\nPlatform: %s/%s\nResource check: %s",
-			a.Version, runtime.GOOS, runtime.GOARCH, reason)
+		report := fmt.Sprintf("Picocrypt NG %s\nPlatform: %s/%s\nOriginal resource check: %s",
+			a.Version, runtime.GOOS, runtime.GOARCH, resourceCheckCode(diagnostic))
 		if version := resourceOSVersion(); version != "" {
 			report += "\nOS release: " + version
 		}
 		if cause := result.ResourceCause(); cause != "" {
-			report += "\nCause: " + cause
+			report += "\nOriginal cause: " + cause
 		}
-		a.fyneApp.Clipboard().SetContent(report)
+		a.fyneApp.Clipboard().SetContent(report + latestReport)
 	})
 	return container.NewVBox(status, recheck, copyButton)
+}
+
+func resourceCheckCode(diagnostic pcv3operation.Diagnostic) string {
+	switch diagnostic {
+	case pcv3operation.DiagnosticNone:
+		return "passed"
+	case pcv3operation.DiagnosticResourceInsufficient:
+		return "resource-insufficient"
+	case pcv3operation.DiagnosticResourceBusy:
+		return "resource-busy"
+	case pcv3operation.DiagnosticCancellation:
+		return "cancelled"
+	default:
+		return "resource-unknown"
+	}
 }
 
 func pcv3ResourceRecheckText(diagnostic pcv3operation.Diagnostic) string {

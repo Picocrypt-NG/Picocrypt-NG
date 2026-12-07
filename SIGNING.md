@@ -9,14 +9,16 @@ digests, which the verifier compares against its own checkout of the release
 source. The Android verifier checks the unsigned APK carrier's build materials
 before loading signing credentials.
 
-- Linux AMD64 and ARM64 use architecture-specific Ubuntu 24.04 image digests
+- Linux AMD64 and ARM64 use architecture-specific Ubuntu 22.04 image digests
   and package locks in `.github/toolchains/linux-release/`. The package
-  records come from Ubuntu's signed `noble`, `noble-updates` and
-  `noble-security` snapshot at `20261105T000000Z`. Preparation verifies each
+  records come from Ubuntu's signed `jammy`, `jammy-updates` and
+  `jammy-security` snapshot at `20261130T130000Z`. Preparation verifies each
   downloaded package's hash, name, architecture and version. Installation
   resolves against a generated local index with networking disabled. The
   native test, GUI and CLI build, UPX compression and DEB steps then use the
-  resulting local image with networking disabled.
+  resulting local image with networking disabled. Before compression, both
+  binaries are checked against the glibc 2.35 baseline and the AMD64 GUI
+  supplies the shared-library dependencies for the DEB control file.
 - On AMD64, the offline build packages the same installed GUI, desktop entry,
   icons and MIME metadata for Arch and Fedora. The Linux payload records the
   digest of the nFPM archive and the native-package lock. Before upload, the
@@ -265,23 +267,49 @@ GitHub. Signature verification also checks the producing CI identity against the
 workflow you select below.
 
 Install [cosign](https://docs.sigstore.dev/cosign/installation/) **3.1.3 or newer** and the
-[GitHub CLI](https://cli.github.com/).
+[GitHub CLI](https://cli.github.com/) **2.68.0 or newer**.
+
+Run the commands below from a checkout containing the release tag. Save the
+artifact and its `.sigstore.json` bundle in the same directory. Set `artifact`
+to the full path of the downloaded artifact and choose the tag and producing
+workflow for your download. This example verifies the Linux ARM64 CLI for 3.0.
+
+```bash
+artifact="$HOME/Downloads/Picocrypt-NG-cli-arm64"
+workflow=build-linux
+source_commit=$(git rev-parse --verify '3.0^{commit}')
+```
+
+### macOS downloads from release 2.18
+
+The published `Picocrypt-NG.dmg` and `Picocrypt-NG-cli-macos` for 2.18 were
+rebuilt on `main` after the release tag was created. For either download, set
+`artifact` to its full path and use the build commit below in both verification
+commands. The other 2.18 downloads use the release-tag commit.
+[macOS build run](https://github.com/Picocrypt-NG/Picocrypt-NG/actions/runs/28881016097)
+
+```bash
+workflow=build-macos
+source_commit=aef712a97a1df05e72929ac9e60c4f833bd5af29
+```
 
 ### 1. Authenticity (cosign, pinned producing workflow)
 
 ```bash
-cosign verify-blob <artifact> \
-  --bundle <artifact>.sigstore.json \
-  --certificate-identity 'https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/<workflow>.yml@refs/heads/main' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+cosign verify-blob "$artifact" \
+  --bundle "$artifact.sigstore.json" \
+  --certificate-identity "https://github.com/Picocrypt-NG/Picocrypt-NG/.github/workflows/$workflow.yml@refs/heads/main" \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  --certificate-github-workflow-sha "${source_commit:?release commit required}"
 ```
 
 ### 2. Provenance (GitHub CLI)
 
 ```bash
-gh attestation verify <artifact> \
+gh attestation verify "$artifact" \
   --repo Picocrypt-NG/Picocrypt-NG \
-  --signer-workflow Picocrypt-NG/Picocrypt-NG/.github/workflows/<workflow>.yml
+  --signer-workflow "Picocrypt-NG/Picocrypt-NG/.github/workflows/$workflow.yml" \
+  --source-digest "${source_commit:?release commit required}"
 ```
 
 ### `<workflow>` per artifact
