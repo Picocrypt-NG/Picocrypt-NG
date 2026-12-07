@@ -30,6 +30,11 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 		}
 		if active {
 			name := step["name"].(string)
+			run, _ := step["run"].(string)
+			ubuntuSmoke := strings.Contains(run, ".github/scripts/check-ubuntu-deb.sh")
+			if ubuntuSmoke && step["shell"] != "bash" {
+				t.Fatal("test installation on the Ubuntu hosts outside the offline build container")
+			}
 			if name == "Install and smoke test native Linux packages" &&
 				(step["shell"] != "bash" || step["if"] != "matrix.build_deb == 'true'" ||
 					step["run"] != "bash .github/scripts/check-native-linux-packages.sh out Picocrypt-NG/Picocrypt-NG/usr") {
@@ -38,7 +43,7 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 			if name != "Prepare verified Linux build materials" && name != "Check Windows installer PowerShell syntax" &&
 				name != "Test browser PCV3 and legacy compatibility" &&
 				name != "Install and smoke test native Linux packages" &&
-				name != "Prepare to upload artifacts" && step["shell"] != "bash .github/scripts/run-linux-release-build.sh {0}" {
+				name != "Prepare to upload artifacts" && !ubuntuSmoke && step["shell"] != "bash .github/scripts/run-linux-release-build.sh {0}" {
 				t.Fatalf("Linux production step %s must run in the prepared offline container", name)
 			}
 			delete(step, "shell")
@@ -67,7 +72,7 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Freeze the native tests, WASM compatibility, GUI smoke and all three package formats.
-	const want = "277fc081c964672943ae7f99056e76816b6e882ad16cf6724966bdd4f328cb44"
+	const want = "cc283bf01dd62bfea76cc76d4f36fc4896891a43dc60eb024120947bc9054cf1"
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
 		t.Fatalf("Linux release packaging steps changed: digest %s, want %s", got, want)
 	}

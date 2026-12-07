@@ -28,7 +28,7 @@ contents:
 overrides:
   archlinux:
     depends:
-      - glibc>=2.39
+      - glibc>=2.35
       - gtk3
       - libglvnd
       - wayland
@@ -40,7 +40,7 @@ overrides:
       - picocrypt-ng-git
   rpm:
     depends:
-      - glibc >= 2.39
+      - glibc >= 2.35
       - gtk3
       - libGL.so.1()(64bit)
       - libwayland-client.so.0()(64bit)

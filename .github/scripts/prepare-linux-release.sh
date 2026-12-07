@@ -40,6 +40,15 @@ fi
 bash .github/scripts/prepare-debian-release-image.sh "$arch" "$work" "$base" "$snapshot" \
     "$toolchain/os-packages-$arch.lock"
 image=$(<"$work/image.id")
+docker run --rm --platform "linux/$arch" --pull never --network none --read-only --cap-drop ALL \
+    "$image" sh -euc '
+        . /etc/os-release
+        test "$ID" = ubuntu && test "$VERSION_ID" = "$1" && test "$(getconf GNU_LIBC_VERSION)" = "glibc $2" || {
+            echo "Unexpected release build environment: $ID $VERSION_ID, $(getconf GNU_LIBC_VERSION)" >&2
+            exit 1
+        }
+        if [ "$3" = amd64 ]; then dpkg-shlibdeps --version; fi
+    ' sh "$(jq -er .ubuntu_version "$lock")" "$(jq -er .glibc "$lock")" "$arch"
 materials=$(bash .github/scripts/release-materials.sh build-linux.yml "$arch")
 jq -ce --arg go "$(<"$work/archive.sha256")" --arg upx "$upx_digest" \
     'select(.go_sha256 == $go and .upx_sha256 == $upx)' <<<"$materials" > "$work/materials.json"

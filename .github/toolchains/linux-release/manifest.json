@@ -1,13 +1,15 @@
 {
-  "snapshot": "20261105T000000Z",
+  "ubuntu_version": "22.04",
+  "glibc": "2.35",
+  "snapshot": "20261130T130000Z",
   "upx_version": "5.3.0",
   "architectures": {
     "amd64": {
-      "base_image": "ubuntu@sha256:023f8a753c22258c9fe2d0005a7d28258038da7d620e9f93e9ad78aa266f9f11",
+      "base_image": "ubuntu@sha256:b682e31336cc8e0a73ed91ab32b7a95e32591c5ff09994490a20accf9b3600f9",
       "upx_sha256": "79cea8a50b6fa102d10c7b79a419cd77dead3cc2d78661de2dc5e5815dc505c1"
     },
     "arm64": {
-      "base_image": "ubuntu@sha256:ea0b2b8607a61f981b2461f21edc27c0b37ddd53d23d4d350936480adf5de28c",
+      "base_image": "ubuntu@sha256:2926e8e6ef0b816e19849e33ccc728c72b921a428286e6595d52fa92c5716626",
       "upx_sha256": "2a4afa860ac7aa6968f88df7841823746e5d00ba56affdf9342c2f5254fb776f"
     }
   }
