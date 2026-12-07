@@ -573,7 +573,11 @@ fi
 
 ### Backup Script Example
 
-This Linux example stages the encrypted volume in the backup directory. If either tar or Picocrypt NG fails, the trap removes the staged file. After both succeed, GNU `ln -T` gives the completed volume its final name atomically and refuses an occupied name. GNU `sync` flushes the backup directory before the script reports success. The backup filesystem must support hard links.
+This Linux example stages the encrypted volume on the backup filesystem.
+It publishes the final name only when both `tar` and Picocrypt NG succeed.
+GNU `ln -T` refuses an occupied name, and GNU `sync` flushes the backup
+directory before the script reports success. The filesystem must support
+hard links.
 
 ```bash
 #!/bin/bash
@@ -586,11 +590,26 @@ stage=$(mktemp -d -- "$BACKUP_DIR/.picocrypt-backup.XXXXXXXX")
 keep_stage=false
 trap 'if [[ $keep_stage == false ]]; then rm -rf -- "$stage"; fi' EXIT
 
-tar -czf - -C /home/user documents | \
+if tar -czf - -C /home/user documents | \
     picocrypt encrypt - -o "$stage/backup.pcv" \
     --password-fd=3 3< "$PASSWORD_FILE" --reed-solomon --paranoid -q
+then
+    keep_stage=true
+else
+    pipeline_status=("${PIPESTATUS[@]}")
+    if (( pipeline_status[0] != 0 )); then
+        exit "${pipeline_status[0]}"
+    fi
+    case "${pipeline_status[1]}" in
+        2|3|4)
+            keep_stage=true
+            printf 'Check staged backup %s before recovering to %s.\n' \
+                "$stage/backup.pcv" "$backup" >&2
+            ;;
+    esac
+    exit "${pipeline_status[1]}"
+fi
 
-keep_stage=true
 if ! ln -T -- "$stage/backup.pcv" "$backup"; then
     keep_stage=false
     exit 1
@@ -604,12 +623,33 @@ keep_stage=false
 echo "Backup completed: $backup"
 ```
 
-If synchronizing fails, keep the staged volume. Once storage is healthy, use
-the staged and final paths printed by the script. If the final path is absent,
-repeat `ln -T -- "$stage/backup.pcv" "$backup"`. Run
-`test "$stage/backup.pcv" -ef "$backup" && sync -- "$BACKUP_DIR"` to confirm that
-the paths refer to the same file and flush its final name. Remove the staged
-copy only after that command succeeds.
+If encryption reports a warning or uncertain publication after `tar` completes,
+or if directory synchronization fails, the script prints the staged and final
+paths. On healthy storage, substitute those exact paths below. The staged path
+includes `backup.pcv`. Recovery authenticates the staged volume and refuses to
+replace any different file at the final path.
+
+```bash
+(
+    set -euo pipefail
+
+    staged="/backup/.picocrypt-backup.XXXXXXXX/backup.pcv"
+    backup="/backup/backup-YYYYMMDD.pcv"
+    backup_dir=$(dirname -- "$backup")
+    password_file="/root/.backup-password"
+
+    [[ -f "$staged" && ! -L "$staged" ]]
+    picocrypt decrypt "$staged" --pcv3-factors=password -o - \
+        --password-fd=3 3< "$password_file" -q > /dev/null
+    if [[ ! -e "$backup" && ! -L "$backup" ]]; then
+        ln -T -- "$staged" "$backup"
+    fi
+    [[ ! -L "$backup" && "$staged" -ef "$backup" ]]
+    sync -- "$staged" "$backup_dir"
+    rm -- "$staged"
+    rmdir -- "$(dirname -- "$staged")"
+)
+```
 
 For a database backup, replace `tar -czf - -C /home/user documents` with
 `pg_dump mydb`, keeping the staged output and the same publication step.
