@@ -65,7 +65,7 @@ func bufferStdinToTemp(ctx context.Context, input io.Reader, outputPath string) 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	tempDir, err := ChooseTempDir(0, outputPath)
+	tempDir, err := chooseStdinTempDir(outputPath)
 	if err != nil {
 		return "", fmt.Errorf("selecting temp directory: %w", err)
 	}

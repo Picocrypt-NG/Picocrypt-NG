@@ -8,11 +8,10 @@ import (
 	"Picocrypt-NG/internal/pcv3publication"
 	"Picocrypt-NG/internal/secret"
 	"Picocrypt-NG/internal/volume"
-	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,13 +192,9 @@ var (
 	pcv3CLIRunOperation = func(
 		ctx context.Context,
 		request *pcv3operation.Request,
-		retainOutput bool,
+		options pcv3operation.ExecutionOptions,
 	) pcv3CLIResult {
-		return pcv3CLIResultAdapter{result: pcv3operation.RunWithOptions(
-			ctx,
-			request,
-			pcv3operation.ExecutionOptions{EncryptedStream: retainOutput, LinuxDesktopCleanup: !retainOutput},
-		)}
+		return pcv3CLIResultAdapter{result: pcv3operation.RunWithOptions(ctx, request, options)}
 	}
 	pcv3CLIOpenKeyfile   = fileops.OpenRegularReadNoSymlink
 	pcv3CLIIsInteractive = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
@@ -244,6 +239,7 @@ var (
 	decKeyfiles      []string
 	decForce         bool
 	decVerifyFirst   bool
+	decNoComments    bool
 	decAutoUnzip     bool
 	decSameLevel     bool
 	decRecombine     bool
@@ -285,6 +281,7 @@ func init() {
 	decryptCmd.Flags().BoolVar(&decDeniability, "deniability", false, "Remove deniability wrapper first")
 
 	// Other
+	decryptCmd.Flags().BoolVar(&decNoComments, "no-comments", false, "Do not print authenticated comments on stderr")
 	decryptCmd.Flags().BoolVarP(&decQuiet, "quiet", "q", false, "Suppress progress output")
 	decryptCmd.Flags().BoolVarP(&decYes, "yes", "y", false, "Overwrite output file without prompting")
 
@@ -317,6 +314,9 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	useStdout := IsStdout(decOutput)
 	passwordFDSet := cmd.Flags().Changed("password-fd")
 
+	if err := validatePasswordStdin(decPasswordStdin); err != nil {
+		return err
+	}
 	// Validate stdin/stdout constraints
 	if useStdin && decPasswordStdin {
 		return errors.New("cannot use -P (password from stdin) with - (input from stdin)")
@@ -347,16 +347,9 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 	}
 
-	// Detect legacy split naming before PCV3 routing so a claimed PCV3 chunk is
-	// rejected as an unsupported split input rather than treated as a volume.
-	// The legacy informational message remains deferred until routing completes.
-	autoDetectedSplit := false
-	if !useStdin && strings.Contains(inputPath, ".pcv.") && !decRecombine {
-		ext := inputPath[strings.LastIndex(inputPath, ".pcv.")+5:]
-		if _, err := fmt.Sscanf(ext, "%d", new(int)); err == nil {
-			decRecombine = true
-			autoDetectedSplit = true
-		}
+	autoDetectedSplit := !useStdin && !decRecombine && fileops.IsSplitChunkPath(inputPath)
+	if autoDetectedSplit {
+		decRecombine = true
 	}
 
 	// Auto-quiet when outputting to stdout
@@ -377,17 +370,16 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	if outputFile == "" {
 		if useStdin {
 			outputFile = "decrypted"
-		} else if filepath.Base(inputPath) == ".pcv" {
-			outputFile = inputPath + ".decrypted"
 		} else {
-			outputFile = strings.TrimSuffix(inputPath, ".pcv")
-			if decRecombine {
-				if idx := strings.LastIndex(outputFile, ".pcv."); idx > 0 {
-					outputFile = outputFile[:idx]
-				}
+			base := inputPath
+			if chunkBase, ok := fileops.SplitChunkBase(inputPath); ok {
+				base = chunkBase
 			}
-			if outputFile == inputPath {
-				outputFile = inputPath + ".decrypted"
+			ext := filepath.Ext(base)
+			if strings.EqualFold(ext, ".pcv") && filepath.Base(base) != ext {
+				outputFile = strings.TrimSuffix(base, ext)
+			} else {
+				outputFile = base + ".decrypted"
 			}
 		}
 	}
@@ -403,17 +395,21 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 		inputFile = stdinTempFile
 	} else {
-		leafInfo, err := os.Lstat(inputPath)
+		selectedPath := inputPath
+		if decRecombine && !fileops.IsSplitChunkPath(inputPath) {
+			selectedPath = inputPath + ".0"
+		}
+		leafInfo, err := os.Lstat(selectedPath)
 		if err != nil {
-			return fmt.Errorf("input file not found: %s", inputPath)
+			return fmt.Errorf("input file not found: %s", selectedPath)
 		}
 		leafIsSymlink = leafInfo.Mode()&os.ModeSymlink != 0
 		if leafIsSymlink && pcv3Explicit {
 			return errors.New("input source must not be a symlink")
 		}
-		inputInfo, err := os.Stat(inputPath)
+		inputInfo, err := os.Stat(selectedPath)
 		if err != nil {
-			return fmt.Errorf("input file not found: %s", inputPath)
+			return fmt.Errorf("input file not found: %s", selectedPath)
 		}
 		if inputInfo.IsDir() {
 			return fmt.Errorf("input must be a file, not a directory: %s", inputPath)
@@ -556,7 +552,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		return errors.New("normal PCV3 must be selected by content; use --pcv3-format=d1 for D1")
 	}
 	if autoDetectedSplit && !decQuiet {
-		fmt.Fprintln(os.Stderr, "Detected split volume. Use --recombine to recombine chunks first.")
+		fmt.Fprintln(os.Stderr, "Detected split volume. Recombining numbered chunks.")
 	}
 
 	if useStdin && !useStdout && !decYes {
@@ -616,6 +612,8 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 	}
 
+	lines := passwordLineInput{source: os.Stdin}
+	defer lines.clear()
 	// Check if output exists (skip for stdout)
 	if !useStdout {
 		if info, err := os.Stat(outputFile); err == nil {
@@ -624,13 +622,14 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 			}
 			if !decYes {
 				fmt.Fprintf(os.Stderr, "Output file %s already exists. Overwrite? [y/N]: ", outputFile)
-				reader := bufio.NewReader(os.Stdin)
-				response, err := reader.ReadString('\n')
-				if err != nil && err != io.EOF {
+				response, err := readPasswordLine(&lines)
+				if err != nil {
 					return fmt.Errorf("reading confirmation: %w", err)
 				}
-				response = strings.TrimSpace(strings.ToLower(response))
-				if response != "y" && response != "yes" {
+				answer := bytes.TrimSpace(response)
+				confirmed := bytes.EqualFold(answer, []byte("y")) || bytes.EqualFold(answer, []byte("yes"))
+				secret.SecureZero(response)
+				if !confirmed {
 					return errors.New("operation cancelled")
 				}
 			}
@@ -652,7 +651,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 	} else if decPasswordStdin {
 		var err error
-		password, err = ReadPasswordFromStdin()
+		password, err = readPasswordFromStdin(&lines)
 		if err != nil {
 			return err
 		}
@@ -710,7 +709,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 			}
 		}
 		var err error
-		password, err = ReadPasswordInteractive(false, allowEmpty) // confirm=false for decryption
+		password, err = readPasswordInteractiveFromInput(false, allowEmpty, &lines)
 		if err != nil {
 			return fmt.Errorf("password input: %w", err)
 		}
@@ -880,9 +879,6 @@ func runPCV3CLI(
 	if decOutput == "" || decOutput == "-" {
 		return errors.New("PCV3 requires an explicit file destination")
 	}
-	if err := requireVacantPCV3Output(decOutput); err != nil {
-		return err
-	}
 	if stdoutPath != "" && (decPCV3Archive != "" || decPCV3ExtractTo != "") {
 		return errors.New("stdout output cannot perform an archive follow-up")
 	}
@@ -904,6 +900,16 @@ func runPCV3CLI(
 	mode, needsConsent, err := pcv3CLIMode(normal, decPCV3Action, decPCV3Role)
 	if err != nil {
 		return err
+	}
+	stream := stdoutPath != ""
+	options := pcv3operation.ExecutionOptions{
+		EncryptedStream: stream, LinuxDesktopCleanup: !stream,
+		DeferOutputVacancy: !stream && mode == pcv3operation.ModeReadNormal && (decPCV3Archive == "extract" || decPCV3Archive == "close"),
+	}
+	if !options.DeferOutputVacancy {
+		if err := requireVacantPCV3Output(decOutput); err != nil {
+			return err
+		}
 	}
 	if decPCV3D1Suite != "" {
 		if mode != pcv3operation.ModeForceUnverifiedD1 {
@@ -1001,10 +1007,10 @@ func runPCV3CLI(
 	globalReporter.Store(reporter)
 	defer globalReporter.CompareAndSwap(reporter, nil)
 	transferred = true
-	result := pcv3CLIRunOperation(operationCtx, request, stdoutPath != "")
+	result := pcv3CLIRunOperation(operationCtx, request, options)
 	result = finishPCV3CLIArchive(operationCtx, result, decPCV3Archive, decPCV3ExtractTo)
 	transportErr := finishPCV3CLIStdout(operationCtx, result, stdoutPath != "")
-	exitCode := renderPCV3CLIResult(os.Stderr, result)
+	exitCode := renderPCV3CLIResult(os.Stderr, result, decNoComments, transportErr)
 	if transportErr != nil {
 		return transportErr
 	}
@@ -1172,5 +1178,9 @@ func finishPCV3CLIArchive(
 		}
 		return followUp.Extract(ctx, root)
 	}
-	return followUp.Close()
+	closed := followUp.Close()
+	fmt.Fprintln(os.Stderr, authenticatedArchiveHint)
+	return closed
 }
+
+const authenticatedArchiveHint = "Authenticated archive closed without extraction. Use --pcv3-archive=extract --pcv3-extract-to=DIR with an existing directory, or -o - to stream the ZIP."

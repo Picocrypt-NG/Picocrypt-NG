@@ -177,14 +177,14 @@ func TestPCV3CLIProcessHelper(t *testing.T) {
 	pcv3CLIRunOperation = func(
 		_ context.Context,
 		request *pcv3operation.Request,
-		retainOutput bool,
+		options pcv3operation.ExecutionOptions,
 	) pcv3CLIResult {
 		observation := observePCV3CLIRequest(request)
 		if config.RealOperation {
 			result := pcv3CLIResultAdapter{result: pcv3operation.RunWithOptions(
 				context.Background(),
 				request,
-				pcv3operation.ExecutionOptions{RetainDurableOutput: retainOutput},
+				options,
 			)}
 			writePCV3CLIObservation(config.Observation, observation)
 			return result

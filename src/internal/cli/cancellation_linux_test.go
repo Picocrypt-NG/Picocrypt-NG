@@ -70,8 +70,8 @@ func TestCLICancellationProcess(t *testing.T) {
 	}
 	if mode == "consent" {
 		realRun := pcv3CLIRunOperation
-		pcv3CLIRunOperation = func(ctx context.Context, request *pcv3operation.Request, retain bool) pcv3CLIResult {
-			result := realRun(ctx, request, retain)
+		pcv3CLIRunOperation = func(ctx context.Context, request *pcv3operation.Request, options pcv3operation.ExecutionOptions) pcv3CLIResult {
+			result := realRun(ctx, request, options)
 			actual := result.(pcv3CLIResultAdapter).result
 			if actual.Diagnostic() != pcv3operation.DiagnosticCancellation {
 				_ = os.WriteFile(os.Getenv("PICOCRYPT_CANCELLATION_RESULT"), []byte(actual.Outcome().String()), 0o600)
@@ -405,5 +405,26 @@ func TestLegacyDecryptHonorsCancelledCommandContext(t *testing.T) {
 	}
 	if globalReporter.Load() != nil {
 		t.Fatal("completed command retained global reporter")
+	}
+}
+
+func TestPasswordStdinRejectsTerminalBeforeReading(t *testing.T) {
+	_, slave := cancellationPTY(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "plain")
+	if err := os.WriteFile(path, []byte("public fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binary := buildCLITestBinary(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "encrypt", path, "-P")
+	cmd.Stdin = slave
+	got := captureCLIContractCommand(cmd)
+	if ctx.Err() != nil || got.exitCode != 1 || !strings.Contains(got.stderr, "--password-stdin requires redirected stdin") {
+		t.Fatalf("CLI must reject the TTY without requesting a password: exit=%d, error=%v, stderr=%q", got.exitCode, ctx.Err(), got.stderr)
+	}
+	if _, err := os.Stat(path + ".pcv"); !os.IsNotExist(err) {
+		t.Fatalf("TTY refusal produced output: %v", err)
 	}
 }

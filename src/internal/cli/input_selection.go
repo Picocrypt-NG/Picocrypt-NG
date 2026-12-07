@@ -173,7 +173,7 @@ func resolveEncryptInputsWithBudget(ctx context.Context, literals, patterns []st
 					return walkErr
 				}
 				walkInfo := candidate.Info
-				if walkInfo.Mode().IsRegular() {
+				if walkInfo.Mode().IsRegular() || candidate.IsEmptyDirectory() {
 					return addFile(candidate)
 				}
 				if followSymlinks && walkInfo.Mode()&os.ModeSymlink != 0 {

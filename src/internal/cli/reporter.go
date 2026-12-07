@@ -185,7 +185,7 @@ func (r *Reporter) PrintPCV3Status(status pcv3operation.Status) error {
 	return err
 }
 
-func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult) int {
+func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult, hideComment bool, transportErr error) int {
 	if output == nil {
 		return ExitGeneralError
 	}
@@ -199,8 +199,18 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult) int {
 		}
 		warnings = result.Warnings()
 	}
+	if transportErr != nil {
+		// The file status may refer to a temporary ciphertext stage. The
+		// requested stdout destination did not receive a complete result.
+		outcome, publication = "operation-failed", "not-attempted"
+	}
 	if _, err := fmt.Fprintf(output, "Outcome: %s\nPublication: %s\n", outcome, publication); err != nil {
 		return ExitGeneralError
+	}
+	if transportErr != nil {
+		if _, err := fmt.Fprintln(output, "Stdout delivery failed; output may be incomplete."); err != nil {
+			return ExitGeneralError
+		}
 	}
 	resourceNotice := ""
 	if result != nil {
@@ -224,7 +234,7 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult) int {
 			return ExitGeneralError
 		}
 	}
-	if commented, ok := result.(interface{ AuthenticatedComment() string }); ok {
+	if commented, ok := result.(interface{ AuthenticatedComment() string }); ok && !hideComment {
 		if comment := commented.AuthenticatedComment(); comment != "" {
 			if _, err := fmt.Fprintf(output, "Comment: %s\n", strconv.Quote(comment)); err != nil {
 				return ExitGeneralError
@@ -243,6 +253,9 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult) int {
 		if _, err := fmt.Fprintln(output, pcv3CLIWarningText(warning)); err != nil {
 			return ExitGeneralError
 		}
+	}
+	if transportErr != nil {
+		return ExitGeneralError
 	}
 	return pcv3ExitCode(result)
 }

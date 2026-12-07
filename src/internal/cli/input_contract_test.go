@@ -539,7 +539,7 @@ func TestCLIInputContract(t *testing.T) {
 		volumePath := dir + ".zip.pcv"
 		recovered := filepath.Join(root, "recovered.zip")
 
-		enc := runCLIInputContractCommand(t, binaryPath, root, "encrypt", dir, "-p", password, "-q", "-y")
+		enc := runCLIInputContractCommand(t, binaryPath, root, "encrypt", dir+string(os.PathSeparator), "-p", password, "-q", "-y")
 		requireNativePCV3Published(t, enc, "")
 		if _, err := os.Stat(volumePath); err != nil {
 			t.Fatalf("default directory output %q missing: %v", volumePath, err)
@@ -549,7 +549,13 @@ func TestCLIInputContract(t *testing.T) {
 		if err := os.Mkdir(recovered, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		dec := runCLIContractArchiveExtraction(t, binaryPath, volumePath, recovered, password)
+		occupied := strings.TrimSuffix(volumePath, ".pcv")
+		mustWriteCLIContractFile(t, occupied, []byte("existing ZIP must survive"))
+		dec := runCLIInputContractCommand(t, binaryPath, root, "decrypt", volumePath, "--pcv3-factors=password",
+			"--pcv3-archive=extract", "--pcv3-extract-to", recovered, "-p", password, "-q")
+		if data, err := os.ReadFile(occupied); err != nil || string(data) != "existing ZIP must survive" {
+			t.Fatalf("unused ZIP destination changed: %q, %v", data, err)
+		}
 		requireNativePCV3Published(t, dec, "")
 		assertCLIContractTree(t, recovered, map[string][]byte{
 			"documents/alpha.txt": []byte("alpha directory bytes"),

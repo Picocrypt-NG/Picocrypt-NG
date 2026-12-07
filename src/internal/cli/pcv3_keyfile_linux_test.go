@@ -43,7 +43,10 @@ func TestPCV3CLIKeyfileFIFORefusesBeforeOperationWithoutBlocking(t *testing.T) {
 		}
 		return file, err
 	}
-	pcv3CLIRunOperation = func(context.Context, *pcv3operation.Request, bool) pcv3CLIResult { called = true; return nil }
+	pcv3CLIRunOperation = func(context.Context, *pcv3operation.Request, pcv3operation.ExecutionOptions) pcv3CLIResult {
+		called = true
+		return nil
+	}
 	t.Cleanup(func() {
 		decOutput, decPCV3Factors, decPCV3Order, decKeyfiles = oldOutput, oldFactors, oldOrder, oldKeyfiles
 		pcv3CLIOpenKeyfile, pcv3CLIRunOperation = originalOpen, originalRun

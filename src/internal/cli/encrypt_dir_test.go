@@ -28,7 +28,7 @@ func TestEncryptDirectoryProducesZip(t *testing.T) {
 
 	// A folder ("test_dir") containing exactly one file, mirroring the issue.
 	folder := filepath.Join(tmpDir, "test_dir")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(folder, "empty", "nested"), 0o755); err != nil {
 		t.Fatalf("create folder: %v", err)
 	}
 	innerContent := []byte("hello world\n")
@@ -61,6 +61,10 @@ func TestEncryptDirectoryProducesZip(t *testing.T) {
 	decYes = true
 	requireNativePCV3FileError(t, decryptCmd.RunE(decryptCmd, []string{encryptedPath}))
 
+	empty, err := os.Stat(filepath.Join(extracted, "test_dir", "empty", "nested"))
+	if err != nil || !empty.IsDir() {
+		t.Fatalf("restored empty directory = %v, %v", empty, err)
+	}
 	got, err := os.ReadFile(filepath.Join(extracted, "test_dir", "hello.txt"))
 	if err != nil || string(got) != string(innerContent) {
 		t.Fatalf("extracted directory payload = %q, %v", got, err)
@@ -79,6 +83,8 @@ func resetEncryptFlagsForDirTest() {
 	encKeyfiles = nil
 	encKeyfileOrder = false
 	encPCV3 = true
+	encComments = ""
+	encCommentFile = ""
 	encParanoid = false
 	encReedSolomon = false
 	encDeniability = false
@@ -89,7 +95,7 @@ func resetEncryptFlagsForDirTest() {
 	encQuiet = false
 	encYes = false
 	encFollowSymlinks = false
-	for _, name := range []string{"password", "password-stdin", "password-fd", "pcv3"} {
+	for _, name := range []string{"password", "password-stdin", "password-fd", "pcv3", "comments", "comment-file", "split-size", "split-unit"} {
 		if flag := encryptCmd.Flags().Lookup(name); flag != nil {
 			flag.Changed = false
 		}
@@ -114,6 +120,7 @@ func resetDecryptFlagsForDirTest() {
 	decKeyfiles = nil
 	decForce = false
 	decVerifyFirst = false
+	decNoComments = false
 	decAutoUnzip = false
 	decSameLevel = false
 	decRecombine = false
