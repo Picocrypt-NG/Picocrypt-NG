@@ -15,6 +15,7 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 	a.Version = "test-version"
 	const sample = "private password sentinel"
 	var retry, copyButton *widget.Button
+	var view fyne.CanvasObject
 	fyne.DoAndWait(func() {
 		a.passwordEntry.SetText(sample)
 		a.State.InputFile = "/private/selected.pcv"
@@ -22,7 +23,7 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 		a.State.Keyfiles = []string{"/private/keyfile"}
 		presentation := pcv3TerminalPresentation(pcv3operation.DiagnosticResourceUnknown)
 		a.State.SetPCV3Result(presentation)
-		view := a.buildPCV3ResultView(presentation, nil)
+		view = a.buildPCV3ResultView(presentation, nil)
 		retry = findPCV3Button(view, "Check again")
 		copyButton = findPCV3Button(view, "Copy diagnostics")
 		if retry == nil || copyButton == nil {
@@ -32,7 +33,7 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 		copyButton.OnTapped()
 		copied := a.fyneApp.Clipboard().Content()
 		if !strings.Contains(copied, "Picocrypt NG test-version") ||
-			!strings.Contains(copied, "resource-unknown") ||
+			!strings.Contains(copied, "resource-unknown") || strings.Contains(copied, "Latest resource check:") ||
 			strings.Contains(copied, "/private/") || strings.Contains(copied, sample) {
 			t.Errorf("clipboard content is missing support metadata or includes operation data: %q", copied)
 		}
@@ -53,6 +54,26 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 			t.Error("recheck replaced the diagnostic from the finished operation")
 		}
 		if copyButton != nil {
+			copyButton.OnTapped()
+			copied := a.fyneApp.Clipboard().Content()
+			if !strings.Contains(copied, "Original resource check: resource-unknown") ||
+				!strings.Contains(copied, "Latest resource check: ") ||
+				strings.Contains(copied, "/private/") || strings.Contains(copied, sample) {
+				t.Errorf("resource report after recheck did not distinguish original and latest checks: %q", copied)
+			}
+			matched := false
+			for diagnostic, code := range map[pcv3operation.Diagnostic]string{
+				pcv3operation.DiagnosticNone: "passed", pcv3operation.DiagnosticResourceBusy: "resource-busy",
+				pcv3operation.DiagnosticResourceUnknown: "resource-unknown", pcv3operation.DiagnosticResourceInsufficient: "resource-insufficient",
+			} {
+				if canvasTreeContainsLabelWithText(view, pcv3ResourceRecheckText(diagnostic)) &&
+					strings.Contains(copied, "Latest resource check: "+code) {
+					matched = true
+				}
+			}
+			if !matched {
+				t.Error("copied diagnostic does not match the visible result of Check again")
+			}
 			a.State.SetPCV3Result(pcv3operation.Presentation{})
 			a.fyneApp.Clipboard().SetContent("current clipboard")
 			copyButton.OnTapped()

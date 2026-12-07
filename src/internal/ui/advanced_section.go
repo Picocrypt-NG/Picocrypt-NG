@@ -4,6 +4,7 @@ package ui
 import (
 	"Picocrypt-NG/internal/app"
 	"Picocrypt-NG/internal/pcv3operation"
+	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -608,16 +609,22 @@ func (a *App) updateOutputFileForCompress(compress bool) {
 	}
 
 	originalOutput := a.State.OutputFile
-
-	if compress {
-		// Add .zip suffix before .pcv if not already present
-		if strings.HasSuffix(a.State.OutputFile, ".pcv") && !strings.HasSuffix(a.State.OutputFile, ".zip.pcv") {
-			a.State.OutputFile = strings.TrimSuffix(a.State.OutputFile, ".pcv") + ".zip.pcv"
-		}
-	} else {
-		// Remove .zip suffix if present
-		if before, ok := strings.CutSuffix(a.State.OutputFile, ".zip.pcv"); ok {
-			a.State.OutputFile = before + ".pcv"
+	multi := len(a.State.AllFiles) > 1 || len(a.State.OnlyFolders) > 0
+	// A folder or multi-file selection always produces a ZIP. A single
+	// source named *.zip already owns that extension regardless of Deflate.
+	if a.encryptOutputChoice != "" {
+		a.State.OutputFile = normalizeSelectedOutputPath(a.encryptOutputChoice, "encrypt", a.State.InputFile, multi, compress)
+	} else if !multi && !strings.EqualFold(filepath.Ext(a.State.InputFile), ".zip") {
+		if compress {
+			// Add .zip suffix before .pcv if not already present
+			if strings.HasSuffix(a.State.OutputFile, ".pcv") && !strings.HasSuffix(a.State.OutputFile, ".zip.pcv") {
+				a.State.OutputFile = strings.TrimSuffix(a.State.OutputFile, ".pcv") + ".zip.pcv"
+			}
+		} else {
+			// Remove .zip suffix if present
+			if before, ok := strings.CutSuffix(a.State.OutputFile, ".zip.pcv"); ok {
+				a.State.OutputFile = before + ".pcv"
+			}
 		}
 	}
 

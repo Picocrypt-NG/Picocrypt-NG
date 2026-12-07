@@ -80,6 +80,7 @@ type App struct {
 	shutdownOnce           sync.Once
 	tooltipDestroyed       bool
 	folderScanGeneration   uint64
+	encryptOutputChoice    string // Path as entered in Change, before adding the current mode's suffix.
 	mobileImportActive     bool
 	mobileImportGeneration atomic.Uint64
 
@@ -1030,7 +1031,7 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 		statusText := tr("status.ready", "Ready")
 		if snap.RequiredFreeSpace > 0 {
 			multiplier := 1
-			if snap.AllFileCount > 1 || snap.OnlyFolderCount > 0 {
+			if snap.AllFileCount > 1 || snap.OnlyFolderCount > 0 || (snap.Mode == "encrypt" && snap.Compress) {
 				multiplier++
 			}
 			if snap.Deniability {
@@ -1045,7 +1046,7 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 			if snap.AutoUnzip {
 				multiplier++
 			}
-			statusText = tr("status.ready_free_space", "Ready (ensure >{{.Size}} free)", map[string]any{
+			statusText = tr("status.ready_free_space", "Ready (estimated space needed: {{.Size}})", map[string]any{
 				"Size": util.Sizeify(snap.RequiredFreeSpace * int64(multiplier)),
 			})
 		}
@@ -1301,10 +1302,14 @@ func (a *App) resetUI() {
 	a.retirePCV3ResultView()
 	a.releasePCV3Result()
 	a.State.ResetUI()
+	a.encryptOutputChoice = ""
+	hidden := a.State.IsPasswordHidden()
 	if a.passwordEntry != nil {
+		a.passwordEntry.SetHidden(hidden)
 		a.passwordEntry.SetText("")
 	}
 	if a.cPasswordEntry != nil {
+		a.cPasswordEntry.SetHidden(hidden)
 		a.cPasswordEntry.SetText("")
 	}
 	if a.commentsEntry != nil {

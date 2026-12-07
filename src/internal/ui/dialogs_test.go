@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/lang"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -188,6 +189,14 @@ func TestNormalizeSelectedOutputPathPreservesDots(t *testing.T) {
 	}
 }
 
+func TestLegacyOutputPickerKeepsPlaintextExtensionRegardlessOfVolumeCase(t *testing.T) {
+	for _, name := range []string{"REPORT.TXT.pcv", "REPORT.TXT.PCV", "REPORT.TXT.PcV"} {
+		if got := normalizeSelectedOutputPath("restored", "decrypt", name, false, false); got != "restored.TXT" {
+			t.Errorf("%s selected plaintext name %s", name, got)
+		}
+	}
+}
+
 func TestShouldShowOverwriteModalRequiresStartConsent(t *testing.T) {
 	if !showOverwriteModalForOutput(true, false) {
 		t.Fatal("existing output requires Start-time overwrite consent")
@@ -230,7 +239,7 @@ func legacyOutputPickerApp(t *testing.T) (*App, string, []byte) {
 func selectLegacyOutputDestination(t *testing.T, a *App, filename string) {
 	t.Helper()
 	entry, buttons := outputPickerControls(t, a)
-	if open := buttons["Open"]; open != nil {
+	if open := buttons[lang.L("Open")]; open != nil {
 		fyne.DoAndWait(func() { test.Tap(open) })
 		entry, confirm := pcv3OutputFilenameFormControls(t, a)
 		fyne.DoAndWait(func() {
@@ -239,16 +248,16 @@ func selectLegacyOutputDestination(t *testing.T, a *App, filename string) {
 		})
 		return
 	}
-	if entry == nil || buttons["Save"] == nil {
+	if entry == nil || buttons[lang.L("Save")] == nil {
 		t.Fatal("output picker has no filename action")
 	}
 	fyne.DoAndWait(func() {
 		entry.SetText(filename)
-		test.Tap(buttons["Save"])
+		test.Tap(buttons[lang.L("Save")])
 	})
 	if a.Window.Canvas().Overlays().Top() != nil {
 		_, buttons = outputPickerControls(t, a)
-		if yes := buttons["Yes"]; yes != nil {
+		if yes := buttons[lang.L("Yes")]; yes != nil {
 			fyne.DoAndWait(func() { test.Tap(yes) })
 		}
 	}
@@ -309,8 +318,8 @@ func TestLegacyChangeCancelPreservesSelectionAndDestination(t *testing.T) {
 	}
 	fyne.DoAndWait(a.changeBtn.OnTapped)
 	_, buttons := outputPickerControls(t, a)
-	if buttons["Open"] != nil {
-		test.Tap(buttons["Open"])
+	if buttons[lang.L("Open")] != nil {
+		test.Tap(buttons[lang.L("Open")])
 		_, buttons = outputPickerControls(t, a)
 	}
 	cancel := buttons[tr("action.cancel", "Cancel")]
@@ -804,10 +813,10 @@ func TestPCV3ChangeOutputSelectionRejectsStaleReadyTicket(t *testing.T) {
 func selectPCV3FolderOutputDestination(t *testing.T, a *App, filename string) {
 	t.Helper()
 	entry, buttons := outputPickerControls(t, a)
-	if entry != nil || buttons["Save"] != nil {
+	if entry != nil || buttons[lang.L("Save")] != nil {
 		t.Fatal("PCV3 Change used a writer-based save picker instead of folder selection")
 	}
-	open := buttons["Open"]
+	open := buttons[lang.L("Open")]
 	if open == nil {
 		t.Fatal("PCV3 Change did not expose a folder Open action")
 	}
@@ -822,10 +831,10 @@ func selectPCV3FolderOutputDestination(t *testing.T, a *App, filename string) {
 func openPCV3OutputFilenameForm(t *testing.T, a *App) (*widget.Entry, *widget.Button) {
 	t.Helper()
 	entry, buttons := outputPickerControls(t, a)
-	if entry != nil || buttons["Save"] != nil || buttons["Open"] == nil {
+	if entry != nil || buttons[lang.L("Save")] != nil || buttons[lang.L("Open")] == nil {
 		t.Fatal("PCV3 Change did not show the expected folder picker")
 	}
-	test.Tap(buttons["Open"])
+	test.Tap(buttons[lang.L("Open")])
 	return pcv3OutputFilenameFormControls(t, a)
 }
 

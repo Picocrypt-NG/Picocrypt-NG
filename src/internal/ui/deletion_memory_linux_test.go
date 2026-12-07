@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"fyne.io/fyne/v2"
 )
 
 func TestDeletionManifestRefusesLowFreshMemory(t *testing.T) {
@@ -35,6 +37,7 @@ func TestDeletionManifestRefusesLowFreshMemory(t *testing.T) {
 	if err := os.WriteFile(source, []byte("preserve"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
 	// Isolate explicit collection by admission from automatic collection. A
 	// forced GC under the already-insufficient address limit can abort in cgo.
 	previousGC := debug.SetGCPercent(-1)
@@ -97,5 +100,13 @@ func TestDeletionManifestRefusesLowFreshMemory(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	if after.NumGC != before.NumGC {
 		t.Fatalf("insufficient address space triggered forced GC: before=%d after=%d", before.NumGC, after.NumGC)
+	}
+	fyne.DoAndWait(func() {
+		if a.onDrop([]string{source, filepath.Join(dir, "second")}) {
+			t.Error("drop without enough memory must be refused before selection")
+		}
+	})
+	if got := statusLabelText(t, a); got != tr("selection.memory_unavailable", "Cannot confirm enough available memory for this selection.") {
+		t.Errorf("selection memory refusal: %q", got)
 	}
 }

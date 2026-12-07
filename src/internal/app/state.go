@@ -215,6 +215,13 @@ const (
 	CommentsPreviewAuthenticated
 )
 
+// EmptyArchiveDirectory retains the selected name and filesystem identity of an
+// empty leaf. These entries belong in folder ZIPs, not the recursive file list.
+type EmptyArchiveDirectory struct {
+	Path     string
+	Identity fileops.ZIPInputIdentity
+}
+
 // State holds the application state that persists across operations.
 // This centralizes all the global variables from the original implementation.
 type State struct {
@@ -261,6 +268,7 @@ type State struct {
 	OnlyFiles                 []string
 	OnlyFolders               []string
 	AllFiles                  []string
+	EmptyFolders              []EmptyArchiveDirectory
 	InputIdentities           []fileops.ZIPInputIdentity
 
 	// Credentials
@@ -461,6 +469,7 @@ func (s *State) resetUILocked() {
 	s.OnlyFolders = nil
 	s.AllFiles = nil
 	s.InputIdentities = nil
+	s.EmptyFolders = nil
 
 	s.Password = ""
 	s.CPassword = ""
@@ -648,6 +657,7 @@ func (s *State) SetPCV3Ready(source *os.File, format PCV3Format, path, target st
 	s.OnlyFiles = []string{path}
 	s.AllFiles = nil
 	s.InputIdentities = nil
+	s.EmptyFolders = nil
 	s.InputSummary = InputSummary{Kind: InputSummarySelection, Files: 1, SizeBytes: size, ShowSize: true}
 	s.StartAction = StartActionStart
 	s.Scanning = false
@@ -1198,6 +1208,7 @@ type Snapshot struct {
 	InputFile       string
 	InputFiles      []string // mirrors State.AllFiles
 	InputIdentities []fileops.ZIPInputIdentity
+	EmptyFolders    []EmptyArchiveDirectory
 	OnlyFiles       []string
 	OnlyFolders     []string
 	OutputFile      string
@@ -1250,6 +1261,7 @@ type UISnapshot struct {
 	Keyfile               bool
 	KeyfileOrdered        bool
 	Deniability           bool
+	Compress              bool
 	Comments              string
 	CommentsPreviewState  CommentsPreviewState
 	PCV3NormalPreview     pcv3operation.NormalPreview
@@ -1317,6 +1329,7 @@ func (s *State) Snapshot() Snapshot {
 		InputFile:       s.InputFile,
 		InputFiles:      append([]string(nil), s.AllFiles...),
 		InputIdentities: append([]fileops.ZIPInputIdentity(nil), s.InputIdentities...),
+		EmptyFolders:    append([]EmptyArchiveDirectory(nil), s.EmptyFolders...),
 		OnlyFiles:       append([]string(nil), s.OnlyFiles...),
 		OnlyFolders:     append([]string(nil), s.OnlyFolders...),
 		OutputFile:      s.OutputFile,
@@ -1367,6 +1380,7 @@ func (s *State) UISnapshot() UISnapshot {
 		Keyfile:               s.Keyfile,
 		KeyfileOrdered:        s.KeyfileOrdered,
 		Deniability:           s.Deniability,
+		Compress:              s.Compress,
 		Comments:              s.Comments,
 		CommentsPreviewState:  s.CommentsPreviewState,
 		PCV3NormalPreview:     s.PCV3NormalPreview,

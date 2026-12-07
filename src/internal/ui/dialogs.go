@@ -71,7 +71,8 @@ func (a *App) showAboutModal() {
 	a.aboutVersionLabel = widget.NewLabelWithStyle(
 		tr("dialog.about.version_label", "Picocrypt NG {{.Version}}", map[string]any{
 			"Version": a.Version,
-		}), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+		}), fyne.TextAlignCenter, fyne.TextStyle{Bold: true},
+	)
 	repo := widget.NewHyperlink(tr("dialog.about.github_link", "Picocrypt-NG on GitHub"), &url.URL{
 		Scheme: "https",
 		Host:   "github.com",
@@ -201,10 +202,7 @@ func normalizeSelectedOutputPath(filePath, mode, inputFile string, multiInput, c
 		return file + filepath.Ext(inputFile) + ".pcv"
 	}
 
-	if strings.HasSuffix(inputFile, ".zip.pcv") {
-		return file + ".zip"
-	}
-	tmp := strings.TrimSuffix(filepath.Base(inputFile), ".pcv")
+	tmp := trimPCVSuffix(filepath.Base(inputFile))
 	return file + filepath.Ext(tmp)
 }
 
@@ -242,8 +240,12 @@ func (a *App) changeOutputFile() {
 					return
 				}
 				current := a.State.Snapshot()
+				choice := filepath.Join(folder.Path(), filename.Text)
+				if current.Mode == "encrypt" {
+					a.encryptOutputChoice = choice
+				}
 				a.State.OutputFile = normalizeSelectedOutputPath(
-					filepath.Join(folder.Path(), filename.Text),
+					choice,
 					current.Mode,
 					current.InputFile,
 					len(current.InputFiles) > 1 || len(current.OnlyFolders) > 0,
