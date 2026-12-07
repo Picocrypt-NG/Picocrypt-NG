@@ -11,7 +11,40 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+type slowLinuxObservation struct {
+	context.Context
+	reads int
+}
+
+func (c *slowLinuxObservation) Err() error {
+	c.reads++
+	if c.reads == 2 {
+		time.Sleep(maximumSnapshotAge + time.Second)
+	}
+	return c.Context.Err()
+}
+
+func TestLinuxSnapshotIncludesTimeSpentReadingHostFacts(t *testing.T) {
+	provider := newLinuxSnapshotFixture().provider(t)
+	synctest.Test(t, func(t *testing.T) {
+		admitter := newAdmitter(provider)
+		slow := &slowLinuxObservation{Context: t.Context()}
+		sample := provider.Snapshot(slow)
+		if sample.state != snapshotStateReady || slow.reads < 2 {
+			t.Fatal("fixture did not complete the delayed host observation")
+		}
+		if admitter.acceptFreshSnapshot(sample) {
+			t.Error("observation delayed beyond the freshness window was accepted")
+		}
+		if !admitter.acceptFreshSnapshot(provider.Snapshot(t.Context())) {
+			t.Error("fresh observation after the delay was refused")
+		}
+	})
+}
 
 type linuxSnapshotFixture struct {
 	meminfo     string

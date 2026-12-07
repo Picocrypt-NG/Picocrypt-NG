@@ -12,6 +12,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -111,25 +112,15 @@ func (provider linuxSnapshotProvider) preflightAddressSpace(ctx context.Context,
 }
 
 func (provider linuxSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
+	observedAt := time.Now()
 	available, reserve, cause := provider.observe(ctx)
+	state := snapshotStateReady
 	if cause != CauseNone {
-		snapshot := newSnapshot(
-			snapshotSourceLinux,
-			snapshotStateUnconfigured,
-			0,
-			0,
-			0,
-		)
-		snapshot.unavailableCause = cause
-		return snapshot
+		state = snapshotStateUnconfigured
 	}
-	return newSnapshot(
-		snapshotSourceLinux,
-		snapshotStateReady,
-		available,
-		0,
-		reserve,
-	)
+	snapshot := newSnapshotAt(snapshotSourceLinux, state, available, 0, reserve, false, observedAt)
+	snapshot.unavailableCause = cause
+	return snapshot
 }
 
 func (provider linuxSnapshotProvider) observe(ctx context.Context) (uint64, uint64, Cause) {
