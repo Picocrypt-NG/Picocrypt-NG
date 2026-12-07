@@ -268,7 +268,7 @@ func syncSplitDirectory(directory *os.File, path string, identity os.FileInfo) e
 //
 // To reassemble, use Recombine() or concatenate files in order: cat file.pcv.* > file.pcv
 func Split(opts SplitOptions) (chunks []string, retErr error) {
-	return split(opts, nil, nil, nil, nil, splitDirectorySyncFn)
+	return split(opts, nil, nil, nil, nil, splitDirectorySyncFn, nil)
 }
 
 // SplitPinned is Split with borrowed input and output-directory handles. All
@@ -283,7 +283,7 @@ func SplitPinned(
 		return nil, os.ErrInvalid
 	}
 	opts.RequireDirectorySync = true
-	return split(opts, input, root, directory, nil, splitDirectorySyncFn)
+	return split(opts, input, root, directory, nil, splitDirectorySyncFn, nil)
 }
 
 // SplitState describes verified chunk completion, independently of any full-file removal.
@@ -311,11 +311,46 @@ func SplitPinnedWithResult(opts SplitOptions, input *os.File, root *os.Root, dir
 		return result, os.ErrInvalid
 	}
 	opts.RequireDirectorySync = true
-	result.Chunks, err = split(opts, input, root, directory, &result, barrier)
+	result.Chunks, err = split(opts, input, root, directory, &result, barrier, nil)
 	if err == nil && result.State != SplitCompleteDurabilityUncertain {
 		result.State = SplitCompleteDurable
 	}
 	return result, err
+}
+
+// A new set must fit the reader's budget by both the selected and the absolute
+// base path. Readers keep charging the actual supplied path for existing sets.
+func checkSplitChunkMetadata(base string, count, limit uint64) error {
+	if count == 0 {
+		return nil
+	}
+	if limit < chunkMetadataWorkspace {
+		return ErrChunkMetadataLimit
+	}
+	absolute, err := filepath.Abs(base)
+	if err != nil {
+		return fmt.Errorf("resolve split base for metadata budget: %w", err)
+	}
+	baseBytes := uint64(max(len(base), len(absolute)))
+	remaining := limit - chunkMetadataWorkspace
+
+	// Charge decimal index widths in groups (0–9, 10–99, ...).
+	nameBytes := uint64(len(filepath.Base(base))) + 2 // separator and first digit
+	for start, end := uint64(0), min(uint64(10), count); start < count; nameBytes++ {
+		cost, ok := chunkMetadataCost(baseBytes, nameBytes)
+		parts := end - start
+		if !ok || parts > remaining/cost {
+			return ErrChunkMetadataLimit
+		}
+		remaining -= parts * cost
+		start = end
+		if end > count/10 {
+			end = count
+		} else {
+			end *= 10
+		}
+	}
+	return nil
 }
 
 func split(
@@ -325,6 +360,7 @@ func split(
 	pinnedDirectory *os.File,
 	completion *SplitResult,
 	barrier func(*os.File) error,
+	metadataBudget *ZIPResourceBudget,
 ) (chunks []string, retErr error) {
 	if opts.ChunkSize <= 0 {
 		return nil, errors.New("chunk size must be greater than zero")
@@ -390,22 +426,45 @@ func split(
 		}
 	}
 
-	// Calculate actual chunk size in bytes
-	var chunkSize int64
+	var chunkSize, extraChunks int64
+	var numChunks int
 	if opts.Unit == SplitUnitTotal {
-		// Divide into N equal parts
-		chunkSize = int64(math.Ceil(float64(totalSize) / float64(opts.ChunkSize)))
+		numChunks = opts.ChunkSize
+		count := int64(numChunks)
+		if totalSize < count {
+			return nil, fmt.Errorf("cannot split %d bytes into %d nonempty parts", totalSize, count)
+		}
+		chunkSize, extraChunks = totalSize/count, totalSize%count
+		if chunkSize < opts.MinimumChunkSize && count > 1 {
+			// Only the last part may be shorter than the routing prefix.
+			if count-1 > (totalSize-1)/opts.MinimumChunkSize {
+				return nil, fmt.Errorf("cannot create %d parts with a minimum non-final size of %d", count, opts.MinimumChunkSize)
+			}
+			chunkSize, extraChunks = opts.MinimumChunkSize, 0
+		}
 	} else {
 		chunkSize, err = ChunkSizeToBytes(opts.ChunkSize, opts.Unit)
 		if err != nil {
 			return nil, err
 		}
+		if chunkSize < opts.MinimumChunkSize {
+			return nil, fmt.Errorf("chunk size %d is below required minimum %d", chunkSize, opts.MinimumChunkSize)
+		}
+		count := totalSize / chunkSize
+		if totalSize%chunkSize != 0 {
+			count++
+		}
+		if count > math.MaxInt {
+			return nil, errors.New("chunk count exceeds platform limit")
+		}
+		numChunks = int(count)
 	}
-	if opts.MinimumChunkSize > 0 && chunkSize < opts.MinimumChunkSize {
-		return nil, fmt.Errorf("chunk size %d is below required minimum %d", chunkSize, opts.MinimumChunkSize)
+	if metadataBudget == nil {
+		metadataBudget = NewZIPResourceBudget()
 	}
-
-	numChunks := int(math.Ceil(float64(totalSize) / float64(chunkSize)))
+	if err := checkSplitChunkMetadata(opts.InputPath, uint64(numChunks), metadataBudget.LimitBytes()); err != nil {
+		return nil, err
+	}
 	if numChunks > 0 && runtime.GOOS == "darwin" && !dircustody.Available() {
 		return nil, fmt.Errorf("private staging for split chunks: %w", errors.ErrUnsupported)
 	}
@@ -465,13 +524,17 @@ func split(
 		var chunkDone int64
 		buf := make([]byte, util.MiB)
 
-		for chunkDone < chunkSize {
+		partSize := chunkSize
+		if int64(i) < extraChunks {
+			partSize++
+		}
+		for chunkDone < partSize {
 			if opts.Cancel != nil && opts.Cancel() {
 				return nil, context.Canceled
 			}
 
 			// Adjust buffer size if near end of chunk
-			remaining := chunkSize - chunkDone
+			remaining := partSize - chunkDone
 			if remaining < int64(len(buf)) {
 				buf = make([]byte, remaining)
 			}

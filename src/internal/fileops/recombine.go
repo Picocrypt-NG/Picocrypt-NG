@@ -68,6 +68,22 @@ func CountChunksWithCancel(basePath string, cancel CancelFunc) (int, int64, erro
 // ErrChunkMetadataLimit refuses matching chunk metadata beyond the native policy.
 var ErrChunkMetadataLimit = errors.New("fileops: split chunk metadata limit exceeded")
 
+// Account one directory batch plus retained indexes and downstream pinned
+// identities/paths in the same way when writing or assembling parts.
+const chunkMetadataWorkspace = 128 << 10
+
+func chunkMetadataCost(baseBytes, nameBytes uint64) (uint64, bool) {
+	pathBytes, ok := zipResourceAdd(baseBytes, nameBytes)
+	if !ok {
+		return 0, false
+	}
+	variable, ok := zipResourceMultiply(pathBytes, 8)
+	if !ok {
+		return 0, false
+	}
+	return zipResourceAdd(1024, variable)
+}
+
 // MissingChunkError identifies the first missing numbered part in a split set.
 type MissingChunkError struct {
 	Index int
@@ -87,13 +103,10 @@ func countChunks(basePath string, firstChunkInfo os.FileInfo, cancel CancelFunc,
 	}
 	prefix := filepath.Base(basePath) + "."
 
-	// One fixed directory batch plus matching indexes and downstream pinned
-	// identities/paths. Admission precedes retention and slice growth.
-	const workspace = 128 << 10
-	if err := budget.Reserve(workspace); err != nil {
+	if err := budget.Reserve(chunkMetadataWorkspace); err != nil {
 		return 0, 0, ErrChunkMetadataLimit
 	}
-	charged := uint64(workspace)
+	charged := uint64(chunkMetadataWorkspace)
 	defer func() { budget.Release(charged) }()
 	// Preserve the terminal dot so a substituted FIFO/device must satisfy an
 	// intermediate directory lookup before a read-only open can block on it.
@@ -129,7 +142,10 @@ func countChunks(basePath string, firstChunkInfo os.FileInfo, cancel CancelFunc,
 			if suffix != strconv.Itoa(index) {
 				return 0, 0, errors.New("noncanonical split chunk index")
 			}
-			cost := uint64(1024) + 8*(uint64(len(basePath))+uint64(len(name)))
+			cost, ok := chunkMetadataCost(uint64(len(basePath)), uint64(len(name)))
+			if !ok {
+				return 0, 0, ErrChunkMetadataLimit
+			}
 			if err := budget.Reserve(cost); err != nil {
 				return 0, 0, ErrChunkMetadataLimit
 			}
