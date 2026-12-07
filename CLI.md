@@ -586,6 +586,10 @@ set -euo pipefail
 BACKUP_DIR="/backup"
 PASSWORD_FILE="/root/.backup-password"
 backup="$BACKUP_DIR/backup-$(date +%Y%m%d).pcv"
+if [[ -e "$backup" || -L "$backup" ]]; then
+    printf 'Backup destination already exists: %s\n' "$backup" >&2
+    exit 1
+fi
 stage=$(mktemp -d -- "$BACKUP_DIR/.picocrypt-backup.XXXXXXXX")
 keep_stage=false
 trap 'if [[ $keep_stage == false ]]; then rm -rf -- "$stage"; fi' EXIT
@@ -611,7 +615,8 @@ else
 fi
 
 if ! ln -T -- "$stage/backup.pcv" "$backup"; then
-    keep_stage=false
+    printf 'Backup link unconfirmed. Keep %s and check %s.\n' \
+        "$stage/backup.pcv" "$backup" >&2
     exit 1
 fi
 if ! sync -- "$BACKUP_DIR"; then
@@ -623,11 +628,15 @@ keep_stage=false
 echo "Backup completed: $backup"
 ```
 
-If encryption reports a warning or uncertain publication after `tar` completes,
-or if directory synchronization fails, the script prints the staged and final
-paths. On healthy storage, substitute those exact paths below. The staged path
-includes `backup.pcv`. Recovery authenticates the staged volume and refuses to
-replace any different file at the final path.
+The script preserves the staging directory if encryption may have published
+after `tar` succeeds, or if linking or synchronization fails. Use the recovery
+commands below when the printed staged file exists. If exit 4 left no file at
+that path, keep the entire staging directory and the CLI diagnostics for
+investigation.
+
+On healthy storage, substitute the printed paths below. The staged path includes
+`backup.pcv`. Recovery authenticates the staged volume and refuses to replace
+any different file at the final path.
 
 ```bash
 (
