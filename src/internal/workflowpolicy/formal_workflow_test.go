@@ -90,7 +90,7 @@ func TestFormalWorkflowBindsCachedToolchainToFrozenInputsAndActualHost(t *testin
 		}
 	}
 	uv := mustHaveStepUsingPrefix(t, job, "astral-sh/setup-uv@")
-	if uv.Uses != "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d" || uv.With["version"] != "0.13.10" ||
+	if uv.Uses != "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951" || uv.With["version"] != "0.13.10" ||
 		uv.With["checksum"] != pinnedUVLinuxAMD64SHA256 || uv.With["require-checksums"] != true || uv.With["enable-cache"] != false {
 		t.Fatalf("formal Python setup must retain its pinned uncached configuration: %+v", uv)
 	}
