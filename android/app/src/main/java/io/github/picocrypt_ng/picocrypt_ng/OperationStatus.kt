@@ -150,7 +150,7 @@ object Pcv3ProgressStatus {
  */
 fun pcv3ProgressDisplay(snapshot: Pcv3SnapshotView): Pcv3ProgressDisplay {
     val statusResId = when (snapshot.statusCode) {
-        Pcv3ProgressStatus.PREPARING_INPUT -> R.string.status_compressing_files
+        Pcv3ProgressStatus.PREPARING_INPUT -> R.string.status_preparing_archive
         Pcv3ProgressStatus.ENCRYPTING -> R.string.encrypting
         Pcv3ProgressStatus.SPLITTING -> R.string.status_splitting
         Pcv3ProgressStatus.CHECKING_REQUEST -> R.string.pcv3_progress_checking_request

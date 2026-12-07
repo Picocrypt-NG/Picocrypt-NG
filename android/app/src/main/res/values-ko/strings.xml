@@ -121,6 +121,7 @@
     <string name="status_cancelled">취소됨</string>
     <string name="status_error">오류</string>
     <string name="status_compressing_files">파일 압축 중…</string>
+    <string name="status_preparing_archive">아카이브 준비 중…</string>
     <string name="status_generating_values">값 생성 중…</string>
     <string name="status_deriving_key">키 파생 중…</string>
     <string name="status_reading_keyfiles">키 파일 읽는 중…</string>
@@ -178,7 +179,7 @@
     <string name="error_copy_failed">파일을 복사하지 못했습니다.</string>
     <string name="error_save_failed">파일을 저장하지 못했습니다.</string>
     <string name="error_delete_failed">파일을 삭제하지 못했습니다.</string>
-    <string name="error_insufficient_storage">선택한 항목을 암호화할 여유 공간이 부족합니다. 필요한 공간: %1$d바이트, 사용 가능: %2$d바이트.</string>
+    <string name="error_insufficient_storage">내부 저장소의 여유 공간이 부족합니다. %1$.2f GiB가 필요하며 %2$.2f GiB를 사용할 수 있습니다.</string>
     <string name="error_could_not_open_folder">폴더를 열 수 없습니다.</string>
     <string name="error_selected_folder_empty">선택한 폴더가 비어 있습니다.</string>
     <string name="error_read_folder_failed">폴더를 읽지 못했습니다: %1$s</string>

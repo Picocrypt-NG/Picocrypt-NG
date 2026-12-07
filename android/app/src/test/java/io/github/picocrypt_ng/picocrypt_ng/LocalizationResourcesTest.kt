@@ -1091,7 +1091,7 @@ class LocalizationResourcesTest {
                 "error_read_folder_failed" to listOf("%1\$s"),
                 "error_copy_files_failed" to listOf("%1\$s"),
                 "error_split_volume_not_supported" to listOf("%1\$s"),
-                "error_insufficient_storage" to listOf("%1\$d", "%2\$d"),
+                "error_insufficient_storage" to listOf("%1\$.2f", "%2\$.2f"),
                 "pcv3_artifact_kind" to listOf("%1\$s"),
                 "pcv3_artifact_role" to listOf("%1\$s"),
                 "pcv3_artifact_plaintext_length" to listOf("%1\$s"),

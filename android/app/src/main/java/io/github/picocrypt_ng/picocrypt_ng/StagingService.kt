@@ -462,11 +462,14 @@ object StagingService {
 
     internal fun insufficientStorageError(context: Context, total: Long, usable: Long): AppError.FileError.InsufficientStorage {
         val required = requiredBytes(total)
+        val bytesPerGiB = (1L shl 30).toDouble()
+        val requiredGiB = required / bytesPerGiB
+        val usableGiB = usable / bytesPerGiB
         return AppError.FileError.InsufficientStorage(
-            userMessage = context.getString(R.string.error_insufficient_storage, required, usable),
+            userMessage = context.getString(R.string.error_insufficient_storage, requiredGiB, usableGiB),
             technicalMessage = "required=$required usable=$usable",
             messageResId = R.string.error_insufficient_storage,
-            messageArgs = listOf(required, usable),
+            messageArgs = listOf(requiredGiB, usableGiB),
         )
     }
 

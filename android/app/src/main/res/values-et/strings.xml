@@ -124,6 +124,7 @@
     <string name="status_cancelled">Tühistatud</string>
     <string name="status_error">Viga</string>
     <string name="status_compressing_files">Failide tihendamine…</string>
+    <string name="status_preparing_archive">Arhiivi ettevalmistamine…</string>
     <string name="status_generating_values">Väärtuste genereerimine…</string>
     <string name="status_deriving_key">Võtme tuletamine…</string>
     <string name="status_reading_keyfiles">Võtmefailide lugemine…</string>
@@ -182,7 +183,7 @@
     <string name="error_copy_failed">Faili kopeerimine ebaõnnestus.</string>
     <string name="error_save_failed">Faili salvestamine ebaõnnestus.</string>
     <string name="error_delete_failed">Faili kustutamine ebaõnnestus.</string>
-    <string name="error_insufficient_storage">Valitud failide krüpteerimiseks pole piisavalt vaba ruumi. Vaja on %1$d baiti, vaba on %2$d baiti.</string>
+    <string name="error_insufficient_storage">Sisemälus pole piisavalt vaba ruumi. Vaja on %1$.2f GiB, vaba on %2$.2f GiB.</string>
     <string name="error_could_not_open_folder">Kausta ei saanud avada.</string>
     <string name="error_selected_folder_empty">Valitud kaust on tühi.</string>
     <string name="error_read_folder_failed">Kausta lugemine ebaõnnestus: %1$s</string>

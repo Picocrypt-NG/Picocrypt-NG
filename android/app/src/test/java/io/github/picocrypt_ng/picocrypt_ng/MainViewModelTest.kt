@@ -336,10 +336,14 @@ class MainViewModelTest {
             deniability = true,
             keyfiles = listOf(TestDataBuilders.createKeyfileInfo()),
             keyfileOrdered = true
-        )
+        ).copy(compress = true)
         viewModel.updateFormData(formData)
+        assertTrue(viewModel.formState.value.compress)
         
         viewModel.resetFormToDefaults()
+        val reset = viewModel.formState.value
+        viewModel.updateFormData(reset.copy(selectedFilename = "next.txt"))
+        assertEquals("next.txt.pcv", viewModel.formState.value.suggestedOutputNameFor(OperationType.ENCRYPT))
         
         val formState = viewModel.formState.first()
         assertEquals("", formState.comments)

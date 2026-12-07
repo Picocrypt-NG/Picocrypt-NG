@@ -183,11 +183,11 @@ data class FormData(
     // split-volume chunk -- those are single-file concepts keyed off the filename.
     val isDecrypt: Boolean
         get() = !pcvUnavailable && !isPcv3Selection && selectionKind == SelectionKind.SINGLE_FILE &&
-            selectedFilename.isNotEmpty() && selectedFilename.endsWith(".pcv")
+            selectedFilename.isNotEmpty() && selectedFilename.endsWith(".pcv", ignoreCase = true)
     val isEncrypt: Boolean
         get() = !pcvUnavailable && !isPcv3Selection && (
             selectionKind != SelectionKind.SINGLE_FILE ||
-                (selectedFilename.isNotEmpty() && !selectedFilename.endsWith(".pcv"))
+                (selectedFilename.isNotEmpty() && !selectedFilename.endsWith(".pcv", ignoreCase = true))
             )
     val isPcv3Selection: Boolean
         get() = pcv3Intent != null
@@ -422,8 +422,8 @@ data class FormData(
         }
 
         private fun decryptedOutputName(filename: String): String =
-            if (filename.endsWith(".pcv")) {
-                filename.removeSuffix(".pcv")
+            if (filename.endsWith(".pcv", ignoreCase = true)) {
+                filename.dropLast(".pcv".length)
             } else {
                 filename
             }

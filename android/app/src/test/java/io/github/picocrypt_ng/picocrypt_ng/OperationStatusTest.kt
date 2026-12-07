@@ -286,6 +286,15 @@ class OperationStatusTest {
     }
 
     @Test
+    fun `PCV3 preparation reports an archive without promising compression`() {
+        val status = pcv3ProgressDisplay(
+            snapshot(statusCode = Pcv3ProgressStatus.PREPARING_INPUT, statusArgs = listOf("1", "4")),
+        )
+        assertEquals(R.string.status_preparing_archive, status.statusResId)
+        assertEquals(0.25f, status.fraction)
+    }
+
+    @Test
     fun `PCV3 malformed or unknown progress stays neutral and indeterminate`() {
         val invalid = listOf(
             snapshot(statusCode = "attacker-progress"),

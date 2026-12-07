@@ -119,6 +119,7 @@
     <string name="status_cancelled">Operació cancel·lada</string>
     <string name="status_error">Error</string>
     <string name="status_compressing_files">S’estan comprimint els fitxers…</string>
+    <string name="status_preparing_archive">S’està preparant l’arxiu…</string>
     <string name="status_generating_values">S’estan generant els valors…</string>
     <string name="status_deriving_key">S’està derivant la clau…</string>
     <string name="status_reading_keyfiles">S’estan llegint els fitxers de clau…</string>
@@ -178,7 +179,7 @@
     <string name="error_copy_failed">No s’ha pogut copiar el fitxer.</string>
     <string name="error_save_failed">No s’ha pogut desar el fitxer.</string>
     <string name="error_delete_failed">No s’ha pogut suprimir el fitxer.</string>
-    <string name="error_insufficient_storage">No hi ha prou espai lliure per xifrar la selecció. Calen %1$d bytes i n’hi ha %2$d de disponibles.</string>
+    <string name="error_insufficient_storage">No hi ha prou espai lliure a l’emmagatzematge intern. Calen %1$.2f GiB i n’hi ha %2$.2f de disponibles.</string>
     <string name="error_could_not_open_folder">No s’ha pogut obrir la carpeta.</string>
     <string name="error_selected_folder_empty">La carpeta seleccionada és buida.</string>
     <string name="error_read_folder_failed">No s’ha pogut llegir la carpeta: %1$s</string>

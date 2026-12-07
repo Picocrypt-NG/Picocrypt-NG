@@ -43,10 +43,13 @@ fun DecryptionInfoCard(viewModel: MainViewModel, modifier: Modifier = Modifier) 
                 style = androidx.compose.material3.MaterialTheme.typography.titleSmall
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.required, if (info.keyfilesRequired) stringResource(R.string.yes) else stringResource(R.string.no))
-            )
-            if (info.keyfilesRequired) {
+            val keyfileRequirement = when {
+                !info.readable -> R.string.unknown
+                info.keyfilesRequired -> R.string.yes
+                else -> R.string.no
+            }
+            Text(text = stringResource(R.string.required, stringResource(keyfileRequirement)))
+            if (info.readable && info.keyfilesRequired) {
                 Text(
                     text = stringResource(R.string.order_matters, if (info.keyfileOrdered) stringResource(R.string.yes) else stringResource(R.string.no))
                 )

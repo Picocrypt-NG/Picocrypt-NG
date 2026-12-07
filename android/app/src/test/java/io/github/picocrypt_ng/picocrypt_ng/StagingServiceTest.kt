@@ -176,18 +176,18 @@ class StagingServiceTest {
         assertEquals(false, StagingService.hasSpaceFor(total = 1000, usable = 3000))
         assertEquals(true, StagingService.hasSpaceFor(total = 1000, usable = 3L * 1000 + StagingService.SPACE_MARGIN_BYTES))
     }
-    @Test fun insufficientStorageError_includesRequiredAndAvailableBytes() {
-        val required = StagingService.requiredBytes(1000)
+    @Test fun insufficientStorageError_includesRequiredAndAvailableGiB() {
+        val gib = 1L shl 30
         val context = mockk<Context>()
         every {
-            context.getString(R.string.error_insufficient_storage, required, 3000L)
-        } returns "Need $required bytes; available 3000 bytes."
+            context.getString(R.string.error_insufficient_storage, 30.015625, 20.25)
+        } returns "Not enough space in internal storage. Need 30.02 GiB, available 20.25 GiB."
 
-        val error = StagingService.insufficientStorageError(context, total = 1000, usable = 3000)
+        val error = StagingService.insufficientStorageError(context, total = 10 * gib, usable = 20 * gib + gib / 4)
 
         assertEquals(R.string.error_insufficient_storage, error.messageResId)
-        assertEquals(listOf(required, 3000L), error.messageArgs)
-        assertEquals("Need $required bytes; available 3000 bytes.", error.localizedMessage(context))
+        assertEquals(listOf(30.015625, 20.25), error.messageArgs)
+        assertEquals("Not enough space in internal storage. Need 30.02 GiB, available 20.25 GiB.", error.localizedMessage(context))
     }
 
     @Test

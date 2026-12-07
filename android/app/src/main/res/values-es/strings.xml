@@ -114,6 +114,7 @@
     <string name="status_cancelled">Cancelado</string>
     <string name="status_error">Error</string>
     <string name="status_compressing_files">Comprimiendo archivos…</string>
+    <string name="status_preparing_archive">Preparando el archivo…</string>
     <string name="status_generating_values">Generando valores…</string>
     <string name="status_deriving_key">Derivando clave…</string>
     <string name="status_reading_keyfiles">Leyendo archivos de clave…</string>
@@ -172,7 +173,7 @@
     <string name="error_copy_failed">No se pudo copiar el archivo.</string>
     <string name="error_save_failed">No se pudo guardar el archivo.</string>
     <string name="error_delete_failed">No se pudo eliminar el archivo.</string>
-    <string name="error_insufficient_storage">No hay suficiente espacio libre para cifrar esta selección. Se necesitan %1$d bytes; hay %2$d bytes disponibles.</string>
+    <string name="error_insufficient_storage">No hay suficiente espacio libre en el almacenamiento interno. Se necesitan %1$.2f GiB y hay %2$.2f GiB disponibles.</string>
     <string name="error_could_not_open_folder">No se pudo abrir la carpeta.</string>
     <string name="error_selected_folder_empty">La carpeta seleccionada está vacía.</string>
     <string name="error_read_folder_failed">No se pudo leer la carpeta: %1$s</string>
