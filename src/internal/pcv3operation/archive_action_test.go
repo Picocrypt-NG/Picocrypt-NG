@@ -124,6 +124,47 @@ func TestArchiveActionProductionSaveAndExtract(t *testing.T) {
 
 // The macOS lane runs each test parent in a fresh process. Keep the review cases
 // separate so each real KDF starts with fresh process memory.
+func TestArchiveExtractionKeepsOccupiedFallback(t *testing.T) {
+	parent := t.TempDir()
+	target := filepath.Join(parent, "work.zip")
+	const existing = "existing file"
+	if err := os.WriteFile(target, []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ciphertext := archiveActionCiphertext(t, archiveActionPayload(t))
+	source, err := os.Open(ciphertext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := RunWithOptions(context.Background(), &Request{
+		Mode: ModeReadNormal, Source: source, Target: target, Factors: archiveActionFactors(),
+	}, ExecutionOptions{DeferOutputVacancy: true})
+	followUp := read.ArchiveFollowUp()
+	if followUp == nil {
+		t.Fatalf("no authenticated archive handoff: %v", read)
+	}
+	t.Cleanup(func() { followUp.Close() })
+	extracted := t.TempDir()
+	root, err := os.OpenRoot(extracted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := followUp.Extract(context.Background(), root)
+	requireNativeOperationPublication(t, result)
+	payload, err := os.ReadFile(filepath.Join(extracted, "payload.txt"))
+	if err != nil || string(payload) != "archive action authenticated contents\n" {
+		t.Fatalf("extracted %q, %v", payload, err)
+	}
+	files, err := os.ReadDir(parent)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("unexpected stage remains: %v, %v", files, err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil || string(got) != existing {
+		t.Fatalf("fallback changed: %q, %v", got, err)
+	}
+}
+
 func TestArchiveActionReviewsAuthenticatedBudgetBeforeExtractionApprove(t *testing.T) {
 	testArchiveActionReviewsAuthenticatedBudgetBeforeExtraction(t, "approve")
 }

@@ -231,6 +231,7 @@ type NativeReadRequest struct {
 	JournalPrivateStage bool
 	LeasedPrivateStage  bool
 	PrepareArchive      bool
+	DeferOutputVacancy  bool
 	EncryptedStream     bool
 }
 
@@ -667,6 +668,7 @@ func RunNativeRead(
 	protected := append([]string(nil), request.Protected...)
 	journalPrivateStage := request.JournalPrivateStage
 	leasedPrivateStage := request.LeasedPrivateStage
+	deferOutputVacancy := request.DeferOutputVacancy
 	prepareArchive := request.PrepareArchive
 	encryptedStream := request.EncryptedStream
 	request.Source = nil
@@ -677,6 +679,7 @@ func RunNativeRead(
 	request.JournalPrivateStage = false
 	request.LeasedPrivateStage = false
 	request.PrepareArchive = false
+	request.DeferOutputVacancy = false
 	request.EncryptedStream = false
 	for index := range request.Protected {
 		request.Protected[index] = ""
@@ -721,6 +724,7 @@ func RunNativeRead(
 		journalPrivateStage: journalPrivateStage,
 		leasedPrivateStage:  leasedPrivateStage,
 		prepareArchive:      prepareArchive,
+		deferOutputVacancy:  deferOutputVacancy,
 		encryptedStream:     encryptedStream,
 	}
 	provider := &nativeCredentialProvider{readerCredentialProvider: readerCredentialProvider{
@@ -935,6 +939,7 @@ type nativeReadSink struct {
 	journalPrivateStage bool
 	leasedPrivateStage  bool
 	prepareArchive      bool
+	deferOutputVacancy  bool
 	preparedZIP         bool
 	encryptedStream     bool
 	streamPhysicalLimit uint64
@@ -1001,11 +1006,13 @@ func (sink *nativeReadSink) ensureStage() error {
 	if sink.stage != nil {
 		return nil
 	}
-	stage, err := pcv3publication.Create(
-		sink.target,
-		append([]string(nil), sink.protected...),
-		pcv3publication.PolicyNoReplace,
-	)
+	var stage *pcv3publication.Stage
+	var err error
+	if sink.deferOutputVacancy {
+		stage, err = pcv3publication.CreateWithDeferredVacancy(sink.target, sink.protected)
+	} else {
+		stage, err = pcv3publication.Create(sink.target, sink.protected, pcv3publication.PolicyNoReplace)
+	}
 	if err == nil && sink.leasedPrivateStage {
 		if journalErr := stage.PersistLeasedCleanupJournal(); journalErr != nil {
 			err = errors.Join(journalErr, pcv3publication.ErrCleanupIncomplete, stage.Cleanup())

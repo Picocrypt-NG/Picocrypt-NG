@@ -12,6 +12,50 @@ import (
 	"testing"
 )
 
+func createWithOperations(target string, protected []string, policy Policy, operations platformOperations) (*Stage, error) {
+	return createStage(target, protected, policy, operations, false)
+}
+
+func TestDeferredVacancyRefusesInitiallyOccupiedOrNewTarget(t *testing.T) {
+	for _, initial := range []bool{true, false} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "restored")
+		if initial {
+			if err := os.WriteFile(path, []byte("previous"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stage, err := CreateWithDeferredVacancy(path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stage.File().Write([]byte("private plaintext")); err != nil {
+			t.Fatal(err)
+		}
+		if initial {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, []byte("new file"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result := stage.Publish(context.Background())
+		if result.State() != StateNotPublished || result.Code() != CodeDestinationExists {
+			t.Fatalf("initially occupied=%t: %v", initial, result)
+		}
+		if err := stage.Cleanup(); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if initial && !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("published into previously occupied name: %q, %v", data, err)
+		}
+		if !initial && (err != nil || string(data) != "new file") {
+			t.Fatalf("changed new file: %q, %v", data, err)
+		}
+	}
+}
+
 func TestPublishBlocksProtectedHardlinkToOwnedStage(t *testing.T) {
 	directory := t.TempDir()
 	target := filepath.Join(directory, "output.pcv")
