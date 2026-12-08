@@ -2,6 +2,7 @@ package pcv3resource
 
 import (
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
+	"math"
 	"testing"
 	"time"
 )
@@ -14,8 +15,8 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 	facts := darwinSnapshotFacts{
 		observed:          true,
 		freePages:         64 * mib / 4096,
-		inactivePages:     512 * mib / 4096,
-		internalPages:     256 * mib / 4096,
+		speculativePages:  32 * mib / 4096,
+		externalPages:     288 * mib / 4096,
 		pageSize:          4096,
 		physicalFootprint: 64 * mib,
 		residentBytes:     gib + 64*mib,
@@ -52,6 +53,29 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 			},
 			headroom:  gib + 64*mib,
 			admission: pcv3credential.KDFAdmissionGranted,
+		},
+		{
+			name: "live free and live external pages combine with reusable heap after page grabs",
+			mutate: func(f *darwinSnapshotFacts) {
+				f.liveFreeObserved = true
+				f.liveFreePages = 40 * mib / f.pageSize
+				f.liveExternalPages = 256 * mib / f.pageSize
+				f.pageGrabs = 32 * mib / f.pageSize
+			},
+			headroom:  gib + 264*mib,
+			admission: pcv3credential.KDFAdmissionGranted,
+		},
+		{
+			name: "inconsistent reusable ledger gets no credit even with live free and external counts",
+			mutate: func(f *darwinSnapshotFacts) {
+				f.reusableBytes = f.residentBytes + f.pageSize
+				f.liveFreeObserved = true
+				f.liveFreePages = 64 * mib / f.pageSize
+				f.liveExternalPages = 300 * mib / f.pageSize
+				f.pageGrabs = 14 * mib / f.pageSize
+			},
+			headroom:  350 * mib,
+			admission: pcv3credential.KDFAdmissionDeniedInsufficient,
 		},
 		{
 			name: "free and reusable observations can describe the same pages",
@@ -120,8 +144,22 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 		})
 	}
 
-	if snapshot := snapshotFromDarwinFacts(facts); snapshot.effectiveAvailable != 64*mib {
-		t.Fatalf("ordinary working-memory snapshot credited reusable heap: %d", snapshot.effectiveAvailable)
+	sample := facts
+	sample.observedAt = time.Now()
+	if snapshot := snapshotFromDarwinFacts(sample); snapshot.effectiveAvailable != gib {
+		t.Fatalf("working-memory snapshot headroom = %d; want reusable heap %d", snapshot.effectiveAvailable, gib)
+	}
+	sample.reusableBytes = sample.residentBytes + sample.pageSize
+	if snapshot := snapshotFromDarwinFacts(sample); snapshot.effectiveAvailable != 320*mib {
+		t.Fatalf("inconsistent reusable ledger in working-memory snapshot = %d; want free+file %d", snapshot.effectiveAvailable, 320*mib)
+	}
+	overflow := facts
+	overflow.observedAt = time.Now()
+	overflow.liveFreeObserved = true
+	overflow.liveFreePages = math.MaxUint64
+	overflow.liveExternalPages = 1
+	if snapshot := snapshotFromDarwinFacts(overflow); snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 {
+		t.Fatalf("live pool overflow = %+v; want unknown/0", snapshot)
 	}
 }
 

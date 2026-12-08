@@ -9,14 +9,15 @@ type darwinSnapshotFacts struct {
 	observedAt        time.Time
 	observed          bool
 	freePages         uint64
-	inactivePages     uint64
-	internalPages     uint64
+	speculativePages  uint64
+	externalPages     uint64
 	pageSize          uint64
 	physicalFootprint uint64
 	residentBytes     uint64
 	reusableBytes     uint64
 	releasedHeapBytes uint64
 	liveFreePages     uint64
+	liveExternalPages uint64
 	pageGrabs         uint64
 	liveFreeObserved  bool
 	virtualSize       uint64
@@ -25,35 +26,6 @@ type darwinSnapshotFacts struct {
 }
 
 func kdfSnapshotFromDarwinFacts(facts darwinSnapshotFacts) Snapshot {
-	// Internal pages include active and inactive anonymous memory. Subtract
-	// them to get a lower bound on inactive file-backed pages.
-	// Raw free pages already include speculative pages; do not add them again.
-	var reclaimablePages uint64
-	if facts.inactivePages > facts.internalPages {
-		reclaimablePages = facts.inactivePages - facts.internalPages
-	}
-	pages, ok := checkedAdd(facts.freePages, reclaimablePages)
-	if !ok {
-		return snapshotFromDarwinFacts(darwinSnapshotFacts{observedAt: facts.observedAt})
-	}
-	// Go marks released heap pages MADV_FREE_REUSABLE. Keep a count of
-	// reusable pages independently from the potentially cached Mach estimate.
-	if facts.pageSize != 0 && facts.reusableBytes <= facts.residentBytes {
-		reusablePages := min(facts.reusableBytes, facts.releasedHeapBytes) / facts.pageSize
-		pages = max(pages, reusablePages)
-
-		// XNU counts each page grab before handing it to the caller. Deduct
-		// all grabs around the uncached free-page and task ledger reads.
-		// A page that moved from that free count into the ledger supplies
-		// at most one credit. Mach's cached estimates stay separate.
-		if facts.liveFreeObserved && reusablePages != 0 && facts.liveFreePages > facts.pageGrabs {
-			stillFree := facts.liveFreePages - facts.pageGrabs
-			if combined, ok := checkedAdd(stillFree, reusablePages); ok {
-				pages = max(pages, combined)
-			}
-		}
-	}
-	facts.freePages = pages
 	return snapshotFromDarwinFacts(facts)
 }
 
@@ -65,15 +37,59 @@ func snapshotFromDarwinFacts(facts darwinSnapshotFacts) Snapshot {
 	return newSnapshotAt(snapshotSourceDarwin, snapshotStateReady, effective, 0, reserve, false, facts.observedAt)
 }
 
+func availableDarwinPages(facts darwinSnapshotFacts) (uint64, bool) {
+	// Mach's free_count already includes speculative_count, and
+	// external_page_count includes speculative, active, and inactive
+	// file-backed pages. Deduct speculative_count so speculative pages are
+	// never counted twice. Anonymous (internal), wired, and compressed pages
+	// are not counted.
+	var reclaimableFilePages uint64
+	if facts.externalPages > facts.speculativePages {
+		reclaimableFilePages = facts.externalPages - facts.speculativePages
+	}
+	pages, ok := checkedAdd(facts.freePages, reclaimableFilePages)
+	if !ok {
+		return 0, false
+	}
+
+	// Go marks released heap pages MADV_FREE_REUSABLE. Keep a count of
+	// reusable pages independently from the potentially cached Mach estimate.
+	var reusablePages uint64
+	if facts.pageSize != 0 && facts.reusableBytes <= facts.residentBytes {
+		reusablePages = min(facts.reusableBytes, facts.releasedHeapBytes) / facts.pageSize
+		pages = max(pages, reusablePages)
+	}
+
+	// XNU counts each page grab before handing it to the caller. Reading
+	// uncached free pages, uncached file-backed pages, and this task's
+	// reusable ledger inside one vm.pages_grabbed bracket bounds any page
+	// movement across the three queues by pageGrabs. Mach's cached
+	// host_statistics64 estimate stays separate.
+	if facts.liveFreeObserved {
+		livePool, ok := checkedAdd(facts.liveFreePages, facts.liveExternalPages)
+		if !ok {
+			return 0, false
+		}
+		if livePool > facts.pageGrabs {
+			stillLive := livePool - facts.pageGrabs
+			if combined, ok := checkedAdd(stillLive, reusablePages); ok {
+				pages = max(pages, combined)
+			}
+		}
+	}
+	return pages, true
+}
+
 func normalizeDarwinSnapshotFacts(facts darwinSnapshotFacts) (uint64, uint64, bool) {
-	if !facts.observed || facts.freePages == 0 || facts.pageSize == 0 ||
-		facts.freePages > math.MaxUint64/facts.pageSize ||
+	pages, ok := availableDarwinPages(facts)
+	if !ok || !facts.observed || pages == 0 || facts.pageSize == 0 ||
+		pages > math.MaxUint64/facts.pageSize ||
 		facts.physicalFootprint == 0 || facts.virtualSize == 0 ||
 		(!facts.addressLimited && facts.addressLimit != 0) {
 		return 0, 0, false
 	}
 
-	effective := facts.freePages * facts.pageSize
+	effective := pages * facts.pageSize
 	if facts.addressLimited {
 		if facts.addressLimit == 0 || facts.virtualSize >= facts.addressLimit {
 			return 0, 0, false
