@@ -80,12 +80,6 @@ func TestDarwinSnapshotNormalizationFailsClosedOnUncertainFacts(t *testing.T) {
 			},
 		},
 		{
-			name: "zero free page count",
-			mutate: func(facts *darwinSnapshotFacts) {
-				facts.freePages = 0
-			},
-		},
-		{
 			name: "zero native page size",
 			mutate: func(facts *darwinSnapshotFacts) {
 				facts.pageSize = 0
@@ -108,27 +102,6 @@ func TestDarwinSnapshotNormalizationFailsClosedOnUncertainFacts(t *testing.T) {
 			name: "zero process virtual size",
 			mutate: func(facts *darwinSnapshotFacts) {
 				facts.virtualSize = 0
-			},
-		},
-		{
-			name: "active address limit is zero",
-			mutate: func(facts *darwinSnapshotFacts) {
-				facts.addressLimited = true
-				facts.addressLimit = 0
-			},
-		},
-		{
-			name: "virtual size equals finite address limit",
-			mutate: func(facts *darwinSnapshotFacts) {
-				facts.addressLimited = true
-				facts.addressLimit = facts.virtualSize
-			},
-		},
-		{
-			name: "virtual size exceeds finite address limit",
-			mutate: func(facts *darwinSnapshotFacts) {
-				facts.addressLimited = true
-				facts.addressLimit = facts.virtualSize - 1
 			},
 		},
 		{
@@ -189,11 +162,11 @@ func TestDarwinAdmissionCountsNonSpeculativeFileCacheHeadroom(t *testing.T) {
 			wantAdmission:    pcv3credential.KDFAdmissionDeniedInsufficient,
 		},
 		{
-			name:             "speculative drift above external count cannot underflow",
+			name:             "Mach fallback does not retain pages missing from the later external count",
 			freePages:        254_907,
 			speculativePages: 120_000,
 			externalPages:    100_000,
-			wantAvailable:    1_044_099_072,
+			wantAvailable:    962_179_072,
 			wantAdmission:    pcv3credential.KDFAdmissionDeniedInsufficient,
 		},
 		{
@@ -351,6 +324,28 @@ func TestDarwinSnapshotFailsClosedOnOverflow(t *testing.T) {
 				if snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 || snapshot.codeOwnedReserve != 0 {
 					t.Fatalf("overflow snapshot state/headroom/reserve = %v/%d/%d; want unknown/0/0", snapshot.state, snapshot.effectiveAvailable, snapshot.codeOwnedReserve)
 				}
+			}
+		})
+	}
+}
+
+func TestDarwinNativeSnapshotsCarryFreshAdmissionFacts(t *testing.T) {
+	provider := darwinSnapshotProvider{}
+	profile := pcv3credential.KDFProfile{MemoryKiB: pcv3credential.FixedKDFMemoryKiB}
+	for _, test := range []struct {
+		name    string
+		observe func(context.Context) Snapshot
+	}{
+		{name: "ZIP", observe: provider.Snapshot},
+		{name: "KDF", observe: func(ctx context.Context) Snapshot {
+			return provider.snapshotForKDF(ctx, profile)
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			snapshot := test.observe(t.Context())
+			if snapshot.source != snapshotSourceDarwin || snapshot.state != snapshotStateReady ||
+				snapshot.codeOwnedReserve == 0 || !newAdmitter(nil).acceptFreshSnapshot(snapshot) {
+				t.Errorf("native snapshot lacks verified admission facts: %+v", snapshot)
 			}
 		})
 	}

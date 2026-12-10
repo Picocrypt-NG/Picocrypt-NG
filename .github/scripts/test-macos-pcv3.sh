@@ -27,7 +27,8 @@ awk '
     print "\t\t\"speculative\", facts.speculativePages * facts.pageSize, \"external\", facts.externalPages * facts.pageSize,"
     print "\t\t\"footprint\", facts.physicalFootprint, \"resident\", facts.residentBytes,"
     print "\t\t\"reusable\", facts.reusableBytes, \"released\", facts.releasedHeapBytes,"
-    print "\t\t\"liveFreeObserved\", facts.liveFreeObserved, \"liveFreePages\", facts.liveFreePages, \"liveExternalPages\", facts.liveExternalPages, \"pageGrabs\", facts.pageGrabs,"
+    print "\t\t\"liveFreeObserved\", facts.liveFreeObserved, \"liveFreePages\", facts.liveFreePages,"
+    print "\t\t\"liveExternalObserved\", facts.liveExternalObserved, \"liveExternalPages\", facts.liveExternalPages, \"pageGrabs\", facts.pageGrabs,"
     print "\t\t\"available\", snapshot.effectiveAvailable, \"reserve\", snapshot.codeOwnedReserve)"
     print "\treturn snapshot"
     next

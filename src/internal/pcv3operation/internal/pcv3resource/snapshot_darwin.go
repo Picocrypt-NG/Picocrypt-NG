@@ -23,6 +23,7 @@ typedef struct {
 	uint64_t live_external_pages;
 	uint64_t page_grabs;
 	bool live_free_observed;
+	bool live_external_observed;
 	uint64_t virtual_size;
 	uint64_t address_limit;
 	int address_limited;
@@ -64,8 +65,6 @@ static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out) {
 	bool live_free_observed =
 		pcv3_read_sysctl("vm.pages_grabbed", &grabs_before, sizeof(grabs_before)) &&
 		pcv3_read_sysctl("vm.page_free_count", &live_free_pages, sizeof(live_free_pages));
-	bool live_external_observed = live_free_observed &&
-		pcv3_read_sysctl("vm.page_pageable_external_count", &live_external_pages, sizeof(live_external_pages));
 	task_vm_info_data_t task_memory;
 	mach_msg_type_number_t task_count = TASK_VM_INFO_COUNT;
 	status = task_info(
@@ -79,6 +78,8 @@ static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out) {
 		return 0;
 	}
 
+	bool live_external_observed = live_free_observed &&
+		pcv3_read_sysctl("vm.page_pageable_external_count", &live_external_pages, sizeof(live_external_pages));
 	if (live_free_observed &&
 		pcv3_read_sysctl("vm.pages_grabbed", &grabs_after, sizeof(grabs_after)) &&
 		grabs_after >= grabs_before) {
@@ -86,6 +87,7 @@ static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out) {
 		out->live_external_pages = live_external_observed ? live_external_pages : 0;
 		out->page_grabs = grabs_after - grabs_before;
 		out->live_free_observed = true;
+		out->live_external_observed = live_external_observed;
 	}
 
 	struct rlimit address_space;
@@ -157,20 +159,21 @@ func readDarwinSnapshotFacts(ctx context.Context) darwinSnapshotFacts {
 	}
 
 	return darwinSnapshotFacts{
-		observed:          ctx.Err() == nil,
-		freePages:         uint64(facts.free_pages),
-		speculativePages:  uint64(facts.speculative_pages),
-		externalPages:     uint64(facts.external_pages),
-		pageSize:          uint64(facts.page_size),
-		physicalFootprint: uint64(facts.physical_footprint),
-		residentBytes:     uint64(facts.resident_bytes),
-		reusableBytes:     uint64(facts.reusable_bytes),
-		liveFreePages:     uint64(facts.live_free_pages),
-		liveExternalPages: uint64(facts.live_external_pages),
-		pageGrabs:         uint64(facts.page_grabs),
-		liveFreeObserved:  bool(facts.live_free_observed),
-		virtualSize:       uint64(facts.virtual_size),
-		addressLimit:      uint64(facts.address_limit),
-		addressLimited:    facts.address_limited != 0,
+		observed:             ctx.Err() == nil,
+		freePages:            uint64(facts.free_pages),
+		speculativePages:     uint64(facts.speculative_pages),
+		externalPages:        uint64(facts.external_pages),
+		pageSize:             uint64(facts.page_size),
+		physicalFootprint:    uint64(facts.physical_footprint),
+		residentBytes:        uint64(facts.resident_bytes),
+		reusableBytes:        uint64(facts.reusable_bytes),
+		liveFreePages:        uint64(facts.live_free_pages),
+		liveExternalPages:    uint64(facts.live_external_pages),
+		pageGrabs:            uint64(facts.page_grabs),
+		liveFreeObserved:     bool(facts.live_free_observed),
+		liveExternalObserved: bool(facts.live_external_observed),
+		virtualSize:          uint64(facts.virtual_size),
+		addressLimit:         uint64(facts.address_limit),
+		addressLimited:       facts.address_limited != 0,
 	}
 }

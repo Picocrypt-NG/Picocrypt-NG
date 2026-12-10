@@ -2,6 +2,7 @@ package pcv3resource
 
 import (
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
+	"errors"
 	"math"
 	"testing"
 	"time"
@@ -58,6 +59,7 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 			name: "live free and live external pages combine with reusable heap after page grabs",
 			mutate: func(f *darwinSnapshotFacts) {
 				f.liveFreeObserved = true
+				f.liveExternalObserved = true
 				f.liveFreePages = 40 * mib / f.pageSize
 				f.liveExternalPages = 256 * mib / f.pageSize
 				f.pageGrabs = 32 * mib / f.pageSize
@@ -70,6 +72,7 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 			mutate: func(f *darwinSnapshotFacts) {
 				f.reusableBytes = f.residentBytes + f.pageSize
 				f.liveFreeObserved = true
+				f.liveExternalObserved = true
 				f.liveFreePages = 64 * mib / f.pageSize
 				f.liveExternalPages = 300 * mib / f.pageSize
 				f.pageGrabs = 14 * mib / f.pageSize
@@ -156,10 +159,109 @@ func TestDarwinKDFAdmissionCanReuseReleasedGoHeap(t *testing.T) {
 	overflow := facts
 	overflow.observedAt = time.Now()
 	overflow.liveFreeObserved = true
+	overflow.liveExternalObserved = true
 	overflow.liveFreePages = math.MaxUint64
 	overflow.liveExternalPages = 1
 	if snapshot := snapshotFromDarwinFacts(overflow); snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 {
 		t.Fatalf("live pool overflow = %+v; want unknown/0", snapshot)
+	}
+}
+
+func TestDarwinPolicyUsesLiveHeadroomInsteadOfLargerCachedMachEstimate(t *testing.T) {
+	const mib = uint64(1 << 20)
+	facts := darwinSnapshotFacts{
+		observed: true, observedAt: time.Now(), pageSize: 16_384,
+		freePages: 128, externalPages: 128 * 1024,
+		liveFreeObserved: true, liveFreePages: 2_048,
+		liveExternalObserved: true, liveExternalPages: 6_144,
+		physicalFootprint: 64 * mib, virtualSize: 2_048 * mib,
+	}
+	snapshot := snapshotFromDarwinFacts(facts)
+	if snapshot.state != snapshotStateReady || snapshot.effectiveAvailable != 128*mib {
+		t.Fatalf("snapshot state/headroom = %v/%d; want ready/128 MiB from live counts", snapshot.state, snapshot.effectiveAvailable)
+	}
+	zip := newAdmitter(&scriptedSnapshotProvider{snapshots: []Snapshot{snapshot}})
+	if err := zip.admitWorkingMemory(t.Context(), 256*mib); !errors.Is(err, errWorkingMemoryInsufficient) {
+		t.Errorf("ZIP memory admission = %v; want insufficient memory", err)
+	}
+	kdf := newAdmitter(&scriptedSnapshotProvider{snapshots: []Snapshot{kdfSnapshotFromDarwinFacts(facts)}})
+	profile := pcv3credential.KDFProfile{MemoryKiB: pcv3credential.FixedKDFMemoryKiB}
+	if decision, cause := kdf.admitKDF(t.Context(), profile); decision != pcv3credential.KDFAdmissionDeniedInsufficient || cause != CauseInsufficient {
+		t.Errorf("KDF admission = %v/%q; want insufficient memory", decision, cause)
+	}
+}
+
+func TestDarwinDistinguishesZeroLiveFilePagesFromAnUnreadableCounter(t *testing.T) {
+	facts := darwinSnapshotFacts{
+		observed: true, observedAt: time.Now(), pageSize: 4096,
+		freePages: 1024, externalPages: 4096, liveFreeObserved: true,
+		physicalFootprint: 32 << 20, virtualSize: 2 << 30,
+	}
+	if snapshot := snapshotFromDarwinFacts(facts); snapshot.state != snapshotStateReady || snapshot.effectiveAvailable != 20<<20 {
+		t.Errorf("snapshot without live file pages = %+v; want ready/20 MiB from Mach", snapshot)
+	}
+	facts.liveExternalObserved = true
+	if snapshot := snapshotFromDarwinFacts(facts); snapshot.state != snapshotStateReady || snapshot.effectiveAvailable != 0 {
+		t.Errorf("snapshot with observed zero live file pages = %+v; want ready/0", snapshot)
+	}
+	facts.liveFreeObserved = false
+	if snapshot := snapshotFromDarwinFacts(facts); snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 {
+		t.Errorf("snapshot without a complete live bracket = %+v; want unknown/0", snapshot)
+	}
+}
+
+func TestDarwinMachFallbackUsesTheCurrentExternalCount(t *testing.T) {
+	facts := darwinSnapshotFacts{
+		observed: true, observedAt: time.Now(), pageSize: 4096,
+		freePages: 120, speculativePages: 100, externalPages: 60,
+		physicalFootprint: 32 << 20, virtualSize: 2 << 30,
+	}
+	if snapshot := snapshotFromDarwinFacts(facts); snapshot.state != snapshotStateReady || snapshot.effectiveAvailable != 80*4096 {
+		t.Errorf("snapshot = %+v; want 20 raw free + 60 external pages", snapshot)
+	}
+	facts.speculativePages = 121
+	if snapshot := snapshotFromDarwinFacts(facts); snapshot.state != snapshotStateUnknown || snapshot.effectiveAvailable != 0 || snapshot.codeOwnedReserve != 0 {
+		t.Errorf("snapshot = %+v; want unknown without credited headroom when speculative exceeds Mach free", snapshot)
+	}
+}
+
+func TestDarwinAdmissionReportsVerifiedZeroHeadroom(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*darwinSnapshotFacts)
+	}{
+		{"no free, file-backed, or reusable pages", func(f *darwinSnapshotFacts) {
+			f.freePages = 0
+		}},
+		{"at the address-space limit", func(f *darwinSnapshotFacts) {
+			f.addressLimited = true
+			f.addressLimit = f.virtualSize
+		}},
+		{"above a lowered address-space limit", func(f *darwinSnapshotFacts) {
+			f.addressLimited = true
+			f.addressLimit = f.virtualSize - f.pageSize
+		}},
+		{"zero address-space limit", func(f *darwinSnapshotFacts) {
+			f.addressLimited = true
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			facts := darwinSnapshotFacts{
+				observed: true, observedAt: time.Now(), freePages: 1 << 20,
+				pageSize: 4096, physicalFootprint: 32 << 20, virtualSize: 2 << 30,
+			}
+			test.change(&facts)
+			kdf := newAdmitter(&scriptedSnapshotProvider{snapshots: []Snapshot{kdfSnapshotFromDarwinFacts(facts)}})
+			profile := pcv3credential.KDFProfile{MemoryKiB: pcv3credential.FixedKDFMemoryKiB}
+			if decision, cause := kdf.admitKDF(t.Context(), profile); decision != pcv3credential.KDFAdmissionDeniedInsufficient || cause != CauseInsufficient {
+				t.Errorf("KDF admission = %v/%q; want insufficient memory", decision, cause)
+			}
+			zip := newAdmitter(&scriptedSnapshotProvider{snapshots: []Snapshot{snapshotFromDarwinFacts(facts)}})
+			if err := zip.admitWorkingMemory(t.Context(), 256<<20); !errors.Is(err, errWorkingMemoryInsufficient) {
+				t.Errorf("ZIP memory admission = %v; want insufficient memory", err)
+			}
+		})
 	}
 }
 
