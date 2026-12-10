@@ -31,6 +31,7 @@ const (
 type linuxSnapshotProvider struct {
 	procRootPath       string
 	filesystemRootPath string
+	mountID            func(context.Context, *os.Root, *os.File) (uint64, bool)
 }
 
 type linuxProcessMemory struct {
@@ -70,11 +71,10 @@ const (
 type linuxCgroupSelection struct {
 	kind       linuxCgroupKind
 	membership string
-	mountRoot  string
-	mountPoint string
 }
 
 type linuxMount struct {
+	id                uint64
 	kind              linuxCgroupKind
 	device            string
 	root              string
@@ -86,6 +86,7 @@ func newPlatformSnapshotProvider() snapshotProvider {
 	return linuxSnapshotProvider{
 		procRootPath:       "/proc",
 		filesystemRootPath: "/",
+		mountID:            readLinuxMountID,
 	}
 }
 
@@ -159,8 +160,14 @@ func (provider linuxSnapshotProvider) observe(
 	if err != nil {
 		return 0, 0, CauseObservationUnavailable
 	}
+	var cgroupRoot *os.Root
 	defer func() {
-		if err := procRoot.Close(); err != nil && (cause == CauseNone || cause == CauseInsufficient) {
+		err := procRoot.Close()
+		if cgroupRoot != nil {
+			// Keep the verified mount pinned through the topology rereads.
+			err = errors.Join(err, cgroupRoot.Close())
+		}
+		if err != nil && (cause == CauseNone || cause == CauseInsufficient) {
 			available, reserve, cause = 0, 0, CauseLinuxCgroupUnverified
 		}
 	}()
@@ -197,8 +204,14 @@ func (provider linuxSnapshotProvider) observe(
 	if !ok {
 		return 0, 0, CauseAddressSpaceUnverified
 	}
-	selection, ok := selectLinuxMemoryCgroup(cgroup, mountinfo)
-	if !ok {
+	filesystemRoot, err := os.OpenRoot(provider.filesystemRootPath)
+	if err != nil {
+		return 0, 0, CauseLinuxCgroupUnverified
+	}
+	selection, cgroupRoot, ok := selectLinuxMemoryCgroup(cgroup, mountinfo, func(mount linuxMount) *os.Root {
+		return provider.openCgroupMount(ctx, procRoot, filesystemRoot, mount)
+	})
+	if err := filesystemRoot.Close(); err != nil || !ok {
 		return 0, 0, CauseLinuxCgroupUnverified
 	}
 
@@ -206,19 +219,12 @@ func (provider linuxSnapshotProvider) observe(
 	if limit := memoryLimits.addressSpace; limit.finite {
 		effective = min(effective, limit.bytes-min(limit.bytes, process.virtual))
 	}
-	if selection.kind != linuxCgroupNone {
-		filesystemRoot, err := os.OpenRoot(provider.filesystemRootPath)
-		if err != nil {
-			return 0, 0, CauseLinuxCgroupUnverified
-		}
+	if cgroupRoot != nil {
 		cgroupHeadroom, constrained, valid := readLinuxCgroupHeadroom(
 			ctx,
-			filesystemRoot,
+			cgroupRoot,
 			selection,
 		)
-		if closeErr := filesystemRoot.Close(); closeErr != nil {
-			valid = false
-		}
 		if !valid || ctx.Err() != nil {
 			return 0, 0, CauseLinuxCgroupUnverified
 		}
@@ -389,80 +395,117 @@ func parseLinuxMemoryLimits(contents []byte) (linuxMemoryLimits, bool) {
 	return result, addressSeen && dataSeen
 }
 
-func selectLinuxMemoryCgroup(cgroup, mountinfo []byte) (linuxCgroupSelection, bool) {
+func selectLinuxMemoryCgroup(
+	cgroup, mountinfo []byte,
+	openMount func(linuxMount) *os.Root,
+) (linuxCgroupSelection, *os.Root, bool) {
 	v1Path, v2Path, anyMembership, ok := parseLinuxCgroupMemberships(cgroup)
 	if !ok || !anyMembership {
-		return linuxCgroupSelection{}, false
+		return linuxCgroupSelection{}, nil, false
 	}
 	mounts, ok := parseLinuxMounts(mountinfo)
 	if !ok {
-		return linuxCgroupSelection{}, false
+		return linuxCgroupSelection{}, nil, false
 	}
 	kind := linuxCgroupV2
 	membership := v2Path
-	defaultMountPoint := "/sys/fs/cgroup"
 	if v1Path != "" {
 		kind = linuxCgroupV1
 		membership = v1Path
-		defaultMountPoint = "/sys/fs/cgroup/memory"
 	}
 	if membership == "" {
-		return linuxCgroupSelection{kind: linuxCgroupNone}, true
+		return linuxCgroupSelection{kind: linuxCgroupNone}, nil, true
 	}
-	var selected *linuxMount
-	for index := range mounts {
-		mount := &mounts[index]
+	var device string
+	for _, mount := range mounts {
 		if mount.kind != kind || !linuxPathContains(mount.root, membership) {
 			continue
 		}
-		if selected == nil {
-			selected = mount
+		if device != "" && device != mount.device {
+			return linuxCgroupSelection{}, nil, false
+		}
+		device = mount.device
+	}
+	for _, mount := range mounts {
+		// A subtree alone cannot account for restrictions above its mount root.
+		if mount.kind != kind || mount.root != "/" || linuxCgroupPathMasked(mount, mounts, membership) {
 			continue
 		}
-		if selected.device != mount.device {
-			return linuxCgroupSelection{}, false
-		}
-		if len(mount.root) < len(selected.root) ||
-			(mount.root == selected.root && mount.mountPoint == defaultMountPoint) {
-			selected = mount
+		if root := openMount(mount); root != nil {
+			return linuxCgroupSelection{kind: kind, membership: membership}, root, true
 		}
 	}
-	// A subtree alone cannot account for restrictions above its mount root.
-	if selected == nil || selected.root != "/" {
-		return linuxCgroupSelection{}, false
-	}
+	return linuxCgroupSelection{}, nil, false
+}
+
+func linuxCgroupPathMasked(selected linuxMount, mounts []linuxMount, membership string) bool {
 	escape := strings.NewReplacer("\\", `\134`, " ", `\040`, "\t", `\011`, "\n", `\012`)
 	leaf := escape.Replace(path.Join(selected.mountPoint, membership))
-	ancestors := make(map[string]struct{})
-	for index := range mounts {
-		mount := &mounts[index]
+	for _, mount := range mounts {
 		point := mount.encodedMountPoint
-		if mount != selected && linuxPathContains(selected.encodedMountPoint, point) {
-			if linuxPathContains(point, leaf) {
-				return linuxCgroupSelection{}, false
-			}
-			// A file mount can hide one counter without hiding its cgroup.
-			if linuxPathContains(path.Dir(point), leaf) {
-				switch path.Base(point) {
-				case "cgroup.controllers", "cgroup.events", "release_agent",
-					"memory.max", "memory.current", "memory.limit_in_bytes", "memory.usage_in_bytes":
-					return linuxCgroupSelection{}, false
-				}
-			}
+		if point == selected.encodedMountPoint || !linuxPathContains(selected.encodedMountPoint, point) {
+			continue
 		}
-		if linuxPathContains(point, selected.encodedMountPoint) {
-			if _, stacked := ancestors[point]; stacked {
-				return linuxCgroupSelection{}, false
+		if linuxPathContains(point, leaf) {
+			return true
+		}
+		// A file mount can hide one counter without hiding its cgroup.
+		if linuxPathContains(path.Dir(point), leaf) {
+			switch path.Base(point) {
+			case "cgroup.controllers", "cgroup.events", "release_agent",
+				"memory.max", "memory.current", "memory.limit_in_bytes", "memory.usage_in_bytes":
+				return true
 			}
-			ancestors[point] = struct{}{}
 		}
 	}
-	return linuxCgroupSelection{
-		kind:       kind,
-		membership: membership,
-		mountRoot:  selected.root,
-		mountPoint: selected.mountPoint,
-	}, true
+	return false
+}
+
+func (provider linuxSnapshotProvider) openCgroupMount(
+	ctx context.Context,
+	procRoot, filesystemRoot *os.Root,
+	mount linuxMount,
+) *os.Root {
+	relative, ok := linuxRootRelativePath(mount.mountPoint)
+	if !ok || ctx.Err() != nil || provider.mountID == nil {
+		return nil
+	}
+	// A final "." makes the resolver open the mount point as a directory.
+	root, err := filesystemRoot.OpenRoot(relative + "/.")
+	if err != nil {
+		return nil
+	}
+	dir, err := root.Open(".")
+	if err != nil {
+		_ = root.Close()
+		return nil
+	}
+	id, known := provider.mountID(ctx, procRoot, dir)
+	if err := dir.Close(); err != nil || !known || id != mount.id {
+		_ = root.Close()
+		return nil
+	}
+	return root
+}
+
+func readLinuxMountID(ctx context.Context, procRoot *os.Root, dir *os.File) (uint64, bool) {
+	info, ok := readLinuxFact(ctx, procRoot, "self/fdinfo/"+strconv.FormatUint(uint64(dir.Fd()), 10), maxLinuxFactBytes)
+	if !ok {
+		return 0, false
+	}
+	var id uint64
+	for _, line := range strings.Split(string(info), "\n") {
+		value, found := strings.CutPrefix(line, "mnt_id:")
+		if !found {
+			continue
+		}
+		parsed, ok := parseLinuxDecimal(strings.TrimSpace(value))
+		if !ok || parsed == 0 || id != 0 {
+			return 0, false
+		}
+		id = parsed
+	}
+	return id, id != 0
 }
 
 func parseLinuxCgroupMemberships(contents []byte) (string, string, bool, bool) {
@@ -514,6 +557,7 @@ func parseLinuxCgroupMemberships(contents []byte) (string, string, bool, bool) {
 
 func parseLinuxMounts(contents []byte) ([]linuxMount, bool) {
 	var mounts []linuxMount
+	seen := make(map[uint64]struct{})
 	for _, line := range strings.Split(strings.TrimSuffix(string(contents), "\n"), "\n") {
 		mountFields, filesystemFields, ok := strings.Cut(line, " - ")
 		if !ok {
@@ -525,6 +569,11 @@ func parseLinuxMounts(contents []byte) ([]linuxMount, bool) {
 			filesystem[0] == "" || filesystem[1] == "" || filesystem[2] == "" {
 			return nil, false
 		}
+		id, ok := parseLinuxDecimal(fields[0])
+		if _, duplicate := seen[id]; !ok || id == 0 || duplicate {
+			return nil, false
+		}
+		seen[id] = struct{}{}
 		kind := linuxCgroupNone
 		switch filesystem[0] {
 		case "cgroup2":
@@ -557,6 +606,7 @@ func parseLinuxMounts(contents []byte) ([]linuxMount, bool) {
 			return nil, false
 		}
 		mounts = append(mounts, linuxMount{
+			id:                id,
 			kind:              kind,
 			device:            fields[2],
 			root:              mountRoot,
@@ -657,21 +707,19 @@ func linuxCgroupLevels(selection linuxCgroupSelection) ([]string, bool) {
 	if selection.kind != linuxCgroupV1 && selection.kind != linuxCgroupV2 {
 		return nil, false
 	}
-	mountPoint, ok := linuxRootRelativePath(selection.mountPoint)
-	if !ok || !linuxPathContains(selection.mountRoot, selection.membership) {
+	relative, ok := linuxRootRelativePath(selection.membership)
+	if !ok {
 		return nil, false
 	}
-	relative := strings.TrimPrefix(selection.membership, selection.mountRoot)
-	relative = strings.TrimPrefix(relative, "/")
-	levels := []string{mountPoint}
-	if relative == "" {
+	levels := []string{"."}
+	if relative == "." {
 		return levels, true
 	}
 	components := strings.Split(relative, "/")
 	if len(components) > maxCgroupPathDepth {
 		return nil, false
 	}
-	current := mountPoint
+	current := "."
 	for _, component := range components {
 		if component == "" || component == "." || component == ".." {
 			return nil, false

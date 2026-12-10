@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -54,6 +55,7 @@ type linuxSnapshotFixture struct {
 	dataLimit   string
 	cgroup      string
 	mountinfo   string
+	mountIDs    map[string]uint64
 	cgroupDirs  []string
 	cgroupFiles map[string]string
 	cgroupLinks map[string]string
@@ -74,16 +76,28 @@ func TestLinuxSnapshotClosesProcRootWhenMountInfoCannotBeRead(t *testing.T) {
 		snapshot.unavailableCause != CauseLinuxCgroupUnverified {
 		t.Fatalf("unreadable mount information did not fail closed: %v", snapshot.state)
 	}
+	if linuxTestHasDescriptor(t, provider.procRootPath) {
+		t.Fatal("failed snapshot retained its proc directory descriptor")
+	}
+}
+
+func linuxTestHasDescriptor(t *testing.T, name string) bool {
+	t.Helper()
+	want, err := os.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
 	entries, err := os.ReadDir("/proc/self/fd")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		target, err := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
-		if err == nil && target == provider.procRootPath {
-			t.Fatalf("failed snapshot retained proc directory descriptor %s", entry.Name())
+		target, err := os.Stat(filepath.Join("/proc/self/fd", entry.Name()))
+		if err == nil && os.SameFile(want, target) {
+			return true
 		}
 	}
+	return false
 }
 
 func newLinuxSnapshotFixture() linuxSnapshotFixture {
@@ -95,6 +109,7 @@ func newLinuxSnapshotFixture() linuxSnapshotFixture {
 		dataLimit: "Max data size unlimited unlimited bytes\n",
 		cgroup:    "0::/tenant/job\n",
 		mountinfo: "36 27 0:33 / /sys/fs/cgroup rw,nosuid,nodev,noexec - cgroup2 cgroup2 rw\n",
+		mountIDs:  map[string]uint64{"sys/fs/cgroup": 36},
 		cgroupFiles: map[string]string{
 			"sys/fs/cgroup/cgroup.controllers":        "memory\n",
 			"sys/fs/cgroup/tenant/memory.max":         "max\n",
@@ -111,6 +126,14 @@ func (fixture linuxSnapshotFixture) provider(t *testing.T) linuxSnapshotProvider
 	return linuxSnapshotProvider{
 		procRootPath:       filepath.Join(root, "proc"),
 		filesystemRootPath: root,
+		mountID: func(_ context.Context, _ *os.Root, dir *os.File) (uint64, bool) {
+			name, err := filepath.Rel(root, dir.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, ok := fixture.mountIDs[name]
+			return id, ok
+		},
 	}
 }
 
@@ -177,6 +200,7 @@ func TestLinuxSnapshotAcceptsMountInfoFieldValues(t *testing.T) {
 			const oldMount = "sys/fs/cgroup"
 			const mount = "run/cgroup\u00a0memory"
 			f.mountinfo = strings.ReplaceAll(f.mountinfo, "/"+oldMount, "/"+mount)
+			f.mountIDs = map[string]uint64{mount: 36}
 			files := make(map[string]string, len(f.cgroupFiles))
 			for name, contents := range f.cgroupFiles {
 				files[mount+strings.TrimPrefix(name, oldMount)] = contents
@@ -269,6 +293,7 @@ func TestLinuxSnapshotUsesFullHierarchyDespiteCgroupAliases(t *testing.T) {
 			fixture.cgroupFiles["sys/fs/cgroup/tenant/memory.current"] = "1572864\n"
 			alias := "37 27 0:33 " + test.root + " " + test.point + " ro - cgroup2 cgroup2 rw\n"
 			fixture.mountinfo = alias + fixture.mountinfo
+			fixture.mountIDs[strings.TrimPrefix(test.point, "/")] = 37
 			parent := "sys/fs/cgroup" + strings.TrimSuffix(test.root, "/") + "/"
 			for name, contents := range fixture.cgroupFiles {
 				if strings.HasPrefix(name, parent) {
@@ -281,6 +306,101 @@ func TestLinuxSnapshotUsesFullHierarchyDespiteCgroupAliases(t *testing.T) {
 				t.Fatalf("snapshot state=%v, available=%d; want ready with the parent's 524288 bytes of headroom", snapshot.state, snapshot.effectiveAvailable)
 			}
 		})
+	}
+}
+
+func TestLinuxSnapshotUsesVerifiedFullCgroupMount(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*linuxSnapshotFixture)
+	}{
+		{"visible mount below a stacked ancestor", func(f *linuxSnapshotFixture) {
+			f.mountinfo = "27 1 0:34 / /sys ro - sysfs sysfs ro\n" +
+				"38 27 0:35 / /sys ro - tmpfs tmpfs ro\n" +
+				"36 38 0:33 / /sys/fs/cgroup ro - cgroup2 cgroup2 rw\n"
+		}},
+		{"visible full alias when the usual path cannot be verified", func(f *linuxSnapshotFixture) {
+			f.mountinfo += "37 1 0:33 / /run/cgroups ro - cgroup2 cgroup2 rw\n"
+			f.mountIDs = map[string]uint64{"run/cgroups": 37}
+			f.cgroupDirs = []string{"sys/fs/cgroup"}
+			files := make(map[string]string, len(f.cgroupFiles))
+			for name, contents := range f.cgroupFiles {
+				files["run/cgroups"+strings.TrimPrefix(name, "sys/fs/cgroup")] = contents
+			}
+			f.cgroupFiles = files
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newLinuxSnapshotFixture()
+			fixture.limits = "Max address space unlimited unlimited bytes\n"
+			fixture.cgroupFiles["sys/fs/cgroup/tenant/memory.max"] = "2097152\n"
+			fixture.cgroupFiles["sys/fs/cgroup/tenant/memory.current"] = "1572864\n"
+			test.change(&fixture)
+			snapshot := fixture.provider(t).Snapshot(t.Context())
+			if snapshot.state != snapshotStateReady || snapshot.effectiveAvailable != 524288 {
+				t.Fatalf("snapshot state=%v, available=%d, cause=%q; want verified parent headroom",
+					snapshot.state, snapshot.effectiveAvailable, snapshot.unavailableCause)
+			}
+		})
+	}
+}
+
+func TestLinuxMountIDRequiresOnePositiveDescriptorMountID(t *testing.T) {
+	dir, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dir.Close() })
+	for _, test := range []struct {
+		name string
+		info string
+		want uint64
+	}{
+		{"known identity", "pos:\t0\nflags:\t0100000\nmnt_id:\t36\n", 36},
+		{"missing mount identity", "pos:\t0\nflags:\t0100000\n", 0},
+		{"zero mount identity", "mnt_id:\t0\n", 0},
+		{"malformed mount identity", "mnt_id:\t36 37\n", 0},
+		{"duplicate mount identity", "mnt_id:\t36\nmnt_id:\t37\n", 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := t.TempDir()
+			info := filepath.Join(path, "self", "fdinfo")
+			if err := os.MkdirAll(info, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(info, strconv.FormatUint(uint64(dir.Fd()), 10)), []byte(test.info), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			procRoot, err := os.OpenRoot(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer procRoot.Close()
+			if got, known := readLinuxMountID(t.Context(), procRoot, dir); got != test.want || known != (test.want != 0) {
+				t.Fatalf("mount identity = %d/%t; want %d/%t", got, known, test.want, test.want != 0)
+			}
+		})
+	}
+}
+
+func TestLinuxSnapshotKeepsVerifiedMountOpenThroughValidation(t *testing.T) {
+	provider := newLinuxSnapshotFixture().provider(t)
+	mount := filepath.Join(provider.filesystemRootPath, "sys/fs/cgroup")
+	reads := make(map[string]int)
+	readFact := func(ctx context.Context, root *os.Root, name string, maximum int64) ([]byte, bool) {
+		if name == "self/mountinfo" || name == "self/cgroup" {
+			reads[name]++
+			if reads[name] == 2 && !linuxTestHasDescriptor(t, mount) {
+				t.Errorf("verified cgroup root was closed before rereading %s", name)
+			}
+		}
+		return readLinuxFact(ctx, root, name, maximum)
+	}
+	if _, _, cause := provider.observe(t.Context(), 0, readFact); cause != CauseNone || reads["self/mountinfo"] != 2 || reads["self/cgroup"] != 2 {
+		t.Fatalf("stable cgroup observation cause=%q reads=%v; want both sources reread and verified", cause, reads)
+	}
+	if linuxTestHasDescriptor(t, mount) {
+		t.Fatal("completed snapshot retained its cgroup root descriptor")
 	}
 }
 
@@ -489,6 +609,7 @@ func TestLinuxSnapshotProviderResolvesV1MemoryController(t *testing.T) {
 	fixture.limits = "Limit Soft Limit Hard Limit Units\nMax address space unlimited unlimited bytes\n"
 	fixture.cgroup = "5:memory,cpu:/slice\n"
 	fixture.mountinfo = "42 27 0:38 / /sys/fs/cgroup/memory rw - cgroup cgroup rw,memory\n"
+	fixture.mountIDs = map[string]uint64{"sys/fs/cgroup/memory": 42}
 	fixture.cgroupFiles = map[string]string{
 		"sys/fs/cgroup/memory/release_agent":               "\n",
 		"sys/fs/cgroup/memory/memory.limit_in_bytes":       "9223372036854771712\n",
@@ -716,9 +837,15 @@ func TestLinuxSnapshotProviderRejectsAmbiguousOrUnreadableFacts(t *testing.T) {
 			},
 		},
 		{
-			name: "duplicate applicable mount",
+			name: "duplicate mount identity",
 			mutate: func(fixture *linuxSnapshotFixture) {
-				fixture.mountinfo += "37 27 0:33 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+				fixture.mountinfo += "36 27 0:33 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n"
+			},
+		},
+		{
+			name: "unknown mount identity",
+			mutate: func(fixture *linuxSnapshotFixture) {
+				delete(fixture.mountIDs, "sys/fs/cgroup")
 			},
 		},
 		{
@@ -750,11 +877,12 @@ func TestLinuxSnapshotProviderRejectsAmbiguousOrUnreadableFacts(t *testing.T) {
 			},
 		},
 		{
-			name: "stacked mounts above the full cgroup tree",
+			name: "stacked mounts hide the full cgroup tree",
 			mutate: func(fixture *linuxSnapshotFixture) {
 				fixture.mountinfo += "37 27 0:33 /tenant /run/tenant-cgroup ro - cgroup2 cgroup2 rw\n"
 				fixture.mountinfo += "27 1 0:34 / /sys ro - sysfs sysfs ro\n"
 				fixture.mountinfo += "38 27 0:35 / /sys ro - tmpfs tmpfs ro\n"
+				fixture.mountIDs["sys/fs/cgroup"] = 38
 			},
 		},
 	}
