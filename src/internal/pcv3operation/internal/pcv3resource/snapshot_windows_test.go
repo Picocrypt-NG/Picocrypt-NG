@@ -209,6 +209,44 @@ func TestWindowsSnapshotNormalizationFailsClosedOnUncertainFacts(t *testing.T) {
 	}
 }
 
+func TestWindowsZeroHeadroomRefusesKDFAndZIPWithoutJobProbe(t *testing.T) {
+	profile := pcv3credential.KDFProfile{MemoryKiB: pcv3credential.FixedKDFMemoryKiB}
+	for _, test := range []struct {
+		name string
+		zero func(*memoryStatusEx)
+	}{
+		{"physical", func(s *memoryStatusEx) { s.availablePhysical = 0 }},
+		{"commit", func(s *memoryStatusEx) { s.availableCommit = 0 }},
+		{"address-space", func(s *memoryStatusEx) { s.availableVirtual = 0 }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			facts := validWindowsSnapshotFacts()
+			test.zero(&facts.status)
+			for _, inJob := range []bool{false, true} {
+				observer := windowsSnapshotObserver{
+					jobMembership: func() (bool, bool) { return inJob, true },
+					memoryStatus:  func() (memoryStatusEx, bool) { return facts.status, true },
+					privateCommit: func() (uint64, bool) { return facts.privateCommit, true },
+					alloc: func(uintptr, uintptr, uint32, uint32) (uintptr, error) {
+						t.Fatal("a confirmed zero headroom must not start a commit probe")
+						return 0, nil
+					},
+				}
+				admitter := func(requested uint64) *resourceAdmitter {
+					return newAdmitter(&scriptedSnapshotProvider{snapshots: []Snapshot{observer.observe(t.Context(), requested)}})
+				}
+				if got, cause := admitter(uint64(profile.MemoryKiB)*1024).admitKDF(t.Context(), profile); got != pcv3credential.KDFAdmissionDeniedInsufficient || cause != CauseInsufficient {
+					t.Errorf("KDF in Job=%t gave %v/%q; want insufficient memory", inJob, got, cause)
+				}
+				const zipBytes = 1 << 20
+				if err := admitter(zipBytes).admitWorkingMemory(t.Context(), zipBytes); !errors.Is(err, errWorkingMemoryInsufficient) {
+					t.Errorf("ZIP in Job=%t gave %v; want insufficient memory", inJob, err)
+				}
+			}
+		})
+	}
+}
+
 func windowsProcessOutsideJob() bool {
 	member, known := windowsJobMembership()
 	return known && !member

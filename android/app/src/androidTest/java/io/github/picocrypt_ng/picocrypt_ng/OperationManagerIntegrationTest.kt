@@ -69,6 +69,45 @@ class OperationManagerIntegrationTest {
         }
     }
 
+    @Test
+    fun zero_available_memory_reaches_native_refusal_without_publishing() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val directory = File(context.filesDir, "pcv3-zero-memory-${System.nanoTime()}").apply { mkdirs() }
+        val lifecycle = Pcv3Lifecycle(GoBridge.pcv3Bridge)
+        val plaintext = File(directory, "source.txt").apply { writeText("test data") }
+        val target = File(directory, "created.pcv")
+        val reader = Pcv3AndroidResourceObservationReader(object : Pcv3AndroidResourcePlatform {
+            override fun readMemory() = Pcv3AndroidMemoryObservation(
+                totalRamBytes = 4L shl 30,
+                availableBytes = 0,
+                thresholdBytes = 128L shl 20,
+                processPssBytes = 64L shl 20,
+                lowMemory = false,
+            )
+
+            override fun processIs64Bit() = android.os.Process.is64Bit()
+        })
+
+        try {
+            lifecycle.start(
+                Pcv3WriteRequest("write-normal", "password", "none", plaintext.path, target.path,
+                    emptyList(), "", "standard", false),
+                "testpassword".toCharArray(), File(directory, "receipt"),
+            ).getOrThrow()
+            lifecycle.installResourceObservationReader(reader)
+
+            val result = waitForNativeResult(lifecycle).snapshot
+            assertEquals("resource-insufficient", result.diagnostic)
+            assertEquals("refused", result.completionClass)
+            assertEquals("test data", plaintext.readText())
+            assertFalse(target.exists())
+        } finally {
+            lifecycle.cancelCurrentPcv3ForHost()
+            lifecycle.refreshPcv3()
+            if (!lifecycle.busy.value) directory.deleteRecursively()
+        }
+    }
+
     private suspend fun waitForNativeResult(lifecycle: Pcv3Lifecycle): Pcv3Presentation {
         repeat(1200) {
             val presentation = lifecycle.refreshPcv3().getOrThrow()
