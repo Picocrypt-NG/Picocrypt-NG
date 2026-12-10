@@ -36,6 +36,11 @@ func TestAndroidRuntimeAdmissionUsesFreshMemoryHeadroom(t *testing.T) {
 			want:      pcv3credential.KDFAdmissionDeniedInsufficient,
 		},
 		{
+			name:    "zero available memory without a pressure signal",
+			is64Bit: strconv.IntSize == 64,
+			want:    pcv3credential.KDFAdmissionDeniedInsufficient,
+		},
+		{
 			name:      "platform reports low memory",
 			available: 4 * 1024 * androidTestMiB,
 			is64Bit:   strconv.IntSize == 64,
@@ -80,6 +85,9 @@ func TestAndroidResourceChallengeIsBoundedAndOneShot(t *testing.T) {
 
 	if challenge.Submit(8<<30, 2<<30, 0, 128<<20, strconv.IntSize == 64, false) {
 		t.Fatal("observation without the platform low-memory threshold was accepted")
+	}
+	if challenge.Submit(8<<30, -1, 256<<20, 128<<20, strconv.IntSize == 64, false) {
+		t.Fatal("negative availability was accepted")
 	}
 	if !challenge.Submit(8<<30, 2<<30, 256<<20, 128<<20, strconv.IntSize == 64, false) {
 		t.Fatal("valid observation was rejected after a malformed transport attempt")

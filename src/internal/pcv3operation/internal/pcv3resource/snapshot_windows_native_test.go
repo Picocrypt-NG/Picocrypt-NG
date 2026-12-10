@@ -18,9 +18,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Exercise the real observer on the execution host. The same product process
-// must expose headroom outside jobs and refuse it when an unknown ancestor job
-// can constrain commit. The logged facts distinguish these CI environments.
+// A verified observation outside a job can have zero headroom. Inside a job,
+// an unknown ancestor can further constrain commit.
 func TestWindowsNativeResourceSnapshotMatchesObservedJobBoundary(t *testing.T) {
 	status, statusOK := readWindowsMemoryStatus()
 	privateCommit, privateOK := readWindowsPrivateCommit()
@@ -34,8 +33,8 @@ func TestWindowsNativeResourceSnapshotMatchesObservedJobBoundary(t *testing.T) {
 		t.Fatalf("native snapshot has invalid source or observation metadata: %+v", snapshot)
 	}
 	if outsideJob && statusOK && privateOK && privateCommit <= status.totalCommit {
-		if snapshot.state != snapshotStateReady || snapshot.effectiveAvailable == 0 || snapshot.codeOwnedReserve == 0 {
-			t.Fatalf("valid native facts outside jobs must supply genuine admission headroom: %+v", snapshot)
+		if snapshot.state != snapshotStateReady || snapshot.codeOwnedReserve == 0 {
+			t.Fatalf("valid native facts outside jobs must produce a ready snapshot with a positive reserve: %+v", snapshot)
 		}
 		return
 	}

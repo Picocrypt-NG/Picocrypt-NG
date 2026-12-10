@@ -148,9 +148,6 @@ func normalizeWindowsSnapshotFacts(facts windowsSnapshotFacts) (uint64, uint64, 
 		facts.status.availableCommit,
 		facts.status.availableVirtual,
 	)
-	if effective == 0 {
-		return 0, 0, false
-	}
 	return effective, facts.privateCommit, true
 }
 
@@ -166,11 +163,11 @@ func readWindowsMemoryStatus() (memoryStatusEx, bool) {
 
 func validWindowsMemoryStatus(status memoryStatusEx) bool {
 	if status.memoryLoad > 100 ||
-		status.totalPhysical == 0 || status.availablePhysical == 0 ||
+		status.totalPhysical == 0 ||
 		status.availablePhysical > status.totalPhysical ||
-		status.totalCommit == 0 || status.availableCommit == 0 ||
+		status.totalCommit == 0 ||
 		status.availableCommit > status.totalCommit ||
-		status.totalVirtual == 0 || status.availableVirtual == 0 ||
+		status.totalVirtual == 0 ||
 		status.availableVirtual > status.totalVirtual {
 		return false
 	}

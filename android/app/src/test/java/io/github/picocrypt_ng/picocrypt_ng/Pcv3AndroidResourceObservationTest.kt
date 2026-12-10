@@ -29,10 +29,18 @@ class Pcv3AndroidResourceObservationTest {
     }
 
     @Test
+    fun `zero available bytes are a valid memory observation`() {
+        val memory = Pcv3AndroidMemoryObservation(8_000L, 0L, 500L, 200L, false)
+        val reader = Pcv3AndroidResourceObservationReader(SequencedResourcePlatform(ArrayDeque(listOf(memory))))
+
+        assertEquals(Pcv3AndroidResourceObservation(8_000L, 0L, 500L, 200L, true, false), reader.read())
+    }
+
+    @Test
     fun `incomplete or contradictory memory facts produce no observation`() {
         val invalid = listOf(
             Pcv3AndroidMemoryObservation(0L, 3_000L, 500L, 200L, false),
-            Pcv3AndroidMemoryObservation(8_000L, 0L, 500L, 200L, false),
+            Pcv3AndroidMemoryObservation(8_000L, -1L, 500L, 200L, false),
             Pcv3AndroidMemoryObservation(8_000L, 8_001L, 500L, 200L, false),
             Pcv3AndroidMemoryObservation(8_000L, 3_000L, 0L, 200L, false),
             Pcv3AndroidMemoryObservation(8_000L, 3_000L, 500L, 0L, false),

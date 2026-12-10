@@ -66,7 +66,7 @@ internal class Pcv3AndroidResourceObservationReader internal constructor(
         val memory = platform.readMemory() ?: return null
         if (
             memory.totalRamBytes <= 0 ||
-            memory.availableBytes <= 0 || memory.availableBytes > memory.totalRamBytes ||
+            memory.availableBytes < 0 || memory.availableBytes > memory.totalRamBytes ||
             memory.thresholdBytes <= 0 || memory.thresholdBytes > memory.totalRamBytes ||
             memory.processPssBytes <= 0 || memory.processPssBytes > memory.totalRamBytes
         ) {
