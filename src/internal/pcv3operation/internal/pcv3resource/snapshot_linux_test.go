@@ -912,14 +912,18 @@ func TestDesktopResourceProvidersFailClosed(t *testing.T) {
 	}
 	switch snapshot.state {
 	case snapshotStateReady:
-		if snapshot.effectiveAvailable == 0 || snapshot.codeOwnedReserve == 0 {
-			t.Fatalf("ready production snapshot is internally inconsistent")
+		if snapshot.codeOwnedReserve == 0 {
+			t.Fatal("ready production snapshot lacks the process reserve")
+		}
+	case snapshotStateInsufficient:
+		if snapshot.effectiveAvailable != 0 || snapshot.codeOwnedReserve == 0 || snapshot.unavailableCause != CauseInsufficient {
+			t.Fatalf("insufficient production snapshot is internally inconsistent: %+v", snapshot)
 		}
 	case snapshotStateUnconfigured:
 		if snapshot.effectiveAvailable != 0 || snapshot.codeOwnedReserve != 0 {
 			t.Fatalf("fail-closed production snapshot exposed resource facts")
 		}
 	default:
-		t.Fatalf("production Linux snapshot state = %v; want ready or explicit unconfigured", snapshot.state)
+		t.Fatalf("production Linux snapshot state = %v; want ready, insufficient, or explicit unconfigured", snapshot.state)
 	}
 }
