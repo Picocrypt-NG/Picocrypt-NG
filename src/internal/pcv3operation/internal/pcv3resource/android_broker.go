@@ -189,7 +189,7 @@ func newAndroidResourceObservation(
 	lowMemory bool,
 ) (androidResourceObservation, bool) {
 	if totalRAMBytes <= 0 ||
-		effectiveAvailable <= 0 || effectiveAvailable > totalRAMBytes ||
+		effectiveAvailable < 0 || effectiveAvailable > totalRAMBytes ||
 		platformThreshold <= 0 || platformThreshold > totalRAMBytes ||
 		processFootprint <= 0 || processFootprint > totalRAMBytes {
 		return androidResourceObservation{}, false
