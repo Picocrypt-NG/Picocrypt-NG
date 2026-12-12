@@ -176,6 +176,65 @@ func TestD1ReaderLateTagFailureInvokesNoDecrypt(t *testing.T) {
 	}
 }
 
+func TestD1ReaderOpensMetadataOncePerCandidate(t *testing.T) {
+	access, owner := newD1TestOuterAccess(t, 0x33)
+	defer owner.Close()
+	codecs := metadataTestCodecs(t)
+
+	for _, test := range []struct {
+		name      string
+		fixture   string
+		truncated bool
+	}{
+		{"unicode", "standard_unicode.bin", false},
+		{"RS repair", "repair4.bin", false},
+		{"short read", "standard_unicode.bin", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			encoded := metadataFixture(t, test.fixture)
+			if test.truncated {
+				encoded = encoded[:len(encoded)-1]
+			}
+			inner := append(make([]byte, frontHeaderBase), encoded...)
+			body := encodeD1TestBody(t, access, inner)
+			opens := 0
+			seams := d1InnerReaderSeams{
+				openRecord: func(codec *d1OuterCodec, ctx context.Context, index uint64, final bool, ciphertext, tag, plaintext []byte) error {
+					opens++
+					return codec.openRecord(ctx, index, final, ciphertext, tag, plaintext)
+				},
+			}
+			reader, err := newTestD1InnerReaderWithSeams(t.Context(), bytes.NewReader(body), uint64(len(body)), access, seams)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reader.Close()
+
+			// Both RS blocks fit in one outer record. Each candidate must
+			// reopen it without reusing the previous candidate's plaintext.
+			for pass := range 2 {
+				auth := metadataTestAuthority(t, metadataTestStandardCore, 2, 1248)
+				borrower := metadataTestBorrower(t, auth, metadataTestStandardKey)
+				defer borrower.close()
+				before := opens
+				result, err := authenticateMetadata(t.Context(), reader, auth, codecs)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer result.close()
+				if test.truncated {
+					assertMetadataResultDamaged(t, result)
+				} else if result.state != metadataAuthenticatedPublic || string(result.commentBytes()) != metadataTestUnicodeComment {
+					t.Fatal("expected the authenticated Unicode comment")
+				}
+				if got := opens - before; got != 1 {
+					t.Fatalf("pass %d opened the outer record %d times, want 1", pass+1, got)
+				}
+			}
+		})
+	}
+}
+
 func TestD1ReaderBoundedScratchAndReauthenticates(t *testing.T) {
 	access, owner := newD1TestOuterAccess(t, 0x74)
 	defer owner.Close()

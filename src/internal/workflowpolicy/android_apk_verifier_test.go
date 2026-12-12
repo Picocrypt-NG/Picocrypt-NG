@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -106,6 +107,27 @@ func newAndroidAPKVerifierFixture(t *testing.T, kind string) androidAPKVerifierF
 	}
 	root := t.TempDir()
 	f := androidAPKVerifierFixture{directory: filepath.Join(root, "apks"), kind: kind, tools: filepath.Join(root, "tools"), readelf: readelf, anchor: filepath.Join(repoRoot(t), "android/release-signing-cert-sha256.txt")}
+	// Some Windows runner images ship bsdtar as tar.exe without Info-ZIP.
+	// Keep the real archive checks, including duplicate entries and ELF bytes.
+	if _, err := exec.LookPath("unzip"); err != nil {
+		bsdtar, err := exec.LookPath("bsdtar")
+		if err != nil {
+			if runtime.GOOS != "windows" {
+				t.Fatal("APK verifier fixture requires unzip or bsdtar")
+			}
+			bsdtar = filepath.Join(os.Getenv("SystemRoot"), "System32", "tar.exe")
+		}
+		t.Setenv("APK_TEST_BSDTAR", filepath.ToSlash(bsdtar))
+		t.Setenv("PATH", f.tools+string(os.PathListSeparator)+os.Getenv("PATH"))
+		mustWriteAndroidFixture(t, filepath.Join(f.tools, "unzip"), []byte(`#!/usr/bin/env bash
+set -euo pipefail
+case "$1" in
+    -Z1) "$APK_TEST_BSDTAR" -tf "$2" | tr -d '\r' ;;
+    -p) exec "$APK_TEST_BSDTAR" -xOf "$2" "$3" ;;
+    *) exit 2 ;;
+esac
+`), 0o700)
+	}
 	mustWriteAndroidFixture(t, filepath.Join(f.tools, "aapt"), []byte("#!/usr/bin/env bash\nset -eu\nif [[ $1 == version ]]; then echo fixture-aapt; else cat \"${@: -1}.badging\"; fi\n"), 0o700)
 	mustWriteAndroidFixture(t, filepath.Join(f.tools, "apksigner"), []byte("#!/usr/bin/env bash\nset -eu\nif [[ ${@: -1} == version ]]; then echo fixture-apksigner; exit 0; fi\ncat \"${@: -1}.signature\"\nexit \"$(cat \"${@: -1}.signature-exit\")\"\n"), 0o700)
 	for abi, code := range map[string]int{"armeabi-v7a": 300001, "arm64-v8a": 300002, "x86": 300003, "x86_64": 300004, "universal": 300000} {

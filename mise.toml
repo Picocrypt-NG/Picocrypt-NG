@@ -2,7 +2,7 @@
 min_version = "2026.10.0"
 
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 java = "temurin-21.0.13.1+2.0.LTS"
 golangci-lint = "2.15.0"
 jq = "1.8.2"
@@ -10,8 +10,8 @@ hk = "2.14.0"
 jactionlint = "2.6.0"
 shellcheck = "0.11.0"
 ruff = "0.17.6"
-"go:golang.org/x/mobile/cmd/gobind" = "v0.0.0-20261117202452-47699113848a"
-"go:golang.org/x/mobile/cmd/gomobile" = "v0.0.0-20261117202452-47699113848a"
+"go:golang.org/x/mobile/cmd/gobind" = "v0.0.0-20261210021432-8278c22f72ca"
+"go:golang.org/x/mobile/cmd/gomobile" = "v0.0.0-20261210021432-8278c22f72ca"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 
 [env]
@@ -178,9 +178,9 @@ run = [
 [tasks."android:gomobile"]
 description = "Build the Android gomobile AAR"
 dir = "android"
-tools.go = "1.27.4"
-tools."go:golang.org/x/mobile/cmd/gobind" = "v0.0.0-20261117202452-47699113848a"
-tools."go:golang.org/x/mobile/cmd/gomobile" = "v0.0.0-20261117202452-47699113848a"
+tools.go = "1.27.5"
+tools."go:golang.org/x/mobile/cmd/gobind" = "v0.0.0-20261210021432-8278c22f72ca"
+tools."go:golang.org/x/mobile/cmd/gomobile" = "v0.0.0-20261210021432-8278c22f72ca"
 run = "./build-gomobile.sh"
 
 [tasks."android:test"]

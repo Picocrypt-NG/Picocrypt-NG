@@ -20,9 +20,9 @@ apps:
 parts:
   go-deps:
     plugin: dump
-    source: https://go.dev/dl/go1.27.4.linux-amd64.tar.gz
+    source: https://go.dev/dl/go1.27.5.linux-amd64.tar.gz
     source-type: tar
-    source-checksum: sha256/7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+    source-checksum: sha256/174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
     organize:
       '*': go/
     prime:
@@ -39,7 +39,7 @@ parts:
       - GOENV: "off"
       - GOWORK: "off"
     override-build: |
-      test "$(go env GOVERSION)" = "go1.27.4"
+      test "$(go env GOVERSION)" = "go1.27.5"
       test "$(go env GOROOT)" = "$CRAFT_STAGE/go"
       export GOFLAGS="-mod=readonly -trimpath"
       install -d "$CRAFT_PART_INSTALL/bin"

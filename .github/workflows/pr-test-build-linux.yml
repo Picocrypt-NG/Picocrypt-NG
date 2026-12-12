@@ -41,7 +41,7 @@ jobs:
     - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: "1.27.4"
+        go-version: "1.27.5"
         cache-dependency-path: src/go.sum
 
     - name: Install packages
@@ -147,7 +147,7 @@ jobs:
     - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: "1.27.4"
+        go-version: "1.27.5"
         # WASM and native test jobs populate different Go build caches.
         cache-dependency-path: |
           src/go.sum
@@ -224,7 +224,7 @@ jobs:
     - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: "1.27.4"
+        go-version: "1.27.5"
         cache-dependency-path: src/go.sum
 
     - name: Update repository
@@ -422,11 +422,11 @@ jobs:
     - name: Setup Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: "1.27.4"
+        go-version: "1.27.5"
         cache-dependency-path: src/go.sum
 
     - name: Setup mise
-      uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       env:
         MISE_ENABLE_TOOLS: go
       with:
@@ -490,7 +490,7 @@ jobs:
       if: env.NARROW == 'true'
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: "1.27.4"
+        go-version: "1.27.5"
         cache-dependency-path: src/go.sum
 
     - name: Test repository contracts

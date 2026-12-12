@@ -226,6 +226,15 @@ func (reader *d1InnerReader) Size() int64 {
 	return int64(reader.geometry.innerLength)
 }
 
+func (reader *d1InnerReader) canBatchMetadata() bool {
+	if reader == nil {
+		return false
+	}
+	reader.mu.Lock()
+	defer reader.mu.Unlock()
+	return !reader.closed && reader.force == nil
+}
+
 func (reader *d1InnerReader) ReadAt(destination []byte, offset int64) (int, error) {
 	if reader == nil {
 		pcv3crypto.SecureZero(destination)
