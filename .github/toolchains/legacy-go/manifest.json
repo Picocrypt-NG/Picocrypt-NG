@@ -1,12 +1,12 @@
 {
-  "version": "go1.27.4",
+  "version": "go1.27.5",
   "source": {
-    "url": "https://go.dev/dl/go1.27.4.src.tar.gz",
-    "sha256": "73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099"
+    "url": "https://go.dev/dl/go1.27.5.src.tar.gz",
+    "sha256": "72b8bac669666b1a72706f0703babf8936f316183afd4cdc479adb2a59b34779"
   },
   "bootstrap_windows_amd64": {
-    "url": "https://go.dev/dl/go1.27.4.windows-amd64.zip",
-    "sha256": "178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e"
+    "url": "https://go.dev/dl/go1.27.5.windows-amd64.zip",
+    "sha256": "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"
   },
   "vendor_commit": "2f6cdc24e8e5c029eafebe42fcbe966cc0589f97",
   "patches": [

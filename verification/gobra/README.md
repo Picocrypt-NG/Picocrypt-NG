@@ -8,7 +8,7 @@ implementations, `canonicalPayloadLength`, `encodedRecordBodyLength` and
 Verification uses generated copies and the finite local-name
 adapter described below; production files are read only.
 
-Run from the repository root with Go 1.27.4, Docker, the pinned dependencies
+Run from the repository root with Go 1.27.5, Docker, the pinned dependencies
 already in the Go module cache, and the pinned Gobra image already available:
 
 ```sh
@@ -35,7 +35,7 @@ and compile dependencies; it does not execute application code. The Gobra image
 must also be fetched explicitly using the digest below. The checker never pulls
 an image or downloads a module implicitly.
 
-Official `golang.org/x/tools/go/packages` v0.53.0 loads and typechecks the actual
+Official `golang.org/x/tools/go/packages` v0.54.0 loads and typechecks the actual
 source packages. The loader uses Linux/amd64, CGO disabled, no workspace, no external
 package driver, no Go environment file, empty ambient GOFLAGS and no overlay.
 It compares the bytes parsed by the loader with the disk snapshot. It resolves

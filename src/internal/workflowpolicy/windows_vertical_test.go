@@ -24,8 +24,8 @@ type windowsBuildCase struct {
 
 func windowsBuildCases() []windowsBuildCase {
 	return []windowsBuildCase{
-		{"build-windows", "Setup Go", "ff49a1edd0db6f5aa5c656c3ef7970063b2452d2fbd6e25fe174a65828b4171c", "eab8ad617ed324ddfd0acf30399cf0ea776fe74b0cea0a211349a18bad0130ae", "unsigned-windows", "validation-windows-current", []string{"Picocrypt-NG-portable.exe", "Picocrypt-NG-cli.exe", "Picocrypt-NG-Setup.exe"}},
-		{"build-windows-legacy", "Build patched Go 1.27.4 for Windows 7/8", "dd6ffa33d19d12d90760e6f237f22f93f66aa1c9273338df11e76c52fa5cf000", "ee7207156c7599fe450a6500325af133af5aaa0c1b72fe407246fb6dc9742b09", "unsigned-windows-legacy", "validation-windows-legacy", []string{"Picocrypt-NG-cli-Legacy.exe"}},
+		{"build-windows", "Setup Go", "e9274e7299bd50da3c18a507998f164915a1fec13ecf8c75f34f3fb33d216438", "eab8ad617ed324ddfd0acf30399cf0ea776fe74b0cea0a211349a18bad0130ae", "unsigned-windows", "validation-windows-current", []string{"Picocrypt-NG-portable.exe", "Picocrypt-NG-cli.exe", "Picocrypt-NG-Setup.exe"}},
+		{"build-windows-legacy", "Build patched Go 1.27.5 for Windows 7/8", "e5293943f4d7068e6f6fff59c9afb2c99856fa5c0048866069d85b87d7fe5916", "ee7207156c7599fe450a6500325af133af5aaa0c1b72fe407246fb6dc9742b09", "unsigned-windows-legacy", "validation-windows-legacy", []string{"Picocrypt-NG-cli-Legacy.exe"}},
 	}
 }
 
