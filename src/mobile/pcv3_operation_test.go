@@ -660,12 +660,17 @@ func TestPCV3MobileBoundsAndRedactsStatus(t *testing.T) {
 }
 
 // TestPCV3OperationABI is a policy oracle for the exact gomobile surface. It
-// does not count as product behavior or descriptor/session evidence. Creation
-// support deliberately adds no new gomobile methods: write operations enter
-// through the existing StartPCV3 envelope and report through the existing
-// PCV3Operation/PCV3Snapshot/PCV3Output surface.
+// does not count as product behavior or descriptor/session evidence. Both
+// creation entry points report through the same operation surface. The staged
+// variant can signal readiness but must never choose which paths to remove.
 func TestPCV3OperationABI(t *testing.T) {
+	staging := reflect.TypeOf((*PCV3StagedCopies)(nil)).Elem()
+	release, ok := staging.MethodByName("ReleaseCopies")
+	if !ok || release.Type != reflect.TypeOf((func() bool)(nil)) {
+		t.Fatal("staging handoff must be a path-free acknowledgement")
+	}
 	wantMethods := map[reflect.Type][]string{
+		staging:                                 {"ReleaseCopies"},
 		reflect.TypeOf((*PCV3StartResult)(nil)): {"Code", "Operation"},
 		reflect.TypeOf((*PCV3Operation)(nil)): {
 			"Archive", "ArtifactInspection", "Cancel", "Consent", "ID", "Output", "Release", "ResourceChallenge", "Snapshot",

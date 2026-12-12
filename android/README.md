@@ -80,6 +80,8 @@ The Go mobile package exports (see `src/mobile/android.go`):
 - `DetectOperation(filePath)` - Determines whether a file should be encrypted or decrypted
 - `StartPCV3(requestJSON, password)` - Starts PCV3 creation or reading in the background;
   creation accepts a single file, multiple files, or a folder, with optional compression
+- `StartPCV3Staged(requestJSON, password, copies)` - Allows the Android owner to
+  release its private input copies once Go has sealed the encrypted temporary ZIP
 - `StartEncrypt(requestJSON, password)` - Retired compatibility entry point; clears the
   supplied password and returns `PCV3_UNSUPPORTED` without starting encryption
 - `StartDecrypt(requestJSON, password)` - Starts decryption in the background
@@ -134,8 +136,9 @@ UI (`ui/components/`):
 
 ## Integration Flow
 
-1. User picks a single file, multiple files, or a folder (SAF) → `StagingService` copies the
-   selection into internal staging and builds a `StagedSelection`
+1. The user picks a single file, multiple files or a folder. For folders and
+   multiple files, `StagingService` plans the selection and requests confirmation
+   of any omissions or renaming before copying it into internal staging.
 2. `DetectOperation()` / `GetDecryptionInfo()` run → Determine encrypt/decrypt mode and whether
    a password/keyfiles are required
 3. UI updates → Shows the appropriate fields (encrypt vs. decrypt) for the detected operation
@@ -147,6 +150,27 @@ UI (`ui/components/`):
 6. Operation completes → The app shows the result and stops the service. Retained PCV3 output
    remains available for Save or confirmed Discard. Clearing the operation deletes owned staging;
    failed cleanup remains an error with retained cleanup custody.
+
+### Folder contents and free space
+
+The app counts virtual documents, missing names and missing MIME types during
+the folder walk. The review shows affected names or the parent of an unnamed
+item. Confirming applies only to the current plan. Cancelling leaves the form
+without a runnable selection. An unfinished provider listing, an ambiguous
+folder destination or a root containing only unsupported items stops the operation.
+
+Empty directories are represented by their leaves and count toward the
+4,096-path input list. An embedded `..` stays intact. The app preserves
+representable file modification times supplied by the provider in the staged
+ZIP. On export, pipes and sockets have no file timestamp, and the receiving
+provider may set its own date even for regular files.
+
+The initial internal-storage estimate for folders and multiple files is twice
+the input size plus 16 MiB. The copy loop enforces the limit for unknown sizes.
+The encrypted temporary ZIP first coexists with the private input copies, then
+with the final volume. The native worker rechecks output space after releasing
+the copies. Archive metadata, compression, error correction, quotas and changes
+in available space can still affect the result. Provider originals stay in place.
 
 ## Localization
 

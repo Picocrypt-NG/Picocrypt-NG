@@ -121,6 +121,26 @@ type stagedUnpackEntry struct {
 	outPath       string
 	info          os.FileInfo
 	publishedInfo os.FileInfo
+	modified      *time.Time // Borrowed from the admitted ZIP reader through publication.
+}
+
+// ZIPModTime borrows a usable modification time from an admitted ZIP entry.
+// The returned pointer is read-only and expires with the ZIP reader.
+func ZIPModTime(header *zip.FileHeader) *time.Time {
+	// Bound conversions to the years supported by Unix ZIP seconds and DOS dates.
+	if year := header.Modified.UTC().Year(); year < 1970 || year > 2107 {
+		return nil
+	}
+	// Round-trip only the DOS fallback, preserving extended timestamps.
+	//nolint:staticcheck // SA1019: Modified alone hides missing or invalid DOS fields after archive/zip normalizes them.
+	if header.Modified.Equal(header.ModTime()) {
+		var normalized zip.FileHeader
+		normalized.SetModTime(header.Modified)
+		if normalized.ModifiedDate != header.ModifiedDate || normalized.ModifiedTime != header.ModifiedTime {
+			return nil
+		}
+	}
+	return &header.Modified
 }
 
 func (entry *stagedUnpackEntry) cleanup(root *os.Root) (bool, error) {
@@ -334,8 +354,8 @@ func UnpackWithWorkspaceWarning(opts UnpackOptions) (err, warning error) {
 	return err, warning
 }
 
-// UnpackWithResult extracts through the same engine as Unpack and additionally
-// classifies publication and directory durability for the PCV3 operation path.
+// UnpackWithResult restores archived file modification times where supported
+// and classifies publication and directory durability for the PCV3 operation path.
 // Its extraction root must already exist: creating the root here would also
 // require proving durability of the root's entry in its parent directory.
 func UnpackWithResult(opts UnpackOptions) UnpackResult {
@@ -348,7 +368,7 @@ func UnpackWithResult(opts UnpackOptions) UnpackResult {
 	return &unpackResult{state: state, err: err}
 }
 
-func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, workspaceWarning *error) (retErr error) {
+func unpack(opts UnpackOptions, pcv3 bool, state *UnpackState, workspaceWarning *error) (retErr error) {
 	*state = UnpackStateNotPublished
 	var closeReader func() error
 	file := opts.ZipFile
@@ -451,7 +471,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 		}
 		extractRoot = opts.ExtractRoot
 	} else {
-		createExtractRoot := !classifyPublication && !opts.SameLevel && opts.ExpectedExtractRoot == nil
+		createExtractRoot := !pcv3 && !opts.SameLevel && opts.ExpectedExtractRoot == nil
 		extractDir, err = prepareExtractionRoot(extractDir, createExtractRoot)
 		if err != nil {
 			return err
@@ -699,6 +719,12 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 		if checkCRC && checksum != f.CRC32 {
 			return fmt.Errorf("read %s: %w", f.Name, zip.ErrChecksum)
 		}
+		if pcv3 {
+			stagedEntry.modified = ZIPModTime(&f.FileHeader)
+			if err := stagedEntry.restoreModTime(stageFile); err != nil {
+				return err
+			}
+		}
 		if err := unpackStageSyncFn(stageFile); err != nil {
 			return fmt.Errorf("sync %s: %w", outPath, err)
 		}
@@ -770,7 +796,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 	if opts.Cancel != nil && opts.Cancel() {
 		return errors.Join(errZIPCancelled, durabilityErrors.err())
 	}
-	if classifyPublication {
+	if pcv3 {
 		bindingErr, durabilityErr, cleanupErr := dirs.sync(stagedEntries)
 		durabilityErrors.add(durabilityErr)
 		if cleanupErr != nil {

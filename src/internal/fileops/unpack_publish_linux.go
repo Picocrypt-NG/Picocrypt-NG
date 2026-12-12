@@ -1,6 +1,25 @@
 package fileops
 
-import "golang.org/x/sys/unix"
+import (
+	"errors"
+	"os"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+func setUnpackModTime(file *os.File, modified time.Time) error {
+	stamp, err := unix.TimeToTimespec(modified)
+	if err != nil {
+		return errors.ErrUnsupported // Outside this platform's time range.
+	}
+	times := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, stamp}
+	err = unix.UtimesNanoAt(int(file.Fd()), "", times, unix.AT_EMPTY_PATH)
+	if errors.Is(err, unix.EINVAL) {
+		return errors.ErrUnsupported // Older kernels lack AT_EMPTY_PATH for utimensat.
+	}
+	return err
+}
 
 var unpackLinkStatfs = unix.Fstatfs
 

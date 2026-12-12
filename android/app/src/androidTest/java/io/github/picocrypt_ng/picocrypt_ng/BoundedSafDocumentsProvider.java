@@ -35,10 +35,11 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
     private static final String[] COLUMNS = {
         DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
         DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE,
-        DocumentsContract.Document.COLUMN_FLAGS
+        DocumentsContract.Document.COLUMN_FLAGS, DocumentsContract.Document.COLUMN_LAST_MODIFIED
     };
 
     private File root;
+    private boolean loading;
     private int creations;
     private int failAfter = Integer.MAX_VALUE;
     private long foreignDevice;
@@ -78,6 +79,7 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
                     blockedMetadata = null;
                     metadataBlocked = false;
                     sourceOpens.set(0);
+                    loading = false;
                     failAfter = extras == null ? Integer.MAX_VALUE : extras.getInt("failAfter", Integer.MAX_VALUE);
                     int padding = extras == null ? 0 : extras.getInt("idPaddingBytes");
                     require(padding >= 0 && padding <= 40_000, "Invalid padding");
@@ -133,6 +135,18 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
                     for (String name : roots) expectedRoots &= name.equals("untouched") || name.equals("payload");
                     result.putBoolean("onlyExpectedRoots", expectedRoots);
                     return result;
+                }
+                case "bounded-test-seed-partial": {
+                    require(new File(root, "untouched").delete(), "Source sentinel cleanup failed");
+                    require(new File(root, "empty").mkdir(), "Empty child creation failed");
+                    File file = new File(root, "contract..2026.txt");
+                    write(file, "contract");
+                    require(file.setLastModified(946684800000L), "Source timestamp unavailable");
+                    write(new File(root, "virtual-document"), "not a regular document");
+                    write(new File(root, "no-name"), "name unavailable");
+                    write(new File(root, "no-type"), "type unavailable");
+                    loading = "loading".equals(arg);
+                    return new Bundle();
                 }
                 case "bounded-test-seed-source": {
                     require(new File(root, "untouched").delete(), "Source sentinel cleanup failed");
@@ -214,6 +228,11 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
         MatrixCursor cursor = new MatrixCursor(projection == null ? COLUMNS : projection);
         File[] children = file(parentId).listFiles();
         if (children != null) for (File child : children) row(cursor, id(child));
+        if (loading) {
+            Bundle extras = new Bundle();
+            extras.putBoolean(DocumentsContract.EXTRA_LOADING, true);
+            cursor.setExtras(extras);
+        }
         return cursor;
     }
 
@@ -280,9 +299,15 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
                 case DocumentsContract.Document.COLUMN_DISPLAY_NAME: value = file.getName(); break;
                 case DocumentsContract.Document.COLUMN_MIME_TYPE: value = file.isDirectory() ? DocumentsContract.Document.MIME_TYPE_DIR : "application/octet-stream"; break;
                 case DocumentsContract.Document.COLUMN_SIZE: value = file.length(); break;
+                case DocumentsContract.Document.COLUMN_LAST_MODIFIED: value = file.lastModified(); break;
                 case DocumentsContract.Document.COLUMN_FLAGS: value = file.isDirectory() ? DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE : DocumentsContract.Document.FLAG_SUPPORTS_WRITE; break;
                 default: value = null;
             }
+            if (column.equals(DocumentsContract.Document.COLUMN_FLAGS) && file.getName().equals("virtual-document")) {
+                value = DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT;
+            }
+            if (column.equals(DocumentsContract.Document.COLUMN_DISPLAY_NAME) && file.getName().equals("no-name")) value = null;
+            if (column.equals(DocumentsContract.Document.COLUMN_MIME_TYPE) && file.getName().equals("no-type")) value = null;
             row.add(column, value);
         }
     }

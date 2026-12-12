@@ -350,7 +350,7 @@ internal class Pcv3Lifecycle(
         val callerContext = currentCoroutineContext()
         val started = try {
             callerContext.ensureActive()
-            bridge.start(request, password)
+            bridge.start(request, password, inputCustody?.archiveRelease())
         } catch (error: CancellationException) {
             finishStarting(generation)
             throw error

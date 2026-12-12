@@ -3,6 +3,7 @@ package io.github.picocrypt_ng.picocrypt_ng
 import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
 import java.nio.file.Files
 import java.util.Locale
 import org.junit.Assert.assertArrayEquals
@@ -157,6 +158,39 @@ class StagingServiceTest {
     @Test fun resolveCollision_uniqueWhenFree() {
         assertEquals("a.txt", StagingService.resolveCollision(emptySet(), "a.txt"))
     }
+
+    @Test
+    fun `early release only consumes exact archive copies and never a neighboring file or keyfile`() {
+        val root = createTempDirectory(prefix = "staging_release").toFile()
+        val context = mockk<Context>()
+        every { context.filesDir } returns root
+        val staging = File(root, "picocrypt_files/staging").apply { check(mkdirs()) }
+        val first = File(staging, "a").apply { writeText("a") }
+        val second = File(staging, "b").apply { writeText("b") }
+        val other = File(staging, "unrelated").apply { writeText("untouched") }
+        val original = File(root, "original").apply { writeText("outside") }
+        val inputs = listOf(first.path, second.path)
+        val request = Pcv3WriteRequest(
+            "write-normal", "password", "none", first.path, FileCopyService.getPcv3RetainedOutputPath(context),
+            emptyList(), "", "standard", false, inputFiles = inputs, onlyFiles = inputs,
+        )
+        try {
+            for (foreign in listOf(original.path, File(staging, "..").path)) {
+                val mixed = listOf(first.path, foreign)
+                assertEquals(null, StagingService.archiveRelease(context, request.copy(inputFiles = mixed, onlyFiles = mixed)))
+            }
+            assertEquals(null, StagingService.archiveRelease(context, request.copy(keyfiles = listOf(first.path))))
+            assertEquals(null, StagingService.archiveRelease(context, request.copy(target = other.path)))
+            val release = requireNotNull(StagingService.archiveRelease(context, request))
+            assertTrue(release())
+            assertFalse(first.exists())
+            assertFalse(second.exists())
+            assertEquals("untouched", other.readText())
+            assertEquals("outside", original.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
     @Test fun resolveCollision_appendsCounter() {
         assertEquals("a (1).txt", StagingService.resolveCollision(setOf("a.txt"), "a.txt"))
         assertEquals("a (2).txt", StagingService.resolveCollision(setOf("a.txt", "a (1).txt"), "a.txt"))
@@ -170,33 +204,37 @@ class StagingServiceTest {
     @Test fun folderOutputName_keepsRootName() {
         assertEquals("MyDocs.zip.pcv", StagingService.folderOutputName("MyDocs"))
     }
-    @Test fun requiredBytes_isThreeXPlusMargin() {
-        assertEquals(3L * 1000 + StagingService.SPACE_MARGIN_BYTES, StagingService.requiredBytes(1000))
+    @Test fun stagingReservesTwoOverlappingCopiesAndRefusesOneByteLess() {
+        val total = 10L shl 30
+        val peak = (20L shl 30) + (16L shl 20)
+        assertEquals(peak, StagingService.requiredBytes(total))
+        assertTrue(StagingService.hasSpaceFor(total, peak))
+        assertFalse(StagingService.hasSpaceFor(total, peak - 1))
     }
     @Test fun hasSpaceFor_refusesWhenTight() {
         assertEquals(false, StagingService.hasSpaceFor(total = 1000, usable = 3000))
-        assertEquals(true, StagingService.hasSpaceFor(total = 1000, usable = 3L * 1000 + StagingService.SPACE_MARGIN_BYTES))
+        assertEquals(true, StagingService.hasSpaceFor(total = 1000, usable = 2L * 1000 + StagingService.SPACE_MARGIN_BYTES))
     }
     @Test fun insufficientStorageError_includesRequiredAndAvailableGiB() {
         val gib = 1L shl 30
         val context = mockk<Context>()
         every {
-            context.getString(R.string.error_insufficient_storage, 30.02, 20.25)
-        } returns "Not enough space in internal storage. Need 30.02 GiB, available 20.25 GiB."
+            context.getString(R.string.error_insufficient_storage, 20.02, 16.25)
+        } returns "Not enough space in internal storage. Need 20.02 GiB, available 16.25 GiB."
 
-        val error = StagingService.insufficientStorageError(context, total = 10 * gib, usable = 20 * gib + gib / 4)
+        val error = StagingService.insufficientStorageError(context, total = 10 * gib, usable = 16 * gib + gib / 4)
 
         assertEquals(R.string.error_insufficient_storage, error.messageResId)
-        assertEquals(listOf(30.02, 20.25), error.messageArgs)
-        assertEquals("Not enough space in internal storage. Need 30.02 GiB, available 20.25 GiB.", error.localizedMessage(context))
+        assertEquals(listOf(20.02, 16.25), error.messageArgs)
+        assertEquals("Not enough space in internal storage. Need 20.02 GiB, available 16.25 GiB.", error.localizedMessage(context))
     }
 
     @Test fun insufficientStorageError_keepsRequiredAndAvailableDistinctNearTheLimit() {
         val gib = 1L shl 30
         val context = mockk<Context>(relaxed = true)
         val cases = listOf(
-            Triple(10 * gib, 30 * gib + StagingService.SPACE_MARGIN_BYTES - 1, "30.02 / 30.01"),
-            Triple((12_000_001 * gib - StagingService.SPACE_MARGIN_BYTES) / 3, 12_000_001 * gib - 1, "12000001.00 / 12000000.99"),
+            Triple(10 * gib, 20 * gib + StagingService.SPACE_MARGIN_BYTES - 1, "20.02 / 20.01"),
+            Triple((12_000_001 * gib - StagingService.SPACE_MARGIN_BYTES) / 2, 12_000_001 * gib - 1, "12000001.00 / 12000000.99"),
         )
         for ((total, usable, expected) in cases) {
             assertFalse(StagingService.hasSpaceFor(total, usable))
@@ -273,15 +311,11 @@ class StagingServiceTest {
         assertEquals("passwd", StagingService.sanitizeName("../../etc/passwd"))
     }
     @Test fun sanitizeName_dotDotAloneBecomesUnderscore() {
-        // ".." → File("..", "").name == "" on some JVMs → ".." stripped → "" → "_"
-        // Either way must not produce a name that allows traversal
-        val result = StagingService.sanitizeName("..")
-        assert(result != "..") { "sanitizeName(\"..\") must not return \"..\" unchanged; got \"$result\"" }
-        assert(result.isNotEmpty()) { "sanitizeName(\"..\") must not return empty string" }
+        assertEquals("_", StagingService.sanitizeName(".."))
     }
-    @Test fun sanitizeName_embeddedDotDotRemoved() {
-        // "a..b" contains ".." which should be stripped → "ab"
-        assertEquals("ab", StagingService.sanitizeName("a..b"))
+    @Test fun sanitizeName_preservesDotsInsideAComponent() {
+        assertEquals("a..b", StagingService.sanitizeName("a..b"))
+        assertEquals("report..2026.pdf", StagingService.sanitizeName("report..2026.pdf"))
     }
     @Test fun sanitizeName_forwardSlashStrippedByFile() {
         // File("a/b").name == "b" on JVM: the leading path segment is stripped entirely.

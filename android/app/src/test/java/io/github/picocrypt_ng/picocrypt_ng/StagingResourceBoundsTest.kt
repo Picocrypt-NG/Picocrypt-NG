@@ -197,14 +197,30 @@ class StagingResourceBoundsTest {
         val original = File(root, "original").apply { writeText("exact source body") }
         val fixture = treeFixture(root, original, mapOf(
             "root" to listOf(
-                StagingSourceEntry("one", "one.txt", false, false, original.length()),
+                StagingSourceEntry("one", "one.txt", false, false, original.length(), modifiedMillis = 946684800000L),
                 StagingSourceEntry("sub", "nested", true, false, null),
                 StagingSourceEntry("virtual", "virtual", false, true, Long.MAX_VALUE),
+                StagingSourceEntry("unnamed", null, false, false, null),
+                StagingSourceEntry("untyped", "missing type", false, false, null, false),
             ),
             "sub" to listOf(StagingSourceEntry("two", "two.txt", false, false, original.length())),
         ))
         try {
-            val selection = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree).getOrThrow()
+            var reviews = 0
+            val selection = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) { summary ->
+                assertEquals(0, fixture.opens.get())
+                assertEquals(2, summary.files)
+                assertEquals(1, summary.virtual)
+                assertEquals(1, summary.missingName)
+                assertEquals(1, summary.missingType)
+                assertEquals(listOf("folder/virtual", "folder", "folder/missing type"), summary.changes.map { it.path })
+                reviews++
+                true
+            }.getOrThrow()
+            assertEquals(1, reviews)
+            assertEquals(3, selection.summary.skipped)
+            assertTrue("only the confirmation may retain skipped names", selection.summary.changes.isEmpty())
+            assertEquals(946684800000L, File(selection.stagingRoot, "folder/one.txt").lastModified())
             assertEquals(listOf("root", "sub"), fixture.queries)
             assertEquals(listOf("folder/nested/two.txt", "folder/one.txt"),
                 selection.inputFiles.map { File(it).relativeTo(File(selection.stagingRoot)).invariantSeparatorsPath }.sorted())
@@ -219,12 +235,144 @@ class StagingResourceBoundsTest {
     }
 
     @Test
+    fun `multi-file rename review precedes writes and keeps both copies`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_rename").toFile()
+        val original = File(root, "original").apply { writeText("one") }
+        val opens = AtomicInteger()
+        val fixture = fixture(root, original) { opens.incrementAndGet() }
+        every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } returns
+            StagingSourceEntry(null, "a..b.txt", false, false, original.length())
+        try {
+            val selection = StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri, fixture.uri), 1) { summary ->
+                assertEquals(0, opens.get())
+                assertEquals(1, summary.renamed)
+                assertEquals("a..b.txt", summary.changes.single().path)
+                assertEquals("a..b (1).txt", summary.changes.single().newName)
+                true
+            }.getOrThrow()
+            assertEquals(2, opens.get())
+            assertEquals(listOf("a..b.txt", "a..b (1).txt"), selection.inputFiles.map { File(it).name })
+            assertEquals(selection.inputFiles, selection.onlyFiles)
+            selection.inputFiles.forEach { assertEquals("one", File(it).readText()) }
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a tree of only unsupported items cannot masquerade as an empty archive`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_unsupported").toFile()
+        val fixture = treeFixture(root, File(root, "unused"), mapOf("root" to listOf(
+            StagingSourceEntry("a", "cloud", false, true, null),
+        )))
+        try {
+            val result = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) {
+                throw AssertionError("there is no selection to approve")
+            }
+            assertTrue(result.isFailure)
+            assertEquals(0, fixture.opens.get())
+            assertFalse(File(root, "picocrypt_files/staging").exists())
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `declining omissions preserves the previous owner and never opens a source`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_declined").toFile()
+        val previous = File(root, "picocrypt_files/staging/previous").apply {
+            parentFile!!.mkdirs()
+            writeText("still owned")
+        }
+        val fixture = treeFixture(root, previous, mapOf("root" to listOf(
+            StagingSourceEntry("one", "one.txt", false, false, null),
+            StagingSourceEntry("two", "folder without type", false, false, null, false),
+        )))
+        try {
+            try {
+                StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) { false }
+                throw AssertionError("an explicit decline must cancel the selection")
+            } catch (_: CancellationException) {
+                assertEquals(0, fixture.opens.get())
+                assertEquals("still owned", previous.readText())
+            }
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a partial tree cannot be staged without explicit consent`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_incomplete").toFile()
+        val original = File(root, "original").apply { writeText("keep") }
+        val fixture = treeFixture(root, original, mapOf("root" to listOf(
+            StagingSourceEntry("a", "ordinary", false, false, 4),
+            StagingSourceEntry("b", "cloud", false, true, null),
+        )))
+        try {
+            val result = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree)
+            assertTrue(result.isFailure)
+            assertEquals(0, fixture.opens.get())
+            assertFalse(File(root, "picocrypt_files/staging").exists())
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `folder selection keeps distinct names and empty leaf directories in the archive request`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_leaf").toFile()
+        val original = File(root, "original").apply { writeText("test") }
+        val fixture = treeFixture(root, original, mapOf(
+            "root" to listOf(
+                StagingSourceEntry("one", "a..b", false, false, 4),
+                StagingSourceEntry("two", "ab", false, false, 4),
+                StagingSourceEntry("sub", "nested", true, false, null),
+            ),
+            "sub" to listOf(StagingSourceEntry("leaf", "empty", true, false, null)),
+        ))
+        try {
+            val selection = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree).getOrThrow()
+            val folder = File(selection.onlyFolders.single())
+            val files = selection.inputFiles.map(::File)
+            assertEquals(listOf("a..b", "ab", "nested/empty"),
+                files.map { it.relativeTo(folder).invariantSeparatorsPath }.sorted())
+            assertTrue(files.single { it.isDirectory }.listFiles()!!.isEmpty())
+            assertEquals(2, fixture.opens.get())
+            assertTrue(StagingService.wipeStaging(fixture.base.context))
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an empty root still produces a named folder archive without opening a stream`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_empty").toFile()
+        val fixture = treeFixture(root, File(root, "unused"), emptyMap())
+        try {
+            val selection = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree).getOrThrow()
+            assertEquals(selection.onlyFolders.single(), selection.inputFiles.single())
+            assertTrue(File(selection.inputFiles.single()).isDirectory)
+            assertEquals(0, fixture.opens.get())
+            assertTrue(StagingService.wipeStaging(fixture.base.context))
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `sanitized folder aliases are refused before either source is copied`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_collision").toFile()
         val original = File(root, "original").apply { writeText("untouched") }
         val fixture = treeFixture(root, original, mapOf("root" to listOf(
-            StagingSourceEntry("first", "a..b", false, false, 9),
-            StagingSourceEntry("second", "ab", false, false, 9),
+            StagingSourceEntry("first", "a\\b", false, false, 9),
+            StagingSourceEntry("second", "a_b", false, false, 9),
         )))
         try {
             assertTrue(StagingService.copyTreeToStaging(fixture.base.context, fixture.tree).isFailure)

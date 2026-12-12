@@ -54,6 +54,8 @@ type ProgressReporter interface {
 type EncryptRequest struct {
 	// ZIPBudget shares trusted archive admission with frontend custody.
 	ZIPBudget *fileops.ZIPResourceBudget
+	// Only the app-private input preparation path can supply this handoff.
+	releaseStagedCopies func() bool
 	// BorrowedSpool supplies PCV3 logical plaintext while its file pins ciphertext identity.
 	// The caller retains ownership and must close it after the operation.
 	BorrowedSpool *fileops.EncryptedSpool

@@ -28,6 +28,14 @@ func admittedTemporaryZIPExtent(req *EncryptRequest, available uint64) (uint64, 
 	if len(req.Comments) > 99999 {
 		return 0, errTemporaryZIPDiskAdmission
 	}
+	if req.releaseStagedCopies != nil {
+		if !req.PCV3 || req.Split || req.BorrowedSpool != nil {
+			return 0, errTemporaryZIPDiskAdmission
+		}
+		// During preparation only the input copies and encrypted ZIP coexist.
+		// Do not count any space as reclaimed until the host has released them.
+		return available, nil
+	}
 	cost := func(plain uint64) (uint64, uint64, error) {
 		records := plain / 65536
 		if plain%65536 != 0 || records == 0 {
@@ -40,11 +48,7 @@ func admittedTemporaryZIPExtent(req *EncryptRequest, available uint64) (uint64, 
 		var final uint64
 		var e error
 		if req.PCV3 {
-			mode := pcv3operation.WriteModeNormal
-			if req.Deniability {
-				mode = pcv3operation.WriteModeD1
-			}
-			final, e = pcv3operation.WriteCiphertextLength(mode, plain, uint32(len(req.Comments)), req.ReedSolomon) //nolint:gosec // Comment bytes are bounded to 99999 above.
+			final, e = pcv3ZIPOutputSize(req, plain)
 		} else {
 			final, e = legacyPreparedCiphertextLength(req, plain)
 		}
@@ -81,4 +85,29 @@ func admittedTemporaryZIPExtent(req *EncryptRequest, available uint64) (uint64, 
 	}
 	_, physical, e := cost(low)
 	return physical, e
+}
+
+func pcv3ZIPOutputSize(req *EncryptRequest, plain uint64) (uint64, error) {
+	mode := pcv3operation.WriteModeNormal
+	if req.Deniability {
+		mode = pcv3operation.WriteModeD1
+	}
+	return pcv3operation.WriteCiphertextLength(mode, plain, uint32(len(req.Comments)), req.ReedSolomon) //nolint:gosec // Both callers require ZIP admission with a 99999-byte comment bound.
+}
+
+func admitStagedArchiveOutput(req *EncryptRequest, prepared *PreparedEncryptInput) error {
+	// The sealed spool is on the output filesystem. Its actual compressed
+	// length determines the final space requirement, including D1 and RS.
+	required, err := pcv3ZIPOutputSize(req, prepared.Length())
+	if err != nil {
+		return err
+	}
+	available, err := diskspace.AvailableFile(prepared.File())
+	if err != nil {
+		return err
+	}
+	if available <= 0 || uint64(available) < required {
+		return errTemporaryZIPDiskAdmission
+	}
+	return nil
 }

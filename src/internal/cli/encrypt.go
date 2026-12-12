@@ -202,6 +202,14 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 	}
 	useStdin := len(args) == 1 && hasStdinInput && len(encGlob) == 0
 	passwordFDSet := cmd.Flags().Changed("password-fd")
+	if jsonMode {
+		if useStdout {
+			return jsonResult.refuse("stdout-conflict")
+		}
+		if !encPasswordStdin && !passwordFDSet && encPassword == "" && (len(encKeyfiles) == 0 || !cmd.Flags().Changed("password")) {
+			return jsonResult.refuse("non-interactive")
+		}
+	}
 
 	if err := validatePasswordStdin(encPasswordStdin); err != nil {
 		return err
@@ -271,12 +279,12 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 	// Keyfiles must exist before stdin buffering or stdout temp creation.
 	for _, kf := range encKeyfiles {
 		if _, err := os.Stat(kf); err != nil {
-			return fmt.Errorf("keyfile not found: %s", kf)
+			return cliFileError("keyfile not found: %s", kf)
 		}
 	}
 
 	// Auto-quiet when outputting to stdout (avoid mixing progress with data)
-	if useStdout {
+	if useStdout || jsonMode {
 		encQuiet = true
 	}
 
@@ -536,14 +544,14 @@ func finishPCV3Encryption(operationCtx context.Context, result *pcv3operation.Re
 func readCommentFile(path string) (comment string, retErr error) {
 	file, err := fileops.OpenRegularReadNoSymlink(path)
 	if err != nil {
-		return "", errors.New("comment file could not be opened safely")
+		return "", cliFileError("comment file could not be opened safely")
 	}
 	defer func() { retErr = errors.Join(retErr, file.Close()) }()
 	buf := make([]byte, header.MaxCommentLen+1)
 	defer secret.SecureZero(buf)
 	n, err := io.ReadFull(file, buf)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return "", errors.New("comment file could not be read")
+		return "", cliFileError("comment file could not be read")
 	}
 	if n > header.MaxCommentLen || !utf8.Valid(buf[:n]) {
 		return "", errors.New("comment file must contain at most 99999 bytes of valid UTF-8")

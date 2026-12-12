@@ -12,9 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -50,6 +54,8 @@ import io.github.picocrypt_ng.picocrypt_ng.SelectionKind
 import androidx.compose.runtime.collectAsState
 import io.github.picocrypt_ng.picocrypt_ng.StagedSelection
 import io.github.picocrypt_ng.picocrypt_ng.StagingService
+import io.github.picocrypt_ng.picocrypt_ng.StagingSummary
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +64,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 
 private const val MAX_SELECTED_FILE_DISPLAY_CHARS = 256
@@ -66,6 +73,18 @@ private data class PendingSingleFileSelection(
     val uri: Uri,
     val releasedSources: List<String>,
 )
+
+private class SelectionReview(val summary: StagingSummary) {
+    val decision = CompletableDeferred<Boolean>()
+}
+
+// Quote control characters without showing JSON escapes for path separators.
+private fun quotedSelectionName(name: String): String = JSONObject.quote(name).replace("\\/", "/")
+
+@Composable
+private fun SelectionCounts(summary: StagingSummary) {
+    Text(stringResource(R.string.selection_counts, summary.files, summary.emptyFolders, summary.renamed, summary.skipped))
+}
 
 @Composable
 fun ChooseFile(
@@ -79,6 +98,7 @@ fun ChooseFile(
     var isCopying by remember { mutableStateOf(false) }
     var isCheckingRoute by remember { mutableStateOf(false) }
     var pendingSingleFile by remember { mutableStateOf<PendingSingleFileSelection?>(null) }
+    var review by remember { mutableStateOf<SelectionReview?>(null) }
     var allowPcv3D1 by remember(pcv3AndroidPolicyState) { mutableStateOf(false) }
     val selectionEnabled by rememberUpdatedState(enabled)
 
@@ -258,6 +278,48 @@ fun ChooseFile(
 
     val scope = rememberCoroutineScope()
 
+    suspend fun confirmChanges(summary: StagingSummary): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (!selectionEnabled) return@withContext false
+        val pending = SelectionReview(summary)
+        review = pending
+        try {
+            pending.decision.await() && selectionEnabled
+        } finally {
+            review = null
+        }
+    }
+
+    review?.let { pending ->
+        val summary = pending.summary
+        AlertDialog(
+            onDismissRequest = { pending.decision.complete(false) },
+            title = { Text(stringResource(R.string.selection_review_title)) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { SelectionCounts(summary) }
+                    if (summary.skipped > 0) {
+                        item { Text(stringResource(R.string.selection_omissions, summary.virtual, summary.missingName, summary.missingType)) }
+                    }
+                    items(summary.changes) { change ->
+                        val path = quotedSelectionName(change.path)
+                        Text(
+                            if (change.newName == null) stringResource(change.reason, path)
+                            else stringResource(change.reason, path, quotedSelectionName(change.newName)),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pending.decision.complete(true) }, enabled = enabled) {
+                    Text(stringResource(if (summary.skipped > 0) R.string.selection_accept_partial else R.string.selection_accept_renamed))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending.decision.complete(false) }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
@@ -277,7 +339,7 @@ fun ChooseFile(
                 if (!selectionEnabled) return@launch
 
                 applyStagedSelection(viewModel, unknownErrorMsg) {
-                    StagingService.copyTreeToStaging(context, uri)
+                    StagingService.copyTreeToStaging(context, uri, ::confirmChanges)
                 }
             } finally {
                 isCopying = false
@@ -308,6 +370,7 @@ fun ChooseFile(
                         context,
                         uris,
                         System.currentTimeMillis() / 1000,
+                        ::confirmChanges,
                     )
                 }
             } finally {
@@ -318,7 +381,10 @@ fun ChooseFile(
 
     var menuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) {
-        if (!enabled) menuOpen = false
+        if (!enabled) {
+            menuOpen = false
+            review?.decision?.complete(false)
+        }
     }
     val isBusy = isCopying || isCheckingRoute
     Row(
@@ -328,7 +394,7 @@ fun ChooseFile(
             .clickable(enabled = enabled && !isBusy) { menuOpen = true },
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        if (isBusy) {
+        if (isBusy && review == null) {
             CircularProgressIndicator(modifier = Modifier.padding(8.dp))
             Text(
                 stringResource(
@@ -377,6 +443,7 @@ fun ChooseFile(
         }
     }
 
+    formData.stagingSummary?.let { summary -> SelectionCounts(summary) }
     formData.pcv3Intent?.let { intent ->
         Text(
             text = stringResource(
@@ -549,6 +616,7 @@ internal suspend fun applyStagedSelection(
                 onlyFolders = sel.onlyFolders,
                 onlyFiles = sel.onlyFiles,
                 selectionKind = sel.kind,
+                stagingSummary = sel.summary,
                 suggestedOutputName = sel.suggestedOutputName,
                 comments = "",
                 decryptionInfo = null,

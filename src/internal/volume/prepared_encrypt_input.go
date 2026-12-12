@@ -16,6 +16,10 @@ var ErrEncryptInputCleanupIncomplete = errors.New("encryption input cleanup inco
 // output publication authority. BorrowedSource, when supplied for a bare file,
 // remains owned by the caller.
 type EncryptInputRequest struct {
+	// ReleaseStagedCopies is an optional one-shot handoff for a PCV3 archive.
+	// The host owns the disposable copies, never the originals. The handoff
+	// runs only after the encrypted ZIP is sealed and its reader is ready.
+	ReleaseStagedCopies                func() bool
 	ZIPBudget                          *fileops.ZIPResourceBudget
 	InputFile                          string
 	InputFiles, OnlyFiles, OnlyFolders []string
@@ -44,7 +48,8 @@ type PreparedEncryptInput struct {
 
 func PrepareEncryptInput(ctx context.Context, input EncryptInputRequest) (*PreparedEncryptInput, error) {
 	req := &EncryptRequest{
-		ZIPBudget: input.ZIPBudget, BorrowedSpool: input.BorrowedSpool,
+		releaseStagedCopies: input.ReleaseStagedCopies,
+		ZIPBudget:           input.ZIPBudget, BorrowedSpool: input.BorrowedSpool,
 		InputFile: input.InputFile, InputFiles: input.InputFiles,
 		InputIdentities: input.InputIdentities,
 		OnlyFiles:       input.OnlyFiles, OnlyFolders: input.OnlyFolders, OutputFile: input.OutputFile,
@@ -111,6 +116,18 @@ func prepareEncryptInput(ctx *OperationContext, req *EncryptRequest, borrowed *o
 	}
 	if err != nil {
 		return prepared, err
+	}
+
+	if ctx.tempZip != nil && req.releaseStagedCopies != nil {
+		if err = ctx.Ctx.Err(); err != nil {
+			return prepared, err
+		}
+		if !req.releaseStagedCopies() {
+			return prepared, ErrEncryptInputCleanupIncomplete
+		}
+		if err = admitStagedArchiveOutput(req, prepared); err != nil {
+			return prepared, err
+		}
 	}
 
 	transferred = true

@@ -35,6 +35,7 @@ internal data class StagingSourceEntry(
     val virtual: Boolean,
     val size: Long?,
     val regular: Boolean = true,
+    val modifiedMillis: Long? = null,
 )
 
 /** Android IPC boundary; cursors are consumed one row at a time and always closed. */
@@ -74,13 +75,13 @@ internal class AndroidStagingSource(private val context: Context) {
     }
 
     fun describe(uri: Uri, includeSize: Boolean = true): StagingSourceEntry {
-        val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
         val cursor = resolver.query(uri, projection, null, null, null, signal)
             ?: throw IOException("Source metadata unavailable")
         return cursor.use {
             if (!it.moveToFirst()) throw IOException("Source metadata missing")
             val entry = StagingSourceEntry(null, it.optionalString(OpenableColumns.DISPLAY_NAME), false, false,
-                if (includeSize) it.optionalSize() else null)
+                if (includeSize) it.optionalSize() else null, modifiedMillis = it.modifiedMillis())
             if (it.moveToNext()) throw IOException("Ambiguous source metadata")
             entry
         }
@@ -94,6 +95,7 @@ internal class AndroidStagingSource(private val context: Context) {
             DocumentsContract.Document.COLUMN_MIME_TYPE,
             DocumentsContract.Document.COLUMN_FLAGS,
             DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
         val cursor = resolver.query(children, projection, null, null, null, signal)
             ?: throw IOException("Folder metadata unavailable")
@@ -106,14 +108,21 @@ internal class AndroidStagingSource(private val context: Context) {
                     ?: throw IOException("Document identity missing")
                 val flagsColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
                 val flags = if (flagsColumn >= 0 && !it.isNull(flagsColumn)) it.getLong(flagsColumn) else 0L
-                if (flags and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT.toLong() != 0L) continue
+                val virtual = flags and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT.toLong() != 0L
                 val mime = it.optionalString(DocumentsContract.Document.COLUMN_MIME_TYPE)
                 val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                val name = it.optionalString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val file = !directory && !virtual && !mime.isNullOrEmpty() && !name.isNullOrEmpty()
                 visit(StagingSourceEntry(
-                    id, it.optionalString(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                    directory, false,
-                    if (directory || mime.isNullOrEmpty()) null else it.optionalSize(), !mime.isNullOrEmpty(),
+                    id, name, directory, virtual, if (file) it.optionalSize() else null,
+                    !mime.isNullOrEmpty(), if (file) it.modifiedMillis() else null,
                 ))
+            }
+            // A cloud provider may return cached rows while it loads the rest.
+            // The number of missing rows is unknown, so there is no plan to approve.
+            val extras = it.extras
+            if (extras.getBoolean(DocumentsContract.EXTRA_LOADING) || extras.getString(DocumentsContract.EXTRA_ERROR) != null) {
+                throw IOException("Incomplete folder listing")
             }
         }
     }
@@ -232,6 +241,13 @@ internal class AndroidStagingSource(private val context: Context) {
         val index = getColumnIndex(OpenableColumns.SIZE)
         if (index < 0 || isNull(index)) return null
         return getLong(index).also { if (it < 0) throw IOException("Invalid source size") }
+    }
+
+    private fun Cursor.modifiedMillis(): Long? {
+        val index = getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        if (index < 0 || isNull(index)) return null
+        // The ZIP extended timestamp is an unsigned 32-bit count of seconds.
+        return getLong(index).takeIf { it >= 0 && it / 1000 <= 0xffff_ffffL }
     }
 }
 

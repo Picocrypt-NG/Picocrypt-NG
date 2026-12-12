@@ -19,6 +19,24 @@ import java.io.File
 class StagingServiceInstrumentedTest {
     private val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
 
+    @Test fun incompleteCloudListingCannotBeApprovedAsTheWholeFolder() = runBlocking {
+        BoundedSafDocumentsProvider.grantAccessForTest(ctx)
+        val tree = BoundedSafDocumentsProvider.tree
+        ctx.contentResolver.call(tree, "bounded-test-reset", null, null)
+        try {
+            ctx.contentResolver.call(tree, "bounded-test-seed-partial", "loading", null)
+            val result = StagingService.copyTreeToStaging(ctx, tree) {
+                throw AssertionError("an unfinished query cannot provide a reliable count")
+            }
+            assertTrue(result.isFailure)
+            val state = ctx.contentResolver.call(tree, "bounded-test-source-state", null, null)
+            assertEquals(0, requireNotNull(state).getInt("opens"))
+        } finally {
+            assertTrue(StagingService.wipeStaging(ctx))
+            assertTrue(requireNotNull(ctx.contentResolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
+        }
+    }
+
     @Test fun stageTree_preservesStructure() = runBlocking {
         BoundedSafDocumentsProvider.grantAccessForTest(ctx)
         ctx.contentResolver.call(BoundedSafDocumentsProvider.tree, "bounded-test-reset", null, null)

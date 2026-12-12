@@ -9,10 +9,20 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+func setUnpackModTime(file *os.File, modified time.Time) error {
+	stamp := windows.NsecToFiletime(modified.UnixNano())
+	err := windows.SetFileTime(windows.Handle(file.Fd()), nil, nil, &stamp)
+	if errors.Is(err, windows.ERROR_INVALID_FUNCTION) {
+		return errors.ErrUnsupported
+	}
+	return err
+}
 
 type fileRenameInformation struct {
 	replaceIfExists uint32

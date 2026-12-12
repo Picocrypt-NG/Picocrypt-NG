@@ -177,6 +177,7 @@ const (
 	StatusPCVUnavailable
 	StatusRecursiveUnverified
 	StatusDropMissingSplitPart
+	StatusRecursiveInputChanged
 )
 
 type StatusArgs struct {

@@ -314,6 +314,15 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	useStdin := IsStdin(inputPath)
 	useStdout := IsStdout(decOutput)
 	passwordFDSet := cmd.Flags().Changed("password-fd")
+	if jsonMode {
+		if useStdout {
+			return jsonResult.refuse("stdout-conflict")
+		}
+		keyfilesOnly := len(decKeyfiles) > 0 && (decPCV3Factors == "keyfiles" || cmd.Flags().Changed("password"))
+		if decPCV3Role != "" || (!decPasswordStdin && !passwordFDSet && decPassword == "" && !keyfilesOnly) {
+			return jsonResult.refuse("non-interactive")
+		}
+	}
 
 	if err := validatePasswordStdin(decPasswordStdin); err != nil {
 		return err
@@ -359,7 +368,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	}
 
 	// Auto-quiet when outputting to stdout
-	if useStdout {
+	if useStdout || jsonMode {
 		decQuiet = true
 	}
 
@@ -407,7 +416,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 		leafInfo, err := os.Lstat(selectedPath)
 		if err != nil {
-			return fmt.Errorf("input file not found: %s", selectedPath)
+			return cliFileError("input file not found: %s", selectedPath)
 		}
 		leafIsSymlink = leafInfo.Mode()&os.ModeSymlink != 0
 		if leafIsSymlink && pcv3Explicit {
@@ -415,7 +424,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		}
 		inputInfo, err := os.Stat(selectedPath)
 		if err != nil {
-			return fmt.Errorf("input file not found: %s", selectedPath)
+			return cliFileError("input file not found: %s", selectedPath)
 		}
 		if inputInfo.IsDir() {
 			return fmt.Errorf("input must be a file, not a directory: %s", inputPath)
@@ -490,7 +499,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	if pcv3RouteDirect {
 		pcv3Source, err := fileops.OpenExistingNoSymlink(pcv3RoutePath, os.O_RDONLY)
 		if err != nil {
-			return errors.New("input source could not be opened safely")
+			return cliFileError("input source could not be opened safely")
 		}
 		pcv3SourceTransferred := false
 		defer func() {
@@ -627,6 +636,9 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 				return fmt.Errorf("output path is a directory: %s", outputFile)
 			}
 			if !decYes {
+				if jsonMode {
+					return jsonResult.refuse("non-interactive")
+				}
 				fmt.Fprintf(os.Stderr, "Output file %s already exists. Overwrite? [y/N]: ", outputFile)
 				response, err := readPasswordLine(&lines)
 				if err != nil {
@@ -666,7 +678,7 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	// Validate keyfiles exist
 	for _, kf := range decKeyfiles {
 		if _, err := os.Stat(kf); err != nil {
-			return fmt.Errorf("keyfile not found: %s", kf)
+			return cliFileError("keyfile not found: %s", kf)
 		}
 	}
 
@@ -696,7 +708,10 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	}
 
 	// Prompt for password interactively if not provided via -p/-P
-	if len(password) == 0 {
+	if jsonMode && len(password) == 0 && len(decKeyfiles) == 0 {
+		return jsonResult.refuse("non-interactive")
+	}
+	if !jsonMode && len(password) == 0 {
 		hasKeyfiles := len(decKeyfiles) > 0
 
 		// With deniability, we can't know if volume uses keyfiles until wrapper is removed.
@@ -777,6 +792,30 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 	err = volume.DecryptPrepared(operationCtx, req, preparedInput)
 	err = errors.Join(err, preparedInput.Close())
 	reporter.Finish()
+
+	if jsonMode {
+		jsonResult.Publication = "unreported"
+		if outputCleanupWarning != nil {
+			jsonResult.Warnings = append(jsonResult.Warnings, "cleanup-incomplete")
+		}
+		if err != nil {
+			jsonResult.Error = "operation"
+			return errors.Join(err, outputCleanupWarning)
+		}
+		switch legacyMetadata.SecurityWarning {
+		case header.LegacyUnauthenticatedHeader:
+			jsonResult.Warnings = append(jsonResult.Warnings, "legacy-unauthenticated-header")
+		case header.LegacyPasswordOnlyAuthentication:
+			jsonResult.Warnings = append(jsonResult.Warnings, "legacy-password-only-authentication")
+		}
+		if kept {
+			jsonResult.Outcome = "force-unverified"
+			jsonResult.Warnings = append(jsonResult.Warnings, "force-unverified")
+			return newExitCodeError(ExitForceDecryptKept, "force decrypt kept output after integrity verification failed")
+		}
+		jsonResult.Outcome = "success"
+		return nil
+	}
 
 	if err != nil {
 		err = errors.Join(err, outputCleanupWarning)
@@ -962,6 +1001,9 @@ func runPCV3CLI(
 		}
 	}
 	if policy != pcv3operation.FactorPolicyKeyfilesOnly && len(password) == 0 {
+		if jsonMode {
+			return jsonResult.refuse("non-interactive")
+		}
 		password, err = ReadPasswordInteractive(false, false)
 		if err != nil {
 			return fmt.Errorf("password input: %w", err)
@@ -980,7 +1022,7 @@ func runPCV3CLI(
 	for _, path := range decKeyfiles {
 		file, openErr := pcv3CLIOpenKeyfile(path)
 		if openErr != nil {
-			return errors.New("PCV3 keyfile could not be opened safely")
+			return cliFileError("PCV3 keyfile could not be opened safely")
 		}
 		info, statErr := file.Stat()
 		if statErr != nil || info == nil || !info.Mode().IsRegular() || info.Size() < 0 {
@@ -1028,9 +1070,9 @@ func runPCV3CLI(
 
 func requireVacantPCV3Output(path string) error {
 	if _, err := os.Lstat(path); err == nil {
-		return errors.New("PCV3 output already exists; choose a different path (--yes does not replace PCV3 outputs)")
+		return cliFileError("PCV3 output already exists; choose a different path (--yes does not replace PCV3 outputs)")
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return errors.New("PCV3 output path could not be inspected safely")
+		return cliFileError("PCV3 output path could not be inspected safely")
 	}
 	return nil
 }
@@ -1185,7 +1227,11 @@ func finishPCV3CLIArchive(
 		return followUp.Extract(ctx, root)
 	}
 	closed := followUp.Close()
-	fmt.Fprintln(os.Stderr, authenticatedArchiveHint)
+	if jsonMode {
+		jsonResult.Warnings = append(jsonResult.Warnings, "archive-closed")
+	} else {
+		fmt.Fprintln(os.Stderr, authenticatedArchiveHint)
+	}
 	return closed
 }
 

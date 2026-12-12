@@ -78,10 +78,30 @@ type pcv3Envelope struct {
 // Creation modes ("write-normal", "write-d1") require the exact write field
 // set; both write modes preserve the selected payload suite.
 func StartPCV3(requestJSON string, password []byte) *PCV3StartResult {
+	return startPCV3(requestJSON, password, nil)
+}
+
+// PCV3StagedCopies belongs to the Android owner of temporary input copies.
+// The native worker can signal readiness, never specify a path to remove.
+type PCV3StagedCopies interface {
+	ReleaseCopies() bool
+}
+
+// StartPCV3Staged accepts the same creation envelope and a one-shot handoff
+// for app-private ZIP inputs. No authority is encoded in the JSON.
+func StartPCV3Staged(requestJSON string, password []byte, copies PCV3StagedCopies) *PCV3StartResult {
+	return startPCV3(requestJSON, password, copies)
+}
+
+func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies) *PCV3StartResult {
 	defer secret.SecureZero(password)
 
 	envelope, err := decodePCV3Envelope(requestJSON)
 	if err != nil || !envelope.acceptsPassword(password) {
+		return newPCV3StartResult(pcv3BridgeInvalidRequest, nil)
+	}
+	if copies != nil && (!envelope.create || len(envelope.inputFiles) == 0 ||
+		(len(envelope.inputFiles) == 1 && len(envelope.onlyFolders) == 0 && !envelope.compress)) {
 		return newPCV3StartResult(pcv3BridgeInvalidRequest, nil)
 	}
 
@@ -93,13 +113,19 @@ func StartPCV3(requestJSON string, password []byte) *PCV3StartResult {
 		}
 	}()
 
-	source, err := openPCV3Regular(envelope.source)
-	if err != nil {
-		return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+	// A folder selection can start with an empty directory. Capture its
+	// identity below before opening it, just as for subsequent ZIP entries.
+	var source *os.File
+	folder := envelope.create && len(envelope.onlyFolders) == 1 && len(envelope.onlyFiles) == 0
+	if !folder {
+		source, err = openPCV3Regular(envelope.source)
+		if err != nil {
+			return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+		}
 	}
 	ownedSource := true
 	defer func() {
-		if ownedSource {
+		if ownedSource && source != nil {
 			_ = source.Close()
 		}
 	}()
@@ -129,7 +155,7 @@ func StartPCV3(requestJSON string, password []byte) *PCV3StartResult {
 			}
 			inputCharge += charge
 			var identity fileops.ZIPInputIdentity
-			if index == 0 {
+			if index == 0 && source != nil {
 				info, statErr := source.Stat()
 				if statErr != nil {
 					return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
@@ -138,8 +164,14 @@ func StartPCV3(requestJSON string, password []byte) *PCV3StartResult {
 			} else {
 				var candidate fileops.ZIPInputCandidate
 				candidate, err = inputMetadata.Inspect(inputBudget, path)
+				if err == nil && folder && candidate.Info.IsDir() {
+					candidate, err = mobileEmptyDirectory(candidate, envelope.onlyFolders[0], inputBudget)
+				}
 				if err == nil {
 					identity, err = inputMetadata.Capture(inputBudget, candidate, false)
+				}
+				if err == nil && index == 0 {
+					source, err = identity.Open()
 				}
 			}
 			if err != nil {
@@ -206,6 +238,14 @@ func StartPCV3(requestJSON string, password []byte) *PCV3StartResult {
 			inputMetadata: &inputMetadata,
 			inputCharge:   inputCharge,
 		}
+		if copies != nil {
+			request.input.ReleaseStagedCopies = func() bool {
+				// An unlinked first input would still occupy space while pinned.
+				first := request.source
+				request.source = nil
+				return first.Close() == nil && copies.ReleaseCopies()
+			}
+		}
 		inputTransferred = true
 		go executePCV3WriteOperation(operation, request)
 		return newPCV3StartResult("", operation)
@@ -227,6 +267,27 @@ func StartPCV3(requestJSON string, password []byte) *PCV3StartResult {
 
 	go executePCV3Operation(operation, request)
 	return newPCV3StartResult("", operation)
+}
+
+// Only an explicitly listed empty leaf may become a directory entry. Walk
+// checks the captured identity; a nonempty directory stops at the root and
+// never implicitly selects any children.
+func mobileEmptyDirectory(candidate fileops.ZIPInputCandidate, root string, budget *fileops.ZIPResourceBudget) (fileops.ZIPInputCandidate, error) {
+	rel, err := filepath.Rel(root, candidate.Path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return fileops.ZIPInputCandidate{}, errors.New("directory outside selected folder")
+	}
+	err = candidate.Walk(context.Background(), budget, func(entry fileops.ZIPInputCandidate, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsEmptyDirectory() {
+			return errors.New("selected directory is not empty")
+		}
+		candidate = entry
+		return nil
+	})
+	return candidate, err
 }
 
 func executePCV3Operation(operation *PCV3Operation, request *pcv3operation.Request) {

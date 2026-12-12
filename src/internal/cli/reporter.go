@@ -204,6 +204,19 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult, hideComment boo
 		// requested stdout destination did not receive a complete result.
 		outcome, publication = "operation-failed", "not-attempted"
 	}
+	if len(warnings) > 8 {
+		warnings = warnings[:8]
+	}
+	if jsonMode {
+		if result != nil {
+			jsonResult.operation(result.Outcome(), result.Stage(), result.Diagnostic())
+		}
+		jsonResult.Outcome, jsonResult.Publication = outcome, publication
+		for _, warning := range warnings {
+			jsonResult.Warnings = append(jsonResult.Warnings, jsonWarning(warning))
+		}
+		return pcv3ExitCode(result)
+	}
 	if _, err := fmt.Fprintf(output, "Outcome: %s\nPublication: %s\n", outcome, publication); err != nil {
 		return ExitGeneralError
 	}
@@ -245,9 +258,6 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult, hideComment boo
 		if _, err := fmt.Fprintln(output, "All parts were created. Write durability could not be confirmed, so the complete encrypted file and source files were kept."); err != nil {
 			return ExitGeneralError
 		}
-	}
-	if len(warnings) > 8 {
-		warnings = warnings[:8]
 	}
 	for _, warning := range warnings {
 		if _, err := fmt.Fprintln(output, pcv3CLIWarningText(warning)); err != nil {

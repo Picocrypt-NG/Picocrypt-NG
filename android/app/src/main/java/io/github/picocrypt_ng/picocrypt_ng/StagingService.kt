@@ -25,6 +25,20 @@ import org.json.JSONObject
 
 enum class SelectionKind { SINGLE_FILE, MULTI_FILE, FOLDER }
 
+data class StagingChange(@StringRes val reason: Int, val path: String, val newName: String? = null)
+
+data class StagingSummary(
+    val files: Int,
+    val emptyFolders: Int,
+    val renamed: Int,
+    val virtual: Int,
+    val missingName: Int,
+    val missingType: Int,
+    val changes: List<StagingChange> = emptyList(),
+) {
+    val skipped: Int get() = virtual + missingName + missingType
+}
+
 data class StagedSelection(
     val kind: SelectionKind,
     val displayName: String,
@@ -33,6 +47,7 @@ data class StagedSelection(
     val onlyFolders: List<String>,
     val onlyFiles: List<String>,
     val suggestedOutputName: String,
+    val summary: StagingSummary,
 )
 
 object StagingService {
@@ -53,16 +68,55 @@ object StagingService {
 
     const val SPACE_MARGIN_BYTES: Long = 16L * 1024 * 1024 // 16 MiB headroom
 
-    /** Peak internal usage ~= staged copy + encrypted temp zip + output volume, before cleanup. */
+    // Copies overlap with the sealed ZIP. The writer rechecks actual output
+    // space after releasing them, including the selected RS and D1 overhead.
     fun requiredBytes(total: Long): Long =
-        if (total < 0 || total > (Long.MAX_VALUE - SPACE_MARGIN_BYTES) / 3) Long.MAX_VALUE
-        else 3L * total + SPACE_MARGIN_BYTES
+        if (total < 0 || total > (Long.MAX_VALUE - SPACE_MARGIN_BYTES) / 2) Long.MAX_VALUE
+        else 2L * total + SPACE_MARGIN_BYTES
     fun hasSpaceFor(total: Long, usable: Long): Boolean = total >= 0 && usable >= 0 &&
-        total <= (Long.MAX_VALUE - SPACE_MARGIN_BYTES) / 3 && usable >= requiredBytes(total)
+        total <= (Long.MAX_VALUE - SPACE_MARGIN_BYTES) / 2 && usable >= requiredBytes(total)
 
     private val stagingMutex = kotlinx.coroutines.sync.Mutex()
 
     private fun stagingDir(context: Context): File = File(context.filesDir, STAGING_DIR)
+
+    /** Match only the two shapes we produced. Neither a provider URI nor a
+     * path supplied by the native worker is ever used to choose a deletion. */
+    internal fun archiveRelease(context: Context, request: Pcv3WriteRequest): (() -> Boolean)? {
+        if (request.inputFiles.isEmpty() || request.source != request.inputFiles.first() ||
+            request.target != FileCopyService.getPcv3RetainedOutputPath(context) ||
+            request.keyfiles.any { File(it).parentFile != stagingDir(context).parentFile }
+        ) return null
+        val root = stagingDir(context)
+        fun directChild(path: String): Boolean {
+            val file = File(path)
+            return file.path == path && file.parentFile == root && file.name != "." && file.name != ".."
+        }
+        val folder = request.onlyFolders.singleOrNull()
+        val copies = when {
+            folder != null && request.onlyFiles.isEmpty() && directChild(folder) &&
+                request.inputFiles.all { it == folder || it.startsWith("$folder/") && File(it).normalize().path == it } ->
+                listOf(File(folder))
+            request.onlyFolders.isEmpty() && request.onlyFiles == request.inputFiles &&
+                (request.inputFiles.size > 1 || request.compress) && request.inputFiles.all(::directChild) ->
+                request.inputFiles.map(::File)
+            else -> return null
+        }
+        return { releaseCopies(context, copies) }
+    }
+
+    private fun releaseCopies(context: Context, copies: List<File>): Boolean {
+        if (!stagingMutex.tryLock()) return false
+        return try {
+            copies.all { NoFollowFileTree.delete(context.filesDir, it) }
+        } catch (_: Exception) {
+            false
+        } catch (_: LinkageError) {
+            false
+        } finally {
+            stagingMutex.unlock()
+        }
+    }
 
     fun wipeStaging(context: Context): Boolean {
         if (!stagingMutex.tryLock()) return false
@@ -76,16 +130,25 @@ object StagingService {
     private fun wipeStagingUnlocked(context: Context): Boolean =
         NoFollowFileTree.delete(context.filesDir, stagingDir(context))
 
-    suspend fun copyTreeToStaging(context: Context, treeUri: Uri): Result<StagedSelection> =
-        stageSelection(context, R.string.error_read_folder_failed) { source, budget ->
+    suspend fun copyTreeToStaging(
+        context: Context,
+        treeUri: Uri,
+        confirmChanges: (suspend (StagingSummary) -> Boolean)? = null,
+    ): Result<StagedSelection> =
+        stageSelection(context, R.string.error_read_folder_failed, confirmChanges) { source, budget ->
             buildTreePlan(context, treeUri, source, budget)
         }
 
-    suspend fun copyFilesToStaging(context: Context, uris: List<Uri>, nowUnixSeconds: Long): Result<StagedSelection> {
+    suspend fun copyFilesToStaging(
+        context: Context,
+        uris: List<Uri>,
+        nowUnixSeconds: Long,
+        confirmChanges: (suspend (StagingSummary) -> Boolean)? = null,
+    ): Result<StagedSelection> {
         currentCoroutineContext().ensureActive()
         if (uris.size > GoBridge.PCV3_MAX_SELECTION_PATHS) return Result.failure(resourceLimit())
         val selected = uris.toList()
-        return stageSelection(context, R.string.error_copy_files_failed) { source, budget ->
+        return stageSelection(context, R.string.error_copy_files_failed, confirmChanges) { source, budget ->
             if (uris.isEmpty()) throw copyError(context, R.string.error_no_files_selected, null)
             val plan = StagingPlan(SelectionKind.MULTI_FILE, stagingDir(context), budget,
                 context.resources.getQuantityString(R.plurals.selected_files_count, uris.size, uris.size),
@@ -96,8 +159,9 @@ object StagingService {
                 plan.admitUri(source, uri)
                 val metadata = source.describe(uri)
                 val name = resolveCollision(names, plan.admitName(metadata.name ?: "file"))
+                if (name != metadata.name) plan.note(R.string.selection_rename, "", metadata.name, name)
                 names.add(name)
-                plan.add(uri, plan.path(plan.directory.path, name), false, metadata.size)
+                plan.add(uri, plan.path(plan.directory.path, name), false, metadata.size, metadata.modifiedMillis)
             }
             plan
         }
@@ -107,6 +171,7 @@ object StagingService {
     private suspend fun stageSelection(
         context: Context,
         @StringRes errorResource: Int,
+        confirmChanges: (suspend (StagingSummary) -> Boolean)?,
         collect: suspend (AndroidStagingSource, Pcv3SafMemoryBudget) -> StagingPlan,
     ): Result<StagedSelection> {
         stagingMutex.lock()
@@ -128,7 +193,13 @@ object StagingService {
                         try {
                             currentCoroutineContext().ensureActive()
                             val plan = collect(source, workingBudget(source))
-                            if (plan.files.isEmpty()) throw copyError(context, R.string.error_selected_folder_empty, plan.displayName)
+                            val summary = plan.summary()
+                            if (plan.inputs.isEmpty()) throw copyError(context, R.string.error_selected_folder_empty, null)
+                            // Consent covers this exact plan. Never re-enumerate after approval.
+                            if (summary.skipped > 0 || summary.renamed > 0) {
+                                if (confirmChanges == null) throw copyError(context, R.string.selection_review_title, null)
+                                if (!confirmChanges(summary)) throw CancellationException("Selection declined")
+                            }
                             currentCoroutineContext().ensureActive()
                             if (!wipeStagingUnlocked(context)) throw cleanupError("before staging")
                             ownsStaging = true
@@ -139,9 +210,9 @@ object StagingService {
                             if (!plan.directory.mkdirs() || !plan.directory.isDirectory) {
                                 throw IOException("Could not create staging directory")
                             }
-                            copyPlan(context, plan, source, (available - SPACE_MARGIN_BYTES) / 3)
+                            copyPlan(context, plan, source, (available - SPACE_MARGIN_BYTES) / 2)
                             currentCoroutineContext().ensureActive()
-                            plan.selection()
+                            plan.selection(summary)
                         } finally {
                             withContext(NonCancellable) { watcher.cancelAndJoin() }
                         }
@@ -222,7 +293,7 @@ object StagingService {
         }
     }
 
-    private data class StagingEntry(val uri: Uri, val path: String, val directory: Boolean)
+    private data class StagingEntry(val uri: Uri, val path: String, val directory: Boolean, val modifiedMillis: Long?)
     private data class PendingDirectory(val documentId: String, val path: String)
 
     private class StagingPlan(
@@ -233,7 +304,9 @@ object StagingService {
         private val outputName: String,
     ) {
         val entries = mutableListOf<StagingEntry>()
-        val files = mutableListOf<String>()
+        val inputs = mutableListOf<String>()
+        var emptyFolders = 0
+        private val changes = mutableListOf<StagingChange>()
         private val paths = mutableSetOf<String>()
         private val directories = mutableSetOf<String>()
         var folderRoot: String? = null
@@ -301,23 +374,27 @@ object StagingService {
             addWire(quotedBytes(path))
         }
 
-        fun add(uri: Uri, path: String, directory: Boolean, size: Long?) {
+        fun add(uri: Uri, path: String, directory: Boolean, size: Long?, modifiedMillis: Long? = null) {
             val pathBytes = path.strictUtf8Size(GoBridge.PCV3_MAX_PATH_BYTES) ?: throw resourceLimit()
             if (!memory.reserve(768L + 4L * pathBytes)) throw resourceLimit()
             if (!paths.add(path)) throw IOException("Ambiguous staging destination")
             if (!directory) {
-                if (files.size >= GoBridge.PCV3_MAX_SELECTION_PATHS) throw resourceLimit()
-                val quoted = quotedBytes(path)
-                val item = quoted + if (files.isEmpty()) 0 else 1
-                addWire(item * if (kind == SelectionKind.MULTI_FILE) 2 else 1)
-                if (files.isEmpty()) addWire(quoted - 2) // replaces source:""
+                addInput(path)
                 if (size != null) {
                     if (size < 0 || size > Long.MAX_VALUE - declaredBytes) throw IOException("Invalid aggregate source size")
                     declaredBytes += size
                 }
-                files.add(path)
             }
-            entries.add(StagingEntry(uri, path, directory))
+            entries.add(StagingEntry(uri, path, directory, modifiedMillis))
+        }
+
+        fun addInput(path: String) {
+            if (inputs.size >= GoBridge.PCV3_MAX_SELECTION_PATHS) throw resourceLimit()
+            val quoted = quotedBytes(path)
+            val item = quoted + if (inputs.isEmpty()) 0 else 1
+            addWire(item * if (kind == SelectionKind.MULTI_FILE) 2 else 1)
+            if (inputs.isEmpty()) addWire(quoted - 2) // replaces source:""
+            inputs.add(path)
         }
 
         private fun quotedBytes(path: String): Long =
@@ -328,11 +405,32 @@ object StagingService {
             wireBytes += bytes
         }
 
-        fun selection(): StagedSelection {
-            val inputs = files.toList()
-            return StagedSelection(kind, displayName, directory.path, inputs,
+        // Retain provider display names for this review only, never document IDs or URIs.
+        fun note(@StringRes reason: Int, parent: String, name: String?, newName: String? = null) {
+            val bytes = name.orEmpty().strictUtf8Size(GoBridge.PCV3_MAX_PATH_BYTES) ?: throw resourceLimit()
+            if (!memory.reserve(256L + 4L * (parent.length + bytes + (newName?.length ?: 0)))) throw resourceLimit()
+            val path = when {
+                name.isNullOrEmpty() -> parent
+                parent.isEmpty() -> name
+                else -> "$parent/$name"
+            }
+            changes.add(StagingChange(reason, path, newName))
+        }
+
+        fun summary() = StagingSummary(
+            files = inputs.size - emptyFolders, emptyFolders = emptyFolders,
+            renamed = changes.count { it.reason == R.string.selection_rename },
+            virtual = changes.count { it.reason == R.string.selection_virtual },
+            missingName = changes.count { it.reason == R.string.selection_missing_name },
+            missingType = changes.count { it.reason == R.string.selection_missing_type },
+            changes = changes.toList(),
+        )
+
+        fun selection(summary: StagingSummary): StagedSelection {
+            val paths = inputs.toList()
+            return StagedSelection(kind, displayName, directory.path, paths,
                 folderRoot?.let(::listOf) ?: emptyList(),
-                if (kind == SelectionKind.MULTI_FILE) inputs else emptyList(), outputName)
+                if (kind == SelectionKind.MULTI_FILE) paths else emptyList(), outputName, summary.copy(changes = emptyList()))
         }
     }
 
@@ -362,6 +460,7 @@ object StagingService {
         val rootMetadata = source.describe(rootUri, false)
         val name = admittedName(memory, rootMetadata.name ?: "folder")
         val plan = StagingPlan(SelectionKind.FOLDER, directory, memory, name, folderOutputName(name))
+        if (name != rootMetadata.name) plan.note(R.string.selection_rename, "", rootMetadata.name, name)
         val rootPath = plan.path(directory.path, name)
         plan.setRoot(rootPath)
         plan.admitDirectoryIdentity(rootId)
@@ -372,16 +471,36 @@ object StagingService {
         while (pending.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val parent = pending.removeFirst()
+            val before = plan.entries.size
+            var hasChildren = false
+            val relative = parent.path.removePrefix("${directory.path}/")
             plan.forEachChild(source, tree, parent.documentId, rootCharge) { entry ->
                 operationContext.ensureActive()
-                if (entry.virtual || !entry.regular || entry.name == null) return@forEachChild
-                val name = plan.admitName(entry.name)
+                hasChildren = true
+                val reason = when {
+                    entry.virtual -> R.string.selection_virtual
+                    entry.name.isNullOrEmpty() -> R.string.selection_missing_name
+                    !entry.regular -> R.string.selection_missing_type
+                    else -> null
+                }
+                if (reason != null) {
+                    plan.note(reason, relative, entry.name)
+                    return@forEachChild
+                }
+                val name = plan.admitName(requireNotNull(entry.name))
+                if (name != entry.name) plan.note(R.string.selection_rename, relative, entry.name, name)
                 val path = plan.path(parent.path, name)
                 val id = entry.documentId ?: throw IOException("Missing source document identity")
                 if (entry.directory) plan.admitDirectoryIdentity(id)
                 val uri = plan.documentUri(source, tree, id, rootCharge)
-                plan.add(uri, path, entry.directory, entry.size)
+                plan.add(uri, path, entry.directory, entry.size, entry.modifiedMillis)
                 if (entry.directory) pending.add(PendingDirectory(id, path))
+            }
+            // Ancestors are implicit in ZIP names. Keep empty leaves, but never
+            // represent a root containing only skipped items as an empty backup.
+            if (plan.entries.size == before && (!hasChildren || parent.path != rootPath)) {
+                plan.addInput(parent.path)
+                plan.emptyFolders++
             }
         }
         return plan
@@ -422,6 +541,9 @@ object StagingService {
                 } finally {
                     source.close(input)
                 }
+                if (entry.modifiedMillis != null && !target.setLastModified(entry.modifiedMillis)) {
+                    throw IOException("Could not preserve source modification time")
+                }
             }
         } finally {
             buffer.fill(0)
@@ -429,7 +551,7 @@ object StagingService {
     }
 
     internal fun sanitizeName(name: String): String =
-        File(name).name.replace("..", "").replace('/', '_').replace('\\', '_').ifEmpty { "_" }
+        File(name).name.replace('/', '_').replace('\\', '_').takeUnless { it.isEmpty() || it == ".." } ?: "_"
 
     private fun admittedName(memory: Pcv3SafMemoryBudget, raw: String): String {
         val bytes = raw.strictUtf8Size((PCV3_SAF_MAX_WORKING_BYTES / 6).toInt()) ?: throw resourceLimit()

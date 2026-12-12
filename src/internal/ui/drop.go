@@ -470,13 +470,15 @@ func (a *App) selectDroppedInput(names []string, intent StartupIntent) bool {
 		return false
 	}
 
-	return a.applyDropSelection(names, intent)
+	return a.applyDropSelection(names, intent, nil)
 }
 
-// applyDropSelection applies one already-accepted UI selection. It is UI-only.
-// Recursive processing uses it inside its DoAndWait transaction so it bypasses
-// only onDrop's user-input busy guard and never re-enters the public handler.
-func (a *App) applyDropSelection(names []string, intent StartupIntent) bool {
+// A retry is still a batch even if only one file failed. It must not expand
+// a replacement directory or silently change the original selection.
+func (a *App) applyDropSelection(names []string, intent StartupIntent, retry []fileops.ZIPInputIdentity) bool {
+	if retry != nil && (len(names) == 0 || len(retry) != len(names)) {
+		return false
+	}
 	budget := fileops.NewZIPResourceBudget()
 	var metadata fileops.ZIPInputMetadataReservation
 	var roots []fileops.ZIPInputCandidate
@@ -522,7 +524,7 @@ func (a *App) applyDropSelection(names []string, intent StartupIntent) bool {
 	}
 
 	// One item dropped
-	if len(names) == 1 {
+	if len(names) == 1 && retry == nil {
 		candidate, err := metadata.Inspect(budget, names[0])
 		stat := candidate.Info
 		if err != nil {
@@ -653,7 +655,7 @@ func (a *App) applyDropSelection(names []string, intent StartupIntent) bool {
 		}
 	} else {
 		var accepted bool
-		roots, accepted = a.handleMultipleDrop(names, budget, &metadata)
+		roots, accepted = a.handleMultipleDrop(names, budget, &metadata, retry)
 		if !accepted {
 			return false
 		}
@@ -1052,14 +1054,14 @@ func (a *App) handleDecryptDrop(name string, isSplit bool, fin *os.File, inputSi
 }
 
 // handleMultipleDrop handles multiple files/folders being dropped.
-func (a *App) handleMultipleDrop(names []string, budget *fileops.ZIPResourceBudget, metadata *fileops.ZIPInputMetadataReservation) ([]fileops.ZIPInputCandidate, bool) {
+func (a *App) handleMultipleDrop(names []string, budget *fileops.ZIPResourceBudget, metadata *fileops.ZIPInputMetadataReservation, retry []fileops.ZIPInputIdentity) ([]fileops.ZIPInputCandidate, bool) {
 	a.State.Mode = "encrypt"
 	a.State.SetStartAction(app.StartActionZipAndEncrypt)
 	files, folders := 0, 0
 	var roots []fileops.ZIPInputCandidate
 
 	// Go through each dropped item and add to corresponding slices
-	for _, name := range names {
+	for i, name := range names {
 		candidate, err := metadata.Inspect(budget, name)
 		if err != nil {
 			if errors.Is(err, fileops.ErrZIPMetadataLimit) {
@@ -1075,6 +1077,11 @@ func (a *App) handleMultipleDrop(names []string, budget *fileops.ZIPResourceBudg
 			return nil, false
 		}
 		stat := candidate.Info
+		if retry != nil && retry[i].CheckInfo(stat) != nil {
+			a.State.SetScanning(false)
+			a.applyDropStatusMessage(app.StatusRecursiveInputChanged, false)
+			return nil, false
+		}
 		if stat.IsDir() {
 			if err := metadata.RetainCandidate(budget, candidate); err != nil {
 				a.applyFolderWalkError()

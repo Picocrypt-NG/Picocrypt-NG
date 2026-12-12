@@ -69,6 +69,38 @@ class StagingSourceDeviceTest {
         }
     }
 
+    @Test
+    fun shortNamesUseTheFullSelectionLimitAndRejectTheNextBeforeCopy() = runBlocking {
+        for (count in listOf(4096, 4097)) {
+            provider("reset")
+            try {
+                provider("seed-source", Bundle().apply { putInt("count", count) })
+                val result = StagingService.copyTreeToStaging(context, BoundedSafDocumentsProvider.tree)
+                if (count == 4097) {
+                    assertEquals("PCV3_RESOURCE_LIMIT", (result.exceptionOrNull() as? Pcv3BridgeFailure)?.code)
+                    assertEquals(0, provider("source-state").getInt("opens"))
+                } else {
+                    val selection = result.getOrThrow()
+                    assertEquals(count, provider("source-state").getInt("opens"))
+                    assertEquals(count, selection.inputFiles.size)
+                    for (path in selection.inputFiles) {
+                        val file = File(path)
+                        assertEquals("source " + file.nameWithoutExtension.removePrefix("source-"), file.readText())
+                    }
+                    val request = Pcv3WriteRequest(
+                        "write-normal", "password", "none", selection.inputFiles.first(),
+                        FileCopyService.getPcv3RetainedOutputPath(context), emptyList(), "", "standard", false,
+                        inputFiles = selection.inputFiles, onlyFolders = selection.onlyFolders,
+                    )
+                    assertTrue(GoBridge.buildPcv3WriteRequestJson(request) != null)
+                }
+            } finally {
+                assertTrue(StagingService.wipeStaging(context))
+                assertTrue(provider("cleanup").getBoolean("cleaned"))
+            }
+        }
+    }
+
     private fun assertSourceGrant() {
         val tree = BoundedSafDocumentsProvider.tree
         assertEquals("test source must have an actual Android URI grant", PackageManager.PERMISSION_GRANTED,
@@ -101,6 +133,6 @@ class StagingSourceDeviceTest {
 
     private fun provider(method: String, extras: Bundle? = null): Bundle {
         if (method == "reset") BoundedSafDocumentsProvider.grantAccessForTest(context)
-        return requireNotNull(context.contentResolver.call(BoundedSafDocumentsProvider.AUTHORITY, "bounded-test-$method", null, extras))
+        return requireNotNull(context.contentResolver.call(BoundedSafDocumentsProvider.tree, "bounded-test-$method", null, extras))
     }
 }

@@ -14,6 +14,7 @@ Commands, options and scripting examples for Picocrypt NG.
 - [Usage Examples](#usage-examples)
 - [Stdin/Stdout Streaming](#stdinstdout-streaming)
 - [Scripting Guide](#scripting-guide)
+  - [JSON Results](#json-results)
 - [Exit Codes](#exit-codes)
 - [Troubleshooting](#troubleshooting)
 
@@ -157,6 +158,7 @@ recombines an operation-owned copy.
 
 | Flag | Type | Description |
 |------|------|-------------|
+| `--json` | bool | Write one [non-interactive JSON result](#json-results) to stdout |
 | `--temp-dir` | string | Directory for temp files (overrides automatic selection) |
 
 ### Decrypt Command
@@ -220,7 +222,7 @@ creation on a supported desktop/CLI build; do not create another legacy v2 keyfi
 
 Normal PCV3 is detected by content. D1 is random-looking and therefore requires
 `--pcv3-format=d1`. Every PCV3 decrypt requires the expected credential policy explicitly.
-After a successful authenticated PCV3 read, the CLI prints its comment as
+By default, after a successful authenticated PCV3 read, the CLI prints its comment as
 quoted UTF-8 on stderr; failed authentication never releases the comment.
 D1 hides the recognizable header; container name and size remain visible.
 PCV3 uses the [frozen Unicode-18 password profile](Internals.md#pcv3-password-profile).
@@ -247,8 +249,12 @@ PCV3 read with `--pcv3-archive=extract` or `close`, the command authenticates th
 deciding whether it needs the file named by `-o`. An archive can be extracted
 elsewhere even when that file exists. Raw file output, recovery, and Force still require a vacant path.
 
-When extracting a PCV3 archive, Picocrypt NG creates files with new modification times.
-To retain the timestamps recorded in the ZIP, save the authenticated ZIP and extract it with a tool that restores them.
+When extracting an authenticated PCV3 archive, Picocrypt NG restores each file's
+modification time from the ZIP, subject to the destination filesystem's precision.
+Files keep their extraction time if the timestamp is missing, invalid or outside
+the supported range (1970 through 2107, narrower on some systems). The same
+applies when setting timestamps through an open file handle is unsupported.
+Extraction does not restore directory timestamps or archived permissions.
 
 D1 encrypts comments inside the volume. Passing text with `--comments` also puts it in the command line.
 Use `--comment-file` to keep it out of shell history and process listings. Use `--no-comments` when decrypting if stderr is logged. Quiet mode suppresses progress and can still print comments.
@@ -285,7 +291,7 @@ unchecked. Its [D1C KDF cost](Internals.md#pcv3-d1c) is two sequential derivatio
 there is no inner Argon2id call. Verification does not scrub every physical RS
 parity byte.
 
-The report on stderr shows front, tail, pair and payload checks. Exit 0 means a
+The default report on stderr shows front, tail, pair and payload checks. Exit 0 means a
 complete clean verification; any incomplete, degraded, cancelled or failed run
 returns exit 1. Wrong credentials and unauthenticatable damage are not distinguished.
 Resource refusal, cancellation and I/O failures are operational failures.
@@ -469,6 +475,7 @@ Stdin/stdout streaming has the following limitations:
 | `--password-fd` requires descriptor `3` or higher and cannot combine with `-p`/`-P` | Keeps credentials separate from payload and standard output/error |
 | `-` input operand cannot combine with other operands or `--glob` | Stdin is single input |
 | `-o -` cannot combine with `--split` | Cannot split stdout |
+| `-o -` cannot combine with `--json` | JSON reserves stdout for the result |
 | `-` input operand / `-o -` cannot combine with legacy `--deniability` | The legacy wrapper requires file manipulation; PCV3 D1 supports raw stdin/stdout |
 | `-o -` cannot combine with `--auto-unzip` (decrypt) | Cannot extract to stdout |
 
@@ -477,6 +484,46 @@ Stdin/stdout streaming has the following limitations:
 For legacy input, if `picocrypt decrypt VOLUME -o - --force` keeps recovered output after an integrity or authentication check failed, recovered bytes are written to stdout before the process returns exit code 2. The kept-output warning is written to stderr. Scripts must still check the exit code before treating those bytes as verified.
 
 ## Scripting Guide
+
+### JSON Results
+
+Use `--json` with `encrypt`, `decrypt` or `verify` to receive one newline-terminated
+JSON object on stdout when the command finishes. Put `--json` first so that even
+an unknown command or a later invalid option gets a JSON error. A flag after
+the command also works once the parser reaches it. Help and version stay in
+text format. Without `--json`, the existing text and streaming behavior applies.
+
+```bash
+picocrypt --json encrypt data.txt -o data.pcv -P < /path/to/password-file
+picocrypt --json decrypt data.pcv --pcv3-factors=password -o restored.txt -P < /path/to/password-file
+```
+
+```json
+{"command":"decrypt","exit_code":0,"outcome":"success","publication":"published-durable","warnings":[]}
+```
+
+Check the process [exit code](#exit-codes) and `warnings` even when
+`outcome` is `success`. For example, an authenticated file can have uncertain
+durability and exit 3. Treat a missing or incomplete record as inconclusive.
+
+| Field | Meaning |
+|-------|---------|
+| `command` | `encrypt`, `decrypt`, `verify` or `unknown` |
+| `exit_code` | Numeric exit code, including warnings and publication uncertainty |
+| `outcome` | Operation result, such as `success`, `credentials-or-damage`, `force-unverified` or `operation-failed` |
+| `publication` | `not-attempted`, `not-published`, `published-durable`, `published-durability-uncertain`, `publication-indeterminate`, or `unreported` for legacy operations |
+| `warnings` | Array of warning codes, including legacy authentication limitations, unverified recovery, cleanup or durability warnings |
+| `error` | Present on exit 1. Categories include `invalid-arguments`, `stdout-conflict`, `non-interactive`, `startup`, `io`, `resource`, `authentication`, `cancelled` and `operation`. Authentication failure can mean wrong credentials or damage. |
+| `checks` | When D1 verification runs, `front`, `tail`, `pair` and `payload` each report `passed`, `not authenticated` or `unchecked` |
+
+JSON mode suppresses progress, comments and text diagnostics. It omits passwords,
+paths and file contents. Supply credentials explicitly, for example with `-P`
+or `--password-fd`. For keyfiles alone, encrypt with `-k KEYFILE -p ""`, then
+decrypt or verify with `--pcv3-factors=keyfiles`, the matching keyfile order
+and keyfiles. There are no interactive prompts. An overwrite that needs
+confirmation or a PCV3 Force request that needs live consent (`--pcv3-role`)
+is refused. The existing [limits on --yes](#non-interactive-mode) apply.
+Use a file destination. The combination with `-o -` fails before reading input.
 
 ### Reading Password from Stdin
 

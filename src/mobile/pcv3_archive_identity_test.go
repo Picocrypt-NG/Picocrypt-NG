@@ -3,6 +3,7 @@ package mobile
 import (
 	"Picocrypt-NG/internal/pcv3operation"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,51 @@ import (
 	"testing"
 	"testing/synctest"
 )
+
+func TestMobileDirectoryEntriesMustBeEmptyLeavesOfTheSelectedFolder(t *testing.T) {
+	dir := t.TempDir()
+	tree := filepath.Join(dir, "tree")
+	other := filepath.Join(dir, "other")
+	for _, path := range []string{tree, other} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := writePCV3MobileFile(t, tree, "unlisted", "untouched")
+	target := filepath.Join(dir, "target.pcv")
+	for _, tc := range []struct {
+		name    string
+		source  string
+		folders []string
+	}{
+		{"unlisted children", tree, []string{tree}},
+		{"outside root", other, []string{tree}},
+		{"bare directory", other, []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var wire map[string]any
+			if err := json.Unmarshal([]byte(pcv3WriteTestEnvelope("write-normal", "password", "none", "standard", false, "", tc.source, target, nil)), &wire); err != nil {
+				t.Fatal(err)
+			}
+			wire["inputFiles"], wire["onlyFolders"], wire["onlyFiles"], wire["compress"] = []string{tc.source}, tc.folders, []string{}, false
+			encoded, err := json.Marshal(wire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			password := []byte("public fixture")
+			start := StartPCV3(string(encoded), password)
+			if start.Operation() != nil || start.Code() != pcv3BridgeInputUnavailable || !allZero(password) {
+				t.Fatalf("unexpected directory accepted: %v", start)
+			}
+			if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("rejected selection created output: %v", err)
+			}
+			if raw, err := os.ReadFile(file); err != nil || string(raw) != "untouched" {
+				t.Fatalf("unlisted source changed: %v", err)
+			}
+		})
+	}
+}
 
 // Keyfile opening happens after selection capture and before the asynchronous
 // input preparation. This boundary mutation tests the actual mobile start and

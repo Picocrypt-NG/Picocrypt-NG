@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 )
 
 const nativeArchiveSAFWorkspaceBytes = uint64(8 << 20)
@@ -226,6 +227,10 @@ func (writer *nativeArchiveSAFOwnedWriter) Write(data []byte) (written int, err 
 }
 
 func (writer *nativeArchiveSAFOwnedWriter) Close() (err error) {
+	return writer.closeWithModTime(nil)
+}
+
+func (writer *nativeArchiveSAFOwnedWriter) closeWithModTime(modified *time.Time) error {
 	if writer == nil {
 		return nil
 	}
@@ -238,6 +243,16 @@ func (writer *nativeArchiveSAFOwnedWriter) Close() (err error) {
 		if writer.destination == nil {
 			writer.closeErr = errors.New("pcv3: SAF destination unavailable")
 			return
+		}
+		// Cancel closes through this same once. Never expose a reused descriptor
+		// to a timestamp update or let optional metadata prevent provider Close.
+		if modified != nil {
+			if setter, ok := writer.destination.(interface{ SetArchiveModTime(time.Time) error }); ok {
+				func() {
+					defer func() { _ = recover() }()
+					_ = setter.SetArchiveModTime(*modified)
+				}()
+			}
 		}
 		writer.closeErr = writer.destination.Close()
 	})
@@ -687,7 +702,15 @@ func (session *NativeArchiveSAFSession) Write(
 	state.mu.Unlock()
 
 	writeErr := streamNativeArchiveSAFEntry(entry, owned, buffer)
-	closeErr := owned.Close()
+	var modified *time.Time
+	if writeErr == nil {
+		state.mu.Lock()
+		if state.status == nativeArchiveSAFWriting {
+			modified = fileops.ZIPModTime(&entry.file.FileHeader)
+		}
+		state.mu.Unlock()
+	}
+	closeErr := owned.closeWithModTime(modified)
 
 	state.mu.Lock()
 	if state.activeWriter == owned {

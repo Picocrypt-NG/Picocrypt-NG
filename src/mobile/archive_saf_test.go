@@ -681,6 +681,83 @@ func TestPCV3MobileArchiveSAFReceiptArmsOnlyTheExactLiveSession(t *testing.T) {
 	_ = secondBegin.Session().Abort()
 }
 
+func TestPCV3MobileArchiveSAFRestoresRegularFileTimeAndStreamsToPipe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		keys := []string{
+			writePCV3MobileFile(t, dir, "red.key", "red"),
+			writePCV3MobileFile(t, dir, "blue.key", "blue"),
+		}
+		source := filepath.Join(filepath.Dir(pcv3MobileFixturePath), "normal-standard-combined-ordered-archive-small.pcv")
+		start := StartPCV3(pcv3TestEnvelope("read-normal", "password-and-keyfiles", "ordered",
+			source, filepath.Join(dir, "raw.zip"), keys), []byte("mix"))
+		if start == nil || start.Code() != "" || start.Operation() == nil {
+			t.Fatalf("start archive read: %#v", start)
+		}
+		operation := start.Operation()
+		defer cleanupOperation(operation.ID())
+		synctest.Wait()
+		archive := operation.Archive()
+		if archive == nil {
+			t.Fatalf("missing authenticated archive: %s", pcv3MobileSnapshotText(operation.Snapshot()))
+		}
+		begin := archive.BeginSAF()
+		session := armMobileArchiveSAFSession(t, begin)
+		defer session.Abort()
+		write := func(index int, provider *os.File) {
+			t.Helper()
+			if step := session.Attempt(index); step.Kind() != "attempted" {
+				t.Fatalf("attempt %d = %#v", index, step)
+			}
+			fd := duplicateMobileTransferredFD(t, provider)
+			if step := session.WriteFD(index, fd); step.Kind() != "ready" || step.NextIndex() != index+1 {
+				t.Fatalf("write %d = %#v", index, step)
+			}
+			assertMobileTransferredFDClosed(t, fd)
+		}
+		file, err := os.CreateTemp(dir, "provider-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		write(0, file)
+		if got, err := os.ReadFile(file.Name()); err != nil || string(got) != "PCV3 authenticated archive fixture\n" {
+			t.Fatalf("SAF regular file = %q, %v", got, err)
+		}
+		info, err := file.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Both entries in the frozen archive have a UTC timestamp of 2000-01-01.
+		want := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		if !info.ModTime().Equal(want) {
+			t.Errorf("SAF regular file mtime = %v, want %v", info.ModTime(), want)
+		}
+		if session.Attempt(1).Kind() != "attempted" || session.AckDirectory(1).Kind() != "ready" {
+			t.Fatal("could not acknowledge the archive directory")
+		}
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		defer writer.Close()
+		write(2, writer)
+		if info, err := writer.Stat(); err != nil || info.ModTime().Equal(want) {
+			t.Fatalf("SAF treated a pipe like an archived regular file: %v, %v", info, err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := io.ReadAll(reader); err != nil || string(got) != "Extraction is admitted only after whole-volume authentication.\n" {
+			t.Fatalf("SAF pipe = %q, %v", got, err)
+		}
+		if snapshot := session.Finish(); snapshot.CompletionClass() != "durability-uncertain" {
+			t.Fatalf("SAF terminal = %s", pcv3MobileSnapshotText(snapshot))
+		}
+	})
+}
+
 func TestPCV3MobileArchiveSAFWriteFDOwnsRegularAndRejectsInvalidDescriptors(t *testing.T) {
 	t.Run("regular and retained observer", func(t *testing.T) {
 		payload := []byte("mobile SAF descriptor payload")

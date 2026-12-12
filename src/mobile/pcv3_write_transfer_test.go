@@ -324,19 +324,52 @@ func requirePCV3CiphertextRetry(t *testing.T, operation *PCV3Operation, target s
 // extraction. The independent file bytes catch encrypting the encrypted ZIP
 // staging bytes instead of its decrypted logical reader.
 func TestPCV3MobileFolderWriteRetainsArchiveAndExtractsOriginalBytes(t *testing.T) {
+	for _, selection := range []mobileFolderCase{
+		{name: "files and empty leaf", files: true},
+		{name: "only empty leaf"},
+		{name: "empty root", emptyRoot: true},
+		{name: "release staged copies", files: true, staged: true},
+		{name: "cleanup refused", files: true, staged: true, refuseCleanup: true},
+	} {
+		t.Run(selection.name, func(t *testing.T) { testMobileFolderRoundTrip(t, selection) })
+	}
+}
+
+type mobileFolderCase struct {
+	name                                    string
+	files, emptyRoot, staged, refuseCleanup bool
+}
+
+type testStagedCopies func() bool
+
+func (release testStagedCopies) ReleaseCopies() bool { return release() }
+
+func testMobileFolderRoundTrip(t *testing.T, selection mobileFolderCase) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
 		tree := filepath.Join(dir, "tree")
-		if err := os.Mkdir(tree, 0o700); err != nil {
+		empty := tree
+		if !selection.emptyRoot {
+			empty = filepath.Join(tree, "nested", "empty")
+		}
+		if err := os.MkdirAll(empty, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		files := []string{writePCV3MobileFile(t, tree, "a.txt", "first original plaintext"), writePCV3MobileFile(t, tree, "b.txt", "second original plaintext")}
+		var inputs []string
+		var files []struct{ name, body string }
+		if selection.files {
+			files = []struct{ name, body string }{{"a..txt", "first original plaintext"}, {"a.txt", "second original plaintext"}}
+			for _, file := range files {
+				inputs = append(inputs, writePCV3MobileFile(t, tree, file.name, file.body))
+			}
+		}
+		inputs = append(inputs, empty)
 		target := filepath.Join(dir, "created.pcv")
 		var wire map[string]any
-		if err := json.Unmarshal([]byte(pcv3WriteTestEnvelope("write-normal", "password", "none", "standard", false, "", files[0], target, nil)), &wire); err != nil {
+		if err := json.Unmarshal([]byte(pcv3WriteTestEnvelope("write-normal", "password", "none", "standard", false, "", inputs[0], target, nil)), &wire); err != nil {
 			t.Fatal(err)
 		}
-		wire["inputFiles"] = files
+		wire["inputFiles"] = inputs
 		wire["onlyFiles"] = []string{}
 		wire["onlyFolders"] = []string{tree}
 		wire["compress"] = true
@@ -345,7 +378,19 @@ func TestPCV3MobileFolderWriteRetainsArchiveAndExtractsOriginalBytes(t *testing.
 			t.Fatal(err)
 		}
 		password := []byte("folder test password")
-		start := StartPCV3(string(encoded), password)
+		var start *PCV3StartResult
+		releases := 0
+		if selection.staged {
+			start = StartPCV3Staged(string(encoded), password, testStagedCopies(func() bool {
+				releases++
+				if _, err := os.Stat(target); !os.IsNotExist(err) {
+					t.Errorf("output before retiring staging: %v", err)
+				}
+				return !selection.refuseCleanup && os.RemoveAll(tree) == nil
+			}))
+		} else {
+			start = StartPCV3(string(encoded), password)
+		}
 		if start.Code() != "" || start.Operation() == nil {
 			t.Fatalf("start=%v", start)
 		}
@@ -355,6 +400,22 @@ func TestPCV3MobileFolderWriteRetainsArchiveAndExtractsOriginalBytes(t *testing.
 		operation := start.Operation()
 		defer cleanupOperation(operation.ID())
 		synctest.Wait()
+		if selection.refuseCleanup {
+			snapshot := operation.Snapshot()
+			if releases != 1 || snapshot.PublicationAttempted() || operation.Output() != nil ||
+				snapshot.Outcome() != "operation-failed" || snapshot.WarningCount() != 1 || snapshot.WarningAt(0) != "cleanup-incomplete" {
+				t.Fatalf("cleanup refusal: releases=%d, %s", releases, pcv3MobileSnapshotText(snapshot))
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != "tree" {
+				t.Fatalf("refusal changed input or left partial output: %v, %v", entries, err)
+			}
+			return
+		}
+		if selection.staged {
+			if _, err := os.Stat(tree); !os.IsNotExist(err) || releases != 1 {
+				t.Fatalf("staging still present after %d releases: %v", releases, err)
+			}
+		}
 		if snapshot := operation.Snapshot(); snapshot.CompletionClass() != "clean" {
 			t.Fatalf("write=%s", pcv3MobileSnapshotText(snapshot))
 		}
@@ -389,14 +450,22 @@ func TestPCV3MobileFolderWriteRetainsArchiveAndExtractsOriginalBytes(t *testing.
 		if extracted.CompletionClass() != pcv3operation.CompletionClean {
 			t.Fatalf("extract=%v", extracted)
 		}
+		relative, err := filepath.Rel(dir, empty)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entries, err := os.ReadDir(filepath.Join(destination, relative)); err != nil || len(entries) != 0 {
+			t.Fatalf("restored empty directory: %v, %v", entries, err)
+		}
 		for _, file := range files {
-			want, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
+			if !selection.staged {
+				if original, err := os.ReadFile(filepath.Join(tree, file.name)); err != nil || string(original) != file.body {
+					t.Fatalf("ordinary StartPCV3 must preserve the source: %v", err)
+				}
 			}
-			got, err := os.ReadFile(filepath.Join(destination, "tree", filepath.Base(file)))
-			if err != nil || !bytes.Equal(got, want) {
-				t.Fatalf("extracted %s differs: %v", filepath.Base(file), err)
+			got, err := os.ReadFile(filepath.Join(destination, "tree", file.name))
+			if err != nil || string(got) != file.body {
+				t.Fatalf("extracted %s differs: %v", file.name, err)
 			}
 		}
 	})

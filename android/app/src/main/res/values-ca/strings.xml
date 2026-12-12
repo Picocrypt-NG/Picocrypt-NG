@@ -6,6 +6,15 @@
     <string name="choose_single_file">Un sol fitxer</string>
     <string name="choose_multiple_files">Diversos fitxers</string>
     <string name="choose_folder">Carpeta</string>
+    <string name="selection_review_title">Reviseu el contingut de l’arxiu</string>
+    <string name="selection_counts">Fitxers %1$d, carpetes buides %2$d\nReanomenats %3$d, omesos %4$d</string>
+    <string name="selection_omissions">S’exclouran de l’arxiu\nDocuments virtuals %1$d\nSense nom %2$d\nSense tipus MIME %3$d\nTambé s’exclourà el contingut de les carpetes omeses.</string>
+    <string name="selection_accept_partial">Continua amb omissions</string>
+    <string name="selection_accept_renamed">Accepta els noms nous</string>
+    <string name="selection_virtual">Document virtual %1$s</string>
+    <string name="selection_missing_name">Element sense nom a %1$s</string>
+    <string name="selection_missing_type">Falta el tipus MIME de %1$s</string>
+    <string name="selection_rename">Canvia el nom de %1$s a %2$s</string>
     <plurals name="selected_files_count">
         <item quantity="one">%1$d fitxer seleccionat</item>
         <item quantity="many">%1$d de fitxers seleccionats</item>
@@ -181,7 +190,7 @@
     <string name="error_delete_failed">No s’ha pogut suprimir el fitxer.</string>
     <string name="error_insufficient_storage">No hi ha prou espai lliure a l’emmagatzematge intern. Calen %1$.2f GiB i n’hi ha %2$.2f de disponibles.</string>
     <string name="error_could_not_open_folder">No s’ha pogut obrir la carpeta.</string>
-    <string name="error_selected_folder_empty">La carpeta seleccionada és buida.</string>
+    <string name="error_selected_folder_empty">La carpeta només conté documents virtuals o elements sense nom o tipus MIME. No es poden arxivar.</string>
     <string name="error_read_folder_failed">No s’ha pogut llegir la carpeta: %1$s</string>
     <string name="error_could_not_open_selected_file">No s’ha pogut obrir un dels fitxers seleccionats.</string>
     <string name="error_no_files_selected">No s’ha seleccionat cap fitxer.</string>
@@ -257,7 +266,7 @@
     <string name="pcv3_create_outcome_body">El volum xifrat està llest. Trieu on el voleu desar.</string>
     <string name="pcv3_create_outcome_complete_body">El xifratge ha acabat.</string>
     <string name="pcv3_outcome_archive_pending_title">Arxiu autenticat llest per extreure</string>
-    <string name="pcv3_outcome_archive_pending_body">S’ha autenticat tot el contingut de l’arxiu. Trieu una carpeta nova per extreure’l. Es conserva l’arxiu xifrat original.</string>
+    <string name="pcv3_outcome_archive_pending_body">S’ha autenticat tot el contingut de l’arxiu. Trieu una carpeta nova per extreure’l. Es conserva l’arxiu xifrat original. El proveïdor d’emmagatzematge pot canviar les dates de modificació en extreure els fitxers.</string>
     <string name="pcv3_outcome_degraded_title">Dades autenticades recuperades</string>
     <string name="pcv3_outcome_degraded_body">S’ha autenticat el resultat. La redundància de recuperació està malmesa. Conserveu el volum original.</string>
     <string name="pcv3_outcome_force_partial_title">Recuperació parcial</string>

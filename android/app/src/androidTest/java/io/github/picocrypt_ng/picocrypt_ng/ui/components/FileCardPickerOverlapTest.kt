@@ -13,11 +13,18 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -31,6 +38,7 @@ import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
 import io.github.picocrypt_ng.picocrypt_ng.R
 import io.github.picocrypt_ng.picocrypt_ng.SelectionKind
 import io.github.picocrypt_ng.picocrypt_ng.StagingService
+import io.github.picocrypt_ng.picocrypt_ng.ui.theme.PicocryptNGTheme
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -63,6 +71,68 @@ class FileCardPickerOverlapTest {
     @Test fun singleCopyRejectsOverlappingFolderAndMultiCallbacks() = exercise(SelectionKind.SINGLE_FILE)
     @Test fun folderCopyRejectsOverlappingSingleAndMultiCallbacks() = exercise(SelectionKind.FOLDER)
     @Test fun multiCopyRejectsOverlappingSingleAndFolderCallbacks() = exercise(SelectionKind.MULTI_FILE)
+
+    @Test fun partialFolderRequiresFreshConsentBeforeAnyCopy() {
+        assertTrue(runBlocking { FileCopyService.cleanupAllFiles(app) })
+        provider("reset")
+        val registry = PickerRegistry()
+        val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
+        val main = MainViewModel(app, SavedStateHandle())
+        val visible = mutableStateOf(true)
+        try {
+            provider("seed-partial")
+            compose.setContent {
+                if (visible.value) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                        PicocryptNGTheme {
+                            Scaffold { insets -> FileCard(main, Modifier.padding(insets)) }
+                        }
+                    }
+                }
+            }
+            fun choose() {
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithText(app.getString(R.string.choose_file)).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText(app.getString(R.string.choose_file)).performClick()
+                compose.onNodeWithText(app.getString(R.string.choose_folder)).performClick()
+                compose.runOnIdle { registry.deliver(SelectionKind.FOLDER, BoundedSafDocumentsProvider.tree) }
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithText(app.getString(R.string.selection_review_title)).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText(app.getString(R.string.selection_omissions, 1, 1, 1)).assertExists()
+                for (name in listOf("bounded-saf-provider/virtual-document", "bounded-saf-provider/no-type")) {
+                    compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name, substring = true))
+                    compose.onNodeWithText(name, substring = true).assertExists()
+                }
+                assertFalse(main.formState.value.hasSelectedInput)
+                assertEquals(0, provider("source-state").getInt("opens"))
+            }
+            choose()
+            compose.onNodeWithText(app.getString(R.string.cancel)).performClick()
+            choose()
+            compose.onNodeWithText(app.getString(R.string.selection_accept_partial)).performClick()
+            compose.waitUntil(10_000) { main.formState.value.hasSelectedInput || main.errorMessage.value != null }
+            assertNull(main.errorMessage.value)
+            compose.onNodeWithText(app.getString(R.string.selection_counts, 1, 1, 0, 3)).assertExists()
+            val inputs = main.formState.value.inputFiles.map(::File)
+            assertEquals(setOf("empty", "contract..2026.txt"), inputs.map { it.name }.toSet())
+            assertTrue(inputs.single { it.isDirectory }.listFiles()!!.isEmpty())
+            val staged = inputs.single { it.isFile }
+            assertEquals("contract", staged.readText())
+            assertEquals(946684800000L, staged.lastModified())
+            assertEquals(1, provider("source-state").getInt("opens"))
+            assertEquals("contract", readSource("root/contract..2026.txt"))
+        } finally {
+            compose.runOnIdle { visible.value = false }
+            compose.waitForIdle()
+            runBlocking {
+                withTimeout(10_000) { privateServiceOwnershipMutex(StagingService, "stagingMutex").withLock { } }
+                assertTrue(FileCopyService.cleanupAllFiles(app))
+            }
+            assertTrue(provider("cleanup").getBoolean("cleaned"))
+        }
+    }
 
     @Test fun singleFilePublicationRefusesAConcurrentTargetAndPreservesBothOwners() = runBlocking {
         assertTrue(FileCopyService.cleanupAllFiles(app))
@@ -280,7 +350,7 @@ class FileCardPickerOverlapTest {
     private fun readSource(id: String): String = requireNotNull(app.contentResolver.openInputStream(document(id))).bufferedReader().use { it.readText() }
     private fun provider(method: String, arg: String? = null): Bundle {
         if (method == "reset") BoundedSafDocumentsProvider.grantAccessForTest(app)
-        return requireNotNull(app.contentResolver.call(BoundedSafDocumentsProvider.AUTHORITY, "bounded-test-$method", arg, null))
+        return requireNotNull(app.contentResolver.call(BoundedSafDocumentsProvider.tree, "bounded-test-$method", arg, null))
     }
     private fun privateServiceOwnershipMutex(owner: Any, name: String): Mutex = owner.javaClass.getDeclaredField(name).let {
         it.isAccessible = true
