@@ -5,6 +5,7 @@ import (
 	pcencoding "Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"Picocrypt-NG/internal/util"
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/binary"
@@ -183,6 +184,22 @@ func readMetadata(
 	if !ok || decodedLength > maximumMetadataBlocks*rs128DataLength {
 		return nil, errInvalidMetadataRequest
 	}
+	if d1, ok := source.(*d1InnerReader); ok && blocks > 1 && d1.canBatchMetadata() {
+		// Each D1 ReadAt opens a whole outer record. Read the bounded
+		// metadata extent once for this candidate, keeping absolute
+		// offsets for the per-block RS decoder below.
+		window := make([]byte, front)
+		defer pcv3crypto.SecureZero(window)
+		truncated, err := readMetadataExactAt(ctx, source, int64(frontHeaderBase), window[frontHeaderBase:])
+		if err != nil {
+			return nil, err
+		}
+		if truncated {
+			return damagedMetadataRecovery(), nil
+		}
+		source = bytes.NewReader(window)
+	}
+
 	decoded := make([]byte, int(decodedLength))
 	defer pcv3crypto.SecureZero(decoded)
 
