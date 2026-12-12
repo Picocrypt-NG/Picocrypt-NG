@@ -32,14 +32,23 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Prepare verified Apple SDK and Go
+      id: prepare-native
       run: |
         set -euo pipefail
         work="$RUNNER_TEMP/picocrypt-release-materials"
         bash .github/scripts/prepare-release-go.sh darwin-arm64 "$work"
         bash .github/scripts/prepare-macos-release.sh "$work"
 
+    - name: Check consecutive KDF and ZIP extraction without cache purge
+      run: |
+        set -o pipefail
+        go -C src test -v -count=1 -p 1 -timeout 15m \
+          -run '^TestArchiveActionProductionSaveAndExtract$/^new_folder$' ./internal/pcv3operation \
+          | awk '{ print } $1 == "---" && $2 == "PASS:" && $3 == "TestArchiveActionProductionSaveAndExtract/new_folder" { passed = 1 } END { if (!passed) exit 1 }'
+
     - name: Diagnose native macOS memory APIs
       id: memory-diagnostics
+      if: ${{ !cancelled() && steps.prepare-native.outcome == 'success' }}
       run: |
         set -o pipefail
         bash .github/scripts/diagnose-macos-memory.sh 2>&1 | tee "$RUNNER_TEMP/macos-memory-before.log"

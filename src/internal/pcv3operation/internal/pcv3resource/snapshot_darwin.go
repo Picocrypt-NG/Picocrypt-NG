@@ -13,15 +13,17 @@ package pcv3resource
 
 typedef struct {
 	uint64_t free_pages;
-	uint64_t inactive_pages;
-	uint64_t internal_pages;
+	uint64_t speculative_pages;
+	uint64_t external_pages;
 	uint64_t page_size;
 	uint64_t physical_footprint;
 	uint64_t resident_bytes;
 	uint64_t reusable_bytes;
 	uint64_t live_free_pages;
+	uint64_t live_external_pages;
 	uint64_t page_grabs;
 	bool live_free_observed;
+	bool live_external_observed;
 	uint64_t virtual_size;
 	uint64_t address_limit;
 	int address_limited;
@@ -32,7 +34,7 @@ static bool pcv3_read_sysctl(const char *name, void *value, size_t size) {
 	return sysctlbyname(name, value, &length, NULL, 0) == 0 && length == size;
 }
 
-static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out, bool observe_reuse) {
+static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out) {
 	if (out == NULL) {
 		return 0;
 	}
@@ -59,7 +61,8 @@ static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out, bool observe_reu
 
 	uint64_t grabs_before = 0, grabs_after = 0;
 	unsigned int live_free_pages = 0;
-	bool live_free_observed = observe_reuse &&
+	unsigned int live_external_pages = 0;
+	bool live_free_observed =
 		pcv3_read_sysctl("vm.pages_grabbed", &grabs_before, sizeof(grabs_before)) &&
 		pcv3_read_sysctl("vm.page_free_count", &live_free_pages, sizeof(live_free_pages));
 	task_vm_info_data_t task_memory;
@@ -75,12 +78,16 @@ static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out, bool observe_reu
 		return 0;
 	}
 
+	bool live_external_observed = live_free_observed &&
+		pcv3_read_sysctl("vm.page_pageable_external_count", &live_external_pages, sizeof(live_external_pages));
 	if (live_free_observed &&
 		pcv3_read_sysctl("vm.pages_grabbed", &grabs_after, sizeof(grabs_after)) &&
 		grabs_after >= grabs_before) {
 		out->live_free_pages = live_free_pages;
+		out->live_external_pages = live_external_observed ? live_external_pages : 0;
 		out->page_grabs = grabs_after - grabs_before;
 		out->live_free_observed = true;
+		out->live_external_observed = live_external_observed;
 	}
 
 	struct rlimit address_space;
@@ -89,8 +96,8 @@ static int pcv3_read_darwin_snapshot(pcv3_darwin_snapshot *out, bool observe_reu
 	}
 
 	out->free_pages = (uint64_t)memory.free_count;
-	out->inactive_pages = (uint64_t)memory.inactive_count;
-	out->internal_pages = (uint64_t)memory.internal_page_count;
+	out->speculative_pages = (uint64_t)memory.speculative_count;
+	out->external_pages = (uint64_t)memory.external_page_count;
 	out->page_size = (uint64_t)page_size;
 	out->physical_footprint = (uint64_t)task_memory.phys_footprint;
 	out->resident_bytes = (uint64_t)task_memory.resident_size;
@@ -117,49 +124,56 @@ func newPlatformSnapshotProvider() snapshotProvider {
 }
 
 func (darwinSnapshotProvider) Snapshot(ctx context.Context) Snapshot {
-	started := time.Now()
-	facts := readDarwinSnapshotFacts(ctx, false)
-	facts.observedAt = started
-	return snapshotFromDarwinFacts(facts)
+	return snapshotFromDarwinFacts(observeDarwinSnapshotFacts(ctx))
 }
 
 func (darwinSnapshotProvider) snapshotForKDF(
 	ctx context.Context,
 	_ pcv3credential.KDFProfile,
 ) Snapshot {
-	started := time.Now()
-	var memory runtime.MemStats
-	runtime.ReadMemStats(&memory)
-	facts := readDarwinSnapshotFacts(ctx, true)
-	facts.observedAt = started
-	facts.releasedHeapBytes = memory.HeapReleased
+	facts := observeDarwinSnapshotFacts(ctx)
 	return kdfSnapshotFromDarwinFacts(facts)
 }
 
-func readDarwinSnapshotFacts(ctx context.Context, observeReuse bool) darwinSnapshotFacts {
+func observeDarwinSnapshotFacts(ctx context.Context) darwinSnapshotFacts {
+	if ctx == nil || ctx.Err() != nil {
+		return darwinSnapshotFacts{}
+	}
+	started := time.Now()
+	var memory runtime.MemStats
+	runtime.ReadMemStats(&memory)
+	facts := readDarwinSnapshotFacts(ctx)
+	facts.observedAt = started
+	facts.releasedHeapBytes = memory.HeapReleased
+	return facts
+}
+
+func readDarwinSnapshotFacts(ctx context.Context) darwinSnapshotFacts {
 	if ctx == nil || ctx.Err() != nil {
 		return darwinSnapshotFacts{}
 	}
 
 	var facts C.pcv3_darwin_snapshot
-	if C.pcv3_read_darwin_snapshot(&facts, C.bool(observeReuse)) == 0 {
+	if C.pcv3_read_darwin_snapshot(&facts) == 0 {
 		return darwinSnapshotFacts{}
 	}
 
 	return darwinSnapshotFacts{
-		observed:          ctx.Err() == nil,
-		freePages:         uint64(facts.free_pages),
-		inactivePages:     uint64(facts.inactive_pages),
-		internalPages:     uint64(facts.internal_pages),
-		pageSize:          uint64(facts.page_size),
-		physicalFootprint: uint64(facts.physical_footprint),
-		residentBytes:     uint64(facts.resident_bytes),
-		reusableBytes:     uint64(facts.reusable_bytes),
-		liveFreePages:     uint64(facts.live_free_pages),
-		pageGrabs:         uint64(facts.page_grabs),
-		liveFreeObserved:  bool(facts.live_free_observed),
-		virtualSize:       uint64(facts.virtual_size),
-		addressLimit:      uint64(facts.address_limit),
-		addressLimited:    facts.address_limited != 0,
+		observed:             ctx.Err() == nil,
+		freePages:            uint64(facts.free_pages),
+		speculativePages:     uint64(facts.speculative_pages),
+		externalPages:        uint64(facts.external_pages),
+		pageSize:             uint64(facts.page_size),
+		physicalFootprint:    uint64(facts.physical_footprint),
+		residentBytes:        uint64(facts.resident_bytes),
+		reusableBytes:        uint64(facts.reusable_bytes),
+		liveFreePages:        uint64(facts.live_free_pages),
+		liveExternalPages:    uint64(facts.live_external_pages),
+		pageGrabs:            uint64(facts.page_grabs),
+		liveFreeObserved:     bool(facts.live_free_observed),
+		liveExternalObserved: bool(facts.live_external_observed),
+		virtualSize:          uint64(facts.virtual_size),
+		addressLimit:         uint64(facts.address_limit),
+		addressLimited:       facts.address_limited != 0,
 	}
 }
