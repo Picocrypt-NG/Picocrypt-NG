@@ -140,6 +140,8 @@ public final class CopyBoundaryProvider extends ContentProvider {
         Object[] row = new Object[cursor.getColumnCount()];
         for (int i = 0; i < row.length; i++) {
             if (cursor.getColumnNames()[i].equals(OpenableColumns.DISPLAY_NAME)) row[i] = name;
+            else if (metadata.equals("matching-slice")) row[i] = 100003L;
+            else if (metadata.equals("bounded-failure")) row[i] = assetLength;
             else if (!metadata.equals("one-shot")) row[i] = 0L;
         }
         cursor.addRow(row);
@@ -149,6 +151,20 @@ public final class CopyBoundaryProvider extends ContentProvider {
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if (opens.incrementAndGet() > 1 && metadata.equals("one-shot")) throw new FileNotFoundException("Already read");
+        if (boundedPipe && metadata.equals("bounded-failure")) {
+            try {
+                ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createReliablePipe();
+                try (ParcelFileDescriptor.AutoCloseOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
+                    // This fixture emits one short, already-complete bounded asset.
+                    out.write(body(), 0, (int) assetLength);
+                    pipe[1].closeWithError("Synthetic provider transfer error");
+                    return pipe[0];
+                } catch (IOException e) {
+                    pipe[0].close();
+                    throw e;
+                }
+            } catch (IOException e) { throw new FileNotFoundException(e.toString()); }
+        }
         if (boundedPipe && !blockRead) {
             try {
                 ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();

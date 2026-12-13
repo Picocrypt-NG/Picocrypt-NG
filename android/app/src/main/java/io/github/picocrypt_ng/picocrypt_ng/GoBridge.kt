@@ -311,6 +311,8 @@ internal class Pcv3Bridge(private val transport: Pcv3Transport) {
             Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_FAILURE"))
         } catch (error: CancellationException) {
             throw error
+        } catch (error: Pcv3BridgeFailure) {
+            Result.failure(Pcv3BridgeFailure(pcv3BridgeCode(error.code)))
         } catch (_: Exception) {
             Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_FAILURE"))
         } finally {

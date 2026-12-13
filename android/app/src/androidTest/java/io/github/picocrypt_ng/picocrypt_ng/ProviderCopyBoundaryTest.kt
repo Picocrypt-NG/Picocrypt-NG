@@ -82,7 +82,34 @@ class ProviderCopyBoundaryTest {
         val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
         try {
             val result = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }
-            assertTrue("cursor reports zero for a nonempty bounded asset", result.isFailure)
+            assertEquals("Conflicting provider sizes", (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+            assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+
+            provider("reset", Bundle().apply {
+                putBoolean("slice", true)
+                putString("metadata", "matching-slice")
+            })
+            val copied = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }.getOrThrow()
+            try {
+                assertArrayEquals(CopyBoundaryProvider.body().copyOfRange(13, 100016), File(copied.inputFiles.single()).readBytes())
+                assertTrue(provider("state").getBoolean("sourcePreserved"))
+            } finally { copied.providerSelection.close() }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
+    fun boundedReceiptRefusesAnAlreadyReportedProviderError() = runBlocking {
+        provider("reset", Bundle().apply {
+            putBoolean("boundedPipe", true)
+            putString("metadata", "bounded-failure")
+            putLong("assetLength", 37)
+        })
+        val root = File(context.filesDir, "copy-reliable-error").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val result = withTimeout(5_000) { StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true } }
+            assertEquals("Provider reported an unsuccessful transfer", (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
             assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
             assertTrue(provider("state").getBoolean("sourcePreserved"))
         } finally { root.deleteRecursively(); provider("cleanup") }

@@ -13,6 +13,27 @@ import (
 	"testing/synctest"
 )
 
+func TestMobileSingleProviderDisplayNameIsValidatedOnlyWhenArchived(t *testing.T) {
+	for _, compress := range []bool{false, true} {
+		path := writePCV3MobileFile(t, t.TempDir(), "input_file.pcv", "fixture")
+		selection := BeginPCV3Selection(1, 1, true)
+		defer selection.Close()
+		if !selection.Record(1, 1, 0, path, "a:b.pcv", false, false, 7, false, 0) ||
+			!selection.Approve(1, false) || !selection.Write(1, 1, []byte("fixture")) || !selection.Finish(1, 1, 7) || !selection.Seal(1) {
+			t.Fatal("display name refused before archive mode was selected")
+		}
+		bound := selection.take(1)
+		if bound == nil {
+			t.Fatal("sealed single selection was lost")
+		}
+		matched := bound.matches(pcv3Envelope{source: path, create: true, compress: compress})
+		bound.close()
+		if matched == compress {
+			t.Fatalf("non-portable archive name accepted=%t with compression=%t", matched, compress)
+		}
+	}
+}
+
 func TestMobileDirectoryEntriesMustBeEmptyLeavesOfTheSelectedFolder(t *testing.T) {
 	dir := t.TempDir()
 	tree := filepath.Join(dir, "tree")

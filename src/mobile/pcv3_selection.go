@@ -103,11 +103,13 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 	return s.step(revision, func(d *providerSelection) bool {
 		if d.approved || row != d.registered+1 || row > d.rows || declared < -1 || directory && declared != -1 ||
 			len(path) > maxPCV3PathBytes || !utf8.ValidString(path) || !filepath.IsAbs(path) || filepath.Clean(path) != path || d.paths[path] != nil ||
-			len(name) > maxPCV3PathBytes || filepath.Base(name) != name || !d.single && filepath.Base(path) != name {
+			name == "" || len(name) > maxPCV3PathBytes || !utf8.ValidString(name) || !d.single && filepath.Base(path) != name {
 			return false
 		}
-		if _, err := fileops.ParseZIPEntryPath(name, false, fileops.ZIPPathPortableExact); err != nil {
-			return false
+		if !d.single {
+			if _, err := fileops.ParseZIPEntryPath(name, false, fileops.ZIPPathPortableExact); err != nil {
+				return false
+			}
 		}
 		if parent == 0 {
 			if d.root != "" || directory && (d.single || len(d.entries) != 0) {
@@ -263,6 +265,12 @@ func (d *providerSelection) matches(e pcv3Envelope) bool {
 		}
 		paths = []string{e.source}
 		if e.compress {
+			if filepath.Base(d.name) != d.name {
+				return false
+			}
+			if _, err := fileops.ParseZIPEntryPath(d.name, false, fileops.ZIPPathPortableExact); err != nil {
+				return false
+			}
 			d.evidence.SingleName = d.name
 		}
 	case d.root != "":

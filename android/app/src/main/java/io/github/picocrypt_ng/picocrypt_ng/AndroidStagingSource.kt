@@ -142,7 +142,7 @@ internal class AndroidStagingSource(private val context: Context) {
         return cursor.use {
             signal.throwIfCanceled()
             if (!it.moveToFirst()) throw IOException("Source metadata missing")
-            val entry = it.sourceEntry(if (document) null else resolver.getType(uri), includeSize)
+            val entry = it.sourceEntry(includeSize, requireMime = document)
             if (document && entry.documentId != DocumentsContract.getDocumentId(uri)) throw IOException("Document identity changed")
             if (it.moveToNext()) throw IOException("Ambiguous source metadata")
             it.requireComplete()
@@ -153,19 +153,20 @@ internal class AndroidStagingSource(private val context: Context) {
     // Older Android versions cannot require this flag, but a provider which
     // explicitly sets the same bit must never be treated as complete.
     @SuppressLint("InlinedApi")
-    private fun Cursor.sourceEntry(fallbackMime: String?, includeSize: Boolean): StagingSourceEntry {
+    private fun Cursor.sourceEntry(includeSize: Boolean, requireMime: Boolean = true): StagingSourceEntry {
         val flagsColumn = getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
         val flags = if (flagsColumn >= 0 && !isNull(flagsColumn)) getLong(flagsColumn) else 0L
         if (flags and DocumentsContract.Document.FLAG_PARTIAL.toLong() != 0L) throw IOException("Incomplete source document")
         val virtual = flags and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT.toLong() != 0L
-        val mime = optionalString(DocumentsContract.Document.COLUMN_MIME_TYPE) ?: fallbackMime
+        val mime = optionalString(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val regular = !requireMime || !mime.isNullOrBlank()
         val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
         val name = optionalString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        val file = !directory && !virtual && !mime.isNullOrBlank() && !name.isNullOrBlank()
+        val file = !directory && !virtual && regular && !name.isNullOrBlank()
         return StagingSourceEntry(
             optionalString(DocumentsContract.Document.COLUMN_DOCUMENT_ID), name, directory, virtual,
             if (file && includeSize) optionalSize() else null,
-            !mime.isNullOrBlank(), modifiedMillis(), mime,
+            regular, modifiedMillis(), mime,
         )
     }
 
@@ -185,7 +186,7 @@ internal class AndroidStagingSource(private val context: Context) {
             if (idColumn < 0) throw IOException("Document identity unavailable")
             while (it.moveToNext()) {
                 signal.throwIfCanceled()
-                val entry = it.sourceEntry(null, true)
+                val entry = it.sourceEntry(true)
                 if (entry.documentId.isNullOrEmpty()) throw IOException("Document identity missing")
                 visit(entry)
             }
@@ -271,7 +272,17 @@ internal class AndroidStagingSource(private val context: Context) {
                     if (length == 0) return 0
                     // A bounded asset's EOF is local, even while its pipe writer
                     // remains open and there is no descriptor readiness event.
-                    if (remaining == 0L) return -1
+                    if (remaining == 0L) {
+                        synchronized(owner) {
+                            signal.throwIfCanceled()
+                            try {
+                                descriptor.parcelFileDescriptor.checkError()
+                            } catch (_: IOException) {
+                                throw IOException("Provider reported an unsuccessful transfer")
+                            }
+                        }
+                        return -1
+                    }
                     skipOffset()
                     val limit = if (remaining < 0) length else minOf(remaining, length.toLong()).toInt()
                     val count = readReady(buffer, offset, limit)

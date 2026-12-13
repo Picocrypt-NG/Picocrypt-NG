@@ -730,8 +730,18 @@ func TestPCV3MobileArchiveSAFRestoresRegularFileTimeAndStreamsToPipe(t *testing.
 		}
 		// Both entries in the frozen archive have a UTC timestamp of 2000-01-01.
 		want := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-		if !info.ModTime().Equal(want) {
-			t.Errorf("SAF regular file mtime = %v, want %v", info.ModTime(), want)
+		probe, err := os.CreateTemp(dir, "mtime-probe-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer probe.Close()
+		times := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, {Sec: 946684800}}
+		probeErr := unix.UtimesNanoAt(int(probe.Fd()), "", times, unix.AT_EMPTY_PATH)
+		if probeErr != nil && !errors.Is(probeErr, unix.EINVAL) {
+			t.Fatal("probe provider filesystem timestamp support", probeErr)
+		}
+		if info.ModTime().Equal(want) != (probeErr == nil) {
+			t.Errorf("SAF regular file mtime = %v, archived=%v, capability=%v", info.ModTime(), want, probeErr)
 		}
 		if session.Attempt(1).Kind() != "attempted" || session.AckDirectory(1).Kind() != "ready" {
 			t.Fatal("could not acknowledge the archive directory")

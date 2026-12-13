@@ -27,7 +27,7 @@ class Pcv3BridgeTest {
         val transport = RecordingTransport { _, _ -> error("stale transport cannot start by paths alone") }
         val callerPassword = "public fixture".toCharArray()
         val result = Pcv3Bridge(transport).start(validWriteRequest(), callerPassword, selection = mockk())
-        assertTrue(result.isFailure)
+        assertEquals("PCV3_BRIDGE_INPUT_UNAVAILABLE", (result.exceptionOrNull() as? Pcv3BridgeFailure)?.code)
         assertEquals(0, transport.startCalls)
         assertTrue(callerPassword.all { it == '\u0000' })
     }

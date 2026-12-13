@@ -4,6 +4,7 @@ package mobile
 
 import (
 	"Picocrypt-NG/internal/pcv3operation"
+	"Picocrypt-NG/internal/volume"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -14,6 +15,37 @@ import (
 	"testing"
 	"testing/synctest"
 )
+
+func TestPCV3MobileWriteKeepsCancellationWhenReleasingCopiesFails(t *testing.T) {
+	dir := t.TempDir()
+	source := writePCV3MobileFile(t, dir, "source.txt", "selected bytes")
+	target := filepath.Join(dir, "output.pcv")
+	operation := startPCV3Operation()
+	defer cleanupOperation(operation.ID())
+	released := false
+	executePCV3WriteOperation(operation, &pcv3WriteRequest{
+		selection: &providerSelection{},
+		input: volume.EncryptInputRequest{
+			InputFiles: []string{source}, OnlyFiles: []string{source}, OutputFile: target, PCV3: true, Compress: true,
+			ReleaseStagedCopies: func() bool {
+				released = true
+				operation.Cancel()
+				return false
+			},
+		},
+	})
+	snapshot := operation.Snapshot()
+	if !released || snapshot.Stage() != "cancellation" || snapshot.PublicationAttempted() ||
+		snapshot.WarningCount() != 1 || snapshot.WarningAt(0) != "cleanup-incomplete" {
+		t.Fatalf("staged-copy failure lost cancellation or cleanup evidence: %s", pcv3MobileSnapshotText(snapshot))
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) || operation.Output() != nil {
+		t.Fatal("cancelled preparation exposed an output", err)
+	}
+	if got, err := os.ReadFile(source); err != nil || string(got) != "selected bytes" {
+		t.Fatal("cancelled preparation changed the source", err)
+	}
+}
 
 func TestPCV3MobileWriteCleanupFailureKeepsPublishedOutput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

@@ -32,6 +32,7 @@ type pcv3WriteRequest struct {
 }
 
 func executePCV3WriteOperation(operation *PCV3Operation, request *pcv3WriteRequest) {
+	ctx, ok := getContext(operation.id)
 	var result *pcv3operation.Result
 	var inputFailure error
 	defer func() {
@@ -42,12 +43,16 @@ func executePCV3WriteOperation(operation *PCV3Operation, request *pcv3WriteReque
 			if cleanupIncomplete || errors.Is(inputFailure, volume.ErrEncryptInputCleanupIncomplete) {
 				warnings = append(warnings, pcv3operation.WarningCleanupIncomplete)
 			}
+			stage, diagnostic := pcv3operation.StageInputIO, pcv3operation.DiagnosticCoreFailure
+			if ctx.Err() != nil || errors.Is(inputFailure, context.Canceled) {
+				stage, diagnostic = pcv3operation.StageCancellation, pcv3operation.DiagnosticCancellation
+			}
 			presentation, err := pcv3operation.NewPresentation(pcv3operation.PresentationSpec{
-				Outcome: pcv3operation.OutcomeOperationFailed, Stage: pcv3operation.StageInputIO,
-				Code: pcv3operation.CodeOperationFailed, Diagnostic: pcv3operation.DiagnosticCoreFailure, Warnings: warnings,
+				Outcome: pcv3operation.OutcomeOperationFailed, Stage: stage,
+				Code: pcv3operation.CodeOperationFailed, Diagnostic: diagnostic, Warnings: warnings,
 			})
 			if err != nil {
-				presentation = fallbackPCV3Presentation(pcv3operation.DiagnosticCoreFailure, warnings...)
+				presentation = fallbackPCV3Presentation(diagnostic, warnings...)
 			}
 			completePCV3PresentationForOperation(operation, presentation)
 			return
@@ -66,7 +71,6 @@ func executePCV3WriteOperation(operation *PCV3Operation, request *pcv3WriteReque
 		}
 		finishPCV3Worker(operation, result, recovered, cleanupIncomplete)
 	}()
-	ctx, ok := getContext(operation.id)
 	if !ok {
 		return
 	}
@@ -74,7 +78,7 @@ func executePCV3WriteOperation(operation *PCV3Operation, request *pcv3WriteReque
 	request.input.Reporter = &pcv3InputReporter{ctx: ctx, report: pcv3Reporter(operation)}
 	request.prepared, err = volume.PrepareEncryptInput(ctx, request.input)
 	if err != nil {
-		if request.selection != nil && !errors.Is(err, context.Canceled) {
+		if request.selection != nil {
 			inputFailure = err
 			return
 		}
