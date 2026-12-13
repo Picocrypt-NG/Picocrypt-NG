@@ -601,7 +601,7 @@ object StagingService {
                 receiver.copies.remember(target)
                 val size = if (entry.directory) 0L else {
                     val actual = source.copyDocument(context, entry.uri, target, buffer, entry.declaredSize,
-                        availableBytes - copied, receiver, entry.row)
+                        availableBytes - copied, receiver, entry.row, copiedBefore = copied)
                     copied += actual
                     // Original millis travel in the native plan. This private
                     // timestamp is only a convenience, never the source of truth.
@@ -625,14 +625,16 @@ object StagingService {
             val (metadata, name) = withContext(Dispatchers.IO) {
                 val source = AndroidStagingSource(context)
                 source.withCancellation {
-                    val memory = workingBudget(source)
                     val entry = source.describe(uri)
                     val reason = entry.exclusion()
                     if (reason != null) {
                         throw copyError(context, reason, null, listOf(entry.name.orEmpty()))
                     }
                     if (entry.directory) throw IOException("Expected a file")
-                    val name = admittedName(memory, requireNotNull(entry.name))
+                    // Copying one named document needs only bounded name and
+                    // stream buffers. Archive jobs admit their own working memory.
+                    val nameBudget = Pcv3SafMemoryBudget(6L * GoBridge.PCV3_MAX_PATH_BYTES)
+                    val name = admittedName(nameBudget, requireNotNull(entry.name))
                     if (FormData.isSplitVolumeChunkName(name)) throw AppError.ValidationError.SplitVolumeNotSupported
                     receiver = source.beginSelection(1, true)
                     entry to name

@@ -116,6 +116,30 @@ class ProviderCopyBoundaryTest {
     }
 
     @Test
+    fun singleDocumentSelectionAcceptsOnlyAnAccurateNewSizeWithoutArchiveMemoryObservation() = runBlocking {
+        val root = File(context.filesDir, "copy-discovered-size").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir(): File = root
+            override fun getSystemService(name: String): Any? =
+                if (name == Context.ACTIVITY_SERVICE) null else super.getSystemService(name)
+        }
+        try {
+            provider("reset", Bundle().apply { putString("metadata", "discovered-size-mismatch") })
+            val rejected = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }
+            assertEquals("Source metadata changed", (rejected.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+            assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+
+            provider("reset", Bundle().apply { putString("metadata", "discovered-size") })
+            val copied = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }.getOrThrow()
+            try {
+                assertArrayEquals(CopyBoundaryProvider.body(), File(copied.inputFiles.single()).readBytes())
+                assertTrue(provider("state").getBoolean("sourcePreserved"))
+            } finally { copied.providerSelection.close() }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
     fun inputRefusesActualBytesBeyondFreshDiskBudget() = diskBudgetRefusal(false)
 
     @Test

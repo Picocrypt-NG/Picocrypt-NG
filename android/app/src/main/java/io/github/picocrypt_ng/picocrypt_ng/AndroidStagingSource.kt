@@ -57,7 +57,7 @@ internal fun InputStream.expectedLength(declaredSize: Long?): Long? {
 /** Consume a single logical asset through EOF, including any late provider error. */
 internal suspend fun AndroidStagingSource.copyDocument(
     context: Context, uri: Uri, target: File, buffer: ByteArray, declaredSize: Long?,
-    remaining: Long, receiver: Pcv3ProviderSelection?, row: Long,
+    remaining: Long, receiver: Pcv3ProviderSelection?, row: Long, copiedBefore: Long = 0,
 ): Long {
     val input = open(uri)
     var actual = 0L
@@ -74,7 +74,11 @@ internal suspend fun AndroidStagingSource.copyDocument(
                 val usable = context.filesDir.usableSpace
                 if (count > remaining - actual || usable < StagingService.SPACE_MARGIN_BYTES ||
                     count > usable - StagingService.SPACE_MARGIN_BYTES
-                ) throw IOException("Insufficient storage for source copy")
+                ) {
+                    val copied = copiedBefore + actual
+                    val minimum = copied + minOf(count.toLong(), Long.MAX_VALUE - copied)
+                    throw StagingService.insufficientStorageError(context, minimum, usable)
+                }
                 output.write(buffer, 0, count)
                 receiver?.write(row, buffer, count)
                 actual += count
@@ -328,7 +332,8 @@ internal class AndroidStagingSource(private val context: Context) {
     private fun Cursor.modifiedMillis(): Long? {
         val index = getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
         if (index < 0 || isNull(index)) return null
-        return getLong(index)
+        // The archive registry represents UTC years 1 through 9999.
+        return getLong(index).takeIf { it in -62_135_596_800_000L until 253_402_300_800_000L }
     }
 }
 

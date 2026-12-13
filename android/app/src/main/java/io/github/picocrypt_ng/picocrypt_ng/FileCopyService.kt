@@ -299,7 +299,11 @@ object FileCopyService {
         val buffer = ByteArray(64 * 1024)
         try {
             val actual = source.copyDocument(context, uri, destination, buffer, metadata?.size, Long.MAX_VALUE, receiver, 1)
-            if (metadata != null && source.describe(uri) != metadata) throw IOException("Source metadata changed")
+            if (metadata != null) {
+                val latest = source.describe(uri)
+                val sizeDiscovered = metadata.size == null && latest.size == actual && latest.copy(size = null) == metadata
+                if (latest != metadata && !sizeDiscovered) throw IOException("Source metadata changed")
+            }
             actual
         } finally {
             buffer.fill(0)

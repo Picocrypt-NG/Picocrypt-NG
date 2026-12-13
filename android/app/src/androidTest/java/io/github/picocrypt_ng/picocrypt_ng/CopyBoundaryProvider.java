@@ -142,6 +142,9 @@ public final class CopyBoundaryProvider extends ContentProvider {
             if (cursor.getColumnNames()[i].equals(OpenableColumns.DISPLAY_NAME)) row[i] = name;
             else if (metadata.equals("matching-slice")) row[i] = 100003L;
             else if (metadata.equals("bounded-failure")) row[i] = assetLength;
+            else if (metadata.startsWith("discovered-size")) {
+                if (opens.get() > 0) row[i] = source.length() + (metadata.equals("discovered-size-mismatch") ? 1 : 0);
+            }
             else if (!metadata.equals("one-shot")) row[i] = 0L;
         }
         cursor.addRow(row);
