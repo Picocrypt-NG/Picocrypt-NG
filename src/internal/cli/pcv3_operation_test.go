@@ -297,7 +297,7 @@ func TestPCV3CLIArchiveUnavailableRootIsAttemptedNotPublished(t *testing.T) {
 		},
 	}
 
-	result := finishPCV3CLIArchive(context.Background(), pending, "extract", destination)
+	result := finishPCV3CLIArchive(context.Background(), pending, "extract", nil)
 	if result == nil {
 		t.Fatal("unavailable-root terminal is nil; want attempted not-published result")
 	}
@@ -361,8 +361,12 @@ func TestPCV3CLIArchiveExtractionObservesSignalCancellation(t *testing.T) {
 	})
 
 	resultReady := make(chan pcv3CLIResult, 1)
+	root, err := os.OpenRoot(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
 	go func() {
-		resultReady <- finishPCV3CLIArchive(ctx, pending, "extract", destination)
+		resultReady <- finishPCV3CLIArchive(ctx, pending, "extract", root)
 	}()
 	<-entered
 	handleSignal()

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 // Compare the entire object so adding raw diagnostics, paths or comments would
@@ -37,6 +39,8 @@ func TestCLIJSONRejectsRequestsBeforePromptOrOutput(t *testing.T) {
 		args                    []string
 	}{
 		{"unknown command", "unknown", "invalid-arguments", []string{"--json", "private-unknown"}},
+		{"unknown command with numeric Boolean", "unknown", "invalid-arguments", []string{"--json=1", "private-unknown"}},
+		{"unknown command with upper-case Boolean", "unknown", "invalid-arguments", []string{"--json=TRUE", "private-unknown"}},
 		{"missing command", "unknown", "invalid-arguments", []string{"--json"}},
 		{"missing command after flags", "unknown", "invalid-arguments", []string{"--json", "--temp-dir", dir}},
 		{"unknown command after flags", "unknown", "invalid-arguments", []string{"--temp-dir", dir, "--json", "private-unknown"}},
@@ -125,6 +129,10 @@ func TestCLIJSONLegacyWarningsPreserveExitAndTrust(t *testing.T) {
 	copyCLITestFile(t, filepath.Join(golden, "pico_test_v1.txt.pcv"), filepath.Join(dir, "legacy.pcv"))
 	got := runCLIInputContractCommand(t, binary, dir, "--json", "decrypt", "legacy.pcv", "-p", "test", "-o", "restored")
 	requireCLIJSON(t, got, 0, `{"command":"decrypt","exit_code":0,"outcome":"success","publication":"unreported","warnings":["legacy-unauthenticated-header"]}`)
+	copyCLITestFile(t, filepath.Join(golden, "pico_test_v2.txt.pcv"), filepath.Join(dir, "authenticated.pcv"))
+	got = runCLIInputContractCommand(t, binary, dir, "--json", "decrypt", "authenticated.pcv", "-p", "different", "-o", "refused")
+	requireCLIJSON(t, got, 1, `{"command":"decrypt","exit_code":1,"outcome":"operation-failed","publication":"unreported","warnings":[],"error":"authentication"}`)
+	assertCLIContractAbsent(t, filepath.Join(dir, "refused"))
 	copyCLITestFile(t, filepath.Join(golden, "pico_test_v2_keyfile_single.txt.pcv"), filepath.Join(dir, "keyed.pcv"))
 	copyCLITestFile(t, filepath.Join(golden, "keyfile_beta.bin"), filepath.Join(dir, "wrong.key"))
 	got = runCLIInputContractCommand(t, binary, dir, "decrypt", "--json", "keyed.pcv", "-p", "test", "-k", "wrong.key", "--force", "-o", "untrusted", "-q")
@@ -136,6 +144,16 @@ func TestCLIJSONLegacyWarningsPreserveExitAndTrust(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(dir, "untrusted")); err != nil || len(data) != len(clean) || bytes.Equal(data, clean) {
 		t.Fatal("legacy force must report the actual untrusted output")
 	}
+}
+
+func TestCLIJSONRetainsOutcomeWhenStreamCleanupFails(t *testing.T) {
+	staging := t.TempDir()
+	mustWriteCLIContractFile(t, filepath.Join(staging, "private"), []byte("fixture"))
+	result := cliJSONResult{Outcome: "success", Publication: "unreported"}
+	var output bytes.Buffer
+	code := result.write(&output, &cobra.Command{Use: "decrypt"}, cleanupTempFiles(staging))
+	requireCLIJSON(t, cliTestResult{exitCode: code, stdout: output.Bytes()}, 1,
+		`{"command":"decrypt","exit_code":1,"outcome":"success","publication":"unreported","warnings":["cleanup-incomplete"],"error":"io"}`)
 }
 
 func TestCLIJSONVerifyDistinguishesUncheckedFromVerified(t *testing.T) {

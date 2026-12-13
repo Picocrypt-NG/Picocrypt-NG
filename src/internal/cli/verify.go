@@ -141,7 +141,11 @@ func newVerifyCommand() *cobra.Command {
 		}
 		if report.Verified() {
 			if report.ArchiveSummary().Subset {
-				return newExitCodeError(ExitPCV3Warning, "Verified a confirmed subset of the original selection")
+				const message = "Verified a confirmed subset of the original selection"
+				if !jsonMode {
+					fmt.Fprintln(cmd.ErrOrStderr(), message)
+				}
+				return newExitCodeError(ExitPCV3Warning, message)
 			}
 			if !jsonMode {
 				fmt.Fprintln(cmd.ErrOrStderr(), "D1 fully verified; no output created.")

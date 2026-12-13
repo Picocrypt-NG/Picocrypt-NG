@@ -69,6 +69,7 @@ type EncryptRequest struct {
 	InputIdentities []fileops.ZIPInputIdentity // Immutable frontend discovery snapshots
 	OnlyFolders     []string                   // Folders that were dropped directly (for correct zip path calculation)
 	OnlyFiles       []string                   // Files that were dropped directly (not from folders)
+	FollowSymlinks  bool                       // Selection allowed symlinks to regular files.
 	OutputFile      string                     // Output path for the .pcv volume
 
 	// Credentials

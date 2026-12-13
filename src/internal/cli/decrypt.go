@@ -955,6 +955,18 @@ func runPCV3CLI(
 	if err != nil {
 		return err
 	}
+	var archiveRoot *os.Root
+	if decPCV3Archive == "extract" {
+		archiveRoot, err = fileops.OpenRootNoSymlink(decPCV3ExtractTo)
+		if err != nil {
+			return cliFileError("PCV3 extraction directory could not be opened safely")
+		}
+		defer func() {
+			if archiveRoot != nil {
+				retErr = errors.Join(retErr, archiveRoot.Close())
+			}
+		}()
+	}
 	stream := stdoutPath != ""
 	options := pcv3operation.ExecutionOptions{
 		VerifyRestored:  decVerifyRestored,
@@ -1069,7 +1081,9 @@ func runPCV3CLI(
 	defer globalReporter.CompareAndSwap(reporter, nil)
 	transferred = true
 	result := pcv3CLIRunOperation(operationCtx, request, options)
-	result = finishPCV3CLIArchive(operationCtx, result, decPCV3Archive, decPCV3ExtractTo)
+	root := archiveRoot
+	archiveRoot = nil // The follow-up owns the root even when extraction is refused.
+	result = finishPCV3CLIArchive(operationCtx, result, decPCV3Archive, root)
 	transportErr := finishPCV3CLIStdout(operationCtx, result, stdoutPath != "")
 	exitCode := renderPCV3CLIResult(os.Stderr, result, decNoComments, transportErr)
 	if transportErr != nil {
@@ -1223,8 +1237,14 @@ func pcv3CLIConsent(ctx context.Context, selected pcv3operation.PhysicalRole) pc
 func finishPCV3CLIArchive(
 	ctx context.Context,
 	result pcv3CLIResult,
-	action, destination string,
-) pcv3CLIResult {
+	action string,
+	root *os.Root,
+) (terminal pcv3CLIResult) {
+	defer func() {
+		if root != nil && root.Close() != nil && terminal != nil {
+			terminal.WithCleanupWarning()
+		}
+	}()
 	if result == nil || result.CompletionClass() != pcv3operation.CompletionArchivePending {
 		return result
 	}
@@ -1232,12 +1252,10 @@ func finishPCV3CLIArchive(
 	if followUp == nil {
 		return nil
 	}
-	if action == "extract" && destination != "" {
-		root, err := fileops.OpenRootNoSymlink(destination)
-		if err != nil {
-			return followUp.Extract(ctx, nil)
-		}
-		return followUp.Extract(ctx, root)
+	if action == "extract" {
+		destination := root
+		root = nil
+		return followUp.Extract(ctx, destination)
 	}
 	closed := followUp.Close()
 	if jsonMode {

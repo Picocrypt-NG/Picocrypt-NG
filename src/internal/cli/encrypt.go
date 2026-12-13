@@ -442,6 +442,7 @@ func runEncrypt(cmd *cobra.Command, args []string) (retErr error) {
 		InputIdentities: inputs.inputIdentities,
 		OnlyFiles:       onlyFiles,
 		OnlyFolders:     onlyFolders,
+		FollowSymlinks:  encFollowSymlinks,
 		OutputFile:      outputFile,
 		Password:        password,
 		Keyfiles:        encKeyfiles,

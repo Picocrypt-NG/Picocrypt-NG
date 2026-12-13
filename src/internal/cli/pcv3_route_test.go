@@ -674,6 +674,22 @@ func TestPCV3CLIPasswordStdinKeepsSecretOutOfArguments(t *testing.T) {
 	}
 }
 
+func TestPCV3CLID1RequiresExtractionDirectoryBeforeAuthenticatedRead(t *testing.T) {
+	dir := t.TempDir()
+	volume := writePCV3CLIFixture(t, dir, "archive.pcv", []byte("D1 fixture"))
+	destination := filepath.Join(dir, "missing-directory")
+	output := filepath.Join(dir, "archive.zip")
+	result, observation := runPCV3CLIHelper(t, dir, pcv3CLIHelperConfig{Args: []string{
+		"decrypt", volume, "-o", output, "--pcv3-format=d1", "--pcv3-factors=password", "-p", "fixture",
+		"--pcv3-archive=extract", "--pcv3-extract-to=" + destination, "--verify-restored",
+	}}, nil)
+	if result.exitCode != ExitGeneralError || observation.Called || !strings.Contains(result.stderr, "extraction directory could not be opened safely") {
+		t.Fatalf("missing directory reached the read: exit=%d called=%v stderr=%s", result.exitCode, observation.Called, result.stderr)
+	}
+	assertCLIContractAbsent(t, output)
+	assertCLIContractAbsent(t, destination)
+}
+
 func TestPCV3CLIRequiresExplicitModeAndLiveConsent(t *testing.T) {
 	fixture := loadPCV3CLIFixture(t)
 	for _, mapping := range []struct {

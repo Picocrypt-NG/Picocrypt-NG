@@ -336,7 +336,7 @@ func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, b
 		if req.PCV3 {
 			return preparePCV3Archive(ctx, req, borrowed, fileops.ArchiveSelection{
 				ZipOptions: fileops.ZipOptions{Files: inputFiles, InputIdentities: identities, RootDir: commonRoot, EntryNames: entryNames, Compress: req.Compress, Budget: budget, Cancel: ctx.IsCancelled},
-				Direct:     req.OnlyFiles, Folders: req.OnlyFolders, Source: spoolSource, Evidence: req.archiveEvidence,
+				Direct:     req.OnlyFiles, Folders: req.OnlyFolders, FollowSymlinks: req.FollowSymlinks, Source: spoolSource, Evidence: req.archiveEvidence,
 			})
 		}
 
