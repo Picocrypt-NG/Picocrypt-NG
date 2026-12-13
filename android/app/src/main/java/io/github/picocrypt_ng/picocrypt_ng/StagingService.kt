@@ -153,7 +153,9 @@ object StagingService {
         treeUri: Uri,
         confirmChanges: (suspend (StagingSummary) -> Boolean)? = null,
     ): Result<StagedSelection> =
-        stageSelection(context, R.string.error_read_folder_failed, confirmChanges) { source, budget ->
+        stageSelection(context, R.string.error_read_folder_failed, confirmChanges, reconcile = { source, plan ->
+            reconcileTree(source, treeUri, plan)
+        }) { source, budget ->
             buildTreePlan(context, treeUri, source, budget)
         }
 
@@ -166,7 +168,12 @@ object StagingService {
         currentCoroutineContext().ensureActive()
         if (uris.size > GoBridge.PCV3_MAX_SELECTION_PATHS) return Result.failure(resourceLimit())
         val selected = uris.toList()
-        return stageSelection(context, R.string.error_copy_files_failed, confirmChanges) { source, budget ->
+        return stageSelection(context, R.string.error_copy_files_failed, confirmChanges, reconcile = { source, plan ->
+            for ((index, uri) in selected.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                plan.reconcileRow(null, index.toString(), source.describe(uri))
+            }
+        }) { source, budget ->
             if (selected.isEmpty()) throw copyError(context, R.string.error_no_files_selected, null)
             val plan = StagingPlan(SelectionKind.MULTI_FILE, stagingDir(context), budget,
                 context.resources.getQuantityString(R.plurals.selected_files_count, selected.size, selected.size),
@@ -197,6 +204,7 @@ object StagingService {
         context: Context,
         @StringRes errorResource: Int,
         confirmChanges: (suspend (StagingSummary) -> Boolean)?,
+        reconcile: suspend (AndroidStagingSource, StagingPlan) -> Unit,
         collect: suspend (AndroidStagingSource, Pcv3SafMemoryBudget) -> StagingPlan,
     ): Result<StagedSelection> {
         stagingMutex.lock()
@@ -246,7 +254,8 @@ object StagingService {
                             copyPlan(context, plan, source, (available - SPACE_MARGIN_BYTES) / 2, receiver, owned)
                             // Reconcile against a fresh listing, without reopening document streams
                             // or silently replacing the accepted plan or its consent.
-                            if (!plan.matchesAfterCopy(collect(source, memory))) throw IOException("Source selection changed")
+                            reconcile(source, plan)
+                            if (!plan.allRowsReconciled()) throw IOException("Source selection changed")
                             currentCoroutineContext().ensureActive()
                             receiver.seal()
                             plan.selection(summary, receiver)
@@ -342,6 +351,7 @@ object StagingService {
 
     private class StagingObservation(val row: Long, val metadata: StagingSourceEntry) {
         var copiedSize: Long? = null
+        var reconciled = false
     }
 
     private class StagingEntry(
@@ -434,16 +444,31 @@ object StagingService {
         fun observe(parentId: String?, metadata: StagingSourceEntry): StagingObservation {
             val id = if (kind == SelectionKind.FOLDER) metadata.documentId ?: throw IOException("Missing source identity")
                 else rows.size.toString()
-            val bytes = id.length.toLong() + metadata.name.orEmpty().length + metadata.mimeType.orEmpty().length
-            if (!memory.reserve(512L + 4L * bytes)) throw resourceLimit()
+            if (!memory.reserve(observationBytes(id, metadata))) throw resourceLimit()
             val observation = StagingObservation(rows.size.toLong() + 1, metadata)
             if (rows.put(parentId to id, observation) != null) throw IOException("Repeated source identity")
             return observation
         }
 
-        fun matchesAfterCopy(latest: StagingPlan): Boolean = rows.size == latest.rows.size && rows.all { (key, observation) ->
-            val current = latest.rows[key] ?: return@all false
-            observation.metadata.matchesAfterCopy(current.metadata, observation.copiedSize)
+        fun reconcileRow(parentId: String?, id: String, metadata: StagingSourceEntry) {
+            val charge = observationBytes(id, metadata)
+            if (!memory.reserve(charge)) throw resourceLimit()
+            try {
+                val observation = rows[parentId to id] ?: throw IOException("Source selection changed")
+                if (observation.reconciled || !observation.metadata.matchesAfterCopy(metadata, observation.copiedSize)) {
+                    throw IOException("Source selection changed")
+                }
+                observation.reconciled = true
+            } finally {
+                memory.release(charge)
+            }
+        }
+
+        fun allRowsReconciled(): Boolean = rows.values.all { it.reconciled }
+
+        private fun observationBytes(id: String, metadata: StagingSourceEntry): Long {
+            val bytes = id.length.toLong() + metadata.name.orEmpty().length + metadata.mimeType.orEmpty().length
+            return 512L + 4L * bytes
         }
 
         fun add(uri: Uri, path: String, observation: StagingObservation) {
@@ -599,6 +624,25 @@ object StagingService {
         name.isNullOrBlank() -> R.string.selection_missing_name
         !regular -> R.string.selection_missing_type
         else -> null
+    }
+
+    private suspend fun reconcileTree(source: AndroidStagingSource, tree: Uri, plan: StagingPlan) {
+        val treeCharge = source.uriWorkingBytes(tree) ?: throw resourceLimit()
+        if (treeCharge <= 0) throw resourceLimit()
+        val root = plan.entries.first()
+        val rootId = source.treeDocumentId(tree)
+        plan.reconcileRow(null, rootId, source.describe(root.uri, false))
+        val operationContext = currentCoroutineContext()
+        for (entry in plan.entries) {
+            operationContext.ensureActive()
+            if (!entry.directory) continue
+            val parentId = entry.observation.metadata.documentId ?: throw IOException("Missing source identity")
+            plan.forEachChild(source, tree, parentId, treeCharge) { metadata ->
+                operationContext.ensureActive()
+                val id = metadata.documentId ?: throw IOException("Missing source identity")
+                plan.reconcileRow(parentId, id, metadata)
+            }
+        }
     }
 
     private suspend fun copyPlan(

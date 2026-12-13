@@ -172,6 +172,27 @@ class StagingResourceBoundsTest {
     }
 
     @Test
+    fun `reconciliation uses retained rows when a second staging plan would exceed the budget`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_reconcile_budget").toFile()
+        val original = File(root, "original").apply { writeText("abc") }
+        val fixture = fixture(root, original)
+        try {
+            every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } returns
+                StagingSourceEntry(null, "source.txt", false, false, 3)
+            // The accounted selection fits the 192 MiB budget once. A second
+            // retained plan would charge the same URI twice and be refused.
+            every { anyConstructed<AndroidStagingSource>().uriWorkingBytes(fixture.uri) } returns 110L * 1024 * 1024
+            val copied = StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1).getOrThrow()
+            try {
+                assertEquals("abc", File(copied.inputFiles.single()).readText())
+            } finally { copied.providerSelection.close() }
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `cancelled copy and cancelled waiter cannot erase a newer staging owner`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_serial").toFile()
         val first = File(root, "first").apply { writeText("first source") }
