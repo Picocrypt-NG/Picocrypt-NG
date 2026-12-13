@@ -197,20 +197,20 @@ const (
 )
 
 type nativeArchiveSAFSessionState struct {
-	mu              sync.Mutex
-	cond            *sync.Cond
-	status          nativeArchiveSAFStatus
-	stage           *pcv3publication.Stage
-	cleanupStage    func(*pcv3publication.Stage) error
-	manifest        []nativeArchiveSAFManifestEntry
-	verified        *fileops.VerifiedArchive
-	archiveSummary  fileops.ArchiveSummary
-	readbackIndex   int
-	readbackStarted bool
-	zipReader       *fileops.ZIPReader
-	manifestCharge  uint64
-	copyBuffer      []byte
-	current         int
+	mu                sync.Mutex
+	cond              *sync.Cond
+	status            nativeArchiveSAFStatus
+	stage             *pcv3publication.Stage
+	cleanupStage      func(*pcv3publication.Stage) error
+	manifest          []nativeArchiveSAFManifestEntry
+	verified          *fileops.VerifiedArchive
+	archiveSummary    fileops.ArchiveSummary
+	readbackIndex     int
+	readbackCancelled bool
+	zipReader         *fileops.ZIPReader
+	manifestCharge    uint64
+	copyBuffer        []byte
+	current           int
 
 	armMarker                *nativeArchiveSAFArmMarker
 	attemptedEver            bool
@@ -908,7 +908,7 @@ func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.F
 	state.mu.Lock()
 	if state.verified == nil || state.status != nativeArchiveSAFReady ||
 		state.current != len(state.manifest) || state.activeReadback != nil ||
-		state.archiveSummary.Readback == fileops.ReadbackCancelled ||
+		state.readbackCancelled ||
 		index < 0 || index >= len(state.manifest) || index != state.readbackIndex {
 		state.mu.Unlock()
 		return false
@@ -920,7 +920,6 @@ func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.F
 			state.mu.Unlock()
 			return false
 		}
-		state.readbackStarted = true
 		state.recordReadback(observed)
 		state.mu.Unlock()
 		return true
@@ -930,7 +929,6 @@ func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.F
 		return false
 	}
 	state.activeReadback = source
-	state.readbackStarted = true
 	transferred = true
 	verified, buffer := state.verified, state.copyBuffer
 	state.mu.Unlock()
@@ -941,7 +939,7 @@ func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.F
 		err := source.Close()
 		state.mu.Lock()
 		state.activeReadback = nil
-		if state.status == nativeArchiveSAFReady && state.archiveSummary.Readback != fileops.ReadbackCancelled {
+		if state.status == nativeArchiveSAFReady && !state.readbackCancelled {
 			if err != nil && readback == fileops.ReadbackMatch {
 				readback = fileops.ReadbackUnavailable
 			}
@@ -964,6 +962,20 @@ func (state *nativeArchiveSAFSessionState) recordReadback(readback fileops.Archi
 	}
 }
 
+// Completed writes remain published even if the provider has yet to reopen
+// the first file. Cancellation stops new checks without erasing a mismatch.
+func (state *nativeArchiveSAFSessionState) cancelReadbackAfterWrites() bool {
+	if state.verified == nil || state.status != nativeArchiveSAFReady ||
+		state.current != len(state.manifest) || state.activeWriter != nil {
+		return false
+	}
+	state.readbackCancelled = true
+	if state.archiveSummary.Readback != fileops.ReadbackMismatch {
+		state.archiveSummary.Readback = fileops.ReadbackCancelled
+	}
+	return true
+}
+
 // Cancel closes only the descriptors currently owned by this session.
 func (session *NativeArchiveSAFSession) Cancel() *NativeArchiveSAFStep {
 	if session == nil || session.state == nil {
@@ -976,9 +988,7 @@ func (session *NativeArchiveSAFSession) Cancel() *NativeArchiveSAFStep {
 		state.mu.Unlock()
 		return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepRejected, nextIndex: next}
 	}
-	if state.readbackStarted && state.status == nativeArchiveSAFReady {
-		state.archiveSummary.Readback = fileops.ReadbackCancelled
-	} else {
+	if !state.cancelReadbackAfterWrites() {
 		state.status = nativeArchiveSAFPoisoned
 	}
 	writer := state.activeWriter
@@ -1009,8 +1019,7 @@ func (session *NativeArchiveSAFSession) Abort() *NativeArchiveSAFResult {
 	}
 	state := session.state
 	state.mu.Lock()
-	if state.readbackStarted && state.status == nativeArchiveSAFReady {
-		state.archiveSummary.Readback = fileops.ReadbackCancelled
+	if state.cancelReadbackAfterWrites() {
 		reader := state.activeReadback
 		state.mu.Unlock()
 		if reader != nil {

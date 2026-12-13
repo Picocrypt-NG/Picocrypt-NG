@@ -295,7 +295,7 @@
     <string name="pcv3_warning_archive_subset_title">संग्रह में चुने गए कुछ ही आइटम हैं</string>
     <string name="pcv3_warning_archive_subset_body">संग्रह में केवल स्वीकृत आइटम हैं। छोड़े गए आइटम की मूल प्रतियाँ रखें।</string>
     <string name="pcv3_warning_archive_metadata_title">कुछ मूल तारीखें बहाल नहीं हो सकीं</string>
-    <string name="pcv3_warning_archive_metadata_body">फ़ाइलें स्थानांतरित हो गई हैं। अगर मूल तारीखें ज़रूरी हैं, तो मूल फ़ाइलें रखें।</string>
+    <string name="pcv3_warning_archive_metadata_body">अगर मूल तारीखें ज़रूरी हैं, तो मूल फ़ाइलें रखें।</string>
     <string name="pcv3_warning_archive_readback_title">सहेजी गई फ़ाइलों की जाँच नहीं हो सकी</string>
     <string name="pcv3_warning_archive_readback_body">गंतव्य पर फ़ाइलों की जाँच करने तक मूल आर्काइव रखें।</string>
     <string name="pcv3_warning_cleanup_title">सफ़ाई की पुष्टि नहीं हो सकी</string>

@@ -115,7 +115,10 @@ class Pcv3InputCustodyDeviceTest {
             }
             assertTrue(archive.snapshot.archivePending)
             val provider = Pcv3SafArchiveProvider(AndroidPcv3SafPlatform(resolver))
+            fun opens(): Int = requireNotNull(resolver.call(tree, "bounded-test-source-state", null, null)).getInt("opens")
+            val opensBeforeExport = opens()
             lifecycle.exportPcv3Archive(archive.operationId, archive.generation, tree, provider).getOrThrow()
+            assertEquals("export must reopen the one restored file", opensBeforeExport + 1, opens())
             val exported = requireNotNull(lifecycle.presentation.value).snapshot
             assertEquals("published-durability-uncertain", exported.publication.state)
             assertTrue("archive-subset" in exported.warnings)

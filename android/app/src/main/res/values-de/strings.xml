@@ -295,7 +295,7 @@
     <string name="pcv3_warning_archive_subset_title">Das Archiv enthält eine Teilauswahl</string>
     <string name="pcv3_warning_archive_subset_body">Das Archiv enthält nur die bestätigten Elemente. Bewahren Sie die Originale der ausgelassenen Elemente auf.</string>
     <string name="pcv3_warning_archive_metadata_title">Einige ursprüngliche Zeitstempel konnten nicht wiederhergestellt werden</string>
-    <string name="pcv3_warning_archive_metadata_body">Die Dateien wurden übertragen. Bewahren Sie die Originale auf, falls Sie deren Zeitstempel benötigen.</string>
+    <string name="pcv3_warning_archive_metadata_body">Bewahren Sie die Originale auf, falls Sie deren Zeitstempel benötigen.</string>
     <string name="pcv3_warning_archive_readback_title">Die gespeicherten Dateien konnten nicht geprüft werden</string>
     <string name="pcv3_warning_archive_readback_body">Bewahren Sie das Originalarchiv auf, bis Sie die Dateien am Zielort geprüft haben.</string>
     <string name="pcv3_warning_cleanup_title">Bereinigung konnte nicht bestätigt werden</string>

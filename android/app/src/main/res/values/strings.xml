@@ -311,7 +311,7 @@
     <string name="pcv3_warning_archive_subset_title">Archive contains a subset</string>
     <string name="pcv3_warning_archive_subset_body">The archive contains only the approved items. Keep the originals of the excluded items.</string>
     <string name="pcv3_warning_archive_metadata_title">Some original dates could not be restored</string>
-    <string name="pcv3_warning_archive_metadata_body">The files were transferred. Keep your originals if you need their original dates.</string>
+    <string name="pcv3_warning_archive_metadata_body">Keep your originals if you need their original dates.</string>
     <string name="pcv3_warning_archive_readback_title">The destination could not be verified</string>
     <string name="pcv3_warning_archive_readback_body">Keep the original archive until you have checked the files at the destination.</string>
     <string name="pcv3_warning_cleanup_title">Cleanup could not be confirmed</string>

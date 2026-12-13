@@ -305,7 +305,7 @@
     <string name="pcv3_warning_archive_subset_title">선택한 항목 중 일부만 보관됨</string>
     <string name="pcv3_warning_archive_subset_body">보관 파일에는 승인한 항목만 포함되어 있습니다. 제외된 항목의 원본은 보관하세요.</string>
     <string name="pcv3_warning_archive_metadata_title">일부 원본 날짜를 복원하지 못했습니다</string>
-    <string name="pcv3_warning_archive_metadata_body">파일을 전송했습니다. 원본 날짜가 필요하면 원본 파일을 보관하세요.</string>
+    <string name="pcv3_warning_archive_metadata_body">원본 날짜가 필요하면 원본 파일을 보관하세요.</string>
     <string name="pcv3_warning_archive_readback_title">저장된 파일을 검증하지 못했습니다</string>
     <string name="pcv3_warning_archive_readback_body">대상 위치의 파일을 확인할 때까지 원본 아카이브를 보관하세요.</string>
     <string name="pcv3_warning_cleanup_title">정리를 확인할 수 없습니다</string>

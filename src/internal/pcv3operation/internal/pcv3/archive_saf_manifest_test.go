@@ -110,6 +110,84 @@ func TestArchiveSAFVerifiedPlaintextCannotAuthorizeD1Handoff(t *testing.T) {
 	assertNativeArchiveStage(t, parent, target, 0)
 }
 
+func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *testing.T) {
+	for _, scenario := range []struct {
+		name                  string
+		cancelFirst, mismatch bool
+	}{
+		{name: "cancel before reopening", cancelFirst: true},
+		{name: "abort before reopening"},
+		{name: "cancel after mismatch", cancelFirst: true, mismatch: true},
+		{name: "abort after mismatch", mismatch: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
+			payload, err := os.ReadFile(fixture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parent := t.TempDir()
+			target := filepath.Join(parent, "export.zip")
+			stage, err := pcv3publication.Create(target, nil, pcv3publication.PolicyNoReplace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = stage.Cleanup() })
+			var prefix fileops.ManifestPrefix
+			defer prefix.Close()
+			if _, err := stage.File().Write(prefix.Body(payload)); err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := prefix.Verify(t.Context(), stage.File(), fileops.NewZIPResourceBudget())
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The input is already verified. Exercise the provider custody
+			// transitions independently from the authenticated-volume reader.
+			begin := beginNativeArchiveSAF(t.Context(), stage, manifest, nil)
+			session := begin.Session()
+			if session == nil || !session.RequiresReadback() || session.ConfirmReceiptPersisted(begin.ReceiptArm()).Kind() != NativeArchiveSAFStepReady {
+				t.Fatal("could not arm a verified archive export")
+			}
+			defer session.Abort()
+			for index := range session.EntryCount() {
+				if session.Attempt(index).Kind() != NativeArchiveSAFStepAttempted {
+					t.Fatalf("provider entry %d was refused", index)
+				}
+				if session.Entry(index).IsDirectory() {
+					if session.AckDirectory(index).Kind() != NativeArchiveSAFStepReady {
+						t.Fatalf("provider directory %d was not acknowledged", index)
+					}
+					continue
+				}
+				file, err := os.CreateTemp(parent, "provider-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if session.Write(index, file).Kind() != NativeArchiveSAFStepReady {
+					t.Fatalf("provider file %d did not finish writing", index)
+				}
+			}
+			want := fileops.ReadbackCancelled
+			if scenario.mismatch {
+				if !session.CheckDestination(0, nil, fileops.ReadbackMismatch) {
+					t.Fatal("provider mismatch observation was rejected")
+				}
+				want = fileops.ReadbackMismatch
+			}
+			if scenario.cancelFirst {
+				session.Cancel()
+			}
+			result := session.Abort()
+			summary := result.ArchiveSummary()
+			if result.State() != fileops.UnpackStatePublishedDurabilityUncertain || !summary.Extracted ||
+				summary.PublishedFiles != 2 || summary.Readback != want {
+				t.Fatalf("cancelling readback lost publication or readback evidence: state=%v summary=%+v", result.State(), summary)
+			}
+		})
+	}
+}
+
 func TestArchiveSAFManifestKeepsExplicitEmptyEntriesAndSynthesizesParents(t *testing.T) {
 	archive := buildArchiveSAFZIP(t, []archiveSAFZIPEntry{
 		{name: "empty/", directory: true},

@@ -299,7 +299,7 @@
     <string name="pcv3_warning_archive_subset_title">El archivo contiene una selección parcial</string>
     <string name="pcv3_warning_archive_subset_body">El archivo solo contiene los elementos aprobados. Conserve los originales de los elementos omitidos.</string>
     <string name="pcv3_warning_archive_metadata_title">No se pudieron restaurar algunas fechas originales</string>
-    <string name="pcv3_warning_archive_metadata_body">Los archivos se transfirieron. Guarda los originales si necesitas sus fechas originales.</string>
+    <string name="pcv3_warning_archive_metadata_body">Guarda los originales si necesitas sus fechas originales.</string>
     <string name="pcv3_warning_archive_readback_title">No se pudieron verificar los archivos guardados</string>
     <string name="pcv3_warning_archive_readback_body">Conserva el archivo original hasta que hayas comprobado los archivos en el destino.</string>
     <string name="pcv3_warning_cleanup_title">No se ha podido confirmar la limpieza</string>

@@ -317,7 +317,7 @@
     <string name="pcv3_warning_archive_subset_title">В архив вошла часть выбранных данных</string>
     <string name="pcv3_warning_archive_subset_body">В архиве только подтверждённые объекты. Сохраните оригиналы пропущенных файлов.</string>
     <string name="pcv3_warning_archive_metadata_title">Некоторые исходные даты не восстановлены</string>
-    <string name="pcv3_warning_archive_metadata_body">Файлы перенесены. Если исходные даты важны, сохраните оригиналы.</string>
+    <string name="pcv3_warning_archive_metadata_body">Если исходные даты важны, сохраните оригиналы.</string>
     <string name="pcv3_warning_archive_readback_title">Не удалось проверить сохранённые файлы</string>
     <string name="pcv3_warning_archive_readback_body">Сохраните исходный архив до проверки файлов в папке назначения.</string>
     <string name="pcv3_warning_cleanup_title">Не удалось подтвердить очистку</string>
