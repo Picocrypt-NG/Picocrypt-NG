@@ -188,6 +188,19 @@ func mustWriteCLIContractFile(t *testing.T, path string, content []byte) {
 	}
 }
 
+func stampCLIContractArchiveInputs(t *testing.T, paths ...string) time.Time {
+	t.Helper()
+	// These cases require warning-free extraction on every native target.
+	// Use a timestamp representable by the descriptor APIs on all of them.
+	stamp := time.Unix(981173107, 0).UTC()
+	for _, path := range paths {
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatalf("set archive input timestamp: %v", err)
+		}
+	}
+	return stamp
+}
+
 func cliContractDirNames(t *testing.T, path string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(path)
@@ -513,6 +526,7 @@ func TestCLIInputContract(t *testing.T) {
 		mustWriteCLIContractFile(t, matchedA, []byte("alpha"))
 		mustWriteCLIContractFile(t, matchedB, []byte("bravo"))
 		mustWriteCLIContractFile(t, filepath.Join(dir, "ignored.log"), []byte("ignored"))
+		stampCLIContractArchiveInputs(t, matchedA, matchedB)
 		volumePath := filepath.Join(dir, "glob.pcv")
 		recovered := filepath.Join(dir, "glob.zip")
 
@@ -536,6 +550,7 @@ func TestCLIInputContract(t *testing.T) {
 		bravo := filepath.Join(dir, "bravo.bin")
 		mustWriteCLIContractFile(t, alpha, []byte("alpha directory bytes"))
 		mustWriteCLIContractFile(t, bravo, []byte{0x00, 0x01, 0xfe, 0xff})
+		stamp := stampCLIContractArchiveInputs(t, alpha, bravo, dir)
 		volumePath := dir + ".zip.pcv"
 		recovered := filepath.Join(root, "recovered.zip")
 
@@ -561,6 +576,15 @@ func TestCLIInputContract(t *testing.T) {
 			"documents/alpha.txt": []byte("alpha directory bytes"),
 			"documents/bravo.bin": {0x00, 0x01, 0xfe, 0xff},
 		})
+		for _, name := range []string{"documents", "documents/alpha.txt", "documents/bravo.bin"} {
+			info, err := os.Stat(filepath.Join(recovered, filepath.FromSlash(name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !info.ModTime().Equal(stamp) {
+				t.Fatalf("restored timestamp for %s = %v, want %v", name, info.ModTime(), stamp)
+			}
+		}
 	})
 
 	t.Run("positional and overlapping glob have unique entries", func(t *testing.T) {
@@ -569,6 +593,7 @@ func TestCLIInputContract(t *testing.T) {
 		bravo := filepath.Join(dir, "bravo.txt")
 		mustWriteCLIContractFile(t, alpha, []byte("alpha"))
 		mustWriteCLIContractFile(t, bravo, []byte("bravo"))
+		stampCLIContractArchiveInputs(t, alpha, bravo)
 		volumePath := filepath.Join(dir, "overlap.pcv")
 		recovered := filepath.Join(dir, "overlap.zip")
 
@@ -769,6 +794,7 @@ func TestCLIInputContract(t *testing.T) {
 		output := filepath.Join(dir, "archive.pcv")
 		inputBytes := []byte("tmp-named source must survive and round trip")
 		mustWriteCLIContractFile(t, input, inputBytes)
+		stampCLIContractArchiveInputs(t, input)
 		result := runCLIInputContractCommand(t, binaryPath, "", "encrypt", input, "--compress", "-o", output, "-p", password, "-q", "-y")
 		requireNativePCV3Published(t, result, "")
 		got, err := os.ReadFile(input)
@@ -794,6 +820,7 @@ func TestCLIInputContract(t *testing.T) {
 		output := filepath.Join(dir, "archive.pcv")
 		leafBytes := []byte("tmp-named directory must survive and round trip")
 		mustWriteCLIContractFile(t, leaf, leafBytes)
+		stampCLIContractArchiveInputs(t, leaf, selection)
 
 		result := runCLIInputContractCommand(t, binaryPath, "", "encrypt", selection, "-o", output, "-p", password, "-q", "-y")
 		requireNativePCV3Published(t, result, "")
