@@ -44,7 +44,8 @@ type NormalGroupResult struct {
 }
 
 // RunNormalGroup writes independent raw files to <source>.pcv. Earlier durable
-// publications survive a failure. A retry always starts a new group.
+// publications survive a failure. A retry always starts a new group. Linux
+// desktop cleanup requires a file identity for each keyfile it protects.
 func RunNormalGroup(ctx context.Context, request *NormalGroupRequest) NormalGroupResult {
 	return runNormalGroupWithSeams(ctx, request, operationSeams{admitter: pcv3resource.NewPlatformAdmitter()})
 }
@@ -101,8 +102,11 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 	for _, keyfile := range owned.Factors.Keyfiles {
 		file := keyfile.BorrowFile()
 		if file == nil {
-			out.Result = writeFailure(pcv3.StageCredentialPolicy, DiagnosticInvalidRequest)
-			return out
+			if linuxDesktopCleanupSupported() {
+				out.Result = writeFailure(pcv3.StageCredentialPolicy, DiagnosticInvalidRequest)
+				return out
+			}
+			continue
 		}
 		protected = append(protected, file.Name())
 	}
