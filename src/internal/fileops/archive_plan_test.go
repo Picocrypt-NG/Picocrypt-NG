@@ -12,6 +12,9 @@ import (
 	"time"
 )
 
+// A microsecond-resolution time survives the native Windows and BSD setters.
+const archivePlatformFixtureNanos = 123456000
+
 func selectedTree(t *testing.T, compressed bool) ArchiveSelection {
 	t.Helper()
 	parent := t.TempDir()
@@ -28,7 +31,7 @@ func selectedTree(t *testing.T, compressed bool) ArchiveSelection {
 	if err := os.WriteFile(zero, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stamp := time.Unix(981173107, 123456789)
+	stamp := time.Unix(981173107, archivePlatformFixtureNanos)
 	for _, name := range []string{root, a, empty, zero} {
 		if err := os.Chtimes(name, stamp, stamp); err != nil {
 			t.Fatal(err)
@@ -82,7 +85,7 @@ func TestArchivePlanExactLengthAndIndependentDigests(t *testing.T) {
 			if known && uint64(b.Len()) != n {
 				t.Fatalf("logical length declared %d, wrote %d", n, b.Len())
 			}
-			valid := archiveVector(t, codec)
+			valid := archiveVector(t, "platform-"+codec)
 			// Descriptors and compressed bytes vary by writer. All fixed
 			// metadata, the initial plan and the actual digests must match.
 			if !bytes.Equal(b.Bytes()[:56], valid[:56]) || !bytes.Equal(b.Bytes()[b.Len()-309:b.Len()-56], valid[len(valid)-309:len(valid)-56]) {

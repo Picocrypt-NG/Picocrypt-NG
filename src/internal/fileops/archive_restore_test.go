@@ -13,9 +13,9 @@ import (
 
 // Use the same private file from registry validation through extraction.
 // Its owner must release metadata on every path including rejected extraction.
-func verifiedExtractionInput(t *testing.T) (*os.File, *VerifiedArchive) {
+func verifiedExtractionInput(t *testing.T, vector string) (*os.File, *VerifiedArchive) {
 	t.Helper()
-	data := archiveVector(t, "store")
+	data := archiveVector(t, vector)
 	f, err := os.CreateTemp(unpackTestTempDir(t), "source")
 	if err != nil {
 		t.Fatal(err)
@@ -39,12 +39,17 @@ func verifiedExtractionInput(t *testing.T) (*os.File, *VerifiedArchive) {
 }
 
 func TestVerifiedExtractionPreservesFractionalTimesAndChecksFinalDestination(t *testing.T) {
-	for _, scenario := range []string{"normal", "copy", "unsupported-date", "changed-after-publication", "existing-directory", "readback-disabled"} {
+	for _, scenario := range []string{"normal", "platform-times", "copy", "unsupported-date", "changed-after-publication", "existing-directory", "readback-disabled"} {
 		t.Run(scenario, func(t *testing.T) {
-			f, m := verifiedExtractionInput(t)
+			vector := "store"
+			stamp := time.Unix(981173107, 123456789)
+			if scenario == "platform-times" {
+				vector = "platform-store"
+				stamp = time.Unix(981173107, archivePlatformFixtureNanos)
+			}
+			f, m := verifiedExtractionInput(t, vector)
 			dir := unpackTestTempDir(t)
 			out := filepath.Join(dir, "docs", "β.txt")
-			stamp := time.Unix(981173107, 123456789)
 			if scenario == "copy" {
 				original := unpackPublishFn
 				t.Cleanup(func() { unpackPublishFn = original })
@@ -104,7 +109,7 @@ func TestVerifiedExtractionPreservesFractionalTimesAndChecksFinalDestination(t *
 				if report.MetadataDifferences < 1 {
 					t.Fatal("silently lost metadata", report)
 				}
-			} else if runtime.GOOS == "linux" {
+			} else if runtime.GOOS == "linux" || scenario == "platform-times" {
 				for _, item := range []string{"docs", "docs/empty", "docs/β.txt", "zero"} {
 					info, err := os.Stat(filepath.Join(dir, item))
 					if err != nil || !info.ModTime().Equal(stamp) {
@@ -121,7 +126,7 @@ func TestVerifiedExtractionPreservesFractionalTimesAndChecksFinalDestination(t *
 }
 
 func TestVerifiedArchiveChangedBeforeExtractionLeavesNoFiles(t *testing.T) {
-	f, m := verifiedExtractionInput(t)
+	f, m := verifiedExtractionInput(t, "store")
 	data := archiveVector(t, "different-body")
 	if _, err := f.WriteAt(data[56:len(data)-309], 0); err != nil {
 		t.Fatal(err)
@@ -138,7 +143,7 @@ func TestVerifiedArchiveChangedBeforeExtractionLeavesNoFiles(t *testing.T) {
 }
 
 func TestStrictReadbackNeedsVerifiedManifest(t *testing.T) {
-	f, _ := verifiedExtractionInput(t)
+	f, _ := verifiedExtractionInput(t, "store")
 	dir := unpackTestTempDir(t)
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)

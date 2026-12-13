@@ -15,9 +15,22 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func setUnpackModTime(file *os.File, modified time.Time) error {
+func setUnpackModTime(file *os.File, modified time.Time) (retErr error) {
 	stamp := windows.NsecToFiletime(modified.UnixNano())
-	err := windows.SetFileTime(windows.Handle(file.Fd()), nil, nil, &stamp)
+	original := windows.Handle(file.Fd())
+	err := windows.SetFileTime(original, nil, nil, &stamp)
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		if info, statErr := file.Stat(); statErr == nil && info.IsDir() {
+			// A root opened for traversal lacks write-attributes access.
+			// Reopen that same directory with only the needed extra right.
+			handle, reopenErr := reopenWindowsDirectory(original, windows.FILE_WRITE_ATTRIBUTES)
+			if reopenErr != nil {
+				return reopenErr
+			}
+			defer func() { retErr = errors.Join(retErr, windows.CloseHandle(handle)) }()
+			err = windows.SetFileTime(handle, nil, nil, &stamp)
+		}
+	}
 	if errors.Is(err, windows.ERROR_INVALID_FUNCTION) {
 		return errors.ErrUnsupported
 	}

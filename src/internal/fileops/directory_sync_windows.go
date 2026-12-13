@@ -29,22 +29,34 @@ func SyncDirectory(parent *os.File) error {
 }
 
 func syncWindowsDirectory(original windows.Handle) (err error) {
-	var expected windows.ByHandleFileInformation
-	if err := windows.GetFileInformationByHandle(original, &expected); err != nil {
-		return err
-	}
-	if expected.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || expected.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return os.ErrInvalid
-	}
 	version := windows.RtlGetVersion()
 	if version.MajorVersion < 6 || version.MajorVersion == 6 && version.MinorVersion < 2 {
 		return errors.ErrUnsupported
+	}
+	handle, err := reopenWindowsDirectory(original, windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, windows.CloseHandle(handle)) }()
+	if err := windowsLocalNTFS(handle); err != nil {
+		return err
+	}
+	return windows.FlushFileBuffers(handle)
+}
+
+func reopenWindowsDirectory(original windows.Handle, access uint32) (windows.Handle, error) {
+	var expected windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(original, &expected); err != nil {
+		return 0, err
+	}
+	if expected.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || expected.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return 0, os.ErrInvalid
 	}
 	// An empty relative NT name reopens the original directory, as in os.Root.
 	// Reopening by File.Name() would lose the caller's namespace pin.
 	name, err := windows.NewNTUnicodeString("")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	attributes := windows.OBJECT_ATTRIBUTES{
 		Length:        uint32(unsafe.Sizeof(windows.OBJECT_ATTRIBUTES{})),
@@ -54,26 +66,22 @@ func syncWindowsDirectory(original windows.Handle) (err error) {
 	}
 	var handle windows.Handle
 	var status windows.IO_STATUS_BLOCK
-	err = windows.NtCreateFile(&handle, windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE,
+	err = windows.NtCreateFile(&handle, access|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
 		&attributes, &status, nil, windows.FILE_ATTRIBUTE_NORMAL,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
 		windows.FILE_OPEN, windows.FILE_DIRECTORY_FILE|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	defer func() { err = errors.Join(err, windows.CloseHandle(handle)) }()
 	var current windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(handle, &current); err != nil {
-		return err
+		return 0, errors.Join(err, windows.CloseHandle(handle))
 	}
 	if current.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || current.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
 		current.VolumeSerialNumber != expected.VolumeSerialNumber || current.FileIndexHigh != expected.FileIndexHigh || current.FileIndexLow != expected.FileIndexLow {
-		return os.ErrInvalid
+		return 0, errors.Join(os.ErrInvalid, windows.CloseHandle(handle))
 	}
-	if err := windowsLocalNTFS(handle); err != nil {
-		return err
-	}
-	return windows.FlushFileBuffers(handle)
+	return handle, nil
 }
 
 func windowsLocalNTFS(handle windows.Handle) error {

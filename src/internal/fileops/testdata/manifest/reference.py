@@ -12,7 +12,7 @@ def digest(data):
     return bytes.fromhex(raw.stdout.split()[0].decode("ascii"))
 
 
-def encode(codec, *, subset=False, wrong_body=False, wrong_plan=False):
+def encode(codec, *, subset=False, wrong_body=False, wrong_plan=False, nanos=123456789):
     items = {"docs": None, "docs/empty": None, "docs/β.txt": b"abc", "zero": b""}
     metadata = bytearray()
     records = bytearray()
@@ -23,7 +23,7 @@ def encode(codec, *, subset=False, wrong_body=False, wrong_plan=False):
             directory = value is None
             raw = name.encode()
             entry = struct.pack("<BBHQqI", 2 if directory else 1, 1, len(raw),
-                                len(body), 981173107, 123456789) + raw
+                                len(body), 981173107, nanos) + raw
             metadata.extend(entry)
             records.extend(entry)
             records.extend(bytes(32) if directory else digest(body))
@@ -49,5 +49,7 @@ if __name__ == "__main__":
         "deflate.bin": encode(zipfile.ZIP_DEFLATED, subset=True),
         "different-body.bin": encode(zipfile.ZIP_STORED, wrong_body=True),
         "different-plan.bin": encode(zipfile.ZIP_STORED, wrong_plan=True),
+        "platform-store.bin": encode(zipfile.ZIP_STORED, nanos=123456000),
+        "platform-deflate.bin": encode(zipfile.ZIP_DEFLATED, subset=True, nanos=123456000),
     }.items():
         Path(__file__).with_name(filename).write_bytes(contents)
