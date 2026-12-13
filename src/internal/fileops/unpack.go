@@ -382,6 +382,10 @@ func unpack(opts UnpackOptions, pcv3 bool, state *UnpackState, workspaceWarning 
 			return ErrInvalidArchiveManifest
 		}
 		opts.Budget = m.budget
+		// A failed attempt can leave published files behind. This report
+		// describes only the current extraction, including when it stops early.
+		m.summary.PublishedFiles = 0
+		m.summary.MetadataDifferences = 0
 	}
 	var closeReader func() error
 	file := opts.ZipFile
@@ -830,11 +834,11 @@ func unpack(opts UnpackOptions, pcv3 bool, state *UnpackState, workspaceWarning 
 		published, durabilityErr, err := publishStagedUnpackEntry(workspace, &dirs, &stagedEntries[i], opts.Cancel)
 		publicEffect = publicEffect || published
 		durabilityErrors.add(durabilityErr)
+		if checker != nil && published {
+			opts.Manifest.summary.PublishedFiles++
+		}
 		if err != nil {
 			return errors.Join(err, durabilityErrors.err())
-		}
-		if checker != nil {
-			opts.Manifest.summary.PublishedFiles++
 		}
 	}
 

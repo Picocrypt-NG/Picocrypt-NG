@@ -49,6 +49,7 @@ func TestVerifiedExtractionPreservesFractionalTimesAndChecksFinalDestination(t *
 			}
 			f, m := verifiedExtractionInput(t, vector)
 			dir := unpackTestTempDir(t)
+			canRestoreTime := nativeFileopsDescriptorTimesSupported(t, dir)
 			out := filepath.Join(dir, "docs", "β.txt")
 			if scenario == "copy" {
 				original := unpackPublishFn
@@ -105,7 +106,7 @@ func TestVerifiedExtractionPreservesFractionalTimesAndChecksFinalDestination(t *
 			if err != nil || !bytes.Equal(body, []byte(map[bool]string{true: "xyz", false: "abc"}[scenario == "changed-after-publication"])) {
 				t.Fatal("lost published data", err)
 			}
-			if scenario == "unsupported-date" || scenario == "existing-directory" {
+			if scenario == "unsupported-date" || scenario == "existing-directory" || !canRestoreTime {
 				if report.MetadataDifferences < 1 {
 					t.Fatal("silently lost metadata", report)
 				}
@@ -139,6 +140,29 @@ func TestVerifiedArchiveChangedBeforeExtractionLeavesNoFiles(t *testing.T) {
 	list, err := os.ReadDir(dir)
 	if err != nil || len(list) != 0 {
 		t.Fatal("private stage or visible member left behind", err)
+	}
+}
+
+func TestVerifiedExtractionReportsOnlyTheCurrentAttempt(t *testing.T) {
+	f, manifest := verifiedExtractionInput(t, "platform-store")
+	first := unpackTestTempDir(t)
+	result := UnpackWithResult(UnpackOptions{
+		ZipFile: f, ExtractDir: first, Manifest: manifest,
+		Cancel: func() bool { return manifest.Summary().PublishedFiles == 1 },
+	})
+	if !errors.Is(result, errZIPCancelled) || manifest.Summary().Extracted || manifest.Summary().PublishedFiles != 1 {
+		t.Fatal("partial extraction did not report its one published file", result, manifest.Summary())
+	}
+	firstBody := filepath.Join(first, "docs", "β.txt")
+	if got, err := os.ReadFile(firstBody); err != nil || string(got) != "abc" {
+		t.Fatal("cancelled extraction lost its published file", err)
+	}
+	second := unpackTestTempDir(t)
+	result = UnpackWithResult(UnpackOptions{ZipFile: f, ExtractDir: second, Manifest: manifest, VerifyRestored: true})
+	requireTimedUnpackPublished(t, second, result)
+	report := manifest.Summary()
+	if !report.Extracted || report.PublishedFiles != 2 || report.Readback != ReadbackMatch {
+		t.Fatal("retry included publication from a previous destination", report)
 	}
 }
 

@@ -61,7 +61,7 @@ func TestVerifiedStageRetainsExactlyExportedZIP(t *testing.T) {
 }
 
 func TestEncryptedArchiveOutputRetainsOnlyVerifiedZIPRange(t *testing.T) {
-	for _, name := range []string{"store", "different-body", "multi-block"} {
+	for _, name := range []string{"store", "different-body", "missing-budget", "multi-block"} {
 		t.Run(name, func(t *testing.T) {
 			budget := NewZIPResourceBudget()
 			spool, err := CreateEncryptedSpool(t.Context(), EncryptedSpoolOptions{NearPath: filepath.Join(t.TempDir(), "target"), MaxPhysicalBytes: 2 << 20})
@@ -76,14 +76,40 @@ func TestEncryptedArchiveOutputRetainsOnlyVerifiedZIPRange(t *testing.T) {
 					t.Fatal(err)
 				}
 				plan, _ := singleArchivePlan(t, []string{file}, false)
+				length, known, err := plan.ExactLength()
+				if err != nil || !known {
+					t.Fatal("Store size unavailable", err)
+				}
+				tail := plan.registry + archiveFrame
+				end := length - tail
+				padding := (tempStreamBlock - end%tempStreamBlock) % tempStreamBlock
+				if err = plan.Close(); err != nil {
+					t.Fatal(err)
+				}
+				info, err := os.Stat(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = os.Truncate(file, info.Size()+int64(padding)); err != nil {
+					t.Fatal(err)
+				}
+				plan, _ = singleArchivePlan(t, []string{file}, false)
 				var raw bytes.Buffer
 				if err = plan.WriteToContext(t.Context(), &raw); err != nil {
 					t.Fatal(err)
 				}
 				input = raw.Bytes()
-				want = input[56 : len(input)-56-57]
+				zipEnd := len(input) - int(tail)
+				if zipEnd%tempStreamBlock != 0 {
+					t.Fatal("the visible ZIP and hidden registry share a record")
+				}
+				want = input[archiveFrame:zipEnd]
 			} else {
-				input = archiveVector(t, name)
+				vector := name
+				if name == "missing-budget" {
+					vector, budget = "store", nil
+				}
+				input = archiveVector(t, vector)
 				want = input[56 : len(input)-309]
 			}
 			if _, err = spool.Write(input); err != nil {
@@ -93,9 +119,12 @@ func TestEncryptedArchiveOutputRetainsOnlyVerifiedZIPRange(t *testing.T) {
 				t.Fatal(err)
 			}
 			summary, err := spool.VerifyArchive(t.Context(), budget)
-			if name == "different-body" {
+			if name == "different-body" || name == "missing-budget" {
 				if err == nil {
-					t.Fatal("invalid stream accepted")
+					t.Fatal("verification accepted an invalid request")
+				}
+				if name == "missing-budget" && !errors.Is(err, os.ErrInvalid) {
+					t.Fatal(err)
 				}
 				if reader, e := spool.OpenReader(); e == nil || reader != nil {
 					t.Fatal("failed archive re-exposed as raw")
@@ -132,12 +161,15 @@ func TestEncryptedArchiveOutputRetainsOnlyVerifiedZIPRange(t *testing.T) {
 					t.Fatal(e)
 				}
 				reader, e := spool.OpenReader()
-				if e == nil {
-					_, e = io.Copy(io.Discard, reader)
-					_ = reader.Close()
+				if e != nil {
+					t.Fatal(e)
 				}
-				if e == nil {
-					t.Fatal("ignored final spool authentication failure")
+				defer reader.Close()
+				if _, e = io.CopyN(io.Discard, reader, int64(len(want))); e != nil {
+					t.Fatal("visible ZIP did not remain readable", e)
+				}
+				if n, e := reader.Read(trailer[:]); n != 0 || e == nil || errors.Is(e, io.EOF) {
+					t.Fatal("ignored final spool authentication failure", n, e)
 				}
 			}
 		})

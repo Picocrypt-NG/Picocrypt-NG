@@ -15,7 +15,7 @@ var ErrArchiveSelectionChanged = errors.New("archive contents changed after sele
 // the list the packer happened to receive. A path can occur in two overlapping
 // selections, but each lexical path must have exactly one input identity. Two
 // different names for the same inode are distinct members.
-func ReconcileArchiveInputs(ctx context.Context, budget *ZIPResourceBudget, inputs []ZIPInputIdentity, direct, folders []string) error {
+func ReconcileArchiveInputs(ctx context.Context, budget *ZIPResourceBudget, inputs []ZIPInputIdentity, direct, folders []string, followSymlinks bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -65,6 +65,12 @@ func ReconcileArchiveInputs(ctx context.Context, budget *ZIPResourceBudget, inpu
 			n = ^n
 		}
 		id := inputs[n]
+		if info == nil && !id.followedLink {
+			info, err = os.Lstat(zipNativeLookupPath(name))
+			if err != nil {
+				return ErrArchiveSelectionChanged
+			}
+		}
 		if info != nil {
 			if info.Mode()&os.ModeSymlink != 0 {
 				// Only an explicitly followed regular-file link may occur in
@@ -98,7 +104,9 @@ func ReconcileArchiveInputs(ctx context.Context, budget *ZIPResourceBudget, inpu
 			if err != nil {
 				return err
 			}
-			if c.Info.IsDir() && !c.IsEmptyDirectory() {
+			mode := c.Info.Mode()
+			eligible := mode.IsRegular() || c.IsEmptyDirectory() || followSymlinks && mode&os.ModeSymlink != 0
+			if !eligible {
 				return nil
 			}
 			return match(c.Path, c.Info)

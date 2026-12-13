@@ -45,3 +45,22 @@ func TestUnpackLinkErrorAllowsExclusiveCopyOnFAT(t *testing.T) {
 		})
 	}
 }
+
+func nativeFileopsDescriptorTimesSupported(t *testing.T, dir string) bool {
+	t.Helper()
+	probe, err := os.CreateTemp(dir, "mtime-probe-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(probe.Name())
+	defer probe.Close()
+	times := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, {Sec: 981173107}}
+	err = unix.UtimesNanoAt(int(probe.Fd()), "", times, unix.AT_EMPTY_PATH)
+	if errors.Is(err, unix.EINVAL) {
+		return false
+	}
+	if err != nil {
+		t.Fatal("probe descriptor timestamp support", err)
+	}
+	return true
+}

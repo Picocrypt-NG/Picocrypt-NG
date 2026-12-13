@@ -31,6 +31,8 @@ const (
 	archiveFile       = 1
 	archiveDirectory  = 2
 	archiveBufferSize = 64 << 10
+	archiveMinSecond  = -62135596800 // Start of year 1 UTC.
+	archiveMaxSecond  = 253402300799 // Last second of year 9999 UTC.
 )
 
 // ErrInvalidArchiveManifest forbids fallback to an ordinary file or legacy ZIP.
@@ -146,6 +148,9 @@ func archiveTree(entries []archiveEntry, subset bool) (ArchiveSummary, error) {
 		e := &entries[i]
 		name, err := ParseZIPEntryPath(e.name, false, ZIPPathPortableExact)
 		if err != nil || name != e.name || i > 0 && entries[i-1].name >= e.name {
+			return result, ErrInvalidArchiveManifest
+		}
+		if !e.modified.IsZero() && (e.modified.Unix() < archiveMinSecond || e.modified.Unix() > archiveMaxSecond) {
 			return result, ErrInvalidArchiveManifest
 		}
 		if parent := path.Dir(name); parent != "." {
@@ -292,7 +297,7 @@ func (a *VerifiedArchive) decode(ctx context.Context, src io.Reader, head, end [
 		e.size = int64(size)
 		if fixed[1] == 1 {
 			sec, ns := int64(le.Uint64(fixed[12:])), le.Uint32(fixed[20:]) //nolint:gosec // Signed Unix seconds.
-			if sec < -62135596800 || sec > 253402300799 || ns >= 1e9 {
+			if sec < archiveMinSecond || sec > archiveMaxSecond || ns >= 1e9 {
 				return ErrInvalidArchiveManifest
 			}
 			e.modified = time.Unix(sec, int64(ns)).UTC()

@@ -42,6 +42,7 @@ type ArchiveEvidence struct {
 type ArchiveSelection struct {
 	ZipOptions
 	Direct, Folders []string
+	FollowSymlinks  bool
 	Source          *ZIPSequentialSource
 	Evidence        *ArchiveEvidence
 }
@@ -68,6 +69,7 @@ type ArchivePlan struct {
 	transfer          TransferFunc
 	cancel            CancelFunc
 	compressed, used  bool
+	followSymlinks    bool
 	logical, registry uint64
 }
 
@@ -124,7 +126,7 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 	if s.Source != nil && (len(s.Files) != 1 || s.Source.Info == nil || !s.Source.Info.Mode().IsRegular() || s.Source.Info.Size() < 0 || s.Source.Open == nil) {
 		return nil, os.ErrInvalid
 	}
-	p := &ArchivePlan{budget: s.Budget, compressed: s.Compress, transfer: s.Transfer, cancel: s.Cancel}
+	p := &ArchivePlan{budget: s.Budget, compressed: s.Compress, followSymlinks: s.FollowSymlinks, transfer: s.Transfer, cancel: s.Cancel}
 	p.self = p
 	keep := false
 	defer func() {
@@ -216,15 +218,15 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 		// nonempty parent exactly once. Never capture it as an empty leaf.
 		local := s.Files[i]
 		for prefix := path.Dir(name); prefix != "."; prefix = path.Dir(prefix) {
-			if _, exists := parents[prefix]; exists {
-				break
-			}
-			cost, e := zipDiscoveryBytes(1536, 6, len(prefix))
-			if e != nil {
-				return nil, e
-			}
-			if e = p.reserve(cost); e != nil {
-				return nil, e
+			previous, exists := parents[prefix]
+			if !exists {
+				cost, e := zipDiscoveryBytes(1536, 6, len(prefix))
+				if e != nil {
+					return nil, e
+				}
+				if e = p.reserve(cost); e != nil {
+					return nil, e
+				}
 			}
 			local = filepath.Dir(local)
 			var stamp time.Time
@@ -233,7 +235,9 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 			} else if parent != nil && !id.followedLink {
 				stamp = parent.info.ModTime().UTC()
 			}
-			parents[prefix] = stamp
+			if !exists || previous.IsZero() {
+				parents[prefix] = stamp
+			}
 			if parent != nil {
 				parent = parent.parent
 			}
@@ -259,7 +263,7 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 }
 
 func (p *ArchivePlan) reconcile(ctx context.Context) error {
-	return ReconcileArchiveInputs(ctx, p.budget, p.ids, p.direct, p.folders)
+	return ReconcileArchiveInputs(ctx, p.budget, p.ids, p.direct, p.folders, p.followSymlinks)
 }
 
 func (p *ArchivePlan) geometry() error {

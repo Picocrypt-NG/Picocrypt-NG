@@ -25,8 +25,11 @@ func TestProviderFingerprintRequiresExactlyOneCompleteStream(t *testing.T) {
 		w := NewArchiveFingerprintWriter(tc.declared)
 		for _, p := range tc.parts {
 			b := []byte(p)
-			w.Append(b)
+			accepted := w.Append(b)
 			clear(b)
+			if tc.declared == 0 && accepted {
+				t.Fatal("accepted bytes for a declared empty file")
+			}
 		}
 		stamp := time.UnixMilli(-1)
 		got, ok := w.Finish(tc.actual, stamp)

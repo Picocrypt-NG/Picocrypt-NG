@@ -49,6 +49,7 @@ func TestUnpackPCV3MissingAndInvalidZIPDates(t *testing.T) {
 	}
 	out := unpackTestTempDir(t)
 	before := time.Now().Add(-time.Minute)
+	canRestoreTime := nativeFileopsDescriptorTimesSupported(t, out)
 	result := UnpackWithResult(UnpackOptions{ZipPath: archive, ExtractDir: out})
 	requireTimedUnpackPublished(t, out, result)
 	for _, name := range []string{"missing", "invalid", "valid"} {
@@ -56,7 +57,7 @@ func TestUnpackPCV3MissingAndInvalidZIPDates(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name == "valid" {
+		if name == "valid" && canRestoreTime {
 			if !info.ModTime().Equal(time.Date(2001, 2, 3, 0, 0, 0, 0, time.UTC)) {
 				t.Errorf("valid DOS-only mtime = %v", info.ModTime())
 			}
@@ -119,6 +120,8 @@ func TestUnpackFileModificationTime(t *testing.T) {
 				forceCopy(t)
 			}
 			out := unpackTestTempDir(t)
+			before := time.Now().Add(-time.Minute)
+			canRestoreTime := nativeFileopsDescriptorTimesSupported(t, out)
 			opts := UnpackOptions{ZipPath: archive, ExtractDir: out}
 			if row.legacy {
 				if err := Unpack(opts); err != nil {
@@ -137,6 +140,11 @@ func TestUnpackFileModificationTime(t *testing.T) {
 				}
 				if info.ModTime().Equal(modified) {
 					t.Error("legacy extraction unexpectedly restored archived time")
+				}
+			} else if !canRestoreTime {
+				info, err := os.Stat(target)
+				if err != nil || info.ModTime().Before(before) {
+					t.Fatal("extraction did not retain its time on an unsupported platform", err)
 				}
 			} else {
 				checkTime(t, target, modified)

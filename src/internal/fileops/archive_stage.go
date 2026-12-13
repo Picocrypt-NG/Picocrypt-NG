@@ -175,7 +175,7 @@ func (v *authenticatedSpoolAt) ReadAt(b []byte, off int64) (int, error) {
 // VerifyArchive restricts subsequent readers to the exact ZIP range. Failed
 // verification revokes the sealed state, preventing raw output on retry.
 func (s *EncryptedSpool) VerifyArchive(ctx context.Context, budget *ZIPResourceBudget) (ArchiveSummary, error) {
-	if s == nil || s.self != s || budget == nil {
+	if s == nil || s.self != s {
 		return ArchiveSummary{}, os.ErrInvalid
 	}
 	s.mu.Lock()
@@ -184,6 +184,9 @@ func (s *EncryptedSpool) VerifyArchive(ctx context.Context, budget *ZIPResourceB
 		return ArchiveSummary{}, errTempStreamClosed
 	}
 	s.sealed = false
+	if budget == nil {
+		return ArchiveSummary{}, os.ErrInvalid
+	}
 	if err := s.checkExtent(); err != nil {
 		return ArchiveSummary{}, err
 	}

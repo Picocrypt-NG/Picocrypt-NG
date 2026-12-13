@@ -1,6 +1,7 @@
 package fileops
 
 import (
+	"Picocrypt-NG/internal/legacyprogress"
 	"archive/zip"
 	"bytes"
 	"context"
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/zeebo/blake3"
 )
 
 // A microsecond-resolution time survives the native Windows and BSD setters.
@@ -108,21 +111,106 @@ func TestArchivePlanExactLengthAndIndependentDigests(t *testing.T) {
 	}
 }
 
+func TestArchivePlanReconcilesFolderLinksUnderTheDiscoveryPolicy(t *testing.T) {
+	sel := selectedTree(t, false)
+	root := sel.Folders[0]
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink("β.txt", alias); err != nil {
+		t.Skipf("symlinks are unavailable: %v", err)
+	}
+	plan, err := PlanArchive(t.Context(), sel)
+	if err != nil {
+		t.Fatal("the unchanged eligible selection was refused", err)
+	}
+	if err := errors.Join(plan.WriteToContext(t.Context(), io.Discard), plan.Close()); err != nil {
+		t.Fatal(err)
+	}
+	sel.FollowSymlinks = true
+	if _, err := PlanArchive(t.Context(), sel); !errors.Is(err, ErrArchiveSelectionChanged) {
+		t.Fatal("a new eligible link was silently ignored", err)
+	}
+	id, err := CaptureZIPInput(alias, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel.Files = append([]string{alias}, sel.Files...)
+	sel.InputIdentities = append([]ZIPInputIdentity{id}, sel.InputIdentities...)
+	plan, err = PlanArchive(t.Context(), sel)
+	if err != nil {
+		t.Fatal("an explicitly followed link was refused", err)
+	}
+	defer plan.Close()
+	stamp := time.Unix(981173107, archivePlatformFixtureNanos)
+	if e := plan.entries[0]; e.name != "docs" || !e.modified.Equal(stamp) {
+		t.Fatal("visiting a followed link first erased the selected directory's timestamp", e.name, e.modified)
+	}
+}
+
+func TestArchivePlanRejectsReplacedDirectFileAfterItsTransfer(t *testing.T) {
+	dir := t.TempDir()
+	first, second := filepath.Join(dir, "first"), filepath.Join(dir, "second")
+	for _, name := range []string{first, second} {
+		if err := os.WriteFile(name, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := []string{first, second}
+	identities, err := CaptureZIPInputs(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := false
+	sel := ArchiveSelection{Direct: files, ZipOptions: ZipOptions{
+		Files: files, InputIdentities: identities, RootDir: dir, Budget: NewZIPResourceBudget(),
+		Transfer: func(_ float32, step legacyprogress.Detail, _ legacyprogress.Status) {
+			if changed || step.Current != 2 {
+				return
+			}
+			if err := os.Rename(first, first+"-old"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(first, []byte("fixture"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			changed = true
+		},
+	}}
+	plan, err := PlanArchive(t.Context(), sel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Close()
+	if err = plan.WriteToContext(t.Context(), io.Discard); !changed || !errors.Is(err, ErrArchiveSelectionChanged) {
+		t.Fatal("replaced input was not caught after the transfer", err)
+	}
+}
+
 func TestArchivePlanRejectsChangeBeforeClosing(t *testing.T) {
-	for _, change := range []string{"grow", "shrink", "missing", "new child", "empty changed", "mtime", "staged digest", "staged length", "staged omission", "error at last byte"} {
+	for _, change := range []string{"grow", "shrink", "missing", "new child", "empty changed", "mtime", "staged digest", "staged length", "staged omission", "staged timestamp", "unchanged evidence", "error at last byte"} {
 		t.Run(change, func(t *testing.T) {
 			sel := selectedTree(t, false)
 			path := filepath.Join(sel.Folders[0], "β.txt")
-			if change == "staged digest" || change == "staged length" || change == "staged omission" {
-				sel.Evidence = &ArchiveEvidence{Files: map[string]ArchiveFingerprint{path: {Size: 3}, sel.Direct[0]: {Size: 0}}}
-				if change == "staged length" {
-					sel.Evidence.Files[path] = ArchiveFingerprint{Size: 2}
+			switch change {
+			case "staged digest", "staged length", "staged omission", "staged timestamp", "unchanged evidence":
+				member := ArchiveFingerprint{Size: 3, Digest: blake3.Sum256([]byte("abc")), Modified: time.Unix(0, 0).UTC()}
+				sel.Evidence = &ArchiveEvidence{Files: map[string]ArchiveFingerprint{path: member, sel.Direct[0]: {Digest: blake3.Sum256(nil)}}}
+				switch change {
+				case "staged digest":
+					member.Digest[0] ^= 1
+				case "staged length":
+					member.Size--
+				case "staged timestamp":
+					member.Modified = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
 				}
+				sel.Evidence.Files[path] = member
 				if change == "staged omission" {
 					delete(sel.Evidence.Files, path)
 				}
 			}
 			plan, err := PlanArchive(t.Context(), sel)
+			if change == "staged timestamp" && !errors.Is(err, ErrInvalidArchiveManifest) {
+				t.Fatal("planning did not reject a timestamp outside the registry range", err)
+			}
 			if err == nil {
 				defer plan.Close()
 				dst := io.Discard
@@ -154,7 +242,11 @@ func TestArchivePlanRejectsChangeBeforeClosing(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			if err == nil {
+			if change == "unchanged evidence" {
+				if err != nil {
+					t.Fatal("valid evidence was rejected", err)
+				}
+			} else if err == nil {
 				t.Fatal("sealed incomplete output")
 			}
 			if change == "error at last byte" && !errors.Is(err, io.ErrClosedPipe) {
