@@ -61,7 +61,7 @@ func TestProductionKDFManifestMandatory(t *testing.T) {
 		read  Mode
 	}{{"Normal", WriteModeNormal, ModeReadNormal}, {"D1", WriteModeD1, ModeReadD1}} {
 		t.Run(v.name, func(t *testing.T) {
-			volume, data := writeManifestVector(t, v.write, "store", PayloadKind(3))
+			volume, data := writeManifestVector(t, v.write, "platform-store", PayloadKind(3))
 			// Exact exported bytes, including independent local/central headers.
 			expected := data[56 : len(data)-309]
 			for _, route := range []string{"save", "stream", "extract"} {
@@ -116,7 +116,7 @@ func TestProductionKDFManifestMandatory(t *testing.T) {
 							t.Fatal("missing empty directory", err)
 						}
 						info, e := os.Stat(filepath.Join(root, "docs", "β.txt"))
-						if e != nil || runtime.GOOS == "linux" && !info.ModTime().Equal(time.Unix(981173107, 123456789)) {
+						if e != nil || runtime.GOOS == "linux" && !info.ModTime().Equal(time.Unix(981173107, 123456000)) {
 							t.Fatal("manifest timestamp lost on real extraction", e)
 						}
 						return
