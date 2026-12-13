@@ -312,7 +312,7 @@
     <string name="pcv3_warning_archive_metadata_title">Mõnda algset kuupäeva ei saanud taastada</string>
     <string name="pcv3_warning_archive_metadata_body">Kui vajad algseid kuupäevi, säilita originaalid.</string>
     <string name="pcv3_warning_archive_readback_title">Salvestatud faile ei saanud kontrollida</string>
-    <string name="pcv3_warning_archive_readback_body">Säilita algne arhiiv, kuni oled sihtkohas olevad failid üle kontrollinud.</string>
+    <string name="pcv3_warning_archive_readback_body">Sihtkohas olevad failid võivad arhiivis olevatest erineda. Säilita algne arhiiv, kuni oled sihtkohas olevad failid üle kontrollinud.</string>
     <string name="pcv3_warning_cleanup_title">Ajutiste failide kustutamist ei saanud kinnitada</string>
     <string name="pcv3_warning_cleanup_body">Rakendus ei saanud kinnitada, et kõik selle toimingu ajutised failid kustutati. Hoia lähtefailid alles ja ära kustuta selle tulemuse põhjal faile.</string>
     <string name="pcv3_warning_cleanup_durability_title">Ajutised failid võivad pärast voolukatkestust uuesti ilmuda</string>
@@ -386,6 +386,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">Valik või kommentaar ületab lubatud piiri. Vali vähem üksusi või kirjuta lühem kommentaar.</string>
+    <string name="pcv3_compress_name_unavailable">Lülita pakkimine välja või vali fail, mille nimi sobib ZIP-vormingusse.</string>
     <string name="pcv3_discard_retained_title">Kas kustutada väljund?</string>
     <string name="pcv3_discard_retained_body">Rakenduse hallatava väljundi kustutamist ei saa tagasi võtta. Algsed failid jäävad alles.</string>
     <string name="pcv3_retained_discarded_title">Väljund kustutatud</string>

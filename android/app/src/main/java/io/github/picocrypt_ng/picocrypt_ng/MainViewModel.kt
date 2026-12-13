@@ -363,6 +363,22 @@ class MainViewModel(
             _errorMessage.value = AppError.fromException(Pcv3BridgeFailure("PCV3_BRIDGE_INPUT_UNAVAILABLE"))
             return null
         }
+        if (current.compress && current.selectionKind == SelectionKind.SINGLE_FILE) {
+            val portable = try {
+                owner.second.canCompress()
+            } catch (_: LinkageError) {
+                _errorMessage.value = AppError.fromException(Pcv3BridgeFailure("PCV3_BRIDGE_FAILURE"))
+                return null
+            }
+            if (!portable) {
+                _errorMessage.value = AppError.OperationError.GenericOperation(
+                    userMessage = "",
+                    technicalMessage = "PCV3_BRIDGE_INVALID_REQUEST",
+                    messageResId = R.string.pcv3_compress_name_unavailable,
+                )
+                return null
+            }
+        }
         providerSelection = null
         val password = current.passwordInput
         current.confirmPasswordInput.fill('\u0000')

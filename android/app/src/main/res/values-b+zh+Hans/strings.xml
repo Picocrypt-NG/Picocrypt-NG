@@ -293,7 +293,7 @@
     <string name="pcv3_warning_archive_metadata_title">部分原始日期无法恢复</string>
     <string name="pcv3_warning_archive_metadata_body">如果需要原始日期，请保留原件。</string>
     <string name="pcv3_warning_archive_readback_title">无法验证目标位置的文件</string>
-    <string name="pcv3_warning_archive_readback_body">请保留原始归档，直至检查完目标位置的文件。</string>
+    <string name="pcv3_warning_archive_readback_body">目标位置的文件可能与归档内容不同。请保留原始归档，直至检查完目标位置的文件。</string>
     <string name="pcv3_warning_cleanup_title">无法确认清理已完成</string>
     <string name="pcv3_warning_cleanup_body">应用无法确认此操作创建的全部临时文件均已移除。请保留源文件，不要根据此结果删除任何文件。</string>
     <string name="pcv3_warning_cleanup_durability_title">断电后删除结果可能无法保留</string>
@@ -367,6 +367,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">所选文件或备注超出允许范围。请选择更少的文件或缩短备注。</string>
+    <string name="pcv3_compress_name_unavailable">请关闭压缩，或选择文件名符合 ZIP 要求的文件。</string>
     <string name="pcv3_discard_retained_title">丢弃输出？</string>
     <string name="pcv3_discard_retained_body">这将删除应用暂存的输出，且无法撤销。原始文件将保留。</string>
     <string name="pcv3_retained_discarded_title">输出已丢弃</string>

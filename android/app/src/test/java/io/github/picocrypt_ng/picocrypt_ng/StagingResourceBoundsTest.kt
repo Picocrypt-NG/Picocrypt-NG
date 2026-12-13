@@ -85,6 +85,8 @@ class StagingResourceBoundsTest {
         val original = File(root, "original").apply { writeText("abc") }
         val fixture = fixture(root, original)
         try {
+            every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } returns
+                StagingSourceEntry(null, "source.txt", false, false, original.length())
             for (errorOnRead in listOf(true, false)) {
                 every { anyConstructed<AndroidStagingSource>().open(fixture.uri) } answers {
                     object : FilterInputStream(original.inputStream()) {
@@ -99,11 +101,71 @@ class StagingResourceBoundsTest {
                         }
                     }
                 }
-                assertTrue(StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1).isFailure)
+                val failure = StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1).exceptionOrNull()
+                assertEquals(if (errorOnRead) "late read error" else "close error",
+                    (failure as? AppError.FileError.CopyFailed)?.technicalMessage)
                 assertFalse(File(root, "picocrypt_files/staging").exists())
                 assertEquals("abc", original.readText())
             }
+            every { anyConstructed<AndroidStagingSource>().open(fixture.uri) } answers { original.inputStream() }
+            val copied = StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1).getOrThrow()
+            try {
+                assertEquals("abc", File(copied.inputFiles.single()).readText())
+            } finally { copied.providerSelection.close() }
         } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `only a discovered size matching the copied row keeps multi-file staging`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_discovered_size").toFile()
+        val original = File(root, "original").apply { writeText("abc") }
+        val fixture = fixture(root, original)
+        try {
+            for (reported in listOf(4L, 3L)) {
+                val calls = AtomicInteger()
+                every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } answers {
+                    val size = if (calls.getAndIncrement() == 0) null else reported
+                    StagingSourceEntry(null, "source.txt", false, false, size)
+                }
+                val result = StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1)
+                if (reported == 3L) {
+                    val copied = result.getOrThrow()
+                    try {
+                        assertEquals("abc", File(copied.inputFiles.single()).readText())
+                    } finally { copied.providerSelection.close() }
+                } else {
+                    assertEquals("Source selection changed", (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+                    assertFalse(File(root, "picocrypt_files/staging").exists())
+                }
+                assertEquals("abc", original.readText())
+            }
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `cancelled staging reports when identity inspection prevents cleanup`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_cleanup_identity").toFile()
+        val original = File(root, "original").apply { writeText("abc") }
+        val fixture = fixture(root, original)
+        mockkConstructor(StagedFileIdentities::class)
+        try {
+            every { anyConstructed<AndroidStagingSource>().open(fixture.uri) } throws CancellationException("copy cancelled")
+            every { anyConstructed<StagedFileIdentities>().unchanged() } throws IOException("inspection failed")
+
+            val failure = runCatching { StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1) }.exceptionOrNull()
+            assertTrue(failure is CancellationException)
+            val cleanup = requireNotNull(failure).suppressed.filterIsInstance<AppError.FileError.DeleteFailed>().single()
+            assertEquals("inspection failed", cleanup.suppressed.single().message)
+            assertTrue(File(root, "picocrypt_files/staging").exists())
+            assertEquals("abc", original.readText())
+        } finally {
+            unmockkConstructor(StagedFileIdentities::class)
             unmockkConstructor(AndroidStagingSource::class)
             root.deleteRecursively()
         }

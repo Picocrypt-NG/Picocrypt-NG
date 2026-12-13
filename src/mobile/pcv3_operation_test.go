@@ -670,7 +670,7 @@ func TestPCV3OperationABI(t *testing.T) {
 		t.Fatal("staging handoff must be a path-free acknowledgement")
 	}
 	wantMethods := map[reflect.Type][]string{
-		reflect.TypeOf((*PCV3Selection)(nil)):   {"Approve", "Close", "Finish", "Record", "Seal", "Skip", "Write"},
+		reflect.TypeOf((*PCV3Selection)(nil)):   {"Approve", "CanCompress", "Close", "Finish", "Record", "Seal", "Skip", "Write"},
 		staging:                                 {"ReleaseCopies"},
 		reflect.TypeOf((*PCV3StartResult)(nil)): {"Code", "Operation"},
 		reflect.TypeOf((*PCV3Operation)(nil)): {

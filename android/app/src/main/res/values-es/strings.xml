@@ -301,7 +301,7 @@
     <string name="pcv3_warning_archive_metadata_title">No se pudieron restaurar algunas fechas originales</string>
     <string name="pcv3_warning_archive_metadata_body">Guarda los originales si necesitas sus fechas originales.</string>
     <string name="pcv3_warning_archive_readback_title">No se pudieron verificar los archivos guardados</string>
-    <string name="pcv3_warning_archive_readback_body">Conserva el archivo original hasta que hayas comprobado los archivos en el destino.</string>
+    <string name="pcv3_warning_archive_readback_body">Los archivos del destino pueden diferir de los del archivo original. Conserva el archivo original hasta que hayas comprobado los archivos en el destino.</string>
     <string name="pcv3_warning_cleanup_title">No se ha podido confirmar la limpieza</string>
     <string name="pcv3_warning_cleanup_body">La aplicación no ha podido confirmar que se hayan eliminado todos los archivos temporales creados por esta operación. Conserva los archivos de origen y no elimines archivos basándote en este resultado.</string>
     <string name="pcv3_warning_cleanup_durability_title">El borrado podría no persistir tras un corte de energía</string>
@@ -375,6 +375,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">La selección o el comentario supera los límites admitidos. Seleccione menos elementos o acorte el comentario.</string>
+    <string name="pcv3_compress_name_unavailable">Desactiva la compresión o elige un archivo con un nombre compatible con ZIP.</string>
     <string name="pcv3_discard_retained_title">¿Descartar el resultado?</string>
     <string name="pcv3_discard_retained_body">Se eliminará definitivamente el resultado guardado por la aplicación. Se conservarán los archivos originales.</string>
     <string name="pcv3_retained_discarded_title">Resultado descartado</string>

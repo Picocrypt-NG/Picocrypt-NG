@@ -14,22 +14,34 @@ import (
 )
 
 func TestMobileSingleProviderDisplayNameIsValidatedOnlyWhenArchived(t *testing.T) {
-	for _, compress := range []bool{false, true} {
+	for _, tc := range []struct {
+		name               string
+		compress, portable bool
+	}{
+		{name: "a:b.pcv"},
+		{name: "a:b.pcv", compress: true},
+		{},
+		{compress: true},
+		{name: "valid.pcv", compress: true, portable: true},
+	} {
 		path := writePCV3MobileFile(t, t.TempDir(), "input_file.pcv", "fixture")
 		selection := BeginPCV3Selection(1, 1, true)
 		defer selection.Close()
-		if !selection.Record(1, 1, 0, path, "a:b.pcv", false, false, 7, false, 0) ||
+		if !selection.Record(1, 1, 0, path, tc.name, false, false, 7, false, 0) ||
 			!selection.Approve(1, false) || !selection.Write(1, 1, []byte("fixture")) || !selection.Finish(1, 1, 7) || !selection.Seal(1) {
 			t.Fatal("display name refused before archive mode was selected")
+		}
+		if selection.CanCompress(1) != tc.portable || selection.CanCompress(2) {
+			t.Fatalf("bad preflight for provider name %q", tc.name)
 		}
 		bound := selection.take(1)
 		if bound == nil {
 			t.Fatal("sealed single selection was lost")
 		}
-		matched := bound.matches(pcv3Envelope{source: path, create: true, compress: compress})
+		matched := bound.matches(pcv3Envelope{source: path, create: true, compress: tc.compress})
 		bound.close()
-		if matched == compress {
-			t.Fatalf("non-portable archive name accepted=%t with compression=%t", matched, compress)
+		if matched != (!tc.compress || tc.portable) {
+			t.Fatalf("provider name %q accepted=%t with compression=%t", tc.name, matched, tc.compress)
 		}
 	}
 }
@@ -171,7 +183,10 @@ func TestProviderSelectionRefusesUnconfirmedOrUnfinishedRows(t *testing.T) {
 			s := BeginPCV3Selection(7, 2, false)
 			defer s.Close()
 			if tc == "all omitted" {
-				if s.Skip(7, 1) && s.Skip(7, 2) && s.Approve(7, true) {
+				if !s.Skip(7, 1) || !s.Skip(7, 2) {
+					t.Fatal("could not register both omissions")
+				}
+				if s.Approve(7, true) {
 					t.Fatal("all omitted selection accepted")
 				}
 				return

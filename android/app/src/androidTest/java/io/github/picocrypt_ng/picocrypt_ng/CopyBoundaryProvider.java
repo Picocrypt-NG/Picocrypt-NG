@@ -136,10 +136,12 @@ public final class CopyBoundaryProvider extends ContentProvider {
             @Override public void close() { super.close(); cursorCloses.incrementAndGet(); }
         };
         if (metadata.equals("empty")) return cursor;
-        Object name = metadata.equals("null") ? null : metadata.equals("oversized") ? new String(new char[8192]).replace('\0', 'x') : "provider-key";
+        Object name = metadata.equals("null") || metadata.equals("unnamed") ? null :
+            metadata.equals("oversized") ? new String(new char[8192]).replace('\0', 'x') : "provider-key";
         Object[] row = new Object[cursor.getColumnCount()];
         for (int i = 0; i < row.length; i++) {
             if (cursor.getColumnNames()[i].equals(OpenableColumns.DISPLAY_NAME)) row[i] = name;
+            else if (metadata.equals("unnamed")) row[i] = source.length();
             else if (metadata.equals("matching-slice")) row[i] = 100003L;
             else if (metadata.equals("bounded-failure")) row[i] = assetLength;
             else if (metadata.startsWith("discovered-size")) {

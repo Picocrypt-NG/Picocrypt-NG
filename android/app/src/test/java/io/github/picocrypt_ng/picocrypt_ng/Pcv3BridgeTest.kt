@@ -23,13 +23,39 @@ import org.junit.Test
 /** JVM contracts at the Kotlin-owned PCV3 transport boundary. */
 class Pcv3BridgeTest {
     @Test
-    fun `missing selection ABI refuses creation and clears credentials without fallback`() {
+    fun `default transport refuses selection and clears credentials without fallback`() {
         val transport = RecordingTransport { _, _ -> error("stale transport cannot start by paths alone") }
         val callerPassword = "public fixture".toCharArray()
         val result = Pcv3Bridge(transport).start(validWriteRequest(), callerPassword, selection = mockk())
         assertEquals("PCV3_BRIDGE_INPUT_UNAVAILABLE", (result.exceptionOrNull() as? Pcv3BridgeFailure)?.code)
         assertEquals(0, transport.startCalls)
         assertTrue(callerPassword.all { it == '\u0000' })
+    }
+
+    @Test
+    fun `missing native selection method refuses creation and clears both buffers`() {
+        var fallbackCalls = 0
+        var received: ByteArray? = null
+        val transport = object : Pcv3Transport {
+            override fun start(requestJson: String, password: ByteArray): Pcv3StartData {
+                fallbackCalls++
+                error("path-only fallback is forbidden")
+            }
+
+            override fun startWithSelection(requestJson: String, password: ByteArray, selection: Pcv3ProviderSelection,
+                releaseCopies: (() -> Boolean)?): Pcv3StartData {
+                received = password
+                throw NoSuchMethodError("selection transport unavailable")
+            }
+
+            override fun restoreReceipt(receipt: String): Pcv3RestoredReceiptData = error("not a receipt request")
+        }
+        val password = "public fixture".toCharArray()
+        val result = Pcv3Bridge(transport).start(validWriteRequest(), password, selection = mockk())
+        assertEquals("PCV3_BRIDGE_FAILURE", (result.exceptionOrNull() as? Pcv3BridgeFailure)?.code)
+        assertEquals(0, fallbackCalls)
+        assertTrue(password.all { it == '\u0000' })
+        assertTrue(requireNotNull(received).all { it == 0.toByte() })
     }
 
     @Test

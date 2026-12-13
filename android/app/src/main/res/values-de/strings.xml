@@ -297,7 +297,7 @@
     <string name="pcv3_warning_archive_metadata_title">Einige ursprüngliche Zeitstempel konnten nicht wiederhergestellt werden</string>
     <string name="pcv3_warning_archive_metadata_body">Bewahren Sie die Originale auf, falls Sie deren Zeitstempel benötigen.</string>
     <string name="pcv3_warning_archive_readback_title">Die gespeicherten Dateien konnten nicht geprüft werden</string>
-    <string name="pcv3_warning_archive_readback_body">Bewahren Sie das Originalarchiv auf, bis Sie die Dateien am Zielort geprüft haben.</string>
+    <string name="pcv3_warning_archive_readback_body">Die Dateien am Zielort können vom Archiv abweichen. Bewahren Sie das Originalarchiv auf, bis Sie die Dateien am Zielort geprüft haben.</string>
     <string name="pcv3_warning_cleanup_title">Bereinigung konnte nicht bestätigt werden</string>
     <string name="pcv3_warning_cleanup_body">Die App konnte nicht bestätigen, dass alle für diesen Vorgang erstellten temporären Dateien entfernt wurden. Bewahren Sie die Quelldateien auf und löschen Sie aufgrund dieses Ergebnisses keine Dateien.</string>
     <string name="pcv3_warning_cleanup_durability_title">Löschung nach Stromausfall nicht bestätigt</string>
@@ -371,6 +371,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">Die Auswahl oder der Kommentar überschreitet die zulässigen Grenzen. Wählen Sie weniger Elemente oder einen kürzeren Kommentar.</string>
+    <string name="pcv3_compress_name_unavailable">Deaktivieren Sie die Komprimierung oder wählen Sie eine Datei mit einem ZIP-kompatiblen Namen.</string>
     <string name="pcv3_discard_retained_title">Ausgabe verwerfen?</string>
     <string name="pcv3_discard_retained_body">Die Ausgabe im App-Speicher wird unwiderruflich entfernt. Ihre Originaldateien bleiben erhalten.</string>
     <string name="pcv3_retained_discarded_title">Ausgabe verworfen</string>

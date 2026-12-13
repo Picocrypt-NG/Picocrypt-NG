@@ -307,7 +307,7 @@
     <string name="pcv3_warning_archive_metadata_title">No s’han pogut restaurar algunes dates originals</string>
     <string name="pcv3_warning_archive_metadata_body">Conserveu els originals si us calen les dates originals.</string>
     <string name="pcv3_warning_archive_readback_title">No s’han pogut verificar els fitxers desats</string>
-    <string name="pcv3_warning_archive_readback_body">Conserveu l’arxiu original fins que hàgiu verificat els fitxers a la destinació.</string>
+    <string name="pcv3_warning_archive_readback_body">Els fitxers a la destinació poden ser diferents dels de l’arxiu. Conserveu l’arxiu original fins que hàgiu verificat els fitxers a la destinació.</string>
     <string name="pcv3_warning_cleanup_title">No s’ha pogut confirmar la neteja</string>
     <string name="pcv3_warning_cleanup_body">L’aplicació no ha pogut confirmar que s’hagin suprimit tots els fitxers temporals que ha creat aquesta operació. Conserveu els originals i no us baseu en aquest resultat per suprimir fitxers.</string>
     <string name="pcv3_warning_cleanup_durability_title">La neteja podria no persistir després d’un tall de corrent</string>
@@ -381,6 +381,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">La selecció o el comentari superen els límits admesos. Trieu menys elements o escurceu el comentari.</string>
+    <string name="pcv3_compress_name_unavailable">Desactiveu la compressió o trieu un fitxer amb un nom compatible amb ZIP.</string>
     <string name="pcv3_discard_retained_title">Voleu descartar el resultat?</string>
     <string name="pcv3_discard_retained_body">Aquesta acció suprimeix el resultat que gestiona l’aplicació i no es pot desfer. Es conserven els fitxers originals.</string>
     <string name="pcv3_retained_discarded_title">Resultat descartat</string>

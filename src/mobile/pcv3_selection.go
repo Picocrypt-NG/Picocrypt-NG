@@ -103,7 +103,7 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 	return s.step(revision, func(d *providerSelection) bool {
 		if d.approved || row != d.registered+1 || row > d.rows || declared < -1 || directory && declared != -1 ||
 			len(path) > maxPCV3PathBytes || !utf8.ValidString(path) || !filepath.IsAbs(path) || filepath.Clean(path) != path || d.paths[path] != nil ||
-			name == "" || len(name) > maxPCV3PathBytes || !utf8.ValidString(name) || !d.single && filepath.Base(path) != name {
+			len(name) > maxPCV3PathBytes || !utf8.ValidString(name) || !d.single && filepath.Base(path) != name {
 			return false
 		}
 		if !d.single {
@@ -251,6 +251,26 @@ func (s *PCV3Selection) take(revision int64) *providerSelection {
 	return d
 }
 
+// CanCompress checks the accepted single-file name before the frontend
+// transfers the form. It does not consume the receipt or the staged input.
+func (s *PCV3Selection) CanCompress(revision int64) bool {
+	if s == nil || s.slot == nil {
+		return false
+	}
+	s.slot.mu.Lock()
+	defer s.slot.mu.Unlock()
+	d := s.slot.data
+	return d != nil && d.sealed && d.revision == revision && (!d.single || portableSingleArchiveName(d.name))
+}
+
+func portableSingleArchiveName(name string) bool {
+	if filepath.Base(name) != name {
+		return false
+	}
+	_, err := fileops.ParseZIPEntryPath(name, false, fileops.ZIPPathPortableExact)
+	return err == nil
+}
+
 // Match by path, never by independent Kotlin/Go sort order. All nonempty
 // parents are explicit evidence even though only empty leaves cross JSON.
 func (d *providerSelection) matches(e pcv3Envelope) bool {
@@ -265,10 +285,7 @@ func (d *providerSelection) matches(e pcv3Envelope) bool {
 		}
 		paths = []string{e.source}
 		if e.compress {
-			if filepath.Base(d.name) != d.name {
-				return false
-			}
-			if _, err := fileops.ParseZIPEntryPath(d.name, false, fileops.ZIPPathPortableExact); err != nil {
+			if !portableSingleArchiveName(d.name) {
 				return false
 			}
 			d.evidence.SingleName = d.name

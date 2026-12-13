@@ -762,6 +762,29 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `nonportable archive name keeps credentials for retry without compression`() {
+        val owner = mockk<Pcv3ProviderSelection>()
+        every { owner.isReady() } returns true
+        every { owner.canCompress() } returns false
+        assertTrue(viewModel.adoptProviderSelection(viewModel.formState.value.copy(
+            selectedFilename = "a:b.txt", copiedFilePath = "/app-private/input_file.txt", compress = true,
+        ), owner))
+        viewModel.updatePasswords("owned password".toCharArray(), "owned password".toCharArray())
+        val before = viewModel.formState.value
+        assertNull(viewModel.takePcv3CreateOperation("/app-private/output.pcv"))
+        assertEquals(R.string.pcv3_compress_name_unavailable, viewModel.errorMessage.value?.messageResId)
+        assertSame(before, viewModel.formState.value)
+        assertArrayEquals("owned password".toCharArray(), before.passwordInput)
+        assertArrayEquals("owned password".toCharArray(), before.confirmPasswordInput)
+
+        viewModel.updateFormData(before.copy(compress = false))
+        val transfer = requireNotNull(viewModel.takePcv3CreateOperation("/app-private/output.pcv"))
+        assertSame(owner, transfer.providerSelection)
+        assertFalse((transfer.request as Pcv3WriteRequest).compress)
+        transfer.password.fill('\u0000')
+    }
+
+    @Test
     fun `create transfer builds the exact write request and resets the form`() {
         val keyfiles = listOf(
             KeyfileInfo("/app-private/key-a", "first"),

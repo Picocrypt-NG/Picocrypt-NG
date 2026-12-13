@@ -313,7 +313,7 @@
     <string name="pcv3_warning_archive_metadata_title">Some original dates could not be restored</string>
     <string name="pcv3_warning_archive_metadata_body">Keep your originals if you need their original dates.</string>
     <string name="pcv3_warning_archive_readback_title">The destination could not be verified</string>
-    <string name="pcv3_warning_archive_readback_body">Keep the original archive until you have checked the files at the destination.</string>
+    <string name="pcv3_warning_archive_readback_body">Files at the destination may differ from the archive. Keep the original archive until you have checked the files at the destination.</string>
     <string name="pcv3_warning_cleanup_title">Cleanup could not be confirmed</string>
     <string name="pcv3_warning_cleanup_body">The application could not confirm that all temporary files created by this operation were removed. Keep the source files and do not delete files based on this result.</string>
     <string name="pcv3_warning_cleanup_durability_title">Cleanup may not persist after a power loss</string>
@@ -387,6 +387,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">The selection or comment exceeds supported limits. Choose fewer items or a shorter comment.</string>
+    <string name="pcv3_compress_name_unavailable">Turn off compression or choose a file with a name supported by ZIP.</string>
     <string name="pcv3_discard_retained_title">Discard output?</string>
     <string name="pcv3_discard_retained_body">This removes the app-owned output and cannot be undone. Your original files are kept.</string>
     <string name="pcv3_retained_discarded_title">Output discarded</string>

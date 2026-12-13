@@ -176,7 +176,7 @@ object StagingService {
                 currentCoroutineContext().ensureActive()
                 plan.admitUri(source, uri)
                 val metadata = source.describe(uri)
-                plan.observe(null, metadata)
+                val observation = plan.observe(null, metadata)
                 val reason = metadata.exclusion()
                 if (reason != null) {
                     plan.note(reason, "", metadata.name)
@@ -186,7 +186,7 @@ object StagingService {
                 val name = resolveCollision(names, plan.admitName(requireNotNull(metadata.name)))
                 if (name != metadata.name) plan.note(R.string.selection_rename, "", metadata.name, name)
                 names.add(name)
-                plan.add(uri, plan.path(plan.directory.path, name), metadata)
+                plan.add(uri, plan.path(plan.directory.path, name), observation)
             }
             plan
         }
@@ -246,7 +246,7 @@ object StagingService {
                             copyPlan(context, plan, source, (available - SPACE_MARGIN_BYTES) / 2, receiver, owned)
                             // Reconcile against a fresh listing, without reopening document streams
                             // or silently replacing the accepted plan or its consent.
-                            if (collect(source, memory).rows != plan.rows) throw IOException("Source selection changed")
+                            if (!plan.matchesAfterCopy(collect(source, memory))) throw IOException("Source selection changed")
                             currentCoroutineContext().ensureActive()
                             receiver.seal()
                             plan.selection(summary, receiver)
@@ -269,8 +269,13 @@ object StagingService {
                 if (ownsStaging && !delivered) {
                     withContext(NonCancellable) {
                         withContext(Dispatchers.IO) {
-                            if (!owned.unchanged() || !wipeStagingUnlocked(context)) {
-                                val cleanup = cleanupError("after undelivered staging")
+                            val cleanup = try {
+                                if (owned.unchanged() && wipeStagingUnlocked(context)) null
+                                else cleanupError("after undelivered staging")
+                            } catch (inspection: Exception) {
+                                cleanupError("after undelivered staging").also { it.addSuppressed(inspection) }
+                            }
+                            if (cleanup != null) {
                                 val cause = primaryFailure
                                 if (cause is CancellationException) cause.addSuppressed(cleanup)
                                 else {
@@ -335,10 +340,16 @@ object StagingService {
         }
     }
 
+    private class StagingObservation(val row: Long, val metadata: StagingSourceEntry) {
+        var copiedSize: Long? = null
+    }
+
     private class StagingEntry(
         val uri: Uri, val path: String, val directory: Boolean, val declaredSize: Long?, val modifiedMillis: Long?,
-        val row: Long, val parent: Long, val renamed: Boolean,
-    )
+        val observation: StagingObservation, val parent: Long, val renamed: Boolean,
+    ) {
+        val row: Long get() = observation.row
+    }
     private data class PendingDirectory(val documentId: String, val path: String)
 
     private class StagingPlan(
@@ -353,7 +364,7 @@ object StagingService {
         var emptyFolders = 0
         private val changes = mutableListOf<StagingChange>()
         private val paths = mutableMapOf<String, Long>()
-        val rows = mutableMapOf<Pair<String?, String>, StagingSourceEntry>()
+        val rows = mutableMapOf<Pair<String?, String>, StagingObservation>()
         private val directories = mutableSetOf<String>()
         var folderRoot: String? = null
         var declaredBytes = 0L
@@ -420,20 +431,27 @@ object StagingService {
             addWire(quotedBytes(path))
         }
 
-        fun observe(parentId: String?, metadata: StagingSourceEntry) {
+        fun observe(parentId: String?, metadata: StagingSourceEntry): StagingObservation {
             val id = if (kind == SelectionKind.FOLDER) metadata.documentId ?: throw IOException("Missing source identity")
                 else rows.size.toString()
             val bytes = id.length.toLong() + metadata.name.orEmpty().length + metadata.mimeType.orEmpty().length
             if (!memory.reserve(512L + 4L * bytes)) throw resourceLimit()
-            if (rows.put(parentId to id, metadata) != null) throw IOException("Repeated source identity")
+            val observation = StagingObservation(rows.size.toLong() + 1, metadata)
+            if (rows.put(parentId to id, observation) != null) throw IOException("Repeated source identity")
+            return observation
         }
 
-        fun add(uri: Uri, path: String, metadata: StagingSourceEntry) {
+        fun matchesAfterCopy(latest: StagingPlan): Boolean = rows.size == latest.rows.size && rows.all { (key, observation) ->
+            val current = latest.rows[key] ?: return@all false
+            observation.metadata.matchesAfterCopy(current.metadata, observation.copiedSize)
+        }
+
+        fun add(uri: Uri, path: String, observation: StagingObservation) {
+            val metadata = observation.metadata
             val pathBytes = path.strictUtf8Size(GoBridge.PCV3_MAX_PATH_BYTES) ?: throw resourceLimit()
             // Both the Kotlin owner and Go evidence remain live during transfer.
             if (!memory.reserve(3072L + 16L * pathBytes)) throw resourceLimit()
-            val row = rows.size.toLong()
-            if (paths.put(path, row) != null) throw IOException("Ambiguous staging destination")
+            if (paths.put(path, observation.row) != null) throw IOException("Ambiguous staging destination")
             val size = metadata.size
             if (!metadata.directory) {
                 addInput(path)
@@ -444,7 +462,7 @@ object StagingService {
             }
             val file = File(path)
             entries.add(StagingEntry(uri, path, metadata.directory, size, metadata.modifiedMillis,
-                row, paths[requireNotNull(file.parent)] ?: 0L, file.name != metadata.name))
+                observation, paths[requireNotNull(file.parent)] ?: 0L, file.name != metadata.name))
         }
 
         fun register(receiver: Pcv3ProviderSelection) {
@@ -538,8 +556,7 @@ object StagingService {
         val rootPath = plan.path(directory.path, name)
         plan.setRoot(rootPath)
         plan.admitDirectoryIdentity(rootId)
-        plan.observe(null, rootMetadata)
-        plan.add(rootUri, rootPath, rootMetadata)
+        plan.add(rootUri, rootPath, plan.observe(null, rootMetadata))
         val pending = ArrayDeque<PendingDirectory>()
         pending.add(PendingDirectory(rootId, rootPath))
         val operationContext = currentCoroutineContext()
@@ -552,7 +569,7 @@ object StagingService {
             plan.forEachChild(source, tree, parent.documentId, rootCharge) { entry ->
                 operationContext.ensureActive()
                 hasChildren = true
-                plan.observe(parent.documentId, entry)
+                val observation = plan.observe(parent.documentId, entry)
                 val reason = entry.exclusion()
                 if (reason != null) {
                     plan.note(reason, relative, entry.name)
@@ -564,7 +581,7 @@ object StagingService {
                 val id = entry.documentId ?: throw IOException("Missing source document identity")
                 if (entry.directory) plan.admitDirectoryIdentity(id)
                 val uri = plan.documentUri(source, tree, id, rootCharge)
-                plan.add(uri, path, entry)
+                plan.add(uri, path, observation)
                 if (entry.directory) pending.add(PendingDirectory(id, path))
             }
             // Ancestors are implicit in ZIP names. Keep empty leaves, but never
@@ -610,6 +627,7 @@ object StagingService {
                 }
                 currentCoroutineContext().ensureActive()
                 receiver.finish(entry.row, size)
+                if (!entry.directory) entry.observation.copiedSize = size
             }
         } finally {
             buffer.fill(0)
@@ -627,21 +645,22 @@ object StagingService {
                 source.withCancellation {
                     val entry = source.describe(uri)
                     val reason = entry.exclusion()
-                    if (reason != null) {
+                    val unnamedOpenable = entry.documentId == null && reason == R.string.selection_missing_name
+                    if (reason != null && !unnamedOpenable) {
                         throw copyError(context, reason, null, listOf(entry.name.orEmpty()))
                     }
                     if (entry.directory) throw IOException("Expected a file")
                     // Copying one named document needs only bounded name and
                     // stream buffers. Archive jobs admit their own working memory.
                     val nameBudget = Pcv3SafMemoryBudget(6L * GoBridge.PCV3_MAX_PATH_BYTES)
-                    val name = admittedName(nameBudget, requireNotNull(entry.name))
+                    val name = if (unnamedOpenable) "input_file" else admittedName(nameBudget, requireNotNull(entry.name))
                     if (FormData.isSplitVolumeChunkName(name)) throw AppError.ValidationError.SplitVolumeNotSupported
                     receiver = source.beginSelection(1, true)
                     entry to name
                 }
             }
             val selection = requireNotNull(receiver)
-            val rename = metadata.name != name
+            val rename = !metadata.name.isNullOrBlank() && metadata.name != name
             val summary = StagingSummary(1, 0, if (rename) 1 else 0, 0, 0, 0,
                 unknownLengths = if (metadata.size == null) 1 else 0)
             if (rename && !confirmChanges(summary.copy(changes = listOf(

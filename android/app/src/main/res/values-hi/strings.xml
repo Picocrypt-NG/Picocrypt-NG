@@ -297,7 +297,7 @@
     <string name="pcv3_warning_archive_metadata_title">कुछ मूल तारीखें बहाल नहीं हो सकीं</string>
     <string name="pcv3_warning_archive_metadata_body">अगर मूल तारीखें ज़रूरी हैं, तो मूल फ़ाइलें रखें।</string>
     <string name="pcv3_warning_archive_readback_title">सहेजी गई फ़ाइलों की जाँच नहीं हो सकी</string>
-    <string name="pcv3_warning_archive_readback_body">गंतव्य पर फ़ाइलों की जाँच करने तक मूल आर्काइव रखें।</string>
+    <string name="pcv3_warning_archive_readback_body">गंतव्य की फ़ाइलें आर्काइव की फ़ाइलों से अलग हो सकती हैं। गंतव्य पर फ़ाइलों की जाँच करने तक मूल आर्काइव रखें।</string>
     <string name="pcv3_warning_cleanup_title">सफ़ाई की पुष्टि नहीं हो सकी</string>
     <string name="pcv3_warning_cleanup_body">ऐप यह पुष्टि नहीं कर सका कि इस कार्रवाई की सभी अस्थायी फ़ाइलें हट गई हैं। स्रोत फ़ाइलें रखें और इस परिणाम के आधार पर कोई फ़ाइल न हटाएँ।</string>
     <string name="pcv3_warning_cleanup_durability_title">बिजली जाने के बाद हटाने की स्थिति अनिश्चित है</string>
@@ -371,6 +371,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">चुनी गई फ़ाइलें या टिप्पणी अनुमत सीमा से अधिक हैं। कम फ़ाइलें चुनें या टिप्पणी छोटी करें।</string>
+    <string name="pcv3_compress_name_unavailable">कंप्रेशन बंद करें या ऐसी फ़ाइल चुनें जिसका नाम ZIP में मान्य हो।</string>
     <string name="pcv3_discard_retained_title">आउटपुट हटाएँ?</string>
     <string name="pcv3_discard_retained_body">ऐप के पास रखा गया आउटपुट हटा दिया जाएगा। इस कार्रवाई को पूर्ववत नहीं किया जा सकता। आपकी मूल फ़ाइलें सुरक्षित रहेंगी।</string>
     <string name="pcv3_retained_discarded_title">आउटपुट हटा दिया गया</string>

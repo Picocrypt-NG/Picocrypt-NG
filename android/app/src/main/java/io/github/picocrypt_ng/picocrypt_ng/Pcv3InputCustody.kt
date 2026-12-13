@@ -163,8 +163,13 @@ internal class Pcv3InputCustody internal constructor(
                 if (!inputsReleased || cleanupRunning) false else { cleanupRunning = true; true }
             }) return false
         val complete = try {
-            val unchanged = copiesReleased || providerSelection == null ||
+            val unchanged = copiesReleased || providerSelection == null || try {
                 withContext(Dispatchers.IO) { providerSelection.copies.unchanged() }
+            } catch (_: Exception) {
+                false
+            } catch (_: LinkageError) {
+                false
+            }
             cleaner.delete(context, if (copiesReleased || !unchanged) request.keyfiles else paths) && unchanged
         } catch (_: Exception) {
             false

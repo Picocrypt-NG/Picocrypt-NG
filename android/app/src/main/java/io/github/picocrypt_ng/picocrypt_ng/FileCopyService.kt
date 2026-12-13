@@ -134,8 +134,9 @@ object FileCopyService {
 
                         if (receiver != null) {
                             requireNotNull(metadata)
-                            val renamed = originalFileName != metadata.name
-                            receiver.record(1, 0, destFile.absolutePath, originalFileName, false, renamed,
+                            val archiveName = if (metadata.name.isNullOrBlank()) "" else originalFileName
+                            val renamed = archiveName.isNotEmpty() && archiveName != metadata.name
+                            receiver.record(1, 0, destFile.absolutePath, archiveName, false, renamed,
                                 metadata.size, metadata.modifiedMillis)
                             receiver.approve(renamed)
                         }
@@ -299,10 +300,8 @@ object FileCopyService {
         val buffer = ByteArray(64 * 1024)
         try {
             val actual = source.copyDocument(context, uri, destination, buffer, metadata?.size, Long.MAX_VALUE, receiver, 1)
-            if (metadata != null) {
-                val latest = source.describe(uri)
-                val sizeDiscovered = metadata.size == null && latest.size == actual && latest.copy(size = null) == metadata
-                if (latest != metadata && !sizeDiscovered) throw IOException("Source metadata changed")
+            if (metadata != null && !metadata.matchesAfterCopy(source.describe(uri), actual)) {
+                throw IOException("Source metadata changed")
             }
             actual
         } finally {

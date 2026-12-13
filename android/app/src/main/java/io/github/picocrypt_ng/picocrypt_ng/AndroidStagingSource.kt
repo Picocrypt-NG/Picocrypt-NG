@@ -40,7 +40,10 @@ internal data class StagingSourceEntry(
     val regular: Boolean = true,
     val modifiedMillis: Long? = null,
     val mimeType: String? = null,
-)
+) {
+    fun matchesAfterCopy(latest: StagingSourceEntry, copiedSize: Long?): Boolean =
+        latest == this || copiedSize != null && size == null && latest.size == copiedSize && latest.copy(size = null) == this
+}
 
 private interface StagingAsset {
     val assetLength: Long?
@@ -166,7 +169,7 @@ internal class AndroidStagingSource(private val context: Context) {
         val regular = !requireMime || !mime.isNullOrBlank()
         val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
         val name = optionalString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        val file = !directory && !virtual && regular && !name.isNullOrBlank()
+        val file = !directory && !virtual && regular && (!requireMime || !name.isNullOrBlank())
         return StagingSourceEntry(
             optionalString(DocumentsContract.Document.COLUMN_DOCUMENT_ID), name, directory, virtual,
             if (file && includeSize) optionalSize() else null,

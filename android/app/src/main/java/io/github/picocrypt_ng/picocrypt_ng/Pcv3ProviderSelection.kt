@@ -48,6 +48,7 @@ internal class Pcv3ProviderSelection(rows: Int, single: Boolean) : AutoCloseable
             accepted(native.write(revision, row, bytes))
         } finally {
             bytes.fill(0)
+            if (bytes !== buffer) buffer.fill(0, toIndex = count)
         }
     }
 
@@ -59,6 +60,8 @@ internal class Pcv3ProviderSelection(rows: Int, single: Boolean) : AutoCloseable
     }
 
     @Synchronized fun isReady(): Boolean = ready && !closed
+
+    @Synchronized fun canCompress(): Boolean = isReady() && native.canCompress(revision)
 
     @Synchronized fun start(json: String, password: ByteArray, release: (() -> Boolean)?): PCV3StartResult {
         accepted(isReady())
