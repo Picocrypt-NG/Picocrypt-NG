@@ -57,7 +57,7 @@ func captureCLIContractCommand(cmd *exec.Cmd) cliTestResult {
 
 // Keep credentials, paths and plaintext out of diagnostic logs even if a future
 // instrumentation change writes an unexpected record to the test descriptor.
-var resourceTraceRecord = regexp.MustCompile(`^(zip-phase (native-prepare|recovery-prepare|extract-destination|extract-handoff|native-prepare-limit|recovery-prepare-limit|extract-metadata-limit)|zip-admission decision=(admitted|platform-low-memory|insufficient-headroom|unverified-observation|cancelled|preflight-refused) state=[0-9]+ available_bytes=[0-9]+ request_bytes=[0-9]+ threshold_bytes=[0-9]+ reserve_bytes=[0-9]+ required_bytes=[0-9]+ low_memory=(true|false))$`)
+var resourceTraceRecord = regexp.MustCompile(`^(zip-phase (native-manifest|native-prepare|recovery-prepare|extract-destination|extract-handoff|native-prepare-limit|recovery-prepare-limit|extract-metadata-limit)|zip-admission decision=(admitted|platform-low-memory|insufficient-headroom|unverified-observation|cancelled|preflight-refused) state=[0-9]+ available_bytes=[0-9]+ request_bytes=[0-9]+ threshold_bytes=[0-9]+ reserve_bytes=[0-9]+ required_bytes=[0-9]+ low_memory=(true|false))$`)
 
 func cliInputContractPurgeRequested(goos string) (bool, error) {
 	if os.Getenv("PICOCRYPT_TEST_CLI_MACOS_PURGE") != "1" {
