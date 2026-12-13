@@ -744,17 +744,21 @@ class MainViewModelTest {
     @Test
     fun `oversized creation envelope keeps form and credentials and reports refusal`() {
         val paths = List(4096) { "/staging/" + "x".repeat(1000) + it }
-        viewModel.updateFormData(viewModel.formState.value.copy(
+        val owner = mockk<Pcv3ProviderSelection>()
+        every { owner.isReady() } returns true
+        assertTrue(viewModel.adoptProviderSelection(viewModel.formState.value.copy(
             selectedFilename = "selection", copiedFilePath = paths.first(),
             inputFiles = paths, onlyFiles = paths, selectionKind = SelectionKind.MULTI_FILE,
-        ))
+        ), owner))
         viewModel.updatePasswords("owned password".toCharArray(), "owned password".toCharArray())
         val before = viewModel.formState.value
         assertNull(viewModel.takePcv3CreateOperation("/private/output"))
         assertSame(before, viewModel.formState.value)
         assertArrayEquals("owned password".toCharArray(), before.passwordInput)
         assertArrayEquals("owned password".toCharArray(), before.confirmPasswordInput)
-        assertNotNull("refusal must be visible before custody transfer", viewModel.errorMessage.value)
+        val refusal = requireNotNull(viewModel.errorMessage.value)
+        assertEquals("PCV3_BRIDGE_INVALID_REQUEST", refusal.technicalMessage)
+        assertEquals(R.string.pcv3_request_too_large, refusal.messageResId)
     }
 
     @Test
