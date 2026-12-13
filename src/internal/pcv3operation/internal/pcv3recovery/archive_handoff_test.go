@@ -17,6 +17,21 @@ import (
 	"testing"
 )
 
+func TestManifestResourceRefusalClearsPublicationFields(t *testing.T) {
+	result := Result{
+		publicationAttempted: true,
+		publicationState:     pcv3publication.StateNotPublished,
+		publicationStage:     pcv3.StageOutputWrite,
+		publicationCode:      pcv3publication.CodeStageFailure,
+	}
+	result.rejectManifest(t.Context(), fileops.ErrZIPMetadataLimit)
+	if result.semantic.stage != pcv3.StageResourceBudget || result.publicationAttempted ||
+		result.publicationState != 0 || result.publicationStage != pcv3.StageNone || result.publicationCode != 0 {
+		t.Fatalf("manifest resource refusal retained publication fields: attempted=%t state=%v stage=%v code=%v",
+			result.publicationAttempted, result.publicationState, result.publicationStage, result.publicationCode)
+	}
+}
+
 func recoveryArchiveBytes(t *testing.T) []byte {
 	t.Helper()
 	var buffer bytes.Buffer

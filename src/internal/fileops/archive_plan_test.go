@@ -118,6 +118,11 @@ func TestArchivePlanReconcilesFolderLinksUnderTheDiscoveryPolicy(t *testing.T) {
 	if err := os.Symlink("β.txt", alias); err != nil {
 		t.Skipf("symlinks are unavailable: %v", err)
 	}
+	for name, target := range map[string]string{"directory-link": ".", "dangling-link": "missing"} {
+		if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	plan, err := PlanArchive(t.Context(), sel)
 	if err != nil {
 		t.Fatal("the unchanged eligible selection was refused", err)

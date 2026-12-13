@@ -183,6 +183,45 @@ func TestCLIJSOND1KeyfilesOnlyNeedsNoPasswordPrompt(t *testing.T) {
 
 // Exercise the executable, including the publication and post-read boundary.
 // No local names (including excluded ones), digests or comments may cross JSON.
+func TestCLIJSOND1ArchiveExtractionKeepsOccupiedDefaultOutput(t *testing.T) {
+	binary, dir := buildCLITestBinary(t), t.TempDir()
+	folder := filepath.Join(dir, "selected")
+	destination := filepath.Join(dir, "restored")
+	for _, path := range []string{folder, destination} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := []byte("selected bytes")
+	file := filepath.Join(folder, "item.txt")
+	mustWriteCLIContractFile(t, file, data)
+	stampCLIContractArchiveInputs(t, file, folder)
+	mustWriteCLIContractFile(t, filepath.Join(dir, "notes"), []byte("original output name"))
+	run := func(args ...string) cliTestResult {
+		t.Helper()
+		cmd := newCLIInputContractCommand(t, binary, dir, append([]string{"--json"}, args...)...)
+		cmd.Stdin = stdinFile(t, []byte("public fixture password\n"))
+		return captureCLIContractCommand(cmd)
+	}
+	if got := run("encrypt", folder, "-P", "-o", "notes.pcv", "--deniability", "--compress"); got.exitCode != nativePCV3FileExit(t) {
+		t.Fatalf("D1 archive fixture was not written: exit=%d", got.exitCode)
+	}
+	extracted := run("decrypt", "notes.pcv", "-P", "--pcv3-format=d1", "--pcv3-factors=password",
+		"--pcv3-archive=extract", "--pcv3-extract-to", destination, "--verify-restored")
+	var result struct {
+		Archive struct{ Readback string }
+	}
+	if extracted.exitCode != nativePCV3FileExit(t) || json.Unmarshal(extracted.stdout, &result) != nil || result.Archive.Readback != "match" {
+		t.Fatalf("D1 extraction fixture did not verify: exit=%d", extracted.exitCode)
+	}
+	if got, err := os.ReadFile(filepath.Join(destination, "selected", "item.txt")); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("D1 archive was not restored", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "notes")); err != nil || string(got) != "original output name" {
+		t.Fatal("D1 extraction changed the occupied default output", err)
+	}
+}
+
 func TestCLIJSONArchiveSummaryAndStrictReadback(t *testing.T) {
 	binary, dir := buildCLITestBinary(t), t.TempDir()
 	root := filepath.Join(dir, "private-folder")

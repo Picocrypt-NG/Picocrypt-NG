@@ -520,15 +520,17 @@ func runWithCoreOptions(
 		}
 		result.publicationAttempted = true
 
-		createStage := request.createStage
-		if createStage == nil {
-			createStage = pcv3publication.Create
+		protected := append([]string(nil), request.Protected...)
+		var stage *pcv3publication.Stage
+		var err error
+		switch {
+		case request.createStage != nil:
+			stage, err = request.createStage(request.Target, protected, pcv3publication.PolicyNoReplace)
+		case semantic.manifest && options.PrepareArchive:
+			stage, err = pcv3publication.CreateWithDeferredVacancy(request.Target, protected)
+		default:
+			stage, err = pcv3publication.Create(request.Target, protected, pcv3publication.PolicyNoReplace)
 		}
-		stage, err := createStage(
-			request.Target,
-			append([]string(nil), request.Protected...),
-			pcv3publication.PolicyNoReplace,
-		)
 		if err != nil {
 			result.retainPublicationError(err)
 			return err
@@ -950,7 +952,12 @@ func (result *Result) rejectManifest(ctx context.Context, err error) {
 	result.semantic = operationSemantic{outcome: pcv3.OutcomeOperationFailed, stage: stage, code: pcv3.CodeOperationFailed}
 	result.authenticatedComment = ""
 	result.archiveSummary = fileops.ArchiveSummary{}
-	if result.publicationAttempted {
+	if stage == pcv3.StageResourceBudget {
+		result.publicationAttempted = false
+		result.publicationState = 0
+		result.publicationStage = pcv3.StageNone
+		result.publicationCode = 0
+	} else if result.publicationAttempted {
 		result.retainNotPublished(stage)
 	}
 }

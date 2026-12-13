@@ -1,6 +1,7 @@
 package pcv3operation
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3publication"
 	"bytes"
 	"context"
@@ -360,6 +361,52 @@ func TestArchiveActionFailedExtractionRemovesOnlyItsEmptyDirectory(t *testing.T)
 	read := archiveActionFixture(t, target, []byte("authenticated but invalid ZIP"))
 	result := plan.apply(context.Background(), read)
 	requireArchiveActionRefusal(t, result, false)
+	requireArchiveRefusalDirectory(t, directory, "output", !nativeOperationDirectorySyncSupported(t, directory))
+}
+
+func TestArchiveActionRefusedSubsetRemovesItsEmptyDirectory(t *testing.T) {
+	ctx := t.Context()
+	input := filepath.Join(t.TempDir(), "accepted.txt")
+	if err := os.WriteFile(input, []byte("selected content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{input}
+	identities, err := fileops.CaptureZIPInputs(paths, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := fileops.PlanArchive(ctx, fileops.ArchiveSelection{
+		ZipOptions: fileops.ZipOptions{Files: paths, InputIdentities: identities, RootDir: filepath.Dir(input), Budget: fileops.NewZIPResourceBudget()},
+		Direct:     paths, Evidence: &fileops.ArchiveEvidence{Subset: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload bytes.Buffer
+	if err := errors.Join(plan.WriteToContext(ctx, &payload), plan.Close()); err != nil {
+		t.Fatal(err)
+	}
+	ciphertext := filepath.Join(t.TempDir(), "ciphertext.pcv")
+	write := RunWrite(ctx, &WriteRequest{
+		Mode: WriteModeNormal, Suite: SuiteStandard, PayloadKind: PayloadKind(3),
+		Source: &payload, PlaintextLength: uint64(payload.Len()), Target: ciphertext, Factors: archiveActionFactors(),
+	})
+	requireNativeOperationPublication(t, write)
+	source, err := os.Open(ciphertext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	reviewed := false
+	result := RunWithOptions(ctx, &Request{Mode: ModeReadNormal, Source: source, Target: filepath.Join(directory, "output.zip"), Factors: archiveActionFactors()},
+		ExecutionOptions{ArchiveAction: ArchiveExtract, ArchiveReview: func(context.Context, ArchiveSummary) error {
+			reviewed = true
+			return errors.New("test refuses the subset")
+		}})
+	if !reviewed || result.PublicationAttempted() && result.PublicationState() != pcv3publication.StateNotPublished ||
+		!slices.Contains(result.Warnings(), WarningArchiveSubset) {
+		t.Fatalf("subset refusal lost the publication or input warning: %v", result)
+	}
 	requireArchiveRefusalDirectory(t, directory, "output", !nativeOperationDirectorySyncSupported(t, directory))
 }
 

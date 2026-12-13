@@ -976,7 +976,7 @@ func runPCV3CLI(
 	if decVerifyRestored && !normal {
 		options.ArchiveAction = pcv3operation.ArchivePrepare
 	}
-	if !options.DeferOutputVacancy {
+	if !options.DeferOutputVacancy && options.ArchiveAction != pcv3operation.ArchivePrepare {
 		if err := requireVacantPCV3Output(decOutput); err != nil {
 			return err
 		}

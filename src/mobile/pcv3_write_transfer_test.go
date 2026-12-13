@@ -460,6 +460,9 @@ func requireMobileManifestSAFExport(t *testing.T, mode, source, dir string) {
 	if step := session.WriteFD(0, duplicateMobileTransferredFD(t, provider)); step.Kind() != "ready" {
 		t.Fatalf("provider write: %q", step.Kind())
 	}
+	if got, err := os.ReadFile(provider.Name()); err != nil || string(got) != "abc" {
+		t.Fatalf("provider received %q before readback, want the archived bytes: %v", got, err)
+	}
 	want := "abc"
 	changed := mode == "read-d1"
 	if changed {

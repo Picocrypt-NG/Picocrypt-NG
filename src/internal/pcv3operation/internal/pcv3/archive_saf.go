@@ -939,12 +939,18 @@ func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.F
 		err := source.Close()
 		state.mu.Lock()
 		state.activeReadback = nil
-		if state.status == nativeArchiveSAFReady && !state.readbackCancelled {
-			if err != nil && readback == fileops.ReadbackMatch {
-				readback = fileops.ReadbackUnavailable
+		if state.status == nativeArchiveSAFReady {
+			if !state.readbackCancelled {
+				if err != nil && readback == fileops.ReadbackMatch {
+					readback = fileops.ReadbackUnavailable
+				}
+				state.recordReadback(readback)
+				accepted = true
+			} else if readback == fileops.ReadbackMismatch {
+				// The in-flight check finished with a definite mismatch before
+				// settling its descriptor. Cancellation cannot erase that fact.
+				state.archiveSummary.Readback = fileops.ReadbackMismatch
 			}
-			state.recordReadback(readback)
-			accepted = true
 		}
 		state.cond.Broadcast()
 		state.mu.Unlock()
