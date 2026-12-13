@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -282,7 +283,8 @@ func detectCLICommand(args []string) (cli, json bool) {
 			return hasKnownRootCommand(args[index+1:]), false
 		}
 		if flag.Name == "json" {
-			return true, !hasInlineValue || value == "true"
+			enabled, _ := strconv.ParseBool(value)
+			return true, !hasInlineValue || enabled
 		}
 
 		if flag.NoOptDefVal == "" && !hasInlineValue {

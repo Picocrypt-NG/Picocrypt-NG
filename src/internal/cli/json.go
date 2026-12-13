@@ -3,6 +3,7 @@ package cli
 import (
 	perrors "Picocrypt-NG/internal/errors"
 	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/header"
 	"Picocrypt-NG/internal/pcv3operation"
 	"context"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/spf13/cobra"
 )
@@ -60,6 +62,9 @@ func (r *cliJSONResult) write(w io.Writer, cmd *cobra.Command, err error) int {
 	if r.Warnings == nil {
 		r.Warnings = []string{}
 	}
+	if errors.Is(err, errStreamCleanup) && !slices.Contains(r.Warnings, "cleanup-incomplete") {
+		r.Warnings = append(r.Warnings, "cleanup-incomplete")
+	}
 	if r.ExitCode != ExitGeneralError {
 		r.Error = ""
 	} else {
@@ -94,14 +99,17 @@ func (r *cliJSONResult) operation(outcome pcv3operation.Outcome, stage pcv3opera
 func (r *cliJSONResult) classify(err error) {
 	_, pathError := errors.AsType[*os.PathError](err)
 	_, fileError := errors.AsType[*perrors.FileError](err)
+	_, authError := errors.AsType[*header.AuthError](err)
 	switch {
 	case errors.Is(err, errStdinTempBudget), errors.Is(err, fileops.ErrZIPMetadataLimit), errors.Is(err, fileops.ErrChunkMetadataLimit), errors.Is(err, pcv3operation.ErrLegacyKDFResource):
 		r.Error = "resource"
 	case errors.Is(err, context.Canceled), errors.Is(err, perrors.ErrCancelled):
 		r.Error = "cancelled"
-	case errors.Is(err, perrors.ErrAuthFailed):
+	case authError, errors.Is(err, perrors.ErrAuthFailed):
 		r.Error = "authentication"
 	case pathError, fileError, errors.Is(err, os.ErrExist), errors.Is(err, perrors.ErrFileNotFound):
+		r.Error = "io"
+	case r.Error == "" && errors.Is(err, errStreamCleanup):
 		r.Error = "io"
 	}
 }

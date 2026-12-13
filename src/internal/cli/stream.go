@@ -18,6 +18,7 @@ var (
 	activeStdinTempPath     atomic.Pointer[string]
 	availableStdinTempSpace = diskspace.AvailableFile
 	errStdinTempBudget      = errors.New("stdin exceeds temporary file budget")
+	errStreamCleanup        = errors.New("temporary file cleanup failed")
 )
 
 // cleanupTempFiles removes every stdin/stdout staging temp. It attempts all
@@ -36,7 +37,7 @@ func cleanupTempFiles(paths ...string) error {
 		}
 	}
 	if failed {
-		return errors.New("temporary file cleanup failed")
+		return errStreamCleanup
 	}
 	return nil
 }
