@@ -7,7 +7,9 @@
 
 Picocrypt NG encrypts files and folders locally using XChaCha20 and Argon2id. It provides desktop, command-line, Android and browser interfaces.
 
-Picocrypt NG 3.0 introduced PCV3 volumes. Opening them requires 3.0 or later. [Latest release](https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest)
+Picocrypt NG 3.0 introduced PCV3. Registry archives and grouped Normal volumes
+require 3.1 or later. Older supported volumes remain readable. The browser
+interface currently declines registry archives. [Latest release](https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest)
 
 <br>
 <p align="center"><img align="center" src="/images/screenshot.png" width="318" alt="Picocrypt NG"></p>

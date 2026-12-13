@@ -131,6 +131,16 @@ and newly created directories and rechecks each component on reopen. Writes and
 directory sync use the held immediate parent. Directory metadata is budgeted
 and open handles are bounded independently of entry count and depth.
 
+For 3.1 Normal and ordinary D1 archives, the authenticated registry commits to
+the member names, kinds, lengths, recorded times and BLAKE3-256 file digests.
+The full registry and its corresponding ZIP data are verified before export.
+Creation validates the selected inputs independently of the ZIP it produced.
+Explicit removal of originals requires a fresh authenticated check of the
+retained encrypted archive and its registry. An accepted Android subset and
+metadata or verification warnings preserve originals. A readback of local
+files or SAF documents provides evidence about the destination observed at
+that time. SAF export still reports uncertain storage durability.
+
 Publication uses a native no-replace link or move where available. The
 exclusive-copy fallback checks free space through the held destination
 directory against the staged file's size before creating the final name.

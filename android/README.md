@@ -252,6 +252,13 @@ Successful descriptor transfer confirms only the local transfer; it does not pro
 that a remote provider durably stored or synchronized the document. Archive SAF
 publication likewise reports durability uncertainty rather than durable storage.
 
+For 3.1 registry archives from Normal and ordinary D1, the app verifies the full
+archive before preparing a SAF export. It checks the destination identities
+after transfer and reopens readable regular-file documents to compare their
+bytes with the registry. A provider that cannot supply these observations,
+or a mismatch, yields a warning. A separate warning reports original dates the
+provider could not restore. The encrypted source remains available.
+
 ### PCV3 request and retained-output limits
 
 D1 creation preserves the separately selected Paranoid option. Both payload

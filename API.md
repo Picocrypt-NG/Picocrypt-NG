@@ -348,7 +348,8 @@ available for legacy compatibility tests and rejects encryption-side keyfiles.
 `EncryptRequest.PCV3 == true` selects PCV3 and accepts password-only,
 keyfile-only, or combined factors. Normal PCV3 uses the canonical streaming serializer; PCV3 with
 `Deniability` creates D1 with an independent optional `Paranoid` payload-suite choice.
-D1 always uses the fixed 1 GiB, eight-pass, eight-lane Argon2id profile. ZIP preprocessing is supported. The desktop
+D1 always uses the fixed 1 GiB, eight-pass, eight-lane Argon2id profile.
+New archives carry a mandatory authenticated BLAKE3-256 registry. The desktop
 GUI can save the authenticated ZIP or extract it for either Normal or D1 using `Auto unzip`.
 `Same level` extracts into the output directory; otherwise a new subdirectory is created.
 Existing files are not replaced. The selected credential
@@ -366,6 +367,11 @@ remain single-file operations. Batch state transfers require an active recursive
 session and permit D1 only with the captured explicit D1 selection; they never
 grant recovery authority. The D1 batch selector resets with the selection or when
 recursive processing is disabled.
+
+The desktop also offers explicit recursive Normal grouping for compatible raw
+inputs. Each member is separately readable. Independent volumes are the
+default. The grouped operation does not authorize removal of the sources.
+
 `ExecutionOptions.ArchiveAction` keeps the existing caller behavior at `ArchiveDefault`.
 Ordinary reads can select `ArchiveSave`, `ArchivePrepare`, `ArchiveExtract`, or
 `ArchiveExtractSameLevel`; these actions cannot be combined with retained-output delivery.
@@ -383,13 +389,21 @@ desktop, 192 MiB combined Go/Kotlin on Android, and 64 MiB on 32-bit native buil
 Fresh platform headroom is checked separately; these are accounting ceilings,
 not process RSS guarantees. Reader snapshots, metadata, path/overlap indexes,
 writer selections and extraction custody are included. Archive review cannot
-override this policy. Ordinary payload decryption can still save a ZIP without
-parsing it. `BeginSAFWithContext` supports preparation cancellation; mobile
+override this policy. Ordinary payload decryption can save an older ZIP without
+parsing it. The 3.1 registry is checked before exporting either its ZIP or its
+contents. `ExecutionOptions.VerifyRestored` requests a post-publication
+readback during native extraction. The archive summary records metadata
+differences and the readback result independently of publication.
+
+`BeginSAFWithContext` supports preparation cancellation. Mobile
 `PCV3Archive.CancelPreparation` reaches a pending begin before a session exists.
 `HostMemoryBudgetBytes` exposes only the remaining host allowance, not policy authority.
-SAF archive extraction requires the Normal native archive handoff. D1 archives
-can use the existing ZIP save or native extraction actions; `BeginSAF` consumes
-and closes their custody with a terminal invalid-request result.
+SAF extraction accepts the declared Normal archive handoff and ordinary D1
+with a verified 3.1 registry. For registry archives, the live session owns the
+registry and the original private descriptor. D1 must also transfer one-shot
+authority from the fully authenticated volume emitter. `CheckDestination` consumes a
+reopened read descriptor or a closed provider observation after all writes.
+Metadata differences and readback warnings grant no retry or deletion authority.
 PCV3 creation publishes through the identity-bound no-replace publisher.
 Temporary files and cleanup journals live in a pinned private operation directory
 on the destination filesystem. POSIX directories require verified current-user 0700
