@@ -334,6 +334,7 @@ func (candidate ZIPInputCandidate) Capture(followSymlinks bool) (ZIPInputIdentit
 
 func (candidate ZIPInputCandidate) capture(followSymlinks bool, metadata *ZIPInputMetadataReservation) (ZIPInputIdentity, error) {
 	selectedPath := candidate.Path
+	followed := followSymlinks && candidate.Info != nil && candidate.Info.Mode()&os.ModeSymlink != 0
 	if candidate.emptyDirectory {
 		directory, err := candidate.directoryWithMetadata(metadata)
 		if err != nil {
@@ -380,7 +381,7 @@ func (candidate ZIPInputCandidate) capture(followSymlinks bool, metadata *ZIPInp
 				return ZIPInputIdentity{}, err
 			}
 		}
-		identity := ZIPInputIdentity{selectedPath: selectedPath, readPath: absolute, info: candidate.Info, explicitLeaf: true}
+		identity := ZIPInputIdentity{selectedPath: selectedPath, readPath: absolute, info: candidate.Info, explicitLeaf: true, followedLink: followed}
 		file, err := identity.Open()
 		if err != nil {
 			return ZIPInputIdentity{}, err
@@ -402,5 +403,5 @@ func (candidate ZIPInputCandidate) capture(followSymlinks bool, metadata *ZIPInp
 			return ZIPInputIdentity{}, err
 		}
 	}
-	return ZIPInputIdentity{selectedPath: selectedPath, readPath: filepath.Join(candidate.parent.path(), candidate.name), info: candidate.Info, parent: candidate.parent}, nil
+	return ZIPInputIdentity{selectedPath: selectedPath, readPath: filepath.Join(candidate.parent.path(), candidate.name), info: candidate.Info, parent: candidate.parent, followedLink: followed}, nil
 }

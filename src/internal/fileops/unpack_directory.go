@@ -210,6 +210,7 @@ func (dirs *unpackDirectories) sync(stagedEntries []stagedUnpackEntry) (bindingE
 	}
 	for _, path := range dirs.missing {
 		modified[filepath.Dir(path)] = struct{}{}
+		modified[path] = struct{}{}
 	}
 
 	ordered := make([]string, 0, len(modified))

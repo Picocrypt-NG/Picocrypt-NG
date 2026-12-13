@@ -73,6 +73,20 @@ func createTempZip(ctx context.Context, opts TempZipOptions, syncFile func(*os.F
 	if e != nil {
 		return nil, e
 	}
+	return sealTempZIP(ctx, EncryptedSpoolOptions{NearPath: opts.NearPath, MaxPhysicalBytes: opts.MaxPhysicalBytes, Cancel: cancel}, syncFile, func(out io.Writer) error {
+		return emitZIP(out, zipOpts)
+	})
+}
+
+// Seal writes the complete archive to an encrypted, identity-pinned stage.
+// The caller still owns the plan and the returned stage independently.
+func (p *ArchivePlan) Seal(ctx context.Context, near string, maximum uint64) (*TempZip, error) {
+	return sealTempZIP(ctx, EncryptedSpoolOptions{NearPath: near, MaxPhysicalBytes: maximum, Cancel: p.cancel}, (*os.File).Sync, func(out io.Writer) error {
+		return p.WriteToContext(ctx, out)
+	})
+}
+
+func sealTempZIP(ctx context.Context, opts EncryptedSpoolOptions, syncFile func(*os.File) error, emit func(io.Writer) error) (result *TempZip, retErr error) {
 	owner := &TempZip{}
 	owner.self = owner
 	transferred := false
@@ -89,14 +103,15 @@ func createTempZip(ctx context.Context, opts TempZipOptions, syncFile func(*os.F
 			retErr = errors.Join(retErr, ErrTempZipCleanupIncomplete, cleanupErr)
 		}
 	}()
-	owner.spool, e = createEncryptedSpool(ctx, EncryptedSpoolOptions{NearPath: opts.NearPath, MaxPhysicalBytes: opts.MaxPhysicalBytes, Cancel: cancel}, syncFile)
+	var e error
+	owner.spool, e = createEncryptedSpool(ctx, opts, syncFile)
 	if e != nil {
 		if errors.Is(e, ErrEncryptedSpoolCleanupIncomplete) {
 			e = errors.Join(e, ErrTempZipCleanupIncomplete)
 		}
 		return nil, e
 	}
-	if e = emitZIP(owner.spool, zipOpts); e != nil {
+	if e = emit(owner.spool); e != nil {
 		return nil, e
 	}
 	if e = owner.spool.Seal(); e != nil {

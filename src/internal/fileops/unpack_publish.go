@@ -27,13 +27,20 @@ func SetProviderZIPModTime(file *os.File, modified time.Time) error {
 	if !info.Mode().IsRegular() {
 		return errors.ErrUnsupported
 	}
-	return setUnpackModTime(file, modified)
+	if !restoreHandleTime(file, modified) {
+		return errors.ErrUnsupported
+	}
+	return nil
 }
 
 // Use only the still-open output handle, even for an exclusive copy whose
 // public name might already have been replaced.
 func (entry *stagedUnpackEntry) restoreModTime(file *os.File) error {
 	if entry.modified == nil {
+		return nil
+	}
+	if entry.manifest != nil {
+		entry.metadataIssue = !restoreHandleTime(file, *entry.modified)
 		return nil
 	}
 	if err := setUnpackModTime(file, *entry.modified); err != nil && !errors.Is(err, errors.ErrUnsupported) {
