@@ -457,3 +457,15 @@ proof.
 rewrite /run /initial /= /recover /= /force_result /= /ordinary_complete /=.
 by rewrite /archive_eligible /authenticated_completion /callback_live /source_deletion_allowed /=.
 qed.
+
+(* A grouped raw file still enters the ordinary reader separately. This trace
+   models a raw output request, without a separate ZIP extraction selection. *)
+lemma raw_member_needs_its_own_checks (trace : event list) :
+  (run OrdinaryReader RawPayload trace).`publish_actions = 1 =>
+  subseq closed_history trace /\
+  (run OrdinaryReader RawPayload trace).`archive_actions = 0 /\
+  !source_deletion_allowed (run OrdinaryReader RawPayload trace).
+proof.
+have hs := run_safe OrdinaryReader RawPayload trace.
+by move: hs; rewrite /control_safe /history_safe /source_deletion_allowed; smt().
+qed.

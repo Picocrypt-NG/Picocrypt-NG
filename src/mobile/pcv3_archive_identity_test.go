@@ -138,3 +138,188 @@ func TestPCV3MobileArchiveRejectsInputReplacementAfterStart(t *testing.T) {
 		})
 	}
 }
+
+type testStagedCopies func() bool
+
+func (release testStagedCopies) ReleaseCopies() bool { return release() }
+
+func TestProviderSelectionRefusesUnconfirmedOrUnfinishedRows(t *testing.T) {
+	file := writePCV3MobileFile(t, t.TempDir(), "accepted", "abc")
+	for _, tc := range []string{"stale consent", "no consent", "missing row", "missing bytes", "wrong row", "late write", "duplicate", "oversize", "different path", "bad parent", "duplicate path", "all omitted"} {
+		t.Run(tc, func(t *testing.T) {
+			s := BeginPCV3Selection(7, 2, false)
+			defer s.Close()
+			if tc == "all omitted" {
+				if s.Skip(7, 1) && s.Skip(7, 2) && s.Approve(7, true) {
+					t.Fatal("all omitted selection accepted")
+				}
+				return
+			}
+			if tc == "different path" || tc == "bad parent" {
+				name := "accepted"
+				var parent int64
+				if tc == "bad parent" {
+					parent = 1
+				} else {
+					name = "different"
+				}
+				if s.Record(7, 1, parent, file, name, false, false, 3, false, 0) {
+					t.Fatal("unapproved source binding")
+				}
+				return
+			}
+			if !s.Record(7, 1, 0, file, "accepted", false, false, 3, false, 0) {
+				t.Fatal("could not record input")
+			}
+			if tc == "duplicate path" {
+				if s.Record(7, 2, 0, file, "accepted", false, false, 3, false, 0) {
+					t.Fatal("duplicate path accepted")
+				}
+				return
+			}
+			if tc != "missing row" && !s.Skip(7, 2) {
+				t.Fatal("could not register omission")
+			}
+			rev := int64(7)
+			if tc == "stale consent" {
+				rev++
+			}
+			ok := s.Approve(rev, tc != "no consent")
+			switch tc {
+			case "stale consent", "no consent", "missing row":
+				if ok || s.Approve(7, true) {
+					t.Fatal("missing or stale approval was reusable")
+				}
+				return
+			}
+			if !ok {
+				t.Fatal("confirmed selection refused")
+			}
+			switch tc {
+			case "wrong row":
+				ok = s.Write(7, 2, []byte("abc"))
+			case "oversize":
+				ok = s.Write(7, 1, make([]byte, 65537))
+			case "missing bytes":
+				ok = s.Finish(7, 1, 3)
+			default:
+				if !s.Write(7, 1, []byte("abc")) || !s.Finish(7, 1, 3) {
+					t.Fatal("first transfer failed")
+				}
+				if tc == "duplicate" {
+					ok = s.Finish(7, 1, 3)
+				} else {
+					ok = s.Write(7, 1, []byte("a"))
+				}
+			}
+			if ok || s.Seal(7) {
+				t.Fatal("failed transfer could be sealed")
+			}
+		})
+	}
+}
+
+func TestProviderSelectionRejectsSubstitutedBytesBeforeAcknowledgement(t *testing.T) {
+	for _, mode := range []string{"write-normal", "write-d1"} {
+		for _, mutation := range []string{"in place", "replacement", "stale revision", "different selection", "unsealed", "missing owner", "confirmed"} {
+			t.Run(mode+"/"+mutation, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					dir := t.TempDir()
+					root := filepath.Join(dir, "tree")
+					if err := os.Mkdir(root, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					a := writePCV3MobileFile(t, root, "one", "abc")
+					b := writePCV3MobileFile(t, root, "two", "abc")
+					info, err := os.Stat(a)
+					if err != nil {
+						t.Fatal(err)
+					}
+					s := BeginPCV3Selection(7, 3, false)
+					defer s.Close()
+					if !s.Record(7, 1, 0, root, "tree", true, false, -1, true, 0) ||
+						!s.Record(7, 2, 1, a, "one", false, false, -1, true, -1) ||
+						!s.Record(7, 3, 1, b, "two", false, false, 3, false, 0) ||
+						!s.Approve(7, false) || !s.Finish(7, 1, 0) {
+						t.Fatal("tree submission refused")
+					}
+					for _, row := range []int64{2, 3} {
+						borrowed := []byte("abc")
+						if !s.Write(7, row, borrowed) || !allZero(borrowed) || !s.Finish(7, row, 3) {
+							t.Fatal("provider stream not consumed")
+						}
+					}
+					if mutation != "unsealed" && !s.Seal(7) {
+						t.Fatal("could not seal exact transfer")
+					}
+					target := filepath.Join(dir, "out.pcv")
+					rev := int64(7)
+					paths := []string{b, a}
+					switch mutation {
+					case "in place", "replacement":
+						if mutation == "replacement" {
+							if err = os.Rename(a, a+".old"); err != nil {
+								t.Fatal(err)
+							}
+						}
+						body := "xyz"
+						if mutation == "replacement" {
+							body = "abc"
+						}
+						if err = os.WriteFile(a, []byte(body), 0o600); err != nil {
+							t.Fatal(err)
+						}
+						if err = os.Chtimes(a, info.ModTime(), info.ModTime()); err != nil {
+							t.Fatal(err)
+						}
+					case "stale revision":
+						rev++
+					case "different selection":
+						paths = []string{b, b}
+					case "missing owner":
+						s = nil
+					}
+					wire := pcv3WriteTestEnvelope(mode, "password", "none", "standard", false, "", paths[0], target, nil)
+					wire = strings.TrimSuffix(wire, "}") + fmt.Sprintf(`,"inputFiles":[%q,%q],"onlyFiles":[],"onlyFolders":[%q],"compress":false}`, paths[0], paths[1], root)
+					password := []byte("public fixture")
+					releases := 0
+					start := StartPCV3WithSelection(wire, password, testStagedCopies(func() bool {
+						releases++
+						if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+							t.Error("early publication")
+						}
+						return false // keep both fixtures, never enter the KDF
+					}), s, rev)
+					if !allZero(password) {
+						t.Fatal("caller credential retained")
+					}
+					if op := start.Operation(); op != nil {
+						defer cleanupOperation(op.ID())
+						synctest.Wait()
+						snap := op.Snapshot()
+						if snap.Outcome() != "operation-failed" || snap.PublicationAttempted() || op.Output() != nil {
+							t.Fatal("refusal reached publication")
+						}
+						if mutation == "in place" && snap.Stage() != "input-io" {
+							t.Fatalf("incorrect failure stage %q", snap.Stage())
+						}
+					} else if start.Code() == "" || mutation == "in place" || mutation == "confirmed" {
+						t.Fatalf("unexpected start refusal %q", start.Code())
+					}
+					if releases != 0 && mutation != "confirmed" || mutation == "confirmed" && releases != 1 {
+						t.Fatalf("release count %d", releases)
+					}
+					if _, err := os.Stat(target); !os.IsNotExist(err) {
+						t.Fatal("unauthorized output")
+					}
+					if start := StartPCV3WithSelection(wire, []byte("public fixture"), nil, s, 7); start.Operation() != nil || start.Code() == "" {
+						t.Fatal("selection reused")
+					}
+					if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+						t.Fatal("residual output or missing tree")
+					}
+				})
+			})
+		}
+	}
+}

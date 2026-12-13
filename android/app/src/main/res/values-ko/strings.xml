@@ -8,6 +8,7 @@
     <string name="choose_folder">폴더</string>
     <string name="selection_review_title">압축 파일 내용 확인</string>
     <string name="selection_counts">파일 %1$d개, 빈 폴더 %2$d개\n이름 변경 %3$d개, 건너뜀 %4$d개</string>
+    <string name="selection_unknown_lengths">공급자가 크기를 알려 주지 않은 파일이 %1$d개 있습니다. 크기는 읽는 동안에만 측정할 수 있습니다.</string>
     <string name="selection_omissions">다음 항목은 제외됩니다\n가상 문서 %1$d개\n이름이 없는 항목 %2$d개\nMIME 유형이 없는 항목 %3$d개\n건너뛴 폴더의 내용도 제외됩니다.</string>
     <string name="selection_accept_partial">해당 항목 없이 계속</string>
     <string name="selection_accept_renamed">변경된 이름 수락</string>
@@ -301,6 +302,12 @@
     <string name="pcv3_create_staging_uncertain_body">암호화된 임시 볼륨이 정전 후에도 유지될지 확인할 수 없습니다. 원본 파일을 보관하세요. 다시 암호화하기 전에 볼륨이 저장되었는지 확인하세요.</string>
     <string name="pcv3_publication_indeterminate_title">출력 상태를 알 수 없습니다</string>
     <string name="pcv3_publication_indeterminate_body">앱에서 출력 게시가 확정되었는지 판단할 수 없습니다. 모든 원본과 대상 위치를 현재 상태 그대로 보관하세요. 이 작업을 다시 시도하거나 정리하지 마세요.</string>
+    <string name="pcv3_warning_archive_subset_title">선택한 항목 중 일부만 보관됨</string>
+    <string name="pcv3_warning_archive_subset_body">보관 파일에는 승인한 항목만 포함되어 있습니다. 제외된 항목의 원본은 보관하세요.</string>
+    <string name="pcv3_warning_archive_metadata_title">일부 원본 날짜를 복원하지 못했습니다</string>
+    <string name="pcv3_warning_archive_metadata_body">파일을 전송했습니다. 원본 날짜가 필요하면 원본 파일을 보관하세요.</string>
+    <string name="pcv3_warning_archive_readback_title">저장된 파일을 검증하지 못했습니다</string>
+    <string name="pcv3_warning_archive_readback_body">대상 위치의 파일을 확인할 때까지 원본 아카이브를 보관하세요.</string>
     <string name="pcv3_warning_cleanup_title">정리를 확인할 수 없습니다</string>
     <string name="pcv3_warning_cleanup_body">앱에서 이 작업에서 생성한 모든 임시 파일의 삭제를 확인할 수 없습니다. 원본 파일을 보관하고 이 결과만으로 파일을 삭제하지 마세요.</string>
     <string name="pcv3_warning_cleanup_durability_title">정전 후 삭제 상태가 유지되지 않을 수 있음</string>

@@ -288,6 +288,9 @@ internal class Pcv3Lifecycle(
         override fun ackDirectory(index: Long): Pcv3ArchiveStepData = session.ackDirectory(index)
         override fun writeFd(index: Long, descriptor: Long): Pcv3ArchiveStepData =
             session.writeFd(index, descriptor)
+        override fun requiresReadback(): Boolean = session.requiresReadback()
+        override fun checkDestination(index: Long, descriptor: Long, observation: String): Boolean =
+            session.checkDestination(index, descriptor, observation)
     }
 
     private data class OutputAction(
@@ -350,7 +353,7 @@ internal class Pcv3Lifecycle(
         val callerContext = currentCoroutineContext()
         val started = try {
             callerContext.ensureActive()
-            bridge.start(request, password, inputCustody?.archiveRelease())
+            bridge.start(request, password, inputCustody?.archiveRelease(), inputCustody?.providerSelection)
         } catch (error: CancellationException) {
             finishStarting(generation)
             throw error
@@ -1215,12 +1218,7 @@ internal class Pcv3Lifecycle(
             publicationStage == "directory-sync" &&
             publicationCode == "PCV3_PUBLICATION_DURABILITY_UNCERTAIN" &&
             completionClass == "durability-uncertain" && diagnostic == "none" &&
-            warnings in setOf(
-                listOf("durability-uncertain"),
-                listOf("durability-uncertain", "cleanup-incomplete"),
-                listOf("durability-uncertain", "cleanup-durability-uncertain"),
-                listOf("durability-uncertain", "cleanup-incomplete", "cleanup-durability-uncertain"),
-            ) && restoredReceipt.isNotEmpty()
+            hasExactSafPublicationWarnings("durability-uncertain") && restoredReceipt.isNotEmpty()
 
     private fun Pcv3SnapshotData.isExactSafPublicationIndeterminate(): Boolean =
         hasExactSafSuccessSemantic() && publicationAttempted &&
@@ -1229,12 +1227,14 @@ internal class Pcv3Lifecycle(
             publicationCode == "PCV3_PUBLICATION_INDETERMINATE" &&
             completionClass == "publication-indeterminate" &&
             diagnostic in setOf("none", "core-failure") &&
-            warnings in setOf(
-                listOf("publication-indeterminate"),
-                listOf("publication-indeterminate", "cleanup-incomplete"),
-                listOf("publication-indeterminate", "cleanup-durability-uncertain"),
-                listOf("publication-indeterminate", "cleanup-incomplete", "cleanup-durability-uncertain"),
-            ) && restoredReceipt.isNotEmpty()
+            hasExactSafPublicationWarnings("publication-indeterminate") && restoredReceipt.isNotEmpty()
+
+    private fun Pcv3SnapshotData.hasExactSafPublicationWarnings(required: String): Boolean {
+        val archive = listOf("archive-subset", "archive-metadata", "archive-readback")
+        val cleanup = listOf("cleanup-incomplete", "cleanup-durability-uncertain")
+        val expected = listOf(required) + archive.filter(warnings::contains) + cleanup.filter(warnings::contains)
+        return warnings == expected
+    }
 
     private fun Pcv3SnapshotData.hasExactSafSuccessSemantic(): Boolean =
         outcome == "success" && stage == "none" && code == "PCV3_SUCCESS"
@@ -2357,9 +2357,9 @@ object OperationManager {
     val currentPcv3Busy: StateFlow<Boolean> = pcv3Lifecycle.busy
 
     /** Host-owned input paths stay occupied across native Final and ViewModel destruction. */
-    internal fun claimPcv3InputCustody(request: Pcv3StartRequest): Pcv3InputCustody? = synchronized(pcv3InputCustodyLock) {
+    internal fun claimPcv3InputCustody(request: Pcv3StartRequest, providerSelection: Pcv3ProviderSelection? = null): Pcv3InputCustody? = synchronized(pcv3InputCustodyLock) {
         if (pcv3InputCustody != null || currentPcv3Busy.value || _currentOperation.value != null) return@synchronized null
-        Pcv3InputCustody(request).also {
+        Pcv3InputCustody(request, providerSelection).also {
             pcv3InputCustody = it
             _pcv3InputCleanupPending.value = true
         }

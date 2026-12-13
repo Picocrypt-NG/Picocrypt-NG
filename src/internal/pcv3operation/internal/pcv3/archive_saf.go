@@ -62,12 +62,20 @@ func (step *NativeArchiveSAFStep) NextIndex() int {
 }
 
 type NativeArchiveSAFResult struct {
+	archiveSummary             fileops.ArchiveSummary
 	cancelled                  bool
 	resourceLimited            bool
 	state                      fileops.UnpackState
 	attemptedEver              bool
 	cleanupIncomplete          bool
 	cleanupDurabilityUncertain bool
+}
+
+func (result *NativeArchiveSAFResult) ArchiveSummary() fileops.ArchiveSummary {
+	if result == nil {
+		return fileops.ArchiveSummary{}
+	}
+	return result.archiveSummary
 }
 
 func (result *NativeArchiveSAFResult) Cancelled() bool { return result != nil && result.cancelled }
@@ -130,6 +138,7 @@ type nativeArchiveSAFManifestEntry struct {
 	NativeArchiveSAFEntry
 	explicit bool
 	file     *zip.File
+	zipIndex int
 }
 
 type NativeArchiveSAFReceiptArm struct {
@@ -188,29 +197,35 @@ const (
 )
 
 type nativeArchiveSAFSessionState struct {
-	mu             sync.Mutex
-	cond           *sync.Cond
-	status         nativeArchiveSAFStatus
-	stage          *pcv3publication.Stage
-	cleanupStage   func(*pcv3publication.Stage) error
-	manifest       []nativeArchiveSAFManifestEntry
-	zipReader      *fileops.ZIPReader
-	manifestCharge uint64
-	copyBuffer     []byte
-	current        int
+	mu              sync.Mutex
+	cond            *sync.Cond
+	status          nativeArchiveSAFStatus
+	stage           *pcv3publication.Stage
+	cleanupStage    func(*pcv3publication.Stage) error
+	manifest        []nativeArchiveSAFManifestEntry
+	verified        *fileops.VerifiedArchive
+	archiveSummary  fileops.ArchiveSummary
+	readbackIndex   int
+	readbackStarted bool
+	zipReader       *fileops.ZIPReader
+	manifestCharge  uint64
+	copyBuffer      []byte
+	current         int
 
 	armMarker                *nativeArchiveSAFArmMarker
 	attemptedEver            bool
 	activeWriter             *nativeArchiveSAFOwnedWriter
+	activeReadback           *os.File
 	pendingEffectSettlements int
 	finishingPoisoned        bool
 	terminalResult           *NativeArchiveSAFResult
 }
 
 type nativeArchiveSAFOwnedWriter struct {
-	destination io.WriteCloser
-	closeOnce   sync.Once
-	closeErr    error
+	destination   io.WriteCloser
+	closeOnce     sync.Once
+	closeErr      error
+	metadataIssue bool
 }
 
 func (writer *nativeArchiveSAFOwnedWriter) Write(data []byte) (written int, err error) {
@@ -247,10 +262,11 @@ func (writer *nativeArchiveSAFOwnedWriter) closeWithModTime(modified *time.Time)
 		// Cancel closes through this same once. Never expose a reused descriptor
 		// to a timestamp update or let optional metadata prevent provider Close.
 		if modified != nil {
+			writer.metadataIssue = true
 			if setter, ok := writer.destination.(interface{ SetArchiveModTime(time.Time) error }); ok {
 				func() {
 					defer func() { _ = recover() }()
-					_ = setter.SetArchiveModTime(*modified)
+					writer.metadataIssue = setter.SetArchiveModTime(*modified) != nil
 				}()
 			}
 		}
@@ -274,17 +290,32 @@ func (handoff *NativeArchiveHandoff) BeginSAF() *NativeArchiveSAFBegin {
 }
 
 // BeginSAFWithContext cancels preparation before any provider authority exists.
-func (handoff *NativeArchiveHandoff) BeginSAFWithContext(ctx context.Context) (begin *NativeArchiveSAFBegin) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
+func (handoff *NativeArchiveHandoff) BeginSAFWithContext(ctx context.Context) *NativeArchiveSAFBegin {
 	completion, stage, ok := handoff.consume()
 	if !ok {
 		return &NativeArchiveSAFBegin{kind: NativeArchiveSAFBeginExpired}
 	}
-	var preparationError error
+	return beginNativeArchiveSAF(ctx, stage, completion.manifest,
+		validateAuthenticatedArchive(completion, stage.File()))
+}
+
+// BeginManifestArchiveSAF takes custody from an authenticated D1 handoff. The
+// registry must have been checked on this exact held stage. Legacy D1 ZIP
+// exports and Force results cannot obtain SAF authority through this bridge.
+func (plan RecoveryOutputPlan) BeginManifestArchiveSAF(ctx context.Context, stage *pcv3publication.Stage, verified *fileops.VerifiedArchive) *NativeArchiveSAFBegin {
+	var invalid error
+	if verified == nil || plan.d1ManifestSAF == nil || !plan.d1ManifestSAF.CompareAndSwap(true, false) {
+		invalid = errArchiveHandoffDenied
+	}
+	return beginNativeArchiveSAF(ctx, stage, verified, invalid)
+}
+
+func beginNativeArchiveSAF(ctx context.Context, stage *pcv3publication.Stage, verified *fileops.VerifiedArchive, preparationError error) (begin *NativeArchiveSAFBegin) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	terminal := func() *NativeArchiveSAFBegin {
-		result := nativeArchiveSAFTerminalBegin(stage, false)
+		result := nativeArchiveSAFTerminalBegin(stage, verified)
 		result.result.cancelled = ctx.Err() != nil
 		result.result.resourceLimited = errors.Is(preparationError, fileops.ErrZIPMetadataLimit)
 		return result
@@ -294,7 +325,7 @@ func (handoff *NativeArchiveHandoff) BeginSAFWithContext(ctx context.Context) (b
 			begin = terminal()
 		}
 	}()
-	if ctx.Err() != nil || validateAuthenticatedArchive(completion, stage.File()) != nil {
+	if ctx.Err() != nil || preparationError != nil || stage == nil {
 		return terminal()
 	}
 	file := stage.File()
@@ -305,6 +336,12 @@ func (handoff *NativeArchiveHandoff) BeginSAFWithContext(ctx context.Context) (b
 	}
 	preparing := true
 	options := fileops.ZIPReadOptions{Cancel: func() bool { return preparing && ctx.Err() != nil }, Budget: fileops.NewZIPResourceBudget()}
+	if verified != nil {
+		options.Budget, preparationError = verified.StageBudget(file)
+		if preparationError != nil {
+			return terminal()
+		}
+	}
 	if err := pcv3resource.AdmitZIPWorkingMemory(ctx, options.Budget); err != nil {
 		preparationError = err
 		return terminal()
@@ -331,7 +368,12 @@ func (handoff *NativeArchiveHandoff) BeginSAFWithContext(ctx context.Context) (b
 			reader.Budget().Release(manifestCharge)
 		}
 	}()
-	if err := fileops.ValidateZIPPayloadRanges(reader.File, options); err != nil {
+	if verified != nil {
+		err = verified.CheckStageZIP(ctx, file, reader, options)
+	} else {
+		err = fileops.ValidateZIPPayloadRanges(reader.File, options)
+	}
+	if err != nil {
 		preparationError = err
 		return terminal()
 	}
@@ -344,11 +386,15 @@ func (handoff *NativeArchiveHandoff) BeginSAFWithContext(ctx context.Context) (b
 		stage:          stage,
 		cleanupStage:   cleanupNativeArchiveSAFStage,
 		manifest:       manifest,
+		verified:       verified,
 		zipReader:      reader,
 		manifestCharge: manifestCharge,
 		// The admitted fixed workspace includes this single plaintext scratch.
 		copyBuffer: make([]byte, 64*util.KiB),
 		armMarker:  marker,
+	}
+	if verified != nil {
+		state.archiveSummary = verified.Summary()
 	}
 	state.cond = sync.NewCond(&state.mu)
 	// ZIP entries retain the reader's cancellation callback. Only this goroutine
@@ -366,18 +412,17 @@ func (handoff *NativeArchiveHandoff) BeginSAFWithContext(ctx context.Context) (b
 
 func nativeArchiveSAFTerminalBegin(
 	stage *pcv3publication.Stage,
-	attemptedEver bool,
+	verified *fileops.VerifiedArchive,
 ) *NativeArchiveSAFBegin {
-	cleanupIncomplete, cleanupDurabilityUncertain := nativeCleanupFacts(cleanupNativeArchiveSAFStage(stage))
+	cleanupIncomplete, cleanupDurabilityUncertain := nativeCleanupFacts(errors.Join(verified.Close(), cleanupNativeArchiveSAFStage(stage)))
 	state := fileops.UnpackStateNotPublished
-	if attemptedEver || cleanupIncomplete || cleanupDurabilityUncertain {
+	if cleanupIncomplete || cleanupDurabilityUncertain {
 		state = fileops.UnpackStatePublicationIndeterminate
 	}
 	return &NativeArchiveSAFBegin{
 		kind: NativeArchiveSAFBeginTerminal,
 		result: &NativeArchiveSAFResult{
 			state:                      state,
-			attemptedEver:              attemptedEver,
 			cleanupIncomplete:          cleanupIncomplete,
 			cleanupDurabilityUncertain: cleanupDurabilityUncertain,
 		},
@@ -437,7 +482,7 @@ func buildNativeArchiveSAFManifest(
 	}
 	byChild := make(map[childKey]int, len(files))
 	var totalSize int64
-	for _, file := range files {
+	for zipIndex, file := range files {
 		if options.Cancel != nil && options.Cancel() {
 			return nil, charged, errNativeArchiveSAFManifest
 		}
@@ -489,6 +534,7 @@ func buildNativeArchiveSAFManifest(
 						return nil, charged, errNativeArchiveSAFManifest
 					}
 					existing.explicit = true
+					existing.zipIndex = zipIndex
 				}
 				parentIndex = existingIndex
 				start = end + 1
@@ -510,6 +556,9 @@ func buildNativeArchiveSAFManifest(
 			if leaf && !entryDirectory {
 				entry.size = size
 				entry.file = file
+			}
+			if leaf {
+				entry.zipIndex = zipIndex
 			}
 			manifest = append(manifest, entry)
 			parentIndex = len(manifest) - 1
@@ -633,6 +682,11 @@ func (session *NativeArchiveSAFSession) AckDirectory(index int) *NativeArchiveSA
 		state.status = nativeArchiveSAFPoisoned
 		return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepPoisoned, nextIndex: state.current}
 	}
+	if entry := state.manifest[index]; state.verified != nil && entry.explicit &&
+		!state.verified.StageMemberTime(entry.zipIndex).IsZero() {
+		// SAF has no provider operation to set a directory's modification time.
+		state.archiveSummary.MetadataDifferences++
+	}
 	state.current++
 	state.status = nativeArchiveSAFReady
 	return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepReady, nextIndex: state.current}
@@ -701,12 +755,19 @@ func (session *NativeArchiveSAFSession) Write(
 	state.status = nativeArchiveSAFWriting
 	state.mu.Unlock()
 
-	writeErr := streamNativeArchiveSAFEntry(entry, owned, buffer)
+	writeErr := streamNativeArchiveSAFEntry(entry, owned, buffer, state.verified)
 	var modified *time.Time
 	if writeErr == nil {
 		state.mu.Lock()
 		if state.status == nativeArchiveSAFWriting {
-			modified = fileops.ZIPModTime(&entry.file.FileHeader)
+			if state.verified != nil {
+				exact := state.verified.StageMemberTime(entry.zipIndex)
+				if !exact.IsZero() {
+					modified = &exact
+				}
+			} else {
+				modified = fileops.ZIPModTime(&entry.file.FileHeader)
+			}
 		}
 		state.mu.Unlock()
 	}
@@ -717,6 +778,12 @@ func (session *NativeArchiveSAFSession) Write(
 		state.activeWriter = nil
 	}
 	if writeErr == nil && closeErr == nil && state.status == nativeArchiveSAFWriting {
+		if state.verified != nil {
+			state.archiveSummary.PublishedFiles++
+			if owned.metadataIssue {
+				state.archiveSummary.MetadataDifferences++
+			}
+		}
 		state.current++
 		state.status = nativeArchiveSAFReady
 	} else {
@@ -736,6 +803,7 @@ func streamNativeArchiveSAFEntry(
 	entry nativeArchiveSAFManifestEntry,
 	destination *nativeArchiveSAFOwnedWriter,
 	buffer []byte,
+	verified *fileops.VerifiedArchive,
 ) (retErr error) {
 	// Only the active writer borrows scratch. Wipe after its last read/write,
 	// before provider Close and before another entry may acquire the buffer.
@@ -747,6 +815,9 @@ func streamNativeArchiveSAFEntry(
 	}()
 	if entry.file == nil || entry.directory || entry.size < 0 || destination == nil {
 		return errors.New("pcv3: SAF archive entry unavailable")
+	}
+	if verified != nil {
+		return verified.StreamStageMember(entry.zipIndex, entry.file, destination, buffer)
 	}
 	limit, ok := fileops.ZIPDecompressionLimit(entry.file.CompressedSize64)
 	if !ok {
@@ -809,9 +880,91 @@ func writeNativeArchiveSAFFull(writer io.Writer, data []byte) error {
 	return nil
 }
 
-// Cancel is idempotent and closes only the exact writer currently owned by
-// this session. Close runs outside the session lock because provider closers
-// may block.
+func (session *NativeArchiveSAFSession) RequiresReadback() bool {
+	if session == nil || session.state == nil {
+		return false
+	}
+	state := session.state
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	return state.verified != nil && state.status < nativeArchiveSAFFinishing
+}
+
+// CheckDestination consumes a reopened file or the provider's final identity
+// observation in archive order, after all writes have settled.
+func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.File, observed fileops.ArchiveReadback) (accepted bool) {
+	transferred := false
+	if source != nil {
+		defer func() {
+			if !transferred {
+				_ = source.Close()
+			}
+		}()
+	}
+	if session == nil || session.state == nil {
+		return false
+	}
+	state := session.state
+	state.mu.Lock()
+	if state.verified == nil || state.status != nativeArchiveSAFReady ||
+		state.current != len(state.manifest) || state.activeReadback != nil ||
+		state.archiveSummary.Readback == fileops.ReadbackCancelled ||
+		index < 0 || index >= len(state.manifest) || index != state.readbackIndex {
+		state.mu.Unlock()
+		return false
+	}
+	entry := state.manifest[index]
+	if source == nil {
+		if observed != fileops.ReadbackUnavailable && observed != fileops.ReadbackMismatch &&
+			(observed != fileops.ReadbackMatch || !entry.directory) {
+			state.mu.Unlock()
+			return false
+		}
+		state.readbackStarted = true
+		state.recordReadback(observed)
+		state.mu.Unlock()
+		return true
+	}
+	if observed != fileops.ReadbackNotRequested || entry.directory {
+		state.mu.Unlock()
+		return false
+	}
+	state.activeReadback = source
+	state.readbackStarted = true
+	transferred = true
+	verified, buffer := state.verified, state.copyBuffer
+	state.mu.Unlock()
+	readback := fileops.ReadbackUnavailable
+	defer func() {
+		_ = recover()
+		secret.SecureZero(buffer)
+		err := source.Close()
+		state.mu.Lock()
+		state.activeReadback = nil
+		if state.status == nativeArchiveSAFReady && state.archiveSummary.Readback != fileops.ReadbackCancelled {
+			if err != nil && readback == fileops.ReadbackMatch {
+				readback = fileops.ReadbackUnavailable
+			}
+			state.recordReadback(readback)
+			accepted = true
+		}
+		state.cond.Broadcast()
+		state.mu.Unlock()
+	}()
+	readback = verified.CheckStageMemberReadback(entry.zipIndex, source, buffer)
+	return accepted
+}
+
+func (state *nativeArchiveSAFSessionState) recordReadback(readback fileops.ArchiveReadback) {
+	state.readbackIndex++
+	previous := state.archiveSummary.Readback
+	if previous == fileops.ReadbackNotRequested || readback == fileops.ReadbackMismatch ||
+		previous == fileops.ReadbackMatch && readback == fileops.ReadbackUnavailable {
+		state.archiveSummary.Readback = readback
+	}
+}
+
+// Cancel closes only the descriptors currently owned by this session.
 func (session *NativeArchiveSAFSession) Cancel() *NativeArchiveSAFStep {
 	if session == nil || session.state == nil {
 		return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepRejected, nextIndex: -1}
@@ -823,12 +976,20 @@ func (session *NativeArchiveSAFSession) Cancel() *NativeArchiveSAFStep {
 		state.mu.Unlock()
 		return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepRejected, nextIndex: next}
 	}
-	state.status = nativeArchiveSAFPoisoned
+	if state.readbackStarted && state.status == nativeArchiveSAFReady {
+		state.archiveSummary.Readback = fileops.ReadbackCancelled
+	} else {
+		state.status = nativeArchiveSAFPoisoned
+	}
 	writer := state.activeWriter
+	reader := state.activeReadback
 	next := state.current
 	state.mu.Unlock()
 	if writer != nil {
 		_ = writer.Close()
+	}
+	if reader != nil {
+		_ = reader.Close()
 	}
 	return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepPoisoned, nextIndex: next}
 }
@@ -848,7 +1009,21 @@ func (session *NativeArchiveSAFSession) Abort() *NativeArchiveSAFResult {
 	}
 	state := session.state
 	state.mu.Lock()
-	for state.status == nativeArchiveSAFFinishing || state.activeWriter != nil {
+	if state.readbackStarted && state.status == nativeArchiveSAFReady {
+		state.archiveSummary.Readback = fileops.ReadbackCancelled
+		reader := state.activeReadback
+		state.mu.Unlock()
+		if reader != nil {
+			_ = reader.Close()
+		}
+		state.mu.Lock()
+		for state.activeReadback != nil {
+			state.cond.Wait()
+		}
+		state.mu.Unlock()
+		return session.Finish()
+	}
+	for state.status == nativeArchiveSAFFinishing || state.activeWriter != nil || state.activeReadback != nil {
 		state.cond.Wait()
 	}
 	if state.status == nativeArchiveSAFTerminal {
@@ -880,12 +1055,15 @@ func (session *NativeArchiveSAFSession) Abort() *NativeArchiveSAFResult {
 		cleanupIncomplete = state.zipReader.Close() != nil || cleanupIncomplete
 		state.zipReader = nil
 	}
+	cleanupIncomplete = state.verified.Close() != nil || cleanupIncomplete
+	state.verified = nil
 	attemptedEver := state.attemptedEver
 	publicationState := fileops.UnpackStateNotPublished
 	if attemptedEver || cleanupIncomplete || cleanupDurabilityUncertain || state.finishingPoisoned {
 		publicationState = fileops.UnpackStatePublicationIndeterminate
 	}
 	result := &NativeArchiveSAFResult{
+		archiveSummary:             state.archiveSummary,
 		state:                      publicationState,
 		attemptedEver:              attemptedEver,
 		cleanupIncomplete:          cleanupIncomplete,
@@ -916,12 +1094,17 @@ func (session *NativeArchiveSAFSession) Finish() *NativeArchiveSAFResult {
 		return result
 	}
 	if state.status != nativeArchiveSAFReady || state.current != len(state.manifest) ||
-		state.activeWriter != nil {
+		state.activeWriter != nil || state.activeReadback != nil {
 		state.status = nativeArchiveSAFPoisoned
 		state.mu.Unlock()
 		return session.Abort()
 	}
 	state.status = nativeArchiveSAFFinishing
+	if state.verified != nil && state.readbackIndex != len(state.manifest) &&
+		state.archiveSummary.Readback != fileops.ReadbackMismatch &&
+		state.archiveSummary.Readback != fileops.ReadbackCancelled {
+		state.archiveSummary.Readback = fileops.ReadbackUnavailable
+	}
 	secret.SecureZero(state.copyBuffer)
 	state.copyBuffer = nil
 	stage := state.stage
@@ -945,12 +1128,17 @@ func (session *NativeArchiveSAFSession) Finish() *NativeArchiveSAFResult {
 		cleanupIncomplete = state.zipReader.Close() != nil || cleanupIncomplete
 		state.zipReader = nil
 	}
+	cleanupIncomplete = state.verified.Close() != nil || cleanupIncomplete
+	state.verified = nil
 	attemptedEver := state.attemptedEver
 	publicationState := fileops.UnpackStatePublishedDurabilityUncertain
 	if state.finishingPoisoned {
 		publicationState = fileops.UnpackStatePublicationIndeterminate
+	} else {
+		state.archiveSummary.Extracted = state.archiveSummary.Files > 0 || state.archiveSummary.Directories > 0
 	}
 	result := &NativeArchiveSAFResult{
+		archiveSummary:             state.archiveSummary,
 		state:                      publicationState,
 		attemptedEver:              attemptedEver,
 		cleanupIncomplete:          cleanupIncomplete,

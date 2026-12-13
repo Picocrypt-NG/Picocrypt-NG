@@ -78,7 +78,7 @@ type pcv3Envelope struct {
 // Creation modes ("write-normal", "write-d1") require the exact write field
 // set; both write modes preserve the selected payload suite.
 func StartPCV3(requestJSON string, password []byte) *PCV3StartResult {
-	return startPCV3(requestJSON, password, nil)
+	return startPCV3(requestJSON, password, nil, nil)
 }
 
 // PCV3StagedCopies belongs to the Android owner of temporary input copies.
@@ -90,18 +90,39 @@ type PCV3StagedCopies interface {
 // StartPCV3Staged accepts the same creation envelope and a one-shot handoff
 // for app-private ZIP inputs. No authority is encoded in the JSON.
 func StartPCV3Staged(requestJSON string, password []byte, copies PCV3StagedCopies) *PCV3StartResult {
-	return startPCV3(requestJSON, password, copies)
+	return startPCV3(requestJSON, password, copies, nil)
 }
 
-func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies) *PCV3StartResult {
+// StartPCV3WithSelection consumes one sealed provider revision even on refusal.
+// The path-free acknowledgement is optional and cannot supply any input path.
+func StartPCV3WithSelection(requestJSON string, password []byte, copies PCV3StagedCopies, selection *PCV3Selection, revision int64) *PCV3StartResult {
+	data := selection.take(revision)
+	if data == nil {
+		secret.SecureZero(password)
+		return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+	}
+	return startPCV3(requestJSON, password, copies, data)
+}
+
+func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies, selection *providerSelection) *PCV3StartResult {
 	defer secret.SecureZero(password)
+	inputTransferred := false
+	defer func() {
+		if !inputTransferred {
+			selection.close()
+		}
+	}()
 
 	envelope, err := decodePCV3Envelope(requestJSON)
 	if err != nil || !envelope.acceptsPassword(password) {
 		return newPCV3StartResult(pcv3BridgeInvalidRequest, nil)
 	}
+	if selection != nil && !selection.matches(envelope) {
+		return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+	}
 	if copies != nil && (!envelope.create || len(envelope.inputFiles) == 0 ||
-		(len(envelope.inputFiles) == 1 && len(envelope.onlyFolders) == 0 && !envelope.compress)) {
+		(len(envelope.inputFiles) == 1 && len(envelope.onlyFolders) == 0 && !envelope.compress &&
+			(selection == nil || !selection.evidence.Subset))) {
 		return newPCV3StartResult(pcv3BridgeInvalidRequest, nil)
 	}
 
@@ -133,7 +154,6 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies) *PC
 	var inputBudget *fileops.ZIPResourceBudget
 	var inputMetadata fileops.ZIPInputMetadataReservation
 	var inputCharge uint64
-	inputTransferred := false
 	defer func() {
 		if !inputTransferred {
 			inputMetadata.Release()
@@ -143,7 +163,11 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies) *PC
 		}
 	}()
 	if envelope.create {
-		inputBudget = fileops.NewZIPResourceBudget()
+		if selection != nil {
+			inputBudget = selection.budget
+		} else {
+			inputBudget = fileops.NewZIPResourceBudget()
+		}
 		paths := envelope.inputFiles
 		if len(paths) == 0 {
 			paths = []string{envelope.source}
@@ -175,6 +199,9 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies) *PC
 				}
 			}
 			if err != nil {
+				return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+			}
+			if selection != nil && identity.CheckInfo(selection.paths[path].info) != nil {
 				return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
 			}
 			inputIdentities = append(inputIdentities, identity)
@@ -237,6 +264,10 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies) *PC
 			protected:     append(append(append(append([]string{envelope.source}, envelope.keyfiles...), envelope.inputFiles...), envelope.onlyFiles...), envelope.onlyFolders...),
 			inputMetadata: &inputMetadata,
 			inputCharge:   inputCharge,
+		}
+		if selection != nil {
+			request.selection = selection
+			request.input.ArchiveEvidence = &selection.evidence
 		}
 		if copies != nil {
 			request.input.ReleaseStagedCopies = func() bool {

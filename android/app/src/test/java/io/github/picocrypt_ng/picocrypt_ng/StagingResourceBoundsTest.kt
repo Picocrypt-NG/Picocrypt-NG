@@ -35,6 +35,81 @@ import kotlin.io.path.createTempDirectory
 
 class StagingResourceBoundsTest {
     @Test
+    fun `each file must reach its declared length even when the aggregate matches`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_length").toFile()
+        val original = File(root, "original").apply { writeText("abc") }
+        val children = mutableMapOf<String, List<StagingSourceEntry>>()
+        val fixture = treeFixture(root, original, children)
+        try {
+            for (size in listOf(4L, 2L, 0L)) {
+                children["root"] = listOf(
+                    StagingSourceEntry("a", "first", false, false, size),
+                    StagingSourceEntry("b", "second", false, false, 6L - size),
+                )
+                val result = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree)
+                assertTrue("declared $size but read 3", result.isFailure)
+                assertFalse(File(root, "picocrypt_files/staging").exists())
+                assertEquals("abc", original.readText())
+            }
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a different omitted row invalidates consent even when all counts match`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_review").toFile()
+        val original = File(root, "original").apply { writeText("abc") }
+        val accepted = StagingSourceEntry("a", "first", false, false, null)
+        val omitted = StagingSourceEntry("b", "virtual", false, true, null)
+        val children = mutableMapOf("root" to listOf(accepted, omitted))
+        val fixture = treeFixture(root, original, children)
+        try {
+            val result = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) {
+                children["root"] = listOf(accepted, omitted.copy(documentId = "other"))
+                true
+            }
+            assertTrue(result.isFailure)
+            assertFalse(File(root, "picocrypt_files/staging").exists())
+            assertEquals("abc", original.readText())
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a known length cannot mask a final source read or close error`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_eof").toFile()
+        val original = File(root, "original").apply { writeText("abc") }
+        val fixture = fixture(root, original)
+        try {
+            for (errorOnRead in listOf(true, false)) {
+                every { anyConstructed<AndroidStagingSource>().open(fixture.uri) } answers {
+                    object : FilterInputStream(original.inputStream()) {
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                            val n = super.read(buffer, offset, length)
+                            if (n == -1 && errorOnRead) throw IOException("late read error")
+                            return n
+                        }
+                        override fun close() {
+                            super.close()
+                            if (!errorOnRead) throw IOException("close error")
+                        }
+                    }
+                }
+                assertTrue(StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1).isFailure)
+                assertFalse(File(root, "picocrypt_files/staging").exists())
+                assertEquals("abc", original.readText())
+            }
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `cancelled copy and cancelled waiter cannot erase a newer staging owner`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_serial").toFile()
         val first = File(root, "first").apply { writeText("first source") }
@@ -49,8 +124,9 @@ class StagingResourceBoundsTest {
         val firstJob = Job()
         val waiterJob = Job()
         val freshJob = Job()
-        every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } returns
-            StagingSourceEntry(null, "same.txt", false, false, first.length())
+        every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } answers {
+            StagingSourceEntry(null, "same.txt", false, false, if (calls.get() == 0) first.length() else second.length())
+        }
         every { anyConstructed<AndroidStagingSource>().open(fixture.uri) } answers {
             val input = if (calls.incrementAndGet() == 1) object : FilterInputStream(first.inputStream()) {
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -192,7 +268,7 @@ class StagingResourceBoundsTest {
     }
 
     @Test
-    fun `tree metadata is enumerated once and virtual sources are not staged`() = runBlocking {
+    fun `control listing checks the approved tree without reopening source streams`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_tree").toFile()
         val original = File(root, "original").apply { writeText("exact source body") }
         val fixture = treeFixture(root, original, mapOf(
@@ -223,7 +299,8 @@ class StagingResourceBoundsTest {
             assertEquals(3, selection.summary.skipped)
             assertTrue("only the confirmation may retain skipped names", selection.summary.changes.isEmpty())
             assertEquals(946684800000L, File(selection.stagingRoot, "folder/one.txt").lastModified())
-            assertEquals(listOf("root", "sub"), fixture.queries)
+            assertEquals(listOf("root", "sub", "root", "sub"), fixture.queries)
+            assertEquals(2, fixture.opens.get())
             assertEquals(listOf("folder/nested/two.txt", "folder/one.txt"),
                 selection.inputFiles.map { File(it).relativeTo(File(selection.stagingRoot)).invariantSeparatorsPath }.sorted())
             selection.inputFiles.forEach { assertEquals("exact source body", File(it).readText()) }
@@ -587,6 +664,10 @@ class StagingResourceBoundsTest {
         every { resources.getQuantityString(any(), any(), *anyVararg()) } returns "public selection"
         every { uri.toString() } returns "content://public-staging/source"
         mockkConstructor(AndroidStagingSource::class)
+        // JVM has no libgojni. Instrumentation exercises the real receiver.
+        every { anyConstructed<AndroidStagingSource>().beginSelection(any(), any()) } answers {
+            mockk<Pcv3ProviderSelection>(relaxed = true)
+        }
         every { anyConstructed<AndroidStagingSource>().observation() } returns
             Pcv3AndroidResourceObservation(8L shl 30, 6L shl 30, 128L shl 20, 64L shl 20, true, false)
         every { anyConstructed<AndroidStagingSource>().uriWorkingBytes(any()) } returns 512L

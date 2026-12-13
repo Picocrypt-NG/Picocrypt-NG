@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 )
@@ -340,9 +342,128 @@ type mobileFolderCase struct {
 	files, emptyRoot, staged, refuseCleanup bool
 }
 
-type testStagedCopies func() bool
+func TestApprovedProviderSubsetKeepsCiphertextSaveAndRetry(t *testing.T) {
+	for _, mode := range []string{"write-normal", "write-d1"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				file := writePCV3MobileFile(t, dir, "accepted", "abc")
+				target := filepath.Join(dir, "created.pcv")
+				selection := BeginPCV3Selection(12, 2, false)
+				defer selection.Close()
+				if !selection.Skip(12, 1) || !selection.Record(12, 2, 0, file, "accepted", false, false, -1, false, 0) ||
+					!selection.Approve(12, true) || !selection.Write(12, 2, []byte("abc")) ||
+					!selection.Finish(12, 2, 3) || !selection.Seal(12) {
+					t.Fatal("approved subset refused")
+				}
+				var wire map[string]any
+				if err := json.Unmarshal([]byte(pcv3WriteTestEnvelope(mode, "password", "none", "standard", false, "", file, target, nil)), &wire); err != nil {
+					t.Fatal(err)
+				}
+				wire["inputFiles"], wire["onlyFiles"], wire["onlyFolders"], wire["compress"] = []string{file}, []string{file}, []string{}, false
+				encoded, err := json.Marshal(wire)
+				if err != nil {
+					t.Fatal(err)
+				}
+				released := 0
+				start := StartPCV3WithSelection(string(encoded), []byte("public fixture"), testStagedCopies(func() bool {
+					released++
+					return os.Remove(file) == nil
+				}), selection, 12)
+				op := start.Operation()
+				if op == nil {
+					t.Fatalf("refused approved subset: %s", start.Code())
+				}
+				defer cleanupOperation(op.ID())
+				synctest.Wait()
+				snap := op.Snapshot()
+				if released != 1 || snap.CompletionClass() != "warning" || snap.WarningCount() != 1 || snap.WarningAt(0) != "archive-subset" {
+					t.Fatalf("release count %d, subset presentation %s", released, pcv3MobileSnapshotText(snap))
+				}
+				saved := requirePCV3CiphertextRetry(t, op, target)
+				if op.Release() != "" {
+					t.Fatal("cannot release saved output")
+				}
+				requireMobileManifestSAFExport(t, strings.Replace(mode, "write", "read", 1), saved, dir)
+			})
+		})
+	}
+}
 
-func (release testStagedCopies) ReleaseCopies() bool { return release() }
+// Exercise the real read worker, one-shot archive action and transferred
+// provider descriptor for both supported manifest volume routes.
+func requireMobileManifestSAFExport(t *testing.T, mode, source, dir string) {
+	t.Helper()
+	privateTarget := filepath.Join(dir, "unpublished.zip")
+	read := StartPCV3(pcv3TestEnvelope(mode, "password", "none", source, privateTarget, nil), []byte("public fixture"))
+	op := read.Operation()
+	if op == nil {
+		t.Fatalf("read refused: %q", read.Code())
+	}
+	defer cleanupOperation(op.ID())
+	synctest.Wait()
+	archive := op.Archive()
+	if archive == nil || !op.Snapshot().ArchivePending() || op.Output() != nil {
+		t.Fatalf("declared manifest exposed an ordinary output: %s", pcv3MobileSnapshotText(op.Snapshot()))
+	}
+	begin := archive.BeginSAF()
+	session := begin.Session()
+	if session == nil || session.EntryCount() != 1 || !session.RequiresReadback() {
+		t.Fatalf("archive preparation: kind %q, code %q", begin.Kind(), begin.Code())
+	}
+	defer session.Abort()
+	entry := session.Entry(0)
+	if entry == nil || entry.Name() != "accepted" || entry.IsDirectory() || entry.Size() != 3 {
+		t.Fatalf("unexpected verified selection: %#v", entry)
+	}
+	if session.ConfirmCrashReceiptPersisted(begin.Snapshot().RestoredReceipt()).Kind() != "ready" ||
+		session.Attempt(0).Kind() != "attempted" {
+		t.Fatal("provider authority unavailable after receipt persistence")
+	}
+	provider, err := os.Create(filepath.Join(dir, "restored"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer provider.Close()
+	if step := session.WriteFD(0, duplicateMobileTransferredFD(t, provider)); step.Kind() != "ready" {
+		t.Fatalf("provider write: %q", step.Kind())
+	}
+	want := "abc"
+	changed := mode == "read-d1"
+	if changed {
+		want = "xyz"
+		if _, err := provider.WriteAt([]byte(want), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopened, err := os.Open(provider.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if !session.CheckDestination(0, duplicateMobileTransferredFD(t, reopened), "read") {
+		t.Fatal("destination check was refused")
+	}
+	terminal := session.Finish()
+	warnings := make([]string, 0, terminal.WarningCount())
+	for i := range terminal.WarningCount() {
+		warnings = append(warnings, terminal.WarningAt(i))
+	}
+	if terminal.CompletionClass() != "durability-uncertain" || !slices.Contains(warnings, "archive-subset") ||
+		slices.Contains(warnings, "archive-readback") != changed {
+		t.Fatalf("export lost publication or approved subset evidence: %s", pcv3MobileSnapshotText(terminal))
+	}
+	got, err := os.ReadFile(provider.Name())
+	if err != nil || string(got) != want {
+		t.Fatalf("restored bytes differ: %q, %v", got, err)
+	}
+	if _, err := os.Stat(privateTarget); !os.IsNotExist(err) {
+		t.Fatalf("private archive was published: %v", err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("original ciphertext lost: %v", err)
+	}
+}
 
 func testMobileFolderRoundTrip(t *testing.T, selection mobileFolderCase) {
 	synctest.Test(t, func(t *testing.T) {

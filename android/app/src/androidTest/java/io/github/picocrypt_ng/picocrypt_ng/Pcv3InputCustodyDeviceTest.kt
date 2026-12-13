@@ -22,7 +22,42 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class Pcv3InputCustodyDeviceTest {
     @Test
+    fun incompleteDocumentsCannotBecomeEmptyBackupsOrPublishCopies() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = BoundedSafDocumentsProvider.tree
+        BoundedSafDocumentsProvider.grantAccessForTest(context)
+        val resolver = context.contentResolver
+        for (mode in listOf("partial", "short")) {
+            resolver.call(tree, "bounded-test-reset", null, null)
+            try {
+                assertTrue(StagingService.wipeStaging(context))
+                resolver.call(tree, "bounded-test-seed-source", mode, null)
+                val result = StagingService.copyTreeToStaging(context, tree) { true }
+                assertTrue("provider signalled an incomplete $mode document", result.isFailure)
+                val state = requireNotNull(resolver.call(tree, "bounded-test-source-state", null, null))
+                if (mode == "partial") assertEquals(0, state.getInt("opens"))
+                assertEquals(0, state.getInt("creations"))
+                assertFalse(File(context.filesDir, "picocrypt_files/staging").exists())
+                val doc = DocumentsContract.buildDocumentUriUsingTree(tree, "root/a.txt")
+                assertEquals("a", requireNotNull(resolver.openInputStream(doc)).bufferedReader().use { it.readText() })
+            } finally {
+                assertTrue(StagingService.wipeStaging(context))
+                assertTrue(requireNotNull(resolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
+            }
+        }
+    }
+
+    @Test
     fun approvedFolderSurvivesNativeCreationCleanupAndProviderExport() = runBlocking {
+        verifyFolderExport(Pcv3FormatIntent.NORMAL)
+    }
+
+    @Test
+    fun approvedD1FolderSurvivesNativeCreationCleanupAndProviderExport() = runBlocking {
+        verifyFolderExport(Pcv3FormatIntent.D1)
+    }
+
+    private suspend fun verifyFolderExport(format: Pcv3FormatIntent) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(StartupCleanup.runBeforeUi(context))
         val tree = BoundedSafDocumentsProvider.tree
@@ -37,14 +72,15 @@ class Pcv3InputCustodyDeviceTest {
             resolver.call(tree, "bounded-test-seed-partial", null, null)
             val selection = StagingService.copyTreeToStaging(context, tree) { it.skipped == 3 }.getOrThrow()
             val target = FileCopyService.getPcv3RetainedOutputPath(context)
+            val intent = Pcv3OperationIntent(format, action = Pcv3ActionIntent.CREATE)
             val request = Pcv3WriteRequest(
-                "write-normal", "password", "none", selection.inputFiles.first(), target, emptyList(), "", "standard", false,
+                requireNotNull(intent.goModeOrNull()), "password", "none", selection.inputFiles.first(), target, emptyList(), "", "standard", false,
                 inputFiles = selection.inputFiles, onlyFolders = selection.onlyFolders, onlyFiles = selection.onlyFiles,
             )
             withContext(Dispatchers.Main) {
                 model.startPcv3(context, Pcv3OperationTransfer(
-                    Pcv3OperationIntent(Pcv3FormatIntent.NORMAL, action = Pcv3ActionIntent.CREATE),
-                    request, "public folder fixture".toCharArray(),
+                    intent,
+                    request, "public folder fixture".toCharArray(), providerSelection = selection.providerSelection,
                 ))
             }
             val result = withTimeout(120_000) {
@@ -52,7 +88,9 @@ class Pcv3InputCustodyDeviceTest {
                     it != null && it.snapshot.completionClass !in listOf("", "unknown")
                 }
             } as Pcv3Presentation.Live
-            assertEquals("clean", result.snapshot.completionClass)
+            assertEquals("warning", result.snapshot.completionClass)
+            assertEquals(listOf("archive-subset"), result.snapshot.warnings)
+            assertTrue(result.outputPending)
             withTimeout(30_000) { OperationManager.currentPcv3InputCleanupPending.first { !it } }
             assertNull(OperationManager.currentPcv3InputCleanupFailure.value)
             assertFalse(File(selection.onlyFolders.single()).exists())
@@ -60,8 +98,9 @@ class Pcv3InputCustodyDeviceTest {
                 ParcelFileDescriptor.open(saved, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE),
             ).getOrThrow()
             assertTrue(OperationManager.dismissPcv3(result.operationId, result.generation))
+            val read = requireNotNull(intent.copy(action = Pcv3ActionIntent.DECRYPT).goModeOrNull())
             val started = lifecycle.start(
-                Pcv3Request("read-normal", "password", "none", saved.path, File(directory, "decoded").path, emptyList()),
+                Pcv3Request(read, "password", "none", saved.path, File(directory, "decoded").path, emptyList()),
                 "public folder fixture".toCharArray(), File(directory, "receipt"),
             ).getOrThrow()
             assertTrue(started is Pcv3Presentation.Live)
@@ -77,6 +116,11 @@ class Pcv3InputCustodyDeviceTest {
             assertTrue(archive.snapshot.archivePending)
             val provider = Pcv3SafArchiveProvider(AndroidPcv3SafPlatform(resolver))
             lifecycle.exportPcv3Archive(archive.operationId, archive.generation, tree, provider).getOrThrow()
+            val exported = requireNotNull(lifecycle.presentation.value).snapshot
+            assertEquals("published-durability-uncertain", exported.publication.state)
+            assertTrue("archive-subset" in exported.warnings)
+            assertFalse("readback must succeed on the local provider", "archive-readback" in exported.warnings)
+            assertTrue(saved.isFile)
             val restored = "root/bounded-saf-provider"
             fun read(id: String) = requireNotNull(resolver.openInputStream(
                 DocumentsContract.buildDocumentUriUsingTree(tree, id)

@@ -21,7 +21,10 @@ internal data class Pcv3InputCleanupFailure(
 )
 
 /** Process-owned authority over the exact transferred paths, independent of a UI coroutine. */
-internal class Pcv3InputCustody internal constructor(internal val request: Pcv3StartRequest) {
+internal class Pcv3InputCustody internal constructor(
+    internal val request: Pcv3StartRequest,
+    internal val providerSelection: Pcv3ProviderSelection? = null,
+) {
     companion object {
         private val scope = CoroutineScope(SupervisorJob())
     }
@@ -49,7 +52,7 @@ internal class Pcv3InputCustody internal constructor(internal val request: Pcv3S
      * selection. Keep the claim and all keyfiles until terminal settlement. */
     internal fun archiveRelease(): (() -> Boolean)? {
         val selection = write ?: return null
-        val release = StagingService.archiveRelease(context, selection) ?: return null
+        val release = StagingService.archiveRelease(context, selection, providerSelection) ?: return null
         return {
             val first = synchronized(lock) {
                 if (archiveReleaseStarted || inputsReleased || nativeStopped.isCompleted) false
@@ -107,6 +110,7 @@ internal class Pcv3InputCustody internal constructor(internal val request: Pcv3S
                 started.complete(Result.failure(error))
             } finally {
                 password.fill('\u0000')
+                providerSelection?.close()
                 withContext(NonCancellable) {
                     val target = synchronized(lock) { identity }
                     if (cancelled) cancelNative()
@@ -159,7 +163,9 @@ internal class Pcv3InputCustody internal constructor(internal val request: Pcv3S
                 if (!inputsReleased || cleanupRunning) false else { cleanupRunning = true; true }
             }) return false
         val complete = try {
-            cleaner.delete(context, if (copiesReleased) request.keyfiles else paths)
+            val unchanged = copiesReleased || providerSelection == null ||
+                withContext(Dispatchers.IO) { providerSelection.copies.unchanged() }
+            cleaner.delete(context, if (copiesReleased || !unchanged) request.keyfiles else paths) && unchanged
         } catch (_: Exception) {
             false
         } catch (_: LinkageError) {

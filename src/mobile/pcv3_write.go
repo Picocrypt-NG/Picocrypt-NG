@@ -15,6 +15,7 @@ var runPCV3WriteWithOptions = pcv3operation.RunWriteWithOptions
 // pcv3WriteRequest owns the inputs transferred by StartPCV3. The shared writer
 // borrows source and consumes factors and comment.
 type pcv3WriteRequest struct {
+	selection     *providerSelection
 	prepared      *volume.PreparedEncryptInput
 	input         volume.EncryptInputRequest
 	d1            bool
@@ -32,9 +33,25 @@ type pcv3WriteRequest struct {
 
 func executePCV3WriteOperation(operation *PCV3Operation, request *pcv3WriteRequest) {
 	var result *pcv3operation.Result
+	var inputFailure error
 	defer func() {
 		recovered := recover()
 		cleanupIncomplete := releasePCV3WriteRequest(request)
+		if recovered == nil && inputFailure != nil {
+			var warnings []pcv3operation.Warning
+			if cleanupIncomplete || errors.Is(inputFailure, volume.ErrEncryptInputCleanupIncomplete) {
+				warnings = append(warnings, pcv3operation.WarningCleanupIncomplete)
+			}
+			presentation, err := pcv3operation.NewPresentation(pcv3operation.PresentationSpec{
+				Outcome: pcv3operation.OutcomeOperationFailed, Stage: pcv3operation.StageInputIO,
+				Code: pcv3operation.CodeOperationFailed, Diagnostic: pcv3operation.DiagnosticCoreFailure, Warnings: warnings,
+			})
+			if err != nil {
+				presentation = fallbackPCV3Presentation(pcv3operation.DiagnosticCoreFailure, warnings...)
+			}
+			completePCV3PresentationForOperation(operation, presentation)
+			return
+		}
 		if cleanupIncomplete && result != nil {
 			result.WithCleanupWarning()
 		}
@@ -57,6 +74,10 @@ func executePCV3WriteOperation(operation *PCV3Operation, request *pcv3WriteReque
 	request.input.Reporter = &pcv3InputReporter{ctx: ctx, report: pcv3Reporter(operation)}
 	request.prepared, err = volume.PrepareEncryptInput(ctx, request.input)
 	if err != nil {
+		if request.selection != nil && !errors.Is(err, context.Canceled) {
+			inputFailure = err
+			return
+		}
 		result = runPCV3WriteWithOptions(ctx, &pcv3operation.WriteRequest{Factors: request.factors, Comment: request.comment}, pcv3operation.ExecutionOptions{})
 		if errors.Is(err, volume.ErrEncryptInputCleanupIncomplete) {
 			result.WithCleanupWarning()
@@ -85,6 +106,7 @@ func releasePCV3WriteRequest(request *pcv3WriteRequest) (cleanupIncomplete bool)
 	if request.input.ZIPBudget != nil {
 		request.input.ZIPBudget.Release(request.inputCharge)
 	}
+	request.selection.close()
 	clear(request.comment)
 	clear(request.protected)
 	*request = pcv3WriteRequest{}
@@ -98,7 +120,8 @@ func runPCV3Write(ctx context.Context, request *pcv3WriteRequest, reporter pcv3o
 	}
 	core := &pcv3operation.WriteRequest{
 		Mode: mode, Suite: request.suite, PayloadKind: request.prepared.PayloadKind(),
-		PayloadBodyRS: request.payloadRS, PlaintextLength: request.prepared.Length(),
+		ArchiveSummary: request.prepared.ArchiveSummary(),
+		PayloadBodyRS:  request.payloadRS, PlaintextLength: request.prepared.Length(),
 		Comment: request.comment, Factors: request.factors, Source: request.prepared.Reader(),
 		SourceFile: request.prepared.File(), SourcePath: request.prepared.Path(), Target: request.target,
 		Protected: request.protected, Reporter: reporter,

@@ -52,10 +52,14 @@ type ProgressReporter interface {
 
 // EncryptRequest contains all parameters needed to encrypt files into a .pcv volume.
 type EncryptRequest struct {
+	// VerifyBeforeRemoval requires a second, authenticated pass over any
+	// newly published manifest archive before allowing source deletion.
+	VerifyBeforeRemoval bool
 	// ZIPBudget shares trusted archive admission with frontend custody.
 	ZIPBudget *fileops.ZIPResourceBudget
 	// Only the app-private input preparation path can supply this handoff.
 	releaseStagedCopies func() bool
+	archiveEvidence     *fileops.ArchiveEvidence
 	// BorrowedSpool supplies PCV3 logical plaintext while its file pins ciphertext identity.
 	// The caller retains ownership and must close it after the operation.
 	BorrowedSpool *fileops.EncryptedSpool
@@ -193,6 +197,8 @@ type OperationContext struct {
 	ownedTemps              []*fileops.StagedFile
 	tempInput               *fileops.StagedFile
 	tempZip                 *fileops.TempZip
+	archivePlan             *fileops.ArchivePlan
+	archiveSummary          fileops.ArchiveSummary
 	selectedEncryptFile     *os.File
 	ownsSelectedEncryptFile bool
 
@@ -609,6 +615,12 @@ func (ctx *OperationContext) Close() error {
 	// Clear SubkeyReader reference (HKDF state)
 	ctx.SubkeyReader = nil
 
+	if ctx.archivePlan != nil {
+		if err := ctx.archivePlan.Close(); err != nil {
+			cleanupErrs = append(cleanupErrs, err)
+		}
+		ctx.archivePlan = nil
+	}
 	if ctx.tempZip != nil {
 		if err := ctx.tempZip.Close(); err != nil {
 			cleanupErrs = append(cleanupErrs, err)

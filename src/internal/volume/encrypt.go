@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"time"
 
 	perrors "Picocrypt-NG/internal/errors"
@@ -190,6 +191,7 @@ func encryptPCV3(ctx *OperationContext, req *EncryptRequest, options pcv3operati
 	}
 	request := &pcv3operation.WriteRequest{
 		Mode: mode, Suite: suite, PayloadKind: prepared.PayloadKind(), PayloadBodyRS: req.ReedSolomon,
+		ArchiveSummary:  prepared.ArchiveSummary(),
 		PlaintextLength: prepared.Length(),
 		Comment:         []byte(req.Comments), Factors: factors, Source: prepared.Reader(),
 		SourceFile: prepared.File(), SourcePath: prepared.Path(), Target: req.OutputFile, Protected: protected,
@@ -210,6 +212,13 @@ func encryptPCV3(ctx *OperationContext, req *EncryptRequest, options pcv3operati
 	}
 	if req.Split {
 		request.Split = &pcv3operation.WriteSplitOptions{ChunkSize: req.ChunkSize, Unit: req.ChunkUnit}
+	}
+	if req.VerifyBeforeRemoval && request.PayloadKind == pcv3operation.PayloadKindManifest && !request.ArchiveSummary.Subset {
+		request.RemovalFactors, err = pcv3WriteFactors(req)
+		if err != nil {
+			clear(request.Comment)
+			return nil, err
+		}
 	}
 	result = pcv3operation.RunWriteWithOptions(ctx.Ctx, request, options)
 	if result.CompletionClass() != pcv3operation.CompletionClean {
@@ -248,6 +257,20 @@ func encryptPreprocess(ctx *OperationContext, req *EncryptRequest) error {
 
 func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, borrowed *os.File) error {
 	inputFiles := preprocessInputFiles(req)
+	if evidence := req.archiveEvidence; evidence != nil {
+		if !req.PCV3 || req.BorrowedSpool != nil || len(inputFiles) == 0 || evidence.Files == nil {
+			return fileops.ErrArchiveSelectionChanged
+		}
+		if name := evidence.SingleName; name != "" {
+			_, ok := evidence.Files[req.InputFile]
+			if _, err := fileops.ParseZIPEntryPath(name, false, fileops.ZIPPathPortableExact); err != nil ||
+				path.Base(name) != name || !ok || len(evidence.Files) != 1 || len(evidence.Directories) != 0 ||
+				!req.Compress || evidence.Subset || len(inputFiles) != 1 || inputFiles[0] != req.InputFile ||
+				len(req.OnlyFiles) != 0 || len(req.OnlyFolders) != 0 {
+				return fileops.ErrArchiveSelectionChanged
+			}
+		}
+	}
 
 	var spoolSource *fileops.ZIPSequentialSource
 	if req.BorrowedSpool != nil {
@@ -271,7 +294,7 @@ func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, b
 	// "Zip and Encrypt" by the UI and named "<name>.zip.pcv", so it must decrypt to
 	// a real zip that preserves the folder structure — see issue #130. OnlyFolders
 	// is the signal that a folder (not a bare file) was selected.
-	if len(inputFiles) > 1 || (len(inputFiles) == 1 && (req.Compress || len(req.OnlyFolders) > 0)) {
+	if len(inputFiles) > 1 || (len(inputFiles) == 1 && (req.Compress || len(req.OnlyFolders) > 0 || req.archiveEvidence != nil && req.archiveEvidence.Subset)) {
 		budget := req.ZIPBudget
 		if budget == nil {
 			budget = fileops.NewZIPResourceBudget()
@@ -306,6 +329,15 @@ func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, b
 		}
 		if req.BorrowedSpool != nil {
 			entryNames[inputFiles[0]] = "stdin"
+		} else if req.archiveEvidence != nil && req.archiveEvidence.SingleName != "" {
+			entryNames[inputFiles[0]] = req.archiveEvidence.SingleName
+		}
+
+		if req.PCV3 {
+			return preparePCV3Archive(ctx, req, borrowed, fileops.ArchiveSelection{
+				ZipOptions: fileops.ZipOptions{Files: inputFiles, InputIdentities: identities, RootDir: commonRoot, EntryNames: entryNames, Compress: req.Compress, Budget: budget, Cancel: ctx.IsCancelled},
+				Direct:     req.OnlyFiles, Folders: req.OnlyFolders, Source: spoolSource, Evidence: req.archiveEvidence,
+			})
 		}
 
 		maxPhysical, err := admitTemporaryZIP(req)
@@ -327,6 +359,9 @@ func encryptPreprocessWithBorrowed(ctx *OperationContext, req *EncryptRequest, b
 		ctx.InputFile = tempZip.Path()
 		ctx.tempZip = tempZip
 	} else if len(inputFiles) == 1 {
+		if req.PCV3 && len(req.OnlyFiles) > 1 {
+			return fileops.ErrArchiveSelectionChanged
+		}
 		ctx.InputFile = inputFiles[0]
 		budget := req.ZIPBudget
 		if budget == nil {

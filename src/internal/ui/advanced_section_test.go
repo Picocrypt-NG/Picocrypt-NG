@@ -801,3 +801,27 @@ func canvasTreeContainsLabelWithText(root fyne.CanvasObject, want string) bool {
 	}
 	return false
 }
+
+func TestArchiveReadbackNeedsExplicitExtraction(t *testing.T) {
+	resetLocalizationForTest(t)
+	a := newPCV3ReadUI(t, app.PCV3FormatNormal)
+	fyne.DoAndWait(func() {
+		a.refreshAdvanced()
+		a.updateUIState()
+		if a.verifyRestoredCheck == nil || a.verifyRestoredCheck.Checked || !a.verifyRestoredCheck.Disabled() {
+			t.Fatal("readback must start off and disabled")
+		}
+		fynetest.Tap(a.autoUnzipCheck)
+		if a.verifyRestoredCheck.Disabled() {
+			t.Fatal("readback must be available only after choosing extraction")
+		}
+		fynetest.Tap(a.verifyRestoredCheck)
+		if !a.verifyRestoredCheck.Checked {
+			t.Fatal("readback selection lost")
+		}
+		fynetest.Tap(a.autoUnzipCheck)
+		if !a.verifyRestoredCheck.Disabled() || a.verifyRestoredCheck.Checked {
+			t.Fatal("readback survived disabling extraction")
+		}
+	})
+}

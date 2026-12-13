@@ -462,6 +462,54 @@ func (session *nativePCV3ArchiveSAFSession) HostMemoryBudgetBytes() int64 {
 	return session.session.HostMemoryBudgetBytes()
 }
 
+// RequiresReadback is set only for a verified manifest archive.
+func (session *PCV3ArchiveSession) RequiresReadback() bool {
+	native, ok := session.core().(*nativePCV3ArchiveSAFSession)
+	return ok && native.session.RequiresReadback()
+}
+
+// CheckDestination consumes the reopened read descriptor when provided. The
+// Kotlin provider bridge supplies only its closed identity observation.
+func (session *PCV3ArchiveSession) CheckDestination(index int, descriptor int64, observation string) bool {
+	var file *os.File
+	if descriptor >= 0 && descriptor <= maxPCV3OutputFD {
+		file = os.NewFile(uintptr(descriptor), "pcv3-archive-readback")
+		if file != nil {
+			defer func() {
+				if file != nil {
+					_ = file.Close()
+				}
+			}()
+		}
+	}
+	core, done := session.beginCoreCall()
+	if done != nil {
+		defer done()
+	}
+	native, ok := core.(*nativePCV3ArchiveSAFSession)
+	if !ok {
+		return false
+	}
+	var observed fileops.ArchiveReadback
+	switch observation {
+	case "read":
+		if file == nil {
+			observed = fileops.ReadbackUnavailable
+		}
+	case "directory":
+		observed = fileops.ReadbackMatch
+	case "unavailable":
+		observed = fileops.ReadbackUnavailable
+	case "mismatch":
+		observed = fileops.ReadbackMismatch
+	default:
+		return false
+	}
+	owned := file
+	file = nil
+	return native.session.CheckDestination(index, owned, observed)
+}
+
 func (session *PCV3ArchiveSession) EntryCount() int {
 	core := session.core()
 	if core == nil {

@@ -763,7 +763,9 @@ class MainViewModelTest {
             KeyfileInfo("/app-private/key-a", "first"),
             KeyfileInfo("/app-private/key-b", "second"),
         )
-        viewModel.updateFormData(
+        val owner = mockk<Pcv3ProviderSelection>()
+        every { owner.isReady() } returns true
+        assertTrue(viewModel.adoptProviderSelection(
             viewModel.formState.value.copy(
                 selectedFilename = "secret.txt",
                 copiedFilePath = "/app-private/secret.txt",
@@ -773,7 +775,8 @@ class MainViewModelTest {
                 keyfileFilenames = keyfiles,
                 keyfileOrdered = true,
             ),
-        )
+            owner,
+        ))
         viewModel.updatePasswords(
             password = "owned password".toCharArray(),
             confirmPassword = "owned password".toCharArray(),
@@ -782,6 +785,7 @@ class MainViewModelTest {
         val ownedConfirm = viewModel.formState.value.confirmPasswordInput
 
         val transfer = requireNotNull(viewModel.takePcv3CreateOperation("/app-private/staging"))
+        assertSame(owner, transfer.providerSelection)
 
         assertEquals(Pcv3ActionIntent.CREATE, transfer.intent.action)
         val request = transfer.request as Pcv3WriteRequest
@@ -809,7 +813,9 @@ class MainViewModelTest {
     @Test
     fun `create transfer captures each D1 payload suite and blanks the comment`() {
         listOf(false to "standard", true to "paranoid").forEach { (paranoid, suite) ->
-            viewModel.updateFormData(
+            val owner = mockk<Pcv3ProviderSelection>()
+            every { owner.isReady() } returns true
+            assertTrue(viewModel.adoptProviderSelection(
                 viewModel.formState.value.copy(
                     selectedFilename = "outer.bin",
                     copiedFilePath = "/app-private/outer.bin",
@@ -818,9 +824,11 @@ class MainViewModelTest {
                     paranoid = paranoid,
                     keyfileFilenames = listOf(KeyfileInfo("/app-private/key", "key")),
                 ),
-            )
+                owner,
+            ))
 
             val transfer = requireNotNull(viewModel.takePcv3CreateOperation("/app-private/staging"))
+            assertSame(owner, transfer.providerSelection)
 
             assertEquals(Pcv3FormatIntent.D1, transfer.intent.format)
             val request = transfer.request as Pcv3WriteRequest
@@ -849,15 +857,52 @@ class MainViewModelTest {
         assertEquals("/app-private/secret.txt", retained.copiedFilePath)
     }
     @Test
+    fun `raw provider input cannot be recreated from a saved path or stale generation`() {
+        val selected = viewModel.formState.value.copy(
+            selectedFilename = "source.txt", copiedFilePath = "/private/input_file.txt",
+        )
+        viewModel.updateFormData(selected)
+        viewModel.updatePasswords("secret".toCharArray(), "secret".toCharArray())
+        val before = viewModel.formState.value
+        assertNull(viewModel.takePcv3CreateOperation("/private/output"))
+        assertSame(before, viewModel.formState.value)
+        assertArrayEquals("secret".toCharArray(), before.passwordInput)
+        viewModel.resetFormToDefaults()
+        val owner = mockk<Pcv3ProviderSelection>(relaxed = true)
+        every { owner.isReady() } returns true
+        assertFalse(viewModel.adoptProviderSelection(selected, owner))
+        assertFalse(viewModel.formState.value.hasSelectedInput)
+    }
+
+    @Test
+    fun `folder creation without its first read cannot fall back to a path list`() {
+        val path = "/private/tree/file"
+        viewModel.updateFormData(viewModel.formState.value.copy(
+            selectedFilename = "tree", copiedFilePath = "", selectionKind = SelectionKind.FOLDER,
+            inputFiles = listOf(path), onlyFolders = listOf("/private/tree"),
+            stagingSummary = StagingSummary(1, 0, 0, 0, 0, 0),
+        ))
+        viewModel.updatePasswords("secret".toCharArray(), "secret".toCharArray())
+        val original = viewModel.formState.value
+        assertNull(viewModel.takePcv3CreateOperation("/private/output"))
+        assertSame(original, viewModel.formState.value)
+        assertArrayEquals("secret".toCharArray(), original.passwordInput)
+        assertArrayEquals("secret".toCharArray(), original.confirmPasswordInput)
+    }
+
+    @Test
     fun `folder creation transfers the exact staged inputs without falling back to legacy`() {
         val files = listOf("/private/tree/a", "/private/tree/b")
-        viewModel.updateFormData(viewModel.formState.value.copy(
+        val owner = mockk<Pcv3ProviderSelection>()
+        every { owner.isReady() } returns true
+        assertTrue(viewModel.adoptProviderSelection(viewModel.formState.value.copy(
             selectedFilename = "tree", copiedFilePath = "", selectionKind = SelectionKind.FOLDER,
             inputFiles = files, onlyFolders = listOf("/private/tree"), compress = true,
             suggestedOutputName = "tree.zip.pcv",
-        ))
+        ), owner))
         viewModel.updatePasswords("secret".toCharArray(), "secret".toCharArray())
         val transfer = requireNotNull(viewModel.takePcv3CreateOperation("/private/output"))
+        assertSame(owner, transfer.providerSelection)
         val request = transfer.request as Pcv3WriteRequest
         assertEquals("write-normal", request.mode)
         assertEquals(files, request.inputFiles)

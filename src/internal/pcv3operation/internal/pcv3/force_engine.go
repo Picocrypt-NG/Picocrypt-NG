@@ -1,8 +1,6 @@
 package pcv3
 
 import (
-	pcv3crypto "Picocrypt-NG/internal/crypto"
-	pcencoding "Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3ranges"
 	"context"
@@ -10,6 +8,10 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
+
+	pcv3crypto "Picocrypt-NG/internal/crypto"
+	pcencoding "Picocrypt-NG/internal/encoding"
 )
 
 // RecoverySegmentSink receives one callback-scoped non-missing record at its
@@ -24,9 +26,14 @@ type RecoveryEmitter func(RecoverySegmentSink) error
 type RecoveryOutputPlan struct {
 	plaintextLength      uint64
 	authenticatedComment string
+	requiresManifest     bool
+	d1ManifestSAF        *atomic.Bool
 }
 
 func (plan RecoveryOutputPlan) PlaintextLength() uint64 { return plan.plaintextLength }
+
+// RequiresManifest can only restrict output. It does not certify completion.
+func (plan RecoveryOutputPlan) RequiresManifest() bool { return plan.requiresManifest }
 
 // RecoveryOutput is called only after complete analysis and unambiguous
 // candidate selection. A no-output semantic result never invokes it.
@@ -311,7 +318,7 @@ func recoverWithRequest(
 		owner,
 		selection.resolution.result,
 		func(result *RecoveryResult, emitter RecoveryEmitter) error {
-			plan := RecoveryOutputPlan{plaintextLength: selection.candidate.PlaintextLength()}
+			plan := RecoveryOutputPlan{plaintextLength: selection.candidate.PlaintextLength(), requiresManifest: selection.candidate.PayloadKind() == PayloadKindManifest}
 			if request.Mode() == RecoveryModeNormalV3 {
 				plan.authenticatedComment = selection.authenticatedComment
 			}

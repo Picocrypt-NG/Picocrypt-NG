@@ -144,7 +144,7 @@ class Pcv3BoundedSafDeviceTest {
                 override fun publish(root: Uri, manifest: Pcv3SafManifest, session: Pcv3SafEntrySession, cancellation: Pcv3SafCancellation): Pcv3SafPublicationResult {
                     publishedEntries = manifest.entries.size
                     recordMemory(label, "manifest-captured", publishedEntries)
-                    return publisher.publish(root, manifest, object : Pcv3SafEntrySession {
+                    return publisher.publish(root, manifest, object : Pcv3SafEntrySession by session {
                         override fun attempt(index: Long): Pcv3ArchiveStepData {
                             if (index % (if (longIDs) 128 else 4096) == 0L) recordMemory(label, "provider-$index", publishedEntries)
                             return session.attempt(index)

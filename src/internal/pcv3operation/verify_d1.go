@@ -1,6 +1,7 @@
 package pcv3operation
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
@@ -36,20 +37,24 @@ type D1VerifyReport struct {
 	outcome                    Outcome
 	stage                      Stage
 	front, tail, pair, payload D1CheckState
+	registry                   D1CheckState
+	archive                    fileops.ArchiveSummary
 	diagnostic                 Diagnostic
 	cleanupIncomplete          bool
 }
 
-func (r D1VerifyReport) Outcome() Outcome        { return r.outcome }
-func (r D1VerifyReport) Stage() Stage            { return r.stage }
-func (r D1VerifyReport) Front() D1CheckState     { return r.front }
-func (r D1VerifyReport) Tail() D1CheckState      { return r.tail }
-func (r D1VerifyReport) Pair() D1CheckState      { return r.pair }
-func (r D1VerifyReport) Payload() D1CheckState   { return r.payload }
-func (r D1VerifyReport) Diagnostic() Diagnostic  { return r.diagnostic }
-func (r D1VerifyReport) CleanupIncomplete() bool { return r.cleanupIncomplete }
+func (r D1VerifyReport) Outcome() Outcome                       { return r.outcome }
+func (r D1VerifyReport) Stage() Stage                           { return r.stage }
+func (r D1VerifyReport) Front() D1CheckState                    { return r.front }
+func (r D1VerifyReport) Tail() D1CheckState                     { return r.tail }
+func (r D1VerifyReport) Pair() D1CheckState                     { return r.pair }
+func (r D1VerifyReport) Payload() D1CheckState                  { return r.payload }
+func (r D1VerifyReport) Registry() D1CheckState                 { return r.registry }
+func (r D1VerifyReport) ArchiveSummary() fileops.ArchiveSummary { return r.archive }
+func (r D1VerifyReport) Diagnostic() Diagnostic                 { return r.diagnostic }
+func (r D1VerifyReport) CleanupIncomplete() bool                { return r.cleanupIncomplete }
 func (r D1VerifyReport) Verified() bool {
-	return r.outcome == pcv3.OutcomeSuccess && r.front == D1CheckPassed && r.tail == D1CheckPassed && r.pair == D1CheckPassed && r.payload == D1CheckPassed && !r.cleanupIncomplete
+	return r.outcome == pcv3.OutcomeSuccess && r.front == D1CheckPassed && r.tail == D1CheckPassed && r.pair == D1CheckPassed && r.payload == D1CheckPassed && r.registry != D1CheckFailed && !r.cleanupIncomplete
 }
 func (D1VerifyReport) String() string                      { return "pcv3operation.D1VerifyReport" }
 func (r D1VerifyReport) GoString() string                  { return r.String() }
@@ -102,10 +107,12 @@ func verifyD1WithAdmitter(ctx context.Context, request *D1VerifyRequest, admitte
 		return report
 	}
 	core := pcv3.VerifyD1(ctx, owner.source, info.Size(), owner.takeFactors(), reportingAdmitter{owner: owner, next: admitter})
-	report = D1VerifyReport{outcome: core.Outcome(), stage: core.Stage(), front: core.Front(), tail: core.Tail(), pair: core.Pair(), payload: core.Payload()}
+	report = D1VerifyReport{outcome: core.Outcome(), stage: core.Stage(), front: core.Front(), tail: core.Tail(), pair: core.Pair(), payload: core.Payload(), registry: core.Registry(), archive: core.ArchiveSummary(), cleanupIncomplete: core.CleanupIncomplete()}
 	if report.outcome == OutcomeOperationFailed {
 		report.diagnostic = DiagnosticCoreFailure
 		switch report.stage {
+		case StageResourceBudget:
+			report.diagnostic = DiagnosticResourceLimit
 		case StageCancellation:
 			report.diagnostic = DiagnosticCancellation
 		case StageCredentialPolicy:

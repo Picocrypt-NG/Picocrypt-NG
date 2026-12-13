@@ -82,6 +82,9 @@ class Pcv3SafUriBudgetInstrumentedTest {
         }
         override fun confirmCrashReceiptPersisted(receipt: String) = error("provider cannot confirm receipts")
         override fun writeFd(index: Long, descriptor: Long) = error("directory cannot write")
+        override fun requiresReadback() = false
+        override fun checkDestination(index: Long, descriptor: Long, observation: String) =
+            error("legacy directory fixture has no readback")
         override fun cancel() = error("provider cannot cancel a session")
         override fun finish(): Pcv3SnapshotData = error("provider cannot finish a session")
         override fun abort(): Pcv3SnapshotData = error("provider cannot abort a session")

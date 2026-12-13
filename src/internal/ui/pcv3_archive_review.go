@@ -14,7 +14,7 @@ import (
 )
 
 func pcv3ArchiveSummaryText(summary pcv3operation.ArchiveSummary) string {
-	return tr("pcv3.archive.summary", "Size after extraction: {{.Size}} · Files: {{.Files}} · Folders: {{.Folders}}", map[string]any{
+	return tr("pcv3.archive.summary", "Size after extraction: {{.Size}}, Files: {{.Files}}, Folders: {{.Folders}}", map[string]any{
 		"Size": util.Sizeify(summary.UnpackedBytes), "Files": summary.Files, "Folders": summary.Directories,
 	})
 }

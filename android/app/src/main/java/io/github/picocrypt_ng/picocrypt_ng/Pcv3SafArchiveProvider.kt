@@ -41,6 +41,8 @@ interface Pcv3ArchiveSessionCapability {
     fun attempt(index: Long): Pcv3ArchiveStepData
     fun ackDirectory(index: Long): Pcv3ArchiveStepData
     fun writeFd(index: Long, descriptor: Long): Pcv3ArchiveStepData
+    fun requiresReadback(): Boolean = false
+    fun checkDestination(index: Long, descriptor: Long, observation: String): Boolean = false
     fun cancel(): Pcv3ArchiveStepData
     fun finish(): Pcv3SnapshotData
     fun abort(): Pcv3SnapshotData
@@ -239,6 +241,8 @@ internal interface Pcv3SafEntrySession {
     fun attempt(index: Long): Pcv3ArchiveStepData
     fun ackDirectory(index: Long): Pcv3ArchiveStepData
     fun writeFd(index: Long, descriptor: Long): Pcv3ArchiveStepData
+    fun requiresReadback(): Boolean = false
+    fun checkDestination(index: Long, descriptor: Long, observation: String): Boolean = false
 }
 
 /**
@@ -279,8 +283,10 @@ internal class Pcv3SafArchiveProvider(
             ?: return Pcv3SafPublicationResult.NEEDS_ABORT
         if (!reserveIdentity(manifest.memory, rootIdentity)) return Pcv3SafPublicationResult.NEEDS_ABORT
         val rootAuthority = rootIdentity.authority
+        val readback = safStep { session.requiresReadback() } ?: return Pcv3SafPublicationResult.NEEDS_ABORT
 
         val documents = arrayOfNulls<Uri>(manifest.entries.size)
+        val writtenIdentities = if (readback) arrayOfNulls<Pcv3SafDocumentIdentity>(manifest.entries.size) else null
         val identities = HashSet<Pcv3SafDocumentIdentity>(manifest.entries.size + 1).apply {
             add(rootIdentity)
         }
@@ -320,7 +326,8 @@ internal class Pcv3SafArchiveProvider(
                 expectedMime = expectedMime,
                 directory = entry.isDirectory,
             )) return Pcv3SafPublicationResult.NEEDS_ABORT
-            if (entry.isDirectory) documents[index] = created
+            if (entry.isDirectory || readback) documents[index] = created
+            writtenIdentities?.set(index, createdIdentity)
             if (cancellation.isCancelled()) return Pcv3SafPublicationResult.NEEDS_ABORT
 
             if (entry.isDirectory) {
@@ -332,10 +339,58 @@ internal class Pcv3SafArchiveProvider(
                 if (publishFile(created, index, session, cancellation) != Pcv3SafPublicationResult.READY_TO_FINISH) {
                     return Pcv3SafPublicationResult.NEEDS_ABORT
                 }
-                manifest.memory.release(uriCharge)
+                if (!readback) manifest.memory.release(uriCharge)
+            }
+        }
+        if (writtenIdentities != null) {
+            manifest.entries.forEachIndexed { index, entry ->
+                if (cancellation.isCancelled()) return Pcv3SafPublicationResult.NEEDS_ABORT
+                val document = documents[index] ?: return Pcv3SafPublicationResult.NEEDS_ABORT
+                val expected = writtenIdentities[index] ?: return Pcv3SafPublicationResult.NEEDS_ABORT
+                if (!checkDestination(document, expected, entry, index.toLong(), session, cancellation)) {
+                    return Pcv3SafPublicationResult.NEEDS_ABORT
+                }
             }
         }
         return Pcv3SafPublicationResult.READY_TO_FINISH
+    }
+
+    private fun checkDestination(
+        document: Uri,
+        identity: Pcv3SafDocumentIdentity,
+        entry: Pcv3ArchiveEntryData,
+        index: Long,
+        session: Pcv3SafEntrySession,
+        cancellation: Pcv3SafCancellation,
+    ): Boolean {
+        fun observation(): String? {
+            val metadata = platformCall { platform.queryDocument(document, cancellation) } ?: return "unavailable"
+            val mime = if (entry.isDirectory) PCV3_SAF_DIRECTORY_MIME else PCV3_SAF_FILE_MIME
+            return if (metadata.isExactMetadata(identity, entry.name, mime, entry.isDirectory)) null else "mismatch"
+        }
+        val before = observation()
+        if (before != null || entry.isDirectory) {
+            return safStep { session.checkDestination(index, -1, before ?: "directory") } == true
+        }
+        val original = platformCall { platform.openDocument(document, "r", cancellation) }
+            ?: return safStep { session.checkDestination(index, -1, "unavailable") } == true
+        try {
+            if (cancellation.isCancelled()) return false
+            val afterOpen = observation()
+            if (afterOpen != null) {
+                return safStep { session.checkDestination(index, -1, afterOpen) } == true
+            }
+            val duplicate = platformCall { original.duplicate() }
+                ?: return safStep { session.checkDestination(index, -1, "unavailable") } == true
+            val fd = platformCall { duplicate.detachFd() }
+            if (fd == null) {
+                duplicate.closeQuietly()
+                return safStep { session.checkDestination(index, -1, "unavailable") } == true
+            }
+            return safStep { session.checkDestination(index, fd.toLong(), "read") } == true
+        } finally {
+            platformCall { original.close() }
+        }
     }
 
     private fun uriCharge(document: Uri): Long? {

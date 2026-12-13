@@ -34,9 +34,15 @@ type WriteSplitOptions struct {
 // SourceFile and SourcePath pin the D1 input identity; PlaintextLength describes
 // the logical plaintext. No RNG, key, or resource-admission authority is accepted.
 type WriteRequest struct {
-	Mode            WriteMode
-	Suite           pcv3.Suite
-	PayloadKind     pcv3.PayloadKind
+	Mode        WriteMode
+	Suite       pcv3.Suite
+	PayloadKind pcv3.PayloadKind
+	// ArchiveSummary carries display counts only. No digest or secret crosses
+	// the result boundary, and a subset can only revoke deletion eligibility.
+	ArchiveSummary fileops.ArchiveSummary
+	// RemovalFactors transfer separately for a complete readback when the
+	// user has explicitly requested deletion of the archived sources.
+	RemovalFactors  *pcv3credential.FactorRequest
 	PayloadBodyRS   bool
 	PlaintextLength uint64
 	Comment         []byte
@@ -69,6 +75,10 @@ func RunWriteWithOptions(ctx context.Context, request *WriteRequest, options Exe
 }
 
 func runWriteWithSeams(ctx context.Context, request *WriteRequest, options ExecutionOptions, seams operationSeams) (result *Result) {
+	return runWriteMember(ctx, request, options, seams, nil)
+}
+
+func runWriteMember(ctx context.Context, request *WriteRequest, options ExecutionOptions, seams operationSeams, member *pcv3credential.Owner) (result *Result) {
 	var owned WriteRequest
 	if request != nil {
 		owned = *request
@@ -83,6 +93,7 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 	var stage *pcv3publication.Stage
 	var retained *pcv3publication.RetainedFile
 	var desktopProtected []*os.File
+	archiveReadback := false
 	defer func() {
 		if recover() != nil {
 			result = writeFailure(pcv3.StageCredentialPolicy, DiagnosticCallbackPanic)
@@ -95,6 +106,9 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 		}
 		clear(owned.Comment)
 		if safeCloseFactors(owned.Factors) {
+			result.appendWarning(WarningCleanupIncomplete)
+		}
+		if safeCloseFactors(owned.RemovalFactors) {
 			result.appendWarning(WarningCleanupIncomplete)
 		}
 		if stage != nil {
@@ -116,14 +130,18 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 			}
 		}
 		owner.reporter = nil
-		if result.CompletionClass() != CompletionClean {
+		if owned.PayloadKind == pcv3.PayloadKindManifest && result.writeOutput {
+			result.finishArchive(owned.ArchiveSummary)
+		}
+		if member != nil || (owned.PayloadKind == pcv3.PayloadKindManifest && !archiveReadback) || result.CompletionClass() != CompletionClean {
 			result.writeLifecycleComplete = false
 		}
 		if result.diagnostic == DiagnosticResourceUnknown || result.diagnostic == DiagnosticResourceInsufficient {
 			result.resourceCause = owner.resourceCause
 		}
 	}()
-	if ctx == nil || request == nil || options.ArchiveAction != ArchiveDefault || options.ArchiveReview != nil ||
+	if ctx == nil || request == nil || options.VerifyRestored || options.ArchiveAction != ArchiveDefault || options.ArchiveReview != nil ||
+		(owned.RemovalFactors != nil && (owned.PayloadKind != pcv3.PayloadKindManifest || owned.Factors == owned.RemovalFactors || options.RetainDurableOutput || owned.ArchiveSummary.Subset)) ||
 		(options.LinuxDesktopCleanup && options.JournalPrivateStage) {
 		return writeFailure(pcv3.StageCredentialPolicy, DiagnosticInvalidRequest)
 	}
@@ -133,7 +151,8 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 	if !owner.report(StatusCheckingRequest) {
 		return owner.reportFailure()
 	}
-	if (owned.Mode != WriteModeNormal && owned.Mode != WriteModeD1) || owned.Source == nil || owned.Factors == nil || owned.Target == "" || seams.admitter == nil ||
+	if (owned.Mode != WriteModeNormal && owned.Mode != WriteModeD1) || owned.Source == nil || (owned.Factors == nil) != (member != nil) || owned.Target == "" || seams.admitter == nil ||
+		(member != nil && (owned.Mode != WriteModeNormal || owned.PayloadKind != PayloadKindRaw || owned.Split != nil || options.RetainDurableOutput)) ||
 		(owned.Mode == WriteModeD1 && (owned.SourceFile == nil || owned.SourcePath == "")) ||
 		(options.RetainDurableOutput && owned.Split != nil) {
 		return writeFailure(pcv3.StageCredentialPolicy, DiagnosticInvalidRequest)
@@ -147,7 +166,7 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 		return owner.reportFailure()
 	}
 	admitter := reportingAdmitter{owner: owner, next: seams.admitter}
-	retainOutput := options.RetainDurableOutput || owned.Split != nil
+	retainOutput := options.RetainDurableOutput || owned.Split != nil || owned.RemovalFactors != nil
 	leasable := options.LinuxDesktopCleanup && linuxDesktopCleanupSupported()
 	if leasable {
 		protected := append([]string(nil), owned.Protected...)
@@ -198,7 +217,11 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 				Source:          source,
 				Destination:     stage.File(),
 			}
-			err = pcv3.RunNativeNormalWrite(ctx, native)
+			if member != nil {
+				err = pcv3.RunNativeGroupMember(ctx, native, member)
+			} else {
+				err = pcv3.RunNativeNormalWrite(ctx, native)
+			}
 		}
 		if err == nil {
 			if !owner.report(StatusPublishing) {
@@ -281,6 +304,14 @@ func runWriteWithSeams(ctx context.Context, request *WriteRequest, options Execu
 		if publication == nil || retained == nil {
 			return result
 		}
+	}
+	if owned.RemovalFactors != nil && result.publicationState == pcv3publication.StatePublishedDurable {
+		if retained == nil || !owner.report(StatusAuthenticating) || !verifyCreatedArchive(ctx, &owned, retained, result) {
+			result.writeOutput = true
+			result.appendWarning(WarningArchiveReadback)
+			return result
+		}
+		archiveReadback = true
 	}
 	output := retained
 	retained = nil

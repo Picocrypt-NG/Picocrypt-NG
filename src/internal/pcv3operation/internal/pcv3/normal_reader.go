@@ -1,12 +1,13 @@
 package pcv3
 
 import (
-	pcv3crypto "Picocrypt-NG/internal/crypto"
-	pcencoding "Picocrypt-NG/internal/encoding"
 	"bytes"
 	"context"
 	"errors"
 	"io"
+
+	pcv3crypto "Picocrypt-NG/internal/crypto"
+	pcencoding "Picocrypt-NG/internal/encoding"
 )
 
 // readNormalVolumeWithProvider is the package-local normal-volume session.
@@ -85,6 +86,11 @@ func readNormalVolumeWithProvider(
 		degradedStage = earlierAuthStage(degradedStage, StageMetadata)
 	}
 
+	if auth.candidate.PayloadKind() == PayloadKindManifest {
+		if native, ok := sink.(*nativeReadSink); ok && !native.encryptedStream {
+			native.manifestStage = true
+		}
+	}
 	if _, err := readNormalRecords(ctx, source, auth, codecs, sink); err != nil {
 		return normalResultForAuthenticatedError(err, auth.AuthenticatedCapsules()), nil
 	}

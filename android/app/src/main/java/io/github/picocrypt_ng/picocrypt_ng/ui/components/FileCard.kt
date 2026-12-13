@@ -2,8 +2,6 @@ package io.github.picocrypt_ng.picocrypt_ng.ui.components
 
 
 import android.net.Uri
-import android.os.CancellationSignal
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -41,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import io.github.picocrypt_ng.picocrypt_ng.AppError
 import io.github.picocrypt_ng.picocrypt_ng.FileCopyService
-import io.github.picocrypt_ng.picocrypt_ng.FormData
+import io.github.picocrypt_ng.picocrypt_ng.Pcv3ProviderSelection
 import io.github.picocrypt_ng.picocrypt_ng.GoBridge
 import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
 import io.github.picocrypt_ng.picocrypt_ng.OperationManager
@@ -60,8 +58,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -72,6 +68,7 @@ private const val MAX_SELECTED_FILE_DISPLAY_CHARS = 256
 private data class PendingSingleFileSelection(
     val uri: Uri,
     val releasedSources: List<String>,
+    val generation: Long,
 )
 
 private class SelectionReview(val summary: StagingSummary) {
@@ -84,6 +81,7 @@ private fun quotedSelectionName(name: String): String = JSONObject.quote(name).r
 @Composable
 private fun SelectionCounts(summary: StagingSummary) {
     Text(stringResource(R.string.selection_counts, summary.files, summary.emptyFolders, summary.renamed, summary.skipped))
+    if (summary.unknownLengths > 0) Text(stringResource(R.string.selection_unknown_lengths, summary.unknownLengths))
 }
 
 @Composable
@@ -106,10 +104,22 @@ fun ChooseFile(
         !viewModel.formState.value.legacyStartPending && OperationManager.currentOperation.value == null &&
         pendingSingleFile == null && !OperationManager.currentPcv3InputCleanupPending.value
     
+    suspend fun confirmChanges(summary: StagingSummary): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (!selectionEnabled) return@withContext false
+        val pending = SelectionReview(summary)
+        review = pending
+        try {
+            pending.decision.await() && selectionEnabled && review === pending
+        } finally {
+            if (review === pending) review = null
+        }
+    }
+
     // Handle file copying and detection when URI is selected
     LaunchedEffect(pendingSingleFile) {
         val selection = pendingSingleFile ?: return@LaunchedEffect
         var localCopiedOwner: String? = null
+        var localReceipt: Pcv3ProviderSelection? = null
         isCopying = true
         try {
             // The picker callback already invalidated the runnable form. Its released
@@ -118,58 +128,21 @@ fun ChooseFile(
                 viewModel.setError(selectionCleanupError())
                 return@LaunchedEffect
             }
-            if (!selectionEnabled) {
+            if (!selectionEnabled || viewModel.formState.value.selectionGeneration != selection.generation) {
                 return@LaunchedEffect
             }
 
-            val (displayName, queryError) = withContext(Dispatchers.IO) {
-                val signal = CancellationSignal()
-                val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        awaitCancellation()
-                    } finally {
-                        try { signal.cancel() } catch (_: Exception) { }
-                    }
-                }
-                try {
-                    var name = ""
-                    val failure = try {
-                        context.contentResolver.query(
-                            selection.uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, signal,
-                        )?.use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                                if (nameIndex != -1) name = cursor.getString(nameIndex).orEmpty()
-                            }
-                        }
-                        null
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        error.toAppError(unknownErrorMsg)
-                    }
-                    name to failure
-                } finally {
-                    withContext(NonCancellable) { watcher.cancelAndJoin() }
-                }
-            }
-            val primaryError = queryError ?: if (FormData.isSplitVolumeChunkName(displayName)) {
-                AppError.ValidationError.SplitVolumeNotSupported
-            } else null
-            primaryError?.let {
-                viewModel.setError(it)
-                return@LaunchedEffect
-            }
-
-            val copiedPath = FileCopyService.copyFileToInternalStorage(
-                context,
-                selection.uri,
-                displayName,
-            ).getOrElse { error ->
+            val staged = StagingService.copySingleToStaging(context, selection.uri, ::confirmChanges).getOrElse { error ->
                 viewModel.setError(error.toAppError(unknownErrorMsg))
                 return@LaunchedEffect
             }
+            val copiedPath = staged.inputFiles.single()
+            val displayName = staged.displayName
+            localReceipt = staged.providerSelection
             localCopiedOwner = copiedPath
+            if (!selectionEnabled || viewModel.formState.value.selectionGeneration != selection.generation) {
+                return@LaunchedEffect
+            }
 
             isCopying = false
             isCheckingRoute = true
@@ -238,13 +211,17 @@ fun ChooseFile(
                         selectedFilename = displayName,
                         copiedPath = copiedPath,
                         unknownErrorMsg = unknownErrorMsg,
+                        receipt = staged.providerSelection,
+                        summary = staged.summary,
                     )) {
                         localCopiedOwner = null
+                        if (viewModel.formState.value.isEncrypt) localReceipt = null
                     }
                     allowPcv3D1 = pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED
                 }
             }
         } finally {
+            localReceipt?.close()
             localCopiedOwner?.let { path ->
                 val cleanupComplete = deleteOwnedCopies(context, listOf(path))
                 if (!cleanupComplete && viewModel.errorMessage.value == null) {
@@ -272,22 +249,12 @@ fun ChooseFile(
             pendingSingleFile = PendingSingleFileSelection(
                 uri = selected,
                 releasedSources = releasedSources,
+                generation = viewModel.formState.value.selectionGeneration,
             )
         }
     }
 
     val scope = rememberCoroutineScope()
-
-    suspend fun confirmChanges(summary: StagingSummary): Boolean = withContext(Dispatchers.Main.immediate) {
-        if (!selectionEnabled) return@withContext false
-        val pending = SelectionReview(summary)
-        review = pending
-        try {
-            pending.decision.await() && selectionEnabled
-        } finally {
-            review = null
-        }
-    }
 
     review?.let { pending ->
         val summary = pending.summary
@@ -502,6 +469,8 @@ private suspend fun applyLegacySelection(
     selectedFilename: String,
     copiedPath: String,
     unknownErrorMsg: String,
+    receipt: Pcv3ProviderSelection,
+    summary: StagingSummary,
 ): Boolean {
     val current = viewModel.formState.value
     val isEncrypt = withContext(Dispatchers.IO) {
@@ -511,15 +480,16 @@ private suspend fun applyLegacySelection(
         return false
     }
     if (isEncrypt) {
-        viewModel.updateFormData(
+        return viewModel.adoptProviderSelection(
             current.copy(
                 selectedFilename = selectedFilename,
                 copiedFilePath = copiedPath,
+                stagingSummary = summary.takeIf { it.unknownLengths > 0 || it.renamed > 0 },
                 comments = "",
                 decryptionInfo = null,
             ),
+            receipt,
         )
-        return viewModel.formState.value.copiedFilePath == copiedPath
     }
 
     return withContext(Dispatchers.IO) {
@@ -599,6 +569,7 @@ internal suspend fun applyStagedSelection(
     unknownErrorMsg: String,
     prepare: suspend () -> Result<StagedSelection>,
 ) {
+    val base = viewModel.formState.value
     val result = try {
         prepare()
     } catch (cancelled: CancellationException) {
@@ -606,9 +577,7 @@ internal suspend fun applyStagedSelection(
         throw cancelled
     }
     result.onSuccess { sel ->
-        viewModel.resetFormToDefaults()
-        val base = viewModel.formState.value
-        viewModel.updateFormData(
+        val adopted = viewModel.adoptProviderSelection(
             base.copy(
                 selectedFilename = sel.displayName,
                 copiedFilePath = "",
@@ -620,8 +589,15 @@ internal suspend fun applyStagedSelection(
                 suggestedOutputName = sel.suggestedOutputName,
                 comments = "",
                 decryptionInfo = null,
-            )
+            ), sel.providerSelection,
         )
+        if (!adopted) {
+            sel.providerSelection.close()
+            val cleaned = withContext(NonCancellable + Dispatchers.IO) {
+                StagingService.discardSelection(viewModel.getApplication(), sel)
+            }
+            if (!cleaned) viewModel.setError(selectionCleanupError())
+        }
     }.onFailure { error ->
         viewModel.setError(
             (error as? AppError) ?: AppError.fromException(

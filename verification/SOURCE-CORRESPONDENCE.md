@@ -406,7 +406,7 @@ One source unit checks `isSupportedSuite`, `validLogicalCore` and
 arithmetic helpers, record count, metadata geometry and payload length. All
 nine bodies are present. The full sixteen-field core, eight-field `Geometry`,
 defined enum types and two native iota groups are preserved. Native type
-information checks the twenty-two constants and the flag-union expression's
+information checks the twenty-four constants and the flag-union expression's
 compile-time value `uint16(3)`.
 
 The ordinary validators still return one Boolean. A ghost OUT pointer carries
@@ -417,7 +417,10 @@ Erasing the owned comments and inverting the existing Mul alpha adapter must
 recover every original signature, body and native binding graph.
 
 The core contract is an exact structural-policy equivalence, including count
-and header formulas. Its raw string, AND-NOT and zero-array comparisons remain
+and header formulas. It requires at least 191 plaintext bytes for manifest
+payloads (kind 3). The native controls check lengths 190 and 191, old raw and
+ZIP payload kinds, and refusal of kind 4. The registry itself is validated
+after payload authentication. Raw string, AND-NOT and zero-array comparisons remain
 explicit observations. `CorePolicy.ec` interprets them through the exact
 `PCV\0` bytes, finite UInt16 mask and eight zero bytes. This interpretation
 gives flags `0..3`, with the RS bit selecting modes `1` and `3`. Neither core
@@ -577,6 +580,44 @@ unused flag cannot affect the modeled disjunction. The model does not prove
 `ReaderAt`, custom error methods, deferred zeroing or the complete Go reader.
 An exact observation does not prevent later source mutation or establish
 publication authority. This component adds no Go source-contract claim.
+
+## Grouped Normal boundary
+
+The [capsule parser](../src/internal/pcv3operation/internal/pcv3/capsule.go)
+reads the construction marker at decoded offset 99. It sits outside the
+96-byte logical core. The Gobra core policy and EasyCrypt `CorePolicy` only
+cover the logical core and geometry. The separate `group_capsule` predicate
+in [CredentialContext](easycrypt/models/CredentialContext.ec) requires a raw
+payload, no D1 marker, and suite/marker 1/4 or 2/5. Both replica and wrap
+authentication include this marker through
+[`capsulePrefixBytes`](../src/internal/pcv3operation/internal/pcv3/auth.go).
+
+[`groupRoot`](../src/internal/pcv3operation/internal/pcv3credential/group.go)
+hashes the canonical 64-byte Normal input again with the group credential
+domain. The model accepts that digest as an argument. `groupMemberInfo`
+concatenates a purpose prefix, BE16 version, schema and suite, three octets
+for profile, factor combination and keyfile order, BE16 count, the 16-byte
+group salt and the 32-byte VolumeID. The model proves field recovery from
+equal encodings and separates the group domains from earlier inputs.
+[`TestGroupProductionIndependentVectors`](../src/internal/pcv3operation/internal/pcv3credential/group_production_test.go)
+compares both suites to frozen digests generated from public NFC and
+salt/ID/key examples using Python hashlib, HMAC and libargon2.
+
+The [writer](../src/internal/pcv3operation/group_write.go) consumes one
+factor selection. A member callback receives its own key owner. Returning
+from the callback closes that owner and failure ends the loop. The
+[write runner](../src/internal/pcv3operation/write.go) clears the lifecycle
+flag on every grouped return, including durable success. Each new read
+reconstructs the member credential independently. The [disk tests](../src/internal/pcv3operation/group_write_production_test.go)
+exercise standalone reads, recovery, cancellation before a second publication,
+fresh retry and refusal to replace an occupied target.
+
+These are reviewed correspondences and test cases. The models assume the
+mapping of Go events to traces. They leave CSPRNG freshness, the isolation of
+different members' keys, the full KDF composition, runtime erasure and
+filesystem effects open. Group salt is public and links files. An exposed
+group root affects every member. A human cryptographic review is required
+before merge.
 
 ## Trust and remaining obligations
 

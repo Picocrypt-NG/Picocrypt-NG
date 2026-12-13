@@ -47,6 +47,30 @@ class MainViewModel(
     )
     
     private val _formState = MutableStateFlow(initialFormData)
+    private var providerSelection: Pair<Long, Pcv3ProviderSelection>? = null
+
+    @Synchronized
+    internal fun adoptProviderSelection(data: FormData, selection: Pcv3ProviderSelection): Boolean {
+        val current = _formState.value
+        if (current.selectionGeneration != data.selectionGeneration || current.hasSelectedInput ||
+            current.keyfileMutationPending || current.legacyStartPending || !selection.isReady()
+        ) return false
+        val generation = nextSelectionGeneration.incrementAndGet()
+        providerSelection = generation to selection
+        clearSavedForm()
+        _formState.value = data.copy(selectionGeneration = generation)
+        return true
+    }
+
+    @Synchronized
+    private fun releaseProviderSelection() {
+        providerSelection?.second?.close()
+        providerSelection = null
+    }
+
+    override fun onCleared() {
+        releaseProviderSelection()
+    }
     
     val formState: StateFlow<FormData> = _formState.asStateFlow()
     private val _sensitiveInputReset = MutableStateFlow(0L)
@@ -102,6 +126,7 @@ class MainViewModel(
         if (ownedCopyPath.isBlank()) {
             return null
         }
+        releaseProviderSelection()
         val current = _formState.value
         current.clearPasswords()
         val releasedSource = current.pcv3OwnedSource?.release()
@@ -155,6 +180,7 @@ class MainViewModel(
         ) {
             return false
         }
+        releaseProviderSelection()
         _formState.value = current.copy(
             copiedFilePath = "",
             comments = "",
@@ -332,12 +358,19 @@ class MainViewModel(
             )
             return null
         }
+        val owner = providerSelection
+        if (owner == null || owner.first != current.selectionGeneration || !owner.second.isReady()) {
+            _errorMessage.value = AppError.fromException(Pcv3BridgeFailure("PCV3_BRIDGE_INPUT_UNAVAILABLE"))
+            return null
+        }
+        providerSelection = null
         val password = current.passwordInput
         current.confirmPasswordInput.fill('\u0000')
         val transfer = Pcv3OperationTransfer(
             intent = intent,
             request = request,
             password = password,
+            providerSelection = owner.second,
             createName = if (current.deniability) {
                 current.selectedFilename
             } else {
@@ -452,6 +485,11 @@ class MainViewModel(
     fun updateFormData(newData: FormData) {
         val current = _formState.value
         if (newData.selectionGeneration != 0L && newData.selectionGeneration != current.selectionGeneration) return
+        if (providerSelection != null && (newData.selectedFilename != current.selectedFilename ||
+                newData.copiedFilePath != current.copiedFilePath || newData.inputFiles != current.inputFiles ||
+                newData.onlyFiles != current.onlyFiles || newData.onlyFolders != current.onlyFolders ||
+                newData.selectionKind != current.selectionKind || newData.stagingSummary != current.stagingSummary)
+        ) return
         if (newData.keyfileMutationVersion != current.keyfileMutationVersion ||
             newData.keyfileMutationPending != current.keyfileMutationPending || current.legacyStartPending
         ) return
@@ -553,6 +591,7 @@ class MainViewModel(
         
         // Conditionally clear files
         if (clearFiles) {
+            releaseProviderSelection()
             cleared = cleared.copy(
                 selectedFilename = "",
                 copiedFilePath = "",
@@ -587,6 +626,7 @@ class MainViewModel(
      */
     @Synchronized
     fun resetFormToDefaults(): List<String> {
+        releaseProviderSelection()
         val current = _formState.value
         val releasedSources = buildList {
             current.copiedFilePath.takeIf(String::isNotBlank)?.let(::add)
@@ -630,7 +670,7 @@ class MainViewModel(
     }
 
     private fun persistFormData(data: FormData) {
-        if (data.isPcv3Selection || data.pcvUnavailable) {
+        if (providerSelection != null || data.isPcv3Selection || data.pcvUnavailable) {
             clearSavedForm()
             return
         }

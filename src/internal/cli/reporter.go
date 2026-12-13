@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
 	"context"
 	"fmt"
@@ -207,7 +208,12 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult, hideComment boo
 	if len(warnings) > 8 {
 		warnings = warnings[:8]
 	}
+	var archive *archiveJSON
+	if reported, ok := result.(interface{ ArchiveSummary() fileops.ArchiveSummary }); ok {
+		archive = archiveSummaryJSON(reported.ArchiveSummary())
+	}
 	if jsonMode {
+		jsonResult.Archive = archive
 		if result != nil {
 			jsonResult.operation(result.Outcome(), result.Stage(), result.Diagnostic())
 		}
@@ -219,6 +225,16 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult, hideComment boo
 	}
 	if _, err := fmt.Fprintf(output, "Outcome: %s\nPublication: %s\n", outcome, publication); err != nil {
 		return ExitGeneralError
+	}
+	if archive != nil && archive.Readback != "not-requested" && !decQuiet {
+		if _, err := fmt.Fprintf(output, "Verified archive (files %d, directories %d, empty directories %d, bytes %d)\n", archive.Files, archive.Directories, archive.EmptyDirectories, archive.LogicalBytes); err != nil {
+			return ExitGeneralError
+		}
+		if archive.PublishedFiles != nil {
+			if _, err := fmt.Fprintf(output, "Restored %d files, readback %s, metadata differences %d\n", *archive.PublishedFiles, archive.Readback, archive.MetadataDifferences); err != nil {
+				return ExitGeneralError
+			}
+		}
 	}
 	if transportErr != nil {
 		if _, err := fmt.Fprintln(output, "Stdout delivery failed; output may be incomplete."); err != nil {
@@ -288,6 +304,12 @@ func pcv3CLIWarningText(warning pcv3operation.Warning) string {
 		return "Warning: The app could not confirm that deleted temporary files will stay deleted after a power loss. Keep the source files."
 	case pcv3operation.WarningCallbackFailure:
 		return "Warning: an operation callback failed; clean completion was not confirmed"
+	case pcv3operation.WarningArchiveSubset:
+		return "This archive contains a confirmed subset of the original selection. Keep the sources."
+	case pcv3operation.WarningArchiveMetadata:
+		return "Some original modification times could not be restored. Keep the sources."
+	case pcv3operation.WarningArchiveReadback:
+		return "Files were published, but verification of the final destination did not succeed. Keep the sources."
 	default:
 		return "Warning: operation completed with a caution"
 	}

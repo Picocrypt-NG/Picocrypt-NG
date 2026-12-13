@@ -76,6 +76,40 @@ func TestArchiveSAFManifestFromAuthenticatedArchiveIsCanonicalAndOneShot(t *test
 	assertNativeArchiveStage(t, stageParent, rawTarget, 0)
 }
 
+func TestArchiveSAFVerifiedPlaintextCannotAuthorizeD1Handoff(t *testing.T) {
+	fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
+	payload, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := t.TempDir()
+	target := filepath.Join(parent, "export.zip")
+	stage, err := pcv3publication.Create(target, nil, pcv3publication.PolicyNoReplace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stage.Cleanup() })
+	var prefix fileops.ManifestPrefix
+	if _, err := stage.File().Write(prefix.Body(payload)); err != nil {
+		t.Fatal(err)
+	}
+	budget := fileops.NewZIPResourceBudget()
+	manifest, err := prefix.Verify(t.Context(), stage.File(), budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = manifest.Close() })
+
+	// A declared archive and valid registry alone carry no D1 authentication.
+	plan := RecoveryOutputPlan{requiresManifest: true}
+	begin := plan.BeginManifestArchiveSAF(t.Context(), stage, manifest)
+	if begin.Kind() != NativeArchiveSAFBeginTerminal || begin.Session() != nil ||
+		begin.Result().AttemptedEver() || budget.CurrentBytes() != 0 {
+		t.Fatalf("plain registry granted a provider session or retained custody: %#v", begin)
+	}
+	assertNativeArchiveStage(t, parent, target, 0)
+}
+
 func TestArchiveSAFManifestKeepsExplicitEmptyEntriesAndSynthesizesParents(t *testing.T) {
 	archive := buildArchiveSAFZIP(t, []archiveSAFZIPEntry{
 		{name: "empty/", directory: true},

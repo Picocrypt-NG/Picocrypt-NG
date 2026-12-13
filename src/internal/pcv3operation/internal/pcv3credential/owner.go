@@ -9,6 +9,7 @@ import (
 // credential key owner.
 type OwnerMetadata struct {
 	Suite          Suite
+	Grouped        bool
 	ExpectedPolicy FactorPolicy
 	CredentialMode CredentialMode
 	KeyfileMode    KeyfileMode

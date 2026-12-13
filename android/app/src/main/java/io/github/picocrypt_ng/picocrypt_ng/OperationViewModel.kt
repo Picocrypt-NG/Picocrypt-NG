@@ -252,9 +252,10 @@ class OperationViewModel internal constructor(
         val intent = transfer.intent
         val applicationContext = context.applicationContext
         val receiptFile = Pcv3ReceiptStore.receiptFile(applicationContext)
-        val inputCustody = OperationManager.claimPcv3InputCustody(request)
+        val inputCustody = OperationManager.claimPcv3InputCustody(request, transfer.providerSelection)
         if (inputCustody == null) {
             password.fill('\u0000')
+            transfer.providerSelection?.close()
             _pcv3Error.value = AppError.fromException(Pcv3BridgeFailure("PCV3_OPERATION_UNAVAILABLE"))
             publishPcv3Busy()
             return

@@ -22,6 +22,73 @@ class ProviderCopyBoundaryTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun singleLateCompressionRejectsChangedCopyOfOneShotUnknownLengthPipe() = runBlocking {
+        provider("reset", Bundle().apply {
+            putBoolean("finitePipe", true)
+            putString("metadata", "one-shot")
+        })
+        val root = File(context.filesDir, "copy-unknown").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val selected = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { false }.getOrThrow()
+            val copy = File(selected.inputFiles.single())
+            assertEquals(1, selected.summary.unknownLengths)
+            assertArrayEquals(CopyBoundaryProvider.body(), copy.readBytes())
+            assertEquals(1, provider("state").getInt("opens"))
+            val previousTime = copy.lastModified()
+            copy.writeBytes(CopyBoundaryProvider.body().apply { this[lastIndex] = 0 })
+            assertTrue(copy.setLastModified(previousTime))
+            val target = File(root, "refused.pcv")
+            val request = Pcv3WriteRequest(
+                "write-normal", "password", "none", copy.path, target.path, emptyList(), "", "standard", false,
+                compress = true,
+            )
+            val password = "public fixture".toCharArray()
+            val started = GoBridge.pcv3Bridge.start(request, password, selection = selected.providerSelection).getOrThrow()
+            assertTrue(password.all { it == '\u0000' })
+            val operation = requireNotNull(started.operation)
+            try {
+                val failure = withTimeout(20_000) {
+                    var state = operation.snapshot()
+                    while (state.completionClass == "unknown") {
+                        kotlinx.coroutines.delay(25)
+                        state = operation.snapshot()
+                    }
+                    state
+                }
+                assertEquals("operation-failed", failure.outcome)
+                assertEquals("input-io", failure.stage)
+                assertFalse(failure.publicationAttempted)
+                assertFalse(target.exists())
+                assertNull(operation.output())
+                assertEquals(1, provider("state").getInt("opens"))
+                assertTrue(provider("state").getBoolean("sourcePreserved"))
+                assertTrue(GoBridge.pcv3Bridge.start(request, "again".toCharArray(),
+                    selection = selected.providerSelection).isFailure)
+            } finally {
+                selected.providerSelection.close()
+                assertEquals("", operation.release())
+            }
+        } finally {
+            root.deleteRecursively()
+            provider("cleanup")
+        }
+    }
+
+    @Test
+    fun declaredCursorAndAssetLengthsMustAgreeBeforePublication() = runBlocking {
+        provider("reset", Bundle().apply { putBoolean("slice", true) })
+        val root = File(context.filesDir, "copy-length").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val result = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }
+            assertTrue("cursor reports zero for a nonempty bounded asset", result.isFailure)
+            assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
     fun inputRefusesActualBytesBeyondFreshDiskBudget() = diskBudgetRefusal(false)
 
     @Test

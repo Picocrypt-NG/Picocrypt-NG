@@ -10,6 +10,7 @@
     <string name="choose_folder">Folder</string>
     <string name="selection_review_title">Review archive contents</string>
     <string name="selection_counts">Files %1$d, empty folders %2$d\nRenamed %3$d, skipped %4$d</string>
+    <string name="selection_unknown_lengths">Files with no size reported by the provider (%1$d). Their length can only be measured during reading.</string>
     <string name="selection_omissions">Excluded from the archive\nVirtual documents %1$d\nNo name %2$d\nNo MIME type %3$d\nContents of skipped folders are also excluded.</string>
     <string name="selection_accept_partial">Continue with omissions</string>
     <string name="selection_accept_renamed">Accept renamed items</string>
@@ -307,6 +308,12 @@
     <string name="pcv3_create_staging_uncertain_body">The app could not confirm that the temporary encrypted volume would survive a power loss. Keep the source files. Check whether the volume was saved before encrypting again.</string>
     <string name="pcv3_publication_indeterminate_title">Output state is unknown</string>
     <string name="pcv3_publication_indeterminate_body">The application cannot determine whether publication committed. Keep every source and the destination exactly as they are. Do not retry or clean up this operation.</string>
+    <string name="pcv3_warning_archive_subset_title">Archive contains a subset</string>
+    <string name="pcv3_warning_archive_subset_body">The archive contains only the approved items. Keep the originals of the excluded items.</string>
+    <string name="pcv3_warning_archive_metadata_title">Some original dates could not be restored</string>
+    <string name="pcv3_warning_archive_metadata_body">The files were transferred. Keep your originals if you need their original dates.</string>
+    <string name="pcv3_warning_archive_readback_title">The destination could not be verified</string>
+    <string name="pcv3_warning_archive_readback_body">Keep the original archive until you have checked the files at the destination.</string>
     <string name="pcv3_warning_cleanup_title">Cleanup could not be confirmed</string>
     <string name="pcv3_warning_cleanup_body">The application could not confirm that all temporary files created by this operation were removed. Keep the source files and do not delete files based on this result.</string>
     <string name="pcv3_warning_cleanup_durability_title">Cleanup may not persist after a power loss</string>

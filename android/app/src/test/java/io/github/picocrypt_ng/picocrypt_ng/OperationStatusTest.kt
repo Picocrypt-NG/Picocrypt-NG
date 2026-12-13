@@ -844,6 +844,20 @@ class OperationStatusTest {
         assertEquals(R.string.pcv3_create_outcome_body, creationDisplay.outcome.bodyResId)
         assertNull(creationDisplay.publication)
 
+        val subset = liveCreation.copy(snapshot = creationSnapshot.copy(
+            completionClass = "warning", warnings = listOf("archive-subset"),
+        ))
+        assertEquals(setOf(Pcv3ResultAction.SAVE_CREATED_VOLUME, Pcv3ResultAction.DISCARD_OUTPUT),
+            pcv3ResultActions(subset).actions)
+        val subsetDisplay = pcv3ResultDisplay(subset)
+        assertEquals(Pcv3ResultTone.WARNING, subsetDisplay.tone)
+        assertEquals(listOf(R.string.pcv3_warning_archive_subset_title), subsetDisplay.warnings.map { it.titleResId })
+        val savedSubset = Pcv3Presentation.Final(
+            snapshot = subset.snapshot, operationId = "saved-subset", generation = 1, isCreation = true,
+            outputAction = Pcv3OutputResultView("saved", cleanupIncomplete = false),
+        )
+        assertEquals(subsetDisplay.warnings, pcv3ResultDisplay(savedSubset).warnings)
+
         // Scalar terminal success cannot recreate output authority for either codec.
         val d1Final = Pcv3Presentation.Final(
             snapshot = creationSnapshot,

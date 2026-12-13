@@ -23,6 +23,16 @@ import org.junit.Test
 /** JVM contracts at the Kotlin-owned PCV3 transport boundary. */
 class Pcv3BridgeTest {
     @Test
+    fun `missing selection ABI refuses creation and clears credentials without fallback`() {
+        val transport = RecordingTransport { _, _ -> error("stale transport cannot start by paths alone") }
+        val callerPassword = "public fixture".toCharArray()
+        val result = Pcv3Bridge(transport).start(validWriteRequest(), callerPassword, selection = mockk())
+        assertTrue(result.isFailure)
+        assertEquals(0, transport.startCalls)
+        assertTrue(callerPassword.all { it == '\u0000' })
+    }
+
+    @Test
     fun `journal cleanup wrapper accepts only closed native states and calls once`() {
         listOf(
             "absent" to Pcv3JournalCleanupState.ABSENT,

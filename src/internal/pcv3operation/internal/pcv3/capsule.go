@@ -1,6 +1,7 @@
 package pcv3
 
 import (
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"encoding/binary"
 	"fmt"
 )
@@ -26,7 +27,14 @@ type PayloadKind uint8
 const (
 	PayloadKindRaw PayloadKind = iota + 1
 	PayloadKindArchive
+	// PayloadKindManifest requires the versioned registry around the ZIP.
+	// It is never inferred by inspecting ordinary plaintext.
+	PayloadKindManifest
 )
+
+// Two framing blocks, the minimum record and the ZIP end marker. The inner
+// parser checks the actual member headers after whole-volume authentication.
+const minimumManifestPayload = 2*56 + 57 + 22
 
 // CredentialMode identifies the credential factors claimed by a capsule.
 type CredentialMode uint8
@@ -46,14 +54,16 @@ const (
 	KeyfileModeUnordered
 )
 
-// KDFProfile identifies a credential-root construction. Normal capsules use
-// fixed Argon2id profiles; D1 inner capsules carry the derived-root marker.
+// KDFProfile identifies a credential-root construction. Independent and grouped
+// Normal capsules have distinct markers. D1 carries its own derived-root marker.
 type KDFProfile uint8
 
 const (
 	KDFProfileNormal KDFProfile = iota + 1
 	KDFProfileParanoid
 	KDFProfileD1DerivedRoot
+	KDFProfileGroupStandard KDFProfile = pcv3credential.GroupStandardProfileID
+	KDFProfileGroupParanoid KDFProfile = pcv3credential.GroupParanoidProfileID
 )
 
 type logicalCore struct {
@@ -238,7 +248,8 @@ func validLogicalCore(core logicalCore) bool {
 	if string(core.magic[:]) != normalDiscriminator ||
 		core.major != formatMajor || core.schema != formatSchema ||
 		!isSupportedSuite(core.suite) || core.featureFlags&^(supportedFeatureMask|d1DerivedRootFeatureMask) != 0 ||
-		core.payloadKind < PayloadKindRaw || core.payloadKind > PayloadKindArchive ||
+		core.payloadKind < PayloadKindRaw || core.payloadKind > PayloadKindManifest ||
+		(core.payloadKind == PayloadKindManifest && core.plaintextLength < minimumManifestPayload) ||
 		core.recordProfile != 1 || core.metadataProfile != 1 || core.reserved != 0 ||
 		core.commentLength > maximumCommentLength ||
 		core.recordCount != canonicalRecordCount(core.plaintextLength) ||
@@ -254,7 +265,13 @@ func validCandidateKDFProfile(candidate Candidate) bool {
 	if candidate.core.featureFlags&d1DerivedRootFeatureMask != 0 {
 		return candidate.kdfProfile == KDFProfileD1DerivedRoot
 	}
-	return candidate.kdfProfile == kdfProfileForSuite(candidate.core.suite)
+	return candidate.kdfProfile == kdfProfileForSuite(candidate.core.suite) ||
+		(candidate.core.payloadKind == PayloadKindRaw && isGroupProfile(candidate.core.suite, candidate.kdfProfile))
+}
+
+func isGroupProfile(suite Suite, profile KDFProfile) bool {
+	return (suite == SuiteStandard && profile == KDFProfileGroupStandard) ||
+		(suite == SuiteParanoid && profile == KDFProfileGroupParanoid)
 }
 
 func canonicalRecordCount(plaintextLength uint64) uint64 {

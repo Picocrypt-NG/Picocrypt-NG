@@ -750,6 +750,43 @@ class Pcv3SafArchiveProviderTest {
     }
 
     @Test
+    fun `manifest check reopens final documents after writes and detects changed identity`() {
+        val events = mutableListOf<String>()
+        val session = RecordingArchiveSession(
+            listOf(
+                Pcv3ArchiveEntryData("first", -1, false, 3),
+                Pcv3ArchiveEntryData("second", -1, false, 3),
+            ),
+            events,
+            readback = true,
+        )
+        val first = exactMetadata("provider", "first-id", "first", PCV3_SAF_FILE_MIME)
+        val second = exactMetadata("provider", "second-id", "second", PCV3_SAF_FILE_MIME)
+        val replacement = exactMetadata("provider", "different-id", "second", PCV3_SAF_FILE_MIME)
+        val writer = RecordingOriginalDescriptor(events)
+        val reader = RecordingOriginalDescriptor(events)
+        val platform = RecordingSafPlatform(
+            events = events,
+            creations = ArrayDeque(listOf(opaqueUri("provider"), opaqueUri("provider"))),
+            metadata = ArrayDeque(listOf(first, second, first, first, replacement)),
+            descriptor = writer,
+            readDescriptor = reader,
+        )
+        val result = Pcv3SafArchiveProvider(platform).publish(
+            opaqueUri("provider"),
+            requireNotNull(capturePcv3SafManifest(session)),
+            session,
+            RecordingSafCancellation(events),
+        )
+        assertEquals(Pcv3SafPublicationResult.READY_TO_FINISH, result)
+        assertEquals(listOf("open:w", "open:w", "open:r"), events.filter { it.startsWith("open:") })
+        assertEquals(listOf("check:0:73:read", "check:1:-1:mismatch"), events.filter { it.startsWith("check:") })
+        assertEquals(2, writer.closeCalls)
+        assertEquals(1, reader.closeCalls)
+        assertEquals(0, reader.duplicate.closeCalls)
+    }
+
+    @Test
     fun `null provider descriptor stops after one open without native write`() {
         val events = mutableListOf<String>()
         val session = RecordingArchiveSession(
@@ -949,6 +986,7 @@ class Pcv3SafArchiveProviderTest {
         private val allowWriteReturn: CountDownLatch? = null,
         private val writeFailure: Throwable? = null,
         private val hostAllowance: Long = PCV3_SAF_MAX_WORKING_BYTES,
+        private val readback: Boolean = false,
     ) : Pcv3ArchiveSessionCapability, Pcv3SafEntrySession {
         var attemptCalls = 0
             private set
@@ -994,6 +1032,13 @@ class Pcv3SafArchiveProviderTest {
             events += "write-return"
             writeFailure?.let { throw it }
             return writeResult ?: Pcv3ArchiveStepData("ready", index + 1)
+        }
+
+        override fun requiresReadback(): Boolean = readback
+
+        override fun checkDestination(index: Long, descriptor: Long, observation: String): Boolean {
+            events += "check:$index:$descriptor:$observation"
+            return true
         }
 
         override fun cancel(): Pcv3ArchiveStepData {
@@ -1054,6 +1099,7 @@ class Pcv3SafArchiveProviderTest {
         private val identityOverride: ((Uri, Int) -> Pcv3SafDocumentIdentity?)? = null,
         private val uriBytes: Long = 128,
         private val uriSize: ((Uri) -> Long)? = null,
+        private val readDescriptor: RecordingOriginalDescriptor? = null,
     ) : Pcv3SafPlatform {
         private var identityCalls = 0
         var createCalls = 0
@@ -1115,7 +1161,7 @@ class Pcv3SafArchiveProviderTest {
         ): Pcv3SafOriginalDescriptor? {
             openCalls += 1
             events += "open:$mode"
-            return descriptor
+            return if (mode == "r") readDescriptor else descriptor
         }
     }
 

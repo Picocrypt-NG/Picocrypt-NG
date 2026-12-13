@@ -8,6 +8,7 @@
     <string name="choose_folder">Ordner</string>
     <string name="selection_review_title">Archivinhalt prüfen</string>
     <string name="selection_counts">Dateien %1$d, leere Ordner %2$d\nUmbenannt %3$d, übersprungen %4$d</string>
+    <string name="selection_unknown_lengths">Für einige Dateien (%1$d) hat der Anbieter keine Größe gemeldet. Die Größe lässt sich erst beim Lesen ermitteln.</string>
     <string name="selection_omissions">Nicht im Archiv enthalten\nVirtuelle Dokumente %1$d\nOhne Namen %2$d\nOhne MIME-Typ %3$d\nAuch der Inhalt übersprungener Ordner fehlt.</string>
     <string name="selection_accept_partial">Mit Auslassungen fortfahren</string>
     <string name="selection_accept_renamed">Neue Namen übernehmen</string>
@@ -291,6 +292,12 @@
     <string name="pcv3_create_staging_uncertain_body">Die App konnte nicht bestätigen, dass das temporäre verschlüsselte Volume einen Stromausfall übersteht. Bewahren Sie die Quelldateien auf. Prüfen Sie vor einer erneuten Verschlüsselung, ob das Volume gespeichert wurde.</string>
     <string name="pcv3_publication_indeterminate_title">Ausgabestatus ist unbekannt</string>
     <string name="pcv3_publication_indeterminate_body">Die App kann nicht feststellen, ob die Veröffentlichung festgeschrieben wurde. Lassen Sie alle Quellen und das Ziel genau unverändert. Wiederholen oder bereinigen Sie diesen Vorgang nicht.</string>
+    <string name="pcv3_warning_archive_subset_title">Das Archiv enthält eine Teilauswahl</string>
+    <string name="pcv3_warning_archive_subset_body">Das Archiv enthält nur die bestätigten Elemente. Bewahren Sie die Originale der ausgelassenen Elemente auf.</string>
+    <string name="pcv3_warning_archive_metadata_title">Einige ursprüngliche Zeitstempel konnten nicht wiederhergestellt werden</string>
+    <string name="pcv3_warning_archive_metadata_body">Die Dateien wurden übertragen. Bewahren Sie die Originale auf, falls Sie deren Zeitstempel benötigen.</string>
+    <string name="pcv3_warning_archive_readback_title">Die gespeicherten Dateien konnten nicht geprüft werden</string>
+    <string name="pcv3_warning_archive_readback_body">Bewahren Sie das Originalarchiv auf, bis Sie die Dateien am Zielort geprüft haben.</string>
     <string name="pcv3_warning_cleanup_title">Bereinigung konnte nicht bestätigt werden</string>
     <string name="pcv3_warning_cleanup_body">Die App konnte nicht bestätigen, dass alle für diesen Vorgang erstellten temporären Dateien entfernt wurden. Bewahren Sie die Quelldateien auf und löschen Sie aufgrund dieses Ergebnisses keine Dateien.</string>
     <string name="pcv3_warning_cleanup_durability_title">Löschung nach Stromausfall nicht bestätigt</string>

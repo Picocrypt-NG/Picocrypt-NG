@@ -171,7 +171,7 @@ func newReaderCredential(
 	}
 
 	profile, err := fixedProfileForSuite(suite)
-	if err != nil || profile.ID != profileID ||
+	if err != nil || (profile.ID != profileID && profileID != groupProfileID(suite)) ||
 		len(argonSalt) != int(profile.SaltBytes) ||
 		len(volumeID) != scheduleVolumeIDBytes {
 		releaseFactorRequest(factors)
@@ -227,21 +227,9 @@ func newReaderCredential(
 				)
 			}
 
-			root, err := runCredentialKDF(
-				ctx,
-				input,
-				argonSalt,
-				suite,
-				admitter,
-				seams.derive,
-			)
-			if err != nil {
-				return pipelineErrorFromKDF(err, suite)
-			}
-			defer root.close()
-
 			metadata := OwnerMetadata{
 				Suite:          suite,
+				Grouped:        profileID == groupProfileID(suite),
 				ExpectedPolicy: validated.expectedPolicy,
 				CredentialMode: validated.mode,
 				KeyfileMode:    validated.keyfileMode,
@@ -249,6 +237,16 @@ func newReaderCredential(
 			}
 			copy(metadata.ArgonSalt[:], argonSalt)
 			copy(metadata.VolumeID[:], volumeID)
+			var root *credentialRoot
+			err = input.consume(func(normalInput []byte) error {
+				var deriveErr error
+				root, deriveErr = readCredentialRoot(ctx, normalInput, metadata, admitter, seams.derive)
+				return deriveErr
+			})
+			if err != nil {
+				return pipelineErrorFromKDF(err, suite)
+			}
+			defer root.close()
 			published, err = withReaderCredentialRoot(
 				ctx,
 				root,

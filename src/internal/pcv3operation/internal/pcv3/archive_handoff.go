@@ -24,6 +24,13 @@ func unpackAuthenticatedArchiveWithResult(
 		root == nil || expectedRoot == nil {
 		return nil //nolint:nilerr // Invalid handoff inputs intentionally expose no extraction result.
 	}
+	if completion.manifest != nil {
+		return fileops.UnpackWithResult(fileops.UnpackOptions{
+			ZipFile: archive, ExtractDir: root.Name(), ExtractRoot: root, ExpectedExtractRoot: expectedRoot,
+			Cancel: func() bool { return ctx.Err() != nil }, Review: review,
+			Manifest: completion.manifest, VerifyRestored: completion.verifyRestored,
+		})
+	}
 	return unpackAuthenticatedZIPWithResult(ctx, archive, root, expectedRoot, review)
 }
 
@@ -48,7 +55,8 @@ func validateAuthenticatedArchive(
 	archive *os.File,
 ) error {
 	payloadKind, authenticated := completion.authenticatedPayloadKind()
-	if !authenticated || payloadKind != PayloadKindArchive {
+	if !authenticated || (payloadKind != PayloadKindArchive &&
+		(payloadKind != PayloadKindManifest || completion.manifest == nil)) {
 		return errArchiveHandoffDenied
 	}
 	if archive == nil {

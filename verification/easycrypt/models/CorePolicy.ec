@@ -159,7 +159,9 @@ op core_domain (core : core_view) : bool =
 op concrete_core_policy (core : core_view) : bool =
   core.`cv_magic = normal_magic /\ core.`cv_major = 3 /\ core.`cv_schema = 1 /\
   (core.`cv_suite = 1 \/ core.`cv_suite = 2) /\ 0 <= core.`cv_features <= 3 /\
-  1 <= core.`cv_payload_kind <= 2 /\ core.`cv_record_profile = 1 /\
+  1 <= core.`cv_payload_kind <= 3 /\
+  (core.`cv_payload_kind <> 3 \/ 191 <= core.`cv_plaintext_length) /\
+  core.`cv_record_profile = 1 /\
   core.`cv_metadata_profile = 1 /\ core.`cv_reserved = 0 /\
   core.`cv_comment_length <= 99999 /\
   core.`cv_record_count = canonical_count core.`cv_plaintext_length /\
@@ -172,7 +174,9 @@ op concrete_core_policy (core : core_view) : bool =
 op source_core_policy (core : core_view) (magic_equal mask_clear serpent_zero : bool) : bool =
   magic_equal /\ core.`cv_major = 3 /\ core.`cv_schema = 1 /\
   (core.`cv_suite = 1 \/ core.`cv_suite = 2) /\ mask_clear /\
-  1 <= core.`cv_payload_kind <= 2 /\ core.`cv_record_profile = 1 /\
+  1 <= core.`cv_payload_kind <= 3 /\
+  (core.`cv_payload_kind <> 3 \/ 191 <= core.`cv_plaintext_length) /\
+  core.`cv_record_profile = 1 /\
   core.`cv_metadata_profile = 1 /\ core.`cv_reserved = 0 /\
   core.`cv_comment_length <= 99999 /\
   core.`cv_record_count = core.`cv_plaintext_length %/ 1048576 +
@@ -261,6 +265,20 @@ lemma policy_nonvacuous :
 proof.
   rewrite /core_domain /concrete_core_policy /policy_fixture /normal_magic /zero_serpent
     /= /canonical_count /header_length /metadata_blocks /ceiling /= !size_nseq /=; smt().
+qed.
+
+lemma manifest_minimum_boundary :
+  let base = policy_fixture 3 0 normal_magic in
+  let manifest = {| base with cv_payload_kind = 3; cv_record_count = 1 |} in
+  let at_minimum = {| manifest with cv_plaintext_length = 191 |} in
+  let too_short = {| manifest with cv_plaintext_length = 190 |} in
+  concrete_core_policy at_minimum /\ !concrete_core_policy too_short /\
+  source_core_policy at_minimum true true true /\
+  !source_core_policy too_short true true true.
+proof.
+  rewrite /concrete_core_policy /source_core_policy /policy_fixture
+    /canonical_count /header_length /metadata_blocks /ceiling /chunk_size /=.
+  smt().
 qed.
 
 lemma wrong_major_control :

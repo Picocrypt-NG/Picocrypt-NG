@@ -8,6 +8,7 @@
     <string name="choose_folder">مجلد</string>
     <string name="selection_review_title">مراجعة محتويات الأرشيف</string>
     <string name="selection_counts">الملفات %1$d، المجلدات الفارغة %2$d\nتغيّرت أسماء %3$d، وتم تخطي %4$d</string>
+    <string name="selection_unknown_lengths">لم يحدّد المزوّد حجم بعض الملفات (%1$d). لا يمكن قياس حجمها إلا أثناء القراءة.</string>
     <string name="selection_omissions">لن تُضاف هذه العناصر إلى الأرشيف\nمستندات افتراضية %1$d\nعناصر بلا اسم %2$d\nعناصر بلا نوع MIME ‏%3$d\nستُستبعد أيضًا محتويات المجلدات التي تم تخطيها.</string>
     <string name="selection_accept_partial">المتابعة دون هذه العناصر</string>
     <string name="selection_accept_renamed">قبول الأسماء الجديدة</string>
@@ -321,6 +322,12 @@
     <string name="pcv3_create_staging_uncertain_body">تعذّر على التطبيق تأكيد بقاء الحاوية المشفّرة المؤقتة بعد انقطاع الطاقة. احتفظ بالملفات الأصلية. تحقّق مما إذا كانت الحاوية قد حُفظت قبل إعادة التشفير.</string>
     <string name="pcv3_publication_indeterminate_title">حالة الناتج غير معروفة</string>
     <string name="pcv3_publication_indeterminate_body">تعذّر تحديد ما إذا اكتمل وضع الناتج في الوجهة. أبقِ جميع المصادر والوجهة كما هي تمامًا. لا تُعد المحاولة ولا تنظّف ملفات العملية.</string>
+    <string name="pcv3_warning_archive_subset_title">يحتوي الأرشيف على جزء من التحديد</string>
+    <string name="pcv3_warning_archive_subset_body">يحتوي الأرشيف على العناصر التي وافقت عليها فقط. احتفظ بالنسخ الأصلية للعناصر المستبعدة.</string>
+    <string name="pcv3_warning_archive_metadata_title">تعذّرت استعادة بعض التواريخ الأصلية</string>
+    <string name="pcv3_warning_archive_metadata_body">نُقلت الملفات. احتفظ بالنسخ الأصلية إذا كانت تواريخها مهمة.</string>
+    <string name="pcv3_warning_archive_readback_title">تعذّر التحقق من الملفات المحفوظة</string>
+    <string name="pcv3_warning_archive_readback_body">احتفظ بالأرشيف الأصلي حتى تتحقق من الملفات في الوجهة.</string>
     <string name="pcv3_warning_cleanup_title">تعذّر تأكيد تنظيف الملفات المؤقتة</string>
     <string name="pcv3_warning_cleanup_body">تعذّر على التطبيق تأكيد إزالة جميع الملفات المؤقتة التي أنشأتها هذه العملية. احتفظ بالملفات الأصلية ولا تحذف أي ملفات بناءً على هذه النتيجة.</string>
     <string name="pcv3_warning_cleanup_durability_title">قد لا يدوم حذف الملفات بعد انقطاع الطاقة</string>

@@ -8,6 +8,7 @@
     <string name="choose_folder">फ़ोल्डर</string>
     <string name="selection_review_title">संग्रह की सामग्री जाँचें</string>
     <string name="selection_counts">फ़ाइलें %1$d, खाली फ़ोल्डर %2$d\nबदले गए नाम %3$d, छोड़े गए आइटम %4$d</string>
+    <string name="selection_unknown_lengths">प्रदाता ने कुछ फ़ाइलों (%1$d) का आकार नहीं बताया। उनका आकार पढ़ते समय ही मापा जा सकता है।</string>
     <string name="selection_omissions">संग्रह में शामिल नहीं होंगे\nवर्चुअल दस्तावेज़ %1$d\nबिना नाम वाले आइटम %2$d\nबिना MIME प्रकार वाले आइटम %3$d\nछोड़े गए फ़ोल्डरों की सामग्री भी शामिल नहीं होगी।</string>
     <string name="selection_accept_partial">इन्हें छोड़कर जारी रखें</string>
     <string name="selection_accept_renamed">नए नाम स्वीकार करें</string>
@@ -291,6 +292,12 @@
     <string name="pcv3_create_staging_uncertain_body">ऐप इस बात की पुष्टि नहीं कर सका कि बिजली जाने के बाद अस्थायी एन्क्रिप्टेड वॉल्यूम बना रहेगा। स्रोत फ़ाइलें सुरक्षित रखें। दोबारा एन्क्रिप्ट करने से पहले देखें कि वॉल्यूम सहेजा गया है या नहीं।</string>
     <string name="pcv3_publication_indeterminate_title">आउटपुट की स्थिति अज्ञात है</string>
     <string name="pcv3_publication_indeterminate_body">ऐप यह तय नहीं कर सका कि आउटपुट गंतव्य पर लिखा गया या नहीं। सभी स्रोत और गंतव्य जस के तस रखें। इस कार्रवाई को दोबारा न चलाएँ और इससे जुड़ी फ़ाइलों की सफ़ाई न करें।</string>
+    <string name="pcv3_warning_archive_subset_title">संग्रह में चुने गए कुछ ही आइटम हैं</string>
+    <string name="pcv3_warning_archive_subset_body">संग्रह में केवल स्वीकृत आइटम हैं। छोड़े गए आइटम की मूल प्रतियाँ रखें।</string>
+    <string name="pcv3_warning_archive_metadata_title">कुछ मूल तारीखें बहाल नहीं हो सकीं</string>
+    <string name="pcv3_warning_archive_metadata_body">फ़ाइलें स्थानांतरित हो गई हैं। अगर मूल तारीखें ज़रूरी हैं, तो मूल फ़ाइलें रखें।</string>
+    <string name="pcv3_warning_archive_readback_title">सहेजी गई फ़ाइलों की जाँच नहीं हो सकी</string>
+    <string name="pcv3_warning_archive_readback_body">गंतव्य पर फ़ाइलों की जाँच करने तक मूल आर्काइव रखें।</string>
     <string name="pcv3_warning_cleanup_title">सफ़ाई की पुष्टि नहीं हो सकी</string>
     <string name="pcv3_warning_cleanup_body">ऐप यह पुष्टि नहीं कर सका कि इस कार्रवाई की सभी अस्थायी फ़ाइलें हट गई हैं। स्रोत फ़ाइलें रखें और इस परिणाम के आधार पर कोई फ़ाइल न हटाएँ।</string>
     <string name="pcv3_warning_cleanup_durability_title">बिजली जाने के बाद हटाने की स्थिति अनिश्चित है</string>

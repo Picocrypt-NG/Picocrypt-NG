@@ -136,6 +136,7 @@ class Pcv3OperationTransfer internal constructor(
     internal val request: Pcv3StartRequest,
     internal val password: CharArray,
     internal val createName: String? = null,
+    internal val providerSelection: Pcv3ProviderSelection? = null,
 ) {
     override fun toString(): String = "Pcv3OperationTransfer([REDACTED])"
 }

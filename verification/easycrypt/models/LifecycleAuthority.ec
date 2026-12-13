@@ -5,7 +5,7 @@ require import AllCore List.
    it does not count individual unlinks in a multi-file deletion manifest.
    CompleteWrite is a trusted producer interface event, not a crypto proof.
    Public snapshots and restored receipts cannot produce that event's origin. *)
-type producer = [ WriteProducer | ReadProducer | ForceProducer
+type producer = [ WriteProducer | GroupMemberProducer | ReadProducer | ForceProducer
                 | PresentationProducer | RestoredReceiptProducer ].
 type publication = [ Unpublished | Durable | Uncertain ].
 type event = [ CompleteWrite | CompleteRead | ObserveForce
@@ -40,7 +40,7 @@ op emits (s : state) : bool =
 
 op step (s : state) (e : event) : state =
   with e = CompleteWrite =>
-    if s.`origin = WriteProducer /\ s.`phase = 0
+    if (s.`origin = WriteProducer \/ s.`origin = GroupMemberProducer) /\ s.`phase = 0
     then {| s with phase = 1 |} else s
   with e = CommitDurable =>
     if s.`phase = 1 /\ s.`published = Unpublished
@@ -56,7 +56,7 @@ op step (s : state) (e : event) : state =
   with e = ConfirmCleanup =>
     if s.`phase = 3 then {| s with phase = 4 |} else s
   with e = FinalizeWrite =>
-    if s.`phase = 4 /\ !s.`revoked /\ !s.`consumed
+    if s.`origin = WriteProducer /\ s.`phase = 4 /\ !s.`revoked /\ !s.`consumed
     then {| s with phase = 5 |} else s
   with e = CleanupWarning => revoke_cleanup s
   with e = Cancel => {| s with revoked = true |}
@@ -96,7 +96,8 @@ op history6 : event list = rcons history5 UseDeletion.
 
 op control_safe (s : state) : bool =
   0 <= s.`phase <= 5 /\
-  (0 < s.`phase => s.`origin = WriteProducer) /\
+  (0 < s.`phase => s.`origin = WriteProducer \/ s.`origin = GroupMemberProducer) /\
+  (s.`phase = 5 => s.`origin = WriteProducer) /\
   (2 <= s.`phase => s.`published = Durable) /\
   0 <= s.`effects <= 1 /\ (s.`consumed <=> s.`effects = 1) /\
   (s.`effects = 1 => s.`phase = 5).
@@ -130,7 +131,7 @@ proof.
 case: s => origin phase published revoked opted consumed effects.
 case: e => /=.
 + rewrite /control_safe /=.
-  case: (origin = WriteProducer /\ phase = 0) => /=; smt().
+  case: ((origin = WriteProducer \/ origin = GroupMemberProducer) /\ phase = 0) => /=; smt().
 + done.
 + done.
 + done.
@@ -149,7 +150,7 @@ case: e => /=.
 + by rewrite /control_safe /=.
 + by rewrite /control_safe /=.
 + rewrite /control_safe /=.
-  case: (phase = 4 /\ !revoked /\ !consumed) => /=; smt().
+  case: (origin = WriteProducer /\ phase = 4 /\ !revoked /\ !consumed) => /=; smt().
 + rewrite /control_safe /emits /=.
   case: (phase = 5 /\ opted /\ !revoked /\ !consumed) => /=; smt().
 qed.
@@ -200,7 +201,7 @@ proof.
 case: s => origin phase published revoked opted consumed effects.
 case: e => /=.
 + rewrite /control_safe /history_safe /=.
-  case: (origin = WriteProducer /\ phase = 0) => /=;
+  case: ((origin = WriteProducer \/ origin = GroupMemberProducer) /\ phase = 0) => /=;
     smt(subseq_after_event mem_rcons history1_event).
 + rewrite /history_safe /=; smt(subseq_after_event mem_rcons).
 + rewrite /history_safe /=; smt(subseq_after_event mem_rcons).
@@ -225,7 +226,7 @@ case: e => /=.
 + rewrite /history_safe /=; smt(subseq_after_event mem_rcons).
 + rewrite /history_safe /=; smt(subseq_after_event mem_rcons).
 + rewrite /history_safe /=.
-  case: (phase = 4 /\ !revoked /\ !consumed) => /=;
+  case: (origin = WriteProducer /\ phase = 4 /\ !revoked /\ !consumed) => /=;
     smt(subseq_after_event mem_rcons history5_event).
 + rewrite /history_safe /emits /=.
   case: (phase = 5 /\ opted /\ !revoked /\ !consumed) => /=;
@@ -366,3 +367,18 @@ proof. rewrite /run /successful_prefix /initial /=; by smt(). qed.
 lemma cancelled_successful_trace_has_no_effect :
   (run WriteProducer (successful_prefix ++ [Cancel; UseDeletion])).`effects = 0.
 proof. rewrite /run /successful_prefix /initial /=; by smt(). qed.
+
+(* A group member can reach a durable publication. Its runner never forwards
+   the final deletion capability, even if a stale OptIn event is supplied. *)
+lemma group_member_has_no_deletion_authority (trace : event list) :
+  !emits (run GroupMemberProducer trace) /\
+  (run GroupMemberProducer trace).`effects = 0.
+proof.
+have hc := run_control_safe GroupMemberProducer trace.
+have ho := run_origin GroupMemberProducer trace.
+by move: hc; rewrite /control_safe /emits; smt().
+qed.
+
+lemma durable_group_member_is_nonvacuous :
+  (run GroupMemberProducer (successful_prefix ++ [UseDeletion])).`published = Durable.
+proof. by rewrite /run /successful_prefix /initial /= /emits /=. qed.

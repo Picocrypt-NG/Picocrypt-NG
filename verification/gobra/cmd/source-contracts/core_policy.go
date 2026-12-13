@@ -16,7 +16,7 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-const corePolicyTemplateSHA256 = "703e168f4803370c1fe67834dd6107843b3c539db8b2f0ad325882740a6abf61"
+const corePolicyTemplateSHA256 = "3a11666b8836d260a36aad61707c0339ade0456cf7cb98caa0426966893ed445"
 const corePolicyTemplate = `package pcv3
 
 import "math/bits"
@@ -65,6 +65,7 @@ payloadBodyRSFeatureMask uint16 = 1
 d1DerivedRootFeatureMask uint16 = 2
 supportedFeatureMask uint16 = 1
 maximumCommentLength = 99999
+minimumManifestPayload = 191
 recordPlaintextMax = 1048576
 maximumRecordCount uint64 = 281474976710656
 normalDiscriminator = "PCV\x00"
@@ -96,6 +97,9 @@ type logicalCore struct {
 const (
 	PayloadKindRaw PayloadKind = iota + 1
 	PayloadKindArchive
+	// PayloadKindManifest requires the versioned registry around the ZIP.
+	// It is never inferred by inspecting ordinary plaintext.
+	PayloadKindManifest
 )
 
 const (
@@ -147,7 +151,7 @@ func isSupportedSuite(suite Suite) (/*@ supported @*/ bool) {
 //@ requires 0 <= core.commentLength && core.commentLength <= 4294967295
 //@ requires acc(magicOut)
 //@ ensures acc(magicOut)
-//@ ensures accepted == ((*magicOut) && core.major == formatMajor && core.schema == formatSchema && (core.suite == SuiteStandard || core.suite == SuiteParanoid) && core.featureFlags&^(supportedFeatureMask|d1DerivedRootFeatureMask) == 0 && PayloadKindRaw <= core.payloadKind && core.payloadKind <= PayloadKindArchive && core.recordProfile == 1 && core.metadataProfile == 1 && core.reserved == 0 && core.commentLength <= maximumCommentLength && integer(core.recordCount) == integer(core.plaintextLength)/1048576 + (integer(core.plaintextLength)%1048576 == 0 ? 0 : 1) && core.recordCount < maximumRecordCount && (core.suite != SuiteStandard || core.serpentIVPrefix == [8]byte{}) && integer(core.frontHeaderLength) == 976 + 136*((80+integer(core.commentLength))/128 + ((80+integer(core.commentLength))%128 == 0 ? 0 : 1)))
+//@ ensures accepted == ((*magicOut) && core.major == formatMajor && core.schema == formatSchema && (core.suite == SuiteStandard || core.suite == SuiteParanoid) && core.featureFlags&^(supportedFeatureMask|d1DerivedRootFeatureMask) == 0 && PayloadKindRaw <= core.payloadKind && core.payloadKind <= PayloadKindManifest && (core.payloadKind != PayloadKindManifest || core.plaintextLength >= minimumManifestPayload) && core.recordProfile == 1 && core.metadataProfile == 1 && core.reserved == 0 && core.commentLength <= maximumCommentLength && integer(core.recordCount) == integer(core.plaintextLength)/1048576 + (integer(core.plaintextLength)%1048576 == 0 ? 0 : 1) && core.recordCount < maximumRecordCount && (core.suite != SuiteStandard || core.serpentIVPrefix == [8]byte{}) && integer(core.frontHeaderLength) == 976 + 136*((80+integer(core.commentLength))/128 + ((80+integer(core.commentLength))%128 == 0 ? 0 : 1)))
 
 func validLogicalCore(core logicalCore /*@ , ghost magicOut gpointer[bool] @*/) (/*@ accepted @*/ bool) {
 // @ share core
@@ -155,7 +159,8 @@ func validLogicalCore(core logicalCore /*@ , ghost magicOut gpointer[bool] @*/) 
 	if string(core.magic[:]) != normalDiscriminator ||
 		core.major != formatMajor || core.schema != formatSchema ||
 		!isSupportedSuite(core.suite) || core.featureFlags&^(supportedFeatureMask|d1DerivedRootFeatureMask) != 0 ||
-		core.payloadKind < PayloadKindRaw || core.payloadKind > PayloadKindArchive ||
+		core.payloadKind < PayloadKindRaw || core.payloadKind > PayloadKindManifest ||
+		(core.payloadKind == PayloadKindManifest && core.plaintextLength < minimumManifestPayload) ||
 		core.recordProfile != 1 || core.metadataProfile != 1 || core.reserved != 0 ||
 		core.commentLength > maximumCommentLength ||
 		core.recordCount != canonicalRecordCount(core.plaintextLength) ||
@@ -271,7 +276,7 @@ type Geometry struct {
 //@ requires 0 <= geometry.recordCount && geometry.recordCount <= 18446744073709551615
 //@ requires acc(magicOut)
 //@ ensures acc(magicOut)
-//@ ensures matches == ((((*magicOut) && core.major == formatMajor && core.schema == formatSchema && (core.suite == SuiteStandard || core.suite == SuiteParanoid) && core.featureFlags&^(supportedFeatureMask|d1DerivedRootFeatureMask) == 0 && PayloadKindRaw <= core.payloadKind && core.payloadKind <= PayloadKindArchive && core.recordProfile == 1 && core.metadataProfile == 1 && core.reserved == 0 && core.commentLength <= maximumCommentLength && integer(core.recordCount) == integer(core.plaintextLength)/1048576 + (integer(core.plaintextLength)%1048576 == 0 ? 0 : 1) && core.recordCount < maximumRecordCount && (core.suite != SuiteStandard || core.serpentIVPrefix == [8]byte{}) && integer(core.frontHeaderLength) == 976 + 136*((80+integer(core.commentLength))/128 + ((80+integer(core.commentLength))%128 == 0 ? 0 : 1)))) && geometry.frontHeaderLength >= 0 && geometry.payloadLength >= 0 && geometry.backupCapsuleOffset >= 0 && geometry.recordCount == core.recordCount && geometry.payloadBodyRS == (core.featureFlags & payloadBodyRSFeatureMask != 0) && integer(geometry.frontHeaderLength) == integer(core.frontHeaderLength) && PayloadValid(integer(core.plaintextLength), integer(core.recordCount)) && PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS) < 18446744073709551616 && integer(geometry.payloadLength) == PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS) && integer(geometry.frontHeaderLength) + PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS) < 18446744073709551616 && integer(geometry.backupCapsuleOffset) == integer(geometry.frontHeaderLength) + PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS))
+//@ ensures matches == ((((*magicOut) && core.major == formatMajor && core.schema == formatSchema && (core.suite == SuiteStandard || core.suite == SuiteParanoid) && core.featureFlags&^(supportedFeatureMask|d1DerivedRootFeatureMask) == 0 && PayloadKindRaw <= core.payloadKind && core.payloadKind <= PayloadKindManifest && (core.payloadKind != PayloadKindManifest || core.plaintextLength >= minimumManifestPayload) && core.recordProfile == 1 && core.metadataProfile == 1 && core.reserved == 0 && core.commentLength <= maximumCommentLength && integer(core.recordCount) == integer(core.plaintextLength)/1048576 + (integer(core.plaintextLength)%1048576 == 0 ? 0 : 1) && core.recordCount < maximumRecordCount && (core.suite != SuiteStandard || core.serpentIVPrefix == [8]byte{}) && integer(core.frontHeaderLength) == 976 + 136*((80+integer(core.commentLength))/128 + ((80+integer(core.commentLength))%128 == 0 ? 0 : 1)))) && geometry.frontHeaderLength >= 0 && geometry.payloadLength >= 0 && geometry.backupCapsuleOffset >= 0 && geometry.recordCount == core.recordCount && geometry.payloadBodyRS == (core.featureFlags & payloadBodyRSFeatureMask != 0) && integer(geometry.frontHeaderLength) == integer(core.frontHeaderLength) && PayloadValid(integer(core.plaintextLength), integer(core.recordCount)) && PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS) < 18446744073709551616 && integer(geometry.payloadLength) == PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS) && integer(geometry.frontHeaderLength) + PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS) < 18446744073709551616 && integer(geometry.backupCapsuleOffset) == integer(geometry.frontHeaderLength) + PayloadTotal(integer(core.plaintextLength), geometry.payloadBodyRS))
 func recordGeometryMatchesCore(core logicalCore, geometry Geometry /*@ , ghost magicOut gpointer[bool] @*/) (/*@ matches @*/ bool) {
 	if !validLogicalCore(core) /*@ with: magicOut @*/ ||
 		geometry.frontHeaderLength < 0 || geometry.payloadLength < 0 ||
@@ -320,6 +325,7 @@ var corePolicyScalarExpected = map[string]struct{ Value, Type, Path string }{
 	"fullRSPayloadRecord":      {"1114296", "uint64", "src/internal/pcv3operation/internal/pcv3/geometry.go"},
 	"maximumCommentLength":     {"99999", "untyped int", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
 	"maximumRecordCount":       {"281474976710656", "uint64", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
+	"minimumManifestPayload":   {"191", "untyped int", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
 	"metadataDecodedBase":      {"80", "uint64", "src/internal/pcv3operation/internal/pcv3/preamble.go"},
 	"nonRSPayloadOverhead":     {"112", "uint64", "src/internal/pcv3operation/internal/pcv3/geometry.go"},
 	"normalDiscriminator":      {"\"PCV\\x00\"", "untyped string", "src/internal/pcv3operation/internal/pcv3/route.go"},
@@ -332,10 +338,11 @@ var corePolicyScalarExpected = map[string]struct{ Value, Type, Path string }{
 	"supportedFeatureMask":     {"1", "uint16", "src/internal/pcv3operation/internal/pcv3/preamble.go"},
 }
 var corePolicyEnumExpected = map[string]struct{ Value, Type, Path string }{
-	"SuiteStandard":      {"1", "Suite", "src/internal/pcv3operation/internal/pcv3/preamble.go"},
-	"SuiteParanoid":      {"2", "Suite", "src/internal/pcv3operation/internal/pcv3/preamble.go"},
-	"PayloadKindRaw":     {"1", "PayloadKind", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
-	"PayloadKindArchive": {"2", "PayloadKind", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
+	"SuiteStandard":       {"1", "Suite", "src/internal/pcv3operation/internal/pcv3/preamble.go"},
+	"SuiteParanoid":       {"2", "Suite", "src/internal/pcv3operation/internal/pcv3/preamble.go"},
+	"PayloadKindRaw":      {"1", "PayloadKind", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
+	"PayloadKindArchive":  {"2", "PayloadKind", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
+	"PayloadKindManifest": {"3", "PayloadKind", "src/internal/pcv3operation/internal/pcv3/capsule.go"},
 }
 
 var corePolicyNames = []string{"checkedAdd64", "checkedMul64", "checkedCeilDiv64", "canonicalRecordCount", "canonicalMetadataGeometry", "isSupportedSuite", "validLogicalCore", "canonicalPayloadLength", "recordGeometryMatchesCore"}
@@ -360,7 +367,7 @@ type corePolicyTarget struct {
 type corePolicyEvidence struct {
 	Functions         []arithmeticIdentity `json:"functions"`
 	CompleteTypes     bool                 `json:"full_core_geometry_and_defined_enum_declarations_identical"`
-	ConstantsEqual    bool                 `json:"all_22_native_constant_types_values_equal"`
+	ConstantsEqual    bool                 `json:"all_24_native_constant_types_values_equal"`
 	BindingGraphs     bool                 `json:"nine_body_binding_graphs_equal_after_owned_inverse"`
 	MaskUnion         string               `json:"native_flag_union_type_value"`
 	GhostInterface    []string             `json:"owned_ghost_out_body_comments"`
@@ -869,11 +876,22 @@ func main(){
  for _,c:=range []struct{name string;geometry Geometry;want bool}{{"valid_with_unchecked_fields",good,true},{"count_mismatch",badCount,false},{"backup_mismatch",badBackup,false},{"rs_mismatch",badRS,false},{"negative_header",negativeH,false},{"negative_payload",negativeP,false},{"negative_backup",negativeB,false}} {
   got:=recordGeometryMatchesCore(core,c.geometry);fmt.Printf("%s=%t\n",c.name,got);if got!=c.want{failed=true}
  }
+ for _,c:=range []struct{name string;kind PayloadKind;length uint64;want bool}{
+  {"raw_empty",1,0,true},
+  {"legacy_archive_22",2,22,true},
+  {"manifest_190",3,190,false},
+  {"manifest_191",3,191,true},
+  {"unknown_kind",4,191,false},
+ } {
+  candidate:=core;candidate.payloadKind=c.kind;candidate.plaintextLength=c.length
+  if c.length!=0{candidate.recordCount=1}
+  got:=validLogicalCore(candidate);fmt.Printf("%s=%t\n",c.name,got);if got!=c.want{failed=true}
+ }
  if failed{os.Exit(1)}
 }
 `
-const corePolicyOraclePositiveOutput = "valid_with_unchecked_fields=true\ncount_mismatch=false\nbackup_mismatch=false\nrs_mismatch=false\nnegative_header=false\nnegative_payload=false\nnegative_backup=false\n"
-const corePolicyOracleNegativeOutput = "valid_with_unchecked_fields=false\ncount_mismatch=true\nbackup_mismatch=false\nrs_mismatch=false\nnegative_header=false\nnegative_payload=false\nnegative_backup=false\n"
+const corePolicyOraclePositiveOutput = "valid_with_unchecked_fields=true\ncount_mismatch=false\nbackup_mismatch=false\nrs_mismatch=false\nnegative_header=false\nnegative_payload=false\nnegative_backup=false\nraw_empty=true\nlegacy_archive_22=true\nmanifest_190=false\nmanifest_191=true\nunknown_kind=false\n"
+const corePolicyOracleNegativeOutput = "valid_with_unchecked_fields=false\ncount_mismatch=true\nbackup_mismatch=false\nrs_mismatch=false\nnegative_header=false\nnegative_payload=false\nnegative_backup=false\nraw_empty=true\nlegacy_archive_22=true\nmanifest_190=false\nmanifest_191=true\nunknown_kind=false\n"
 
 func runCorePolicy(repo, runDir, imageID string, target corePolicyTarget, report map[string]any) error {
 	cases, ok := report["cases"].([]caseResult)

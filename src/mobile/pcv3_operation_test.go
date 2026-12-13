@@ -670,6 +670,7 @@ func TestPCV3OperationABI(t *testing.T) {
 		t.Fatal("staging handoff must be a path-free acknowledgement")
 	}
 	wantMethods := map[reflect.Type][]string{
+		reflect.TypeOf((*PCV3Selection)(nil)):   {"Approve", "Close", "Finish", "Record", "Seal", "Skip", "Write"},
 		staging:                                 {"ReleaseCopies"},
 		reflect.TypeOf((*PCV3StartResult)(nil)): {"Code", "Operation"},
 		reflect.TypeOf((*PCV3Operation)(nil)): {
@@ -689,11 +690,14 @@ func TestPCV3OperationABI(t *testing.T) {
 			"PublicationState", "RestoredReceipt", "Stage", "StatusArgAt",
 			"StatusArgCount", "StatusCode", "WarningAt", "WarningCount",
 		},
-		reflect.TypeOf((*PCV3Consent)(nil)):         {"Choose", "Mode", "Refuse", "RoleAt", "RoleCount"},
-		reflect.TypeOf((*PCV3Archive)(nil)):         {"BeginSAF", "CancelPreparation", "Close"},
-		reflect.TypeOf((*PCV3ArchiveBegin)(nil)):    {"Code", "Kind", "Session", "Snapshot"},
-		reflect.TypeOf((*PCV3ArchiveEntry)(nil)):    {"IsDirectory", "Name", "ParentIndex", "Size"},
-		reflect.TypeOf((*PCV3ArchiveSession)(nil)):  {"Abort", "AckDirectory", "Attempt", "Cancel", "ConfirmCrashReceiptPersisted", "Entry", "EntryCount", "Finish", "HostMemoryBudgetBytes", "WriteFD"},
+		reflect.TypeOf((*PCV3Consent)(nil)):      {"Choose", "Mode", "Refuse", "RoleAt", "RoleCount"},
+		reflect.TypeOf((*PCV3Archive)(nil)):      {"BeginSAF", "CancelPreparation", "Close"},
+		reflect.TypeOf((*PCV3ArchiveBegin)(nil)): {"Code", "Kind", "Session", "Snapshot"},
+		reflect.TypeOf((*PCV3ArchiveEntry)(nil)): {"IsDirectory", "Name", "ParentIndex", "Size"},
+		reflect.TypeOf((*PCV3ArchiveSession)(nil)): {
+			"Abort", "AckDirectory", "Attempt", "Cancel", "CheckDestination", "ConfirmCrashReceiptPersisted",
+			"Entry", "EntryCount", "Finish", "HostMemoryBudgetBytes", "RequiresReadback", "WriteFD",
+		},
 		reflect.TypeOf((*PCV3ArchiveStep)(nil)):     {"Kind", "NextIndex"},
 		reflect.TypeOf((*PCV3RestoredReceipt)(nil)): {"Code", "OperationID", "ReceiptID", "Snapshot"},
 	}

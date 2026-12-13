@@ -315,6 +315,15 @@ fun pcv3ResultDisplay(snapshot: Pcv3SnapshotView): Pcv3ResultDisplay {
         if ("callback-failure" in snapshot.warnings) {
             add(copy(R.string.pcv3_warning_callback_title, R.string.pcv3_warning_callback_body))
         }
+        if ("archive-subset" in snapshot.warnings) {
+            add(copy(R.string.pcv3_warning_archive_subset_title, R.string.pcv3_warning_archive_subset_body))
+        }
+        if ("archive-metadata" in snapshot.warnings) {
+            add(copy(R.string.pcv3_warning_archive_metadata_title, R.string.pcv3_warning_archive_metadata_body))
+        }
+        if ("archive-readback" in snapshot.warnings) {
+            add(copy(R.string.pcv3_warning_archive_readback_title, R.string.pcv3_warning_archive_readback_body))
+        }
         if (snapshot.warnings.any { !it.isRepresentedBy(snapshot) }) {
             add(copy(R.string.pcv3_warning_unknown_title, R.string.pcv3_warning_unknown_body))
         }
@@ -717,7 +726,8 @@ private fun String.isRepresentedBy(snapshot: Pcv3SnapshotView): Boolean = when (
     "durability-uncertain" ->
         snapshot.publication.state == "published-durability-uncertain"
     "publication-indeterminate" -> snapshot.publication.state == "publication-indeterminate"
-    "cleanup-incomplete", "cleanup-durability-uncertain", "callback-failure" -> true
+    "cleanup-incomplete", "cleanup-durability-uncertain", "callback-failure",
+    "archive-subset", "archive-metadata", "archive-readback" -> true
     else -> false
 }
 

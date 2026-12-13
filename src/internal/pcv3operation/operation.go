@@ -147,6 +147,8 @@ type Request struct {
 // expanding Request or its serializable frontend contract. The zero value
 // preserves Run.
 type ExecutionOptions struct {
+	// VerifyRestored requires an authenticated manifest and a tree destination.
+	VerifyRestored      bool
 	RetainDurableOutput bool
 	// EncryptedStream retains a sealed, one-shot stdout transport without
 	// filesystem publication. It is incompatible with archive follow-ups.
@@ -282,6 +284,9 @@ func runWithSeamsAndOptions(
 		(owner.d1SuiteHint != 0 && (owner.mode != ModeForceUnverifiedD1 ||
 			(owner.d1SuiteHint != SuiteStandard && owner.d1SuiteHint != SuiteParanoid))) ||
 		options.ArchiveAction > ArchiveExtractSameLevel ||
+		(options.VerifyRestored && (options.EncryptedStream || options.RetainDurableOutput ||
+			options.ArchiveAction == ArchiveSave || owner.mode != ModeReadNormal && owner.mode != ModeReadD1 ||
+			owner.mode == ModeReadD1 && !preparesArchive(options.ArchiveAction))) ||
 		(options.DeferOutputVacancy && (owner.mode != ModeReadNormal || options.EncryptedStream ||
 			options.RetainDurableOutput || options.ArchiveAction != ArchiveDefault)) ||
 		(options.ArchiveReview != nil && options.ArchiveAction != ArchiveExtract && options.ArchiveAction != ArchiveExtractSameLevel) ||
@@ -385,7 +390,11 @@ func runWithSeamsAndOptions(
 			DiagnosticRoutingRefusal,
 		)
 	}
-	return archivePlan.apply(ctx, result)
+	result = archivePlan.apply(ctx, result)
+	if result != nil && !result.hasActiveArchiveFollowUp() {
+		result.finishArchive(result.archive)
+	}
+	return result
 }
 
 // finalizeOperationResult releases operation inputs before a result escapes.
@@ -456,6 +465,7 @@ func runNormalRead(
 		return owner.reportFailure()
 	}
 	request := &pcv3.NativeReadRequest{
+		VerifyRestored:      options.VerifyRestored,
 		Source:              owner.source,
 		SourceSize:          sourceSize,
 		Factors:             owner.takeFactors(),
@@ -544,7 +554,7 @@ func runNormalRead(
 	if archive == nil {
 		return result
 	}
-	followUp := newArchiveFollowUp(archive, result.AuthenticatedComment())
+	followUp := newArchiveFollowUp(archive, result.AuthenticatedComment(), result.archive)
 	if followUp != nil && result.outcome == pcv3.OutcomeSuccess &&
 		result.stage == pcv3.StageNone && result.code == pcv3.CodeSuccess &&
 		!result.publicationAttempted && result.warningCount == 0 {
@@ -586,6 +596,8 @@ func runRecovery(
 	}()
 	var recoveryResult *pcv3recovery.Result
 	recoveryOptions := pcv3recovery.ExecutionOptions{
+		VerifyRestored:      options.VerifyRestored,
+		OrdinaryD1Read:      owner.mode == ModeReadD1,
 		RetainDurableOutput: options.RetainDurableOutput,
 		EncryptedStream:     options.EncryptedStream,
 		JournalPrivateStage: options.JournalPrivateStage,
@@ -862,6 +874,7 @@ func resultFromNativeRead(native *pcv3.NativeReadResult) *Result {
 		diagnostic:           diagnostic,
 	})
 	result.authenticatedComment = native.AuthenticatedComment()
+	result.archive = native.ArchiveSummary()
 	if diagnostic == DiagnosticCredentialPolicy && mismatch {
 		result.credentialMismatch = requirements
 		result.credentialMismatchSupplied = supplied
@@ -916,6 +929,7 @@ func resultFromRecovery(ctx context.Context, recovery *pcv3recovery.Result) (res
 		result.diagnostic = DiagnosticResourceLimit
 	}
 	result.authenticatedComment = recovery.AuthenticatedComment()
+	result.archive = recovery.ArchiveSummary()
 	if errors.Is(recovery, pcv3publication.ErrCleanupIncomplete) {
 		result.appendWarning(WarningCleanupIncomplete)
 	}
@@ -929,7 +943,7 @@ func resultFromRecovery(ctx context.Context, recovery *pcv3recovery.Result) (res
 	}
 	archive = recovery.TakeArchiveHandoff()
 	if archive != nil {
-		followUp := newArchiveFollowUp(archive, result.AuthenticatedComment())
+		followUp := newArchiveFollowUp(archive, result.AuthenticatedComment(), result.archive)
 		if followUp != nil && result.outcome == pcv3.OutcomeSuccess &&
 			result.stage == pcv3.StageNone && result.code == pcv3.CodeSuccess &&
 			!result.publicationAttempted && result.warningCount == 0 {

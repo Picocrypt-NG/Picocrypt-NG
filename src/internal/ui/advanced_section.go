@@ -29,6 +29,7 @@ func (a *App) updateAdvancedSection() {
 	a.advancedDetail = nil
 	a.pcv3FormatButton = nil
 	a.recursiveD1Check = nil
+	a.recursiveGroupCheck = nil
 
 	snap := a.State.UISnapshot()
 	if snap.PCV3Route != app.PCV3RouteNone && snap.PCV3Route != app.PCV3RouteReady {
@@ -317,6 +318,7 @@ func (a *App) buildEncryptOptionsInto(target *fyne.Container) {
 
 	a.deleteCheck = ttwidget.NewCheck(tr("advanced.delete_files.label", "Delete files"), func(checked bool) {
 		a.State.Delete = checked
+		a.updateAdvancedDisableState()
 	})
 	a.deleteCheck.SetToolTip(tr("advanced.delete_files.tooltip", "Delete source files after encryption"))
 	a.deleteCheck.SetChecked(a.State.Delete)
@@ -380,6 +382,18 @@ func (a *App) buildEncryptOptionsInto(target *fyne.Container) {
 	target.Add(row2)
 	target.Add(row3)
 	target.Add(a.recursiveD1Check)
+	a.recursiveGroupCheck = ttwidget.NewCheck(tr("advanced.recursive_group.label", "Encrypt as a Normal group"), func(checked bool) {
+		if a.State.UISnapshot().RecursiveGroup == checked || !a.State.SetRecursiveGroup(checked) {
+			return
+		}
+		a.refreshAdvanced()
+		a.refreshRecursiveCredentialUI()
+	})
+	a.recursiveGroupCheck.SetChecked(a.State.UISnapshot().RecursiveGroup)
+	target.Add(a.recursiveGroupCheck)
+	if a.State.UISnapshot().RecursiveGroup {
+		target.Add(wrappedPCV3Label(tr("advanced.recursive_group.notice", "Requires Picocrypt NG 3.1. One key derivation speeds up encryption. A shared salt links the files. Exposure of the group key affects every file. Each file opens separately and cannot prove the group is complete.")))
+	}
 	target.Add(splitRow)
 }
 
@@ -397,8 +411,9 @@ func (a *App) buildRecursiveControls() {
 			}
 		} else {
 			a.State.SetRecursiveD1(false)
+			a.State.SetRecursiveGroup(false)
 		}
-		if snap.RecursiveD1 && !checked {
+		if (snap.RecursiveD1 || snap.RecursiveGroup) && !checked {
 			a.refreshAdvanced()
 		}
 		a.refreshRecursiveCredentialUI()
@@ -488,6 +503,9 @@ func (a *App) buildArchiveOptions() fyne.CanvasObject {
 		if !checked && a.sameLevelCheck != nil {
 			a.sameLevelCheck.SetChecked(false)
 		}
+		if !checked && a.verifyRestoredCheck != nil {
+			a.verifyRestoredCheck.SetChecked(false)
+		}
 		a.updateUIState()
 	})
 	a.autoUnzipCheck.SetToolTip(tr("advanced.auto_unzip.tooltip", "Extract {{.Extension}} archives; keep existing files", map[string]any{
@@ -501,7 +519,15 @@ func (a *App) buildArchiveOptions() fyne.CanvasObject {
 		"Extension": ".zip",
 	}))
 	a.sameLevelCheck.SetChecked(snap.SameLevel)
-	return adaptiveAdvancedOptionPair(a.autoUnzipCheck, a.sameLevelCheck)
+	row := adaptiveAdvancedOptionPair(a.autoUnzipCheck, a.sameLevelCheck)
+	a.verifyRestoredCheck = nil
+	if snap.PCV3Route != app.PCV3RouteReady && !recursiveD1Selected(snap) {
+		return row
+	}
+	a.verifyRestoredCheck = ttwidget.NewCheck(tr("advanced.verify_restored.label", "Verify restored files"), a.State.SetVerifyRestored)
+	a.verifyRestoredCheck.SetToolTip(tr("advanced.verify_restored.tooltip", "Read back saved files and compare them with the archive manifest. Requires a 3.1 archive."))
+	a.verifyRestoredCheck.SetChecked(snap.VerifyRestored)
+	return container.NewVBox(row, a.verifyRestoredCheck)
 }
 
 // updateAdvancedDisableState updates the disable state of advanced options.
@@ -534,9 +560,18 @@ func (a *App) updateAdvancedDisableStateFromSnapshot(snap app.UISnapshot, config
 		}
 	}
 	setWidgetDisabled(a.pcv3D1SuiteSelect, advancedDisabled || snap.Working || !rawD1)
-	setWidgetDisabled(a.recursiveD1Check, advancedDisabled || snap.Working || snap.Scanning || !snap.Recursively || snap.EncryptSelectionOnly)
+	setWidgetDisabled(a.recursiveD1Check, advancedDisabled || snap.Working || snap.Scanning || !snap.Recursively || snap.EncryptSelectionOnly || snap.RecursiveGroup)
+	if a.recursiveGroupCheck != nil {
+		if snap.Recursively {
+			a.recursiveGroupCheck.Show()
+		} else {
+			a.recursiveGroupCheck.Hide()
+		}
+		setWidgetDisabled(a.recursiveGroupCheck, advancedDisabled || !snap.GroupAvailable)
+	}
 	if recursiveD1Selected(snap) {
 		setWidgetDisabled(a.recursivelyCheck, advancedDisabled || snap.Working || snap.Scanning)
+		setWidgetDisabled(a.verifyRestoredCheck, advancedDisabled || snap.Working || snap.Scanning || !snap.AutoUnzip)
 		setWidgetDisabled(a.autoUnzipCheck, advancedDisabled || snap.Working || snap.Scanning)
 		setWidgetDisabled(a.sameLevelCheck, advancedDisabled || snap.Working || snap.Scanning || !snap.AutoUnzip)
 		return
@@ -545,6 +580,10 @@ func (a *App) updateAdvancedDisableStateFromSnapshot(snap app.UISnapshot, config
 		setWidgetDisabled(a.pcv3ActionSelect, advancedDisabled || snap.Working)
 		setWidgetDisabled(a.pcv3FormatButton, advancedDisabled || snap.Working)
 		archiveDisabled := advancedDisabled || snap.Working || snap.PCV3Action != app.PCV3ActionDecrypt
+		if a.verifyRestoredCheck != nil && a.verifyRestoredCheck.Checked != snap.VerifyRestored {
+			a.verifyRestoredCheck.SetChecked(snap.VerifyRestored)
+		}
+		setWidgetDisabled(a.verifyRestoredCheck, archiveDisabled || !snap.AutoUnzip)
 		setWidgetDisabled(a.autoUnzipCheck, archiveDisabled)
 		setWidgetDisabled(a.sameLevelCheck, archiveDisabled || !snap.AutoUnzip)
 		return
@@ -587,11 +626,11 @@ func (a *App) updateEncryptOptionsState(advancedDisabled bool, snap app.UISnapsh
 	setWidgetDisabled(a.recursivelyCheck, advancedDisabled || notEnoughFiles)
 	setWidgetDisabled(a.paranoidCheck, advancedDisabled)
 	setWidgetDisabled(a.reedSolomonCheck, advancedDisabled)
-	setWidgetDisabled(a.deleteCheck, advancedDisabled)
-	setWidgetDisabled(a.deniabilityCheck, advancedDisabled)
-	setWidgetDisabled(a.splitCheck, advancedDisabled)
-	setWidgetDisabled(a.splitSizeEntry, advancedDisabled)
-	setWidgetDisabled(a.splitUnitSelect, advancedDisabled)
+	setWidgetDisabled(a.deleteCheck, advancedDisabled || snap.RecursiveGroup)
+	setWidgetDisabled(a.deniabilityCheck, advancedDisabled || snap.RecursiveGroup)
+	setWidgetDisabled(a.splitCheck, advancedDisabled || snap.RecursiveGroup)
+	setWidgetDisabled(a.splitSizeEntry, advancedDisabled || snap.RecursiveGroup)
+	setWidgetDisabled(a.splitUnitSelect, advancedDisabled || snap.RecursiveGroup)
 }
 
 // updateDecryptOptionsState updates decrypt mode option states.

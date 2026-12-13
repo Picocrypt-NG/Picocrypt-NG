@@ -7,6 +7,37 @@ import (
 	"strings"
 )
 
+var errArchiveOutputInsideSelection = errors.New("choose an archive destination outside the selected folders")
+
+// Archive reconciliation walks the complete selection after writing. A stage
+// inside that selection would appear as new input and invalidate the archive.
+func checkArchiveOutputDirectory(target string, folders []string) error {
+	if len(folders) == 0 {
+		return nil
+	}
+	resolve := func(path string) (string, error) {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return "", err
+		}
+		return filepath.EvalSymlinks(absolute)
+	}
+	parent, err := resolve(filepath.Dir(target))
+	if err != nil {
+		return err
+	}
+	for _, folder := range folders {
+		root, err := resolve(folder)
+		if err != nil {
+			return err
+		}
+		if relative, err := filepath.Rel(root, parent); err == nil && filepath.IsLocal(relative) {
+			return errArchiveOutputInsideSelection
+		}
+	}
+	return nil
+}
+
 func selectionRoots(req *EncryptRequest) []string {
 	var roots []string
 

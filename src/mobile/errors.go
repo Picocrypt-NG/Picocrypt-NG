@@ -56,6 +56,12 @@ func pcv3WarningCode(warning pcv3operation.Warning) string {
 		return "cleanup-incomplete"
 	case pcv3operation.WarningCleanupDurabilityUncertain:
 		return "cleanup-durability-uncertain"
+	case pcv3operation.WarningArchiveSubset:
+		return "archive-subset"
+	case pcv3operation.WarningArchiveMetadata:
+		return "archive-metadata"
+	case pcv3operation.WarningArchiveReadback:
+		return "archive-readback"
 	case pcv3operation.WarningCallbackFailure:
 		return "callback-failure"
 	default:

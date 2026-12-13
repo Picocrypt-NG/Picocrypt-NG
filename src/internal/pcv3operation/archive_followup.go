@@ -20,18 +20,19 @@ type archiveHandoff interface {
 }
 
 type nativeArchiveFollowUpState struct {
+	summary              fileops.ArchiveSummary
 	mu                   sync.Mutex
 	active               bool
 	handoff              archiveHandoff
 	authenticatedComment string
 }
 
-func newArchiveFollowUp(handoff archiveHandoff, authenticatedComment string) *ArchiveFollowUp {
+func newArchiveFollowUp(handoff archiveHandoff, authenticatedComment string, summary fileops.ArchiveSummary) *ArchiveFollowUp {
 	if handoff == nil || !handoff.Live() {
 		return nil
 	}
 	return &ArchiveFollowUp{state: &nativeArchiveFollowUpState{
-		active: true, handoff: handoff, authenticatedComment: authenticatedComment,
+		active: true, handoff: handoff, authenticatedComment: authenticatedComment, summary: summary,
 	}}
 }
 
@@ -73,6 +74,9 @@ func (state *nativeArchiveFollowUpState) extract(ctx context.Context, root *os.R
 		return result
 	}
 	result := resultFromArchiveExtraction(ctx, extraction)
+	if reported, ok := extraction.(interface{ ArchiveSummary() fileops.ArchiveSummary }); ok {
+		result.finishArchive(reported.ArchiveSummary())
+	}
 	result.authenticatedComment = comment
 	return result
 }
@@ -84,6 +88,7 @@ func (state *nativeArchiveFollowUpState) publish(ctx context.Context) *Result {
 	}
 	publication, cleanupErr := handoff.Publish(ctx)
 	result := resultFromArchivePublication(ctx, publication, cleanupErr)
+	result.finishArchive(state.summary)
 	result.authenticatedComment = comment
 	return result
 }
@@ -95,6 +100,7 @@ func (state *nativeArchiveFollowUpState) close() *Result {
 	}
 	result := archiveNoOutput(DiagnosticNone, false)
 	result.appendCleanupError(handoff.Close())
+	result.finishArchive(state.summary)
 	result.authenticatedComment = comment
 	return result
 }
@@ -108,7 +114,9 @@ func (state *nativeArchiveFollowUpState) beginSAFWithContext(ctx context.Context
 	if handoff == nil {
 		return &ArchiveSAFBegin{kind: ArchiveSAFBeginExpired}
 	}
-	if native, ok := handoff.(*pcv3.NativeArchiveHandoff); ok {
+	if native, ok := handoff.(interface {
+		BeginSAFWithContext(context.Context) *pcv3.NativeArchiveSAFBegin
+	}); ok {
 		return archiveSAFBeginFromNative(native.BeginSAFWithContext(ctx))
 	}
 	result := archiveNoOutput(DiagnosticInvalidRequest, false)
@@ -250,10 +258,8 @@ type archiveSAFBeginState interface {
 	beginSAF() *ArchiveSAFBegin
 }
 
-// BeginSAF consumes the same follow-up as Extract and Close. Only the Normal
-// native archive handoff supports SAF; D1 archive custody is consumed and closed
-// with a terminal invalid-request result. A missing SAF implementation returns
-// the closed expired variant.
+// BeginSAF consumes the same follow-up as Extract and Close. Native Normal
+// archives and D1 archives with a verified registry support SAF.
 func (followUp *ArchiveFollowUp) BeginSAF() *ArchiveSAFBegin {
 	return followUp.BeginSAFWithContext(context.Background())
 }
@@ -472,6 +478,20 @@ func (session *ArchiveSAFSession) AttemptedEver() bool {
 		session.state.native.AttemptedEver()
 }
 
+func (session *ArchiveSAFSession) RequiresReadback() bool {
+	return session != nil && session.state != nil && session.state.native.RequiresReadback()
+}
+
+func (session *ArchiveSAFSession) CheckDestination(index int, file *os.File, observed fileops.ArchiveReadback) bool {
+	if session == nil || session.state == nil {
+		if file != nil {
+			_ = file.Close()
+		}
+		return false
+	}
+	return session.state.native.CheckDestination(index, file, observed)
+}
+
 func (session *ArchiveSAFSession) Finish() *Result {
 	if session == nil || session.state == nil || session.state.native == nil {
 		return archiveSAFCoreFailure()
@@ -580,6 +600,9 @@ func resultFromArchiveSAF(native archiveSAFResult) (result *Result) {
 		return archiveSAFCoreFailure()
 	}
 	result = newResult(data)
+	if report, ok := native.(interface{ ArchiveSummary() fileops.ArchiveSummary }); ok && native.AttemptedEver() {
+		result.finishArchive(report.ArchiveSummary())
+	}
 	if native.CleanupIncomplete() {
 		result.appendWarning(WarningCleanupIncomplete)
 	}

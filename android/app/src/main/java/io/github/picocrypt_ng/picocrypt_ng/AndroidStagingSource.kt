@@ -1,5 +1,6 @@
 package io.github.picocrypt_ng.picocrypt_ng
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
@@ -14,6 +15,8 @@ import android.system.StructPollfd
 import java.io.IOException
 import java.io.FilterInputStream
 import java.io.InputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineStart
@@ -36,7 +39,54 @@ internal data class StagingSourceEntry(
     val size: Long?,
     val regular: Boolean = true,
     val modifiedMillis: Long? = null,
+    val mimeType: String? = null,
 )
+
+private interface StagingAsset {
+    val assetLength: Long?
+}
+
+internal fun InputStream.expectedLength(declaredSize: Long?): Long? {
+    val length = (this as? StagingAsset)?.assetLength
+    if (declaredSize != null && (declaredSize < 0 || length != null && declaredSize != length)) {
+        throw IOException("Conflicting provider sizes")
+    }
+    return length ?: declaredSize
+}
+
+/** Consume a single logical asset through EOF, including any late provider error. */
+internal suspend fun AndroidStagingSource.copyDocument(
+    context: Context, uri: Uri, target: File, buffer: ByteArray, declaredSize: Long?,
+    remaining: Long, receiver: Pcv3ProviderSelection?, row: Long,
+): Long {
+    val input = open(uri)
+    var actual = 0L
+    try {
+        val expected = input.expectedLength(declaredSize)
+        FileOutputStream(target).use { output ->
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = input.read(buffer)
+                currentCoroutineContext().ensureActive()
+                if (count == -1) break
+                if (count <= 0 || count > buffer.size) throw IOException("Invalid source read progress")
+                if (expected != null && count > expected - actual) throw IOException("Source exceeds declared size")
+                val usable = context.filesDir.usableSpace
+                if (count > remaining - actual || usable < StagingService.SPACE_MARGIN_BYTES ||
+                    count > usable - StagingService.SPACE_MARGIN_BYTES
+                ) throw IOException("Insufficient storage for source copy")
+                output.write(buffer, 0, count)
+                receiver?.write(row, buffer, count)
+                actual += count
+            }
+            if (expected != null && actual != expected) throw IOException("Source ended before declared size")
+        }
+    } finally {
+        close(input)
+    }
+    currentCoroutineContext().ensureActive()
+    return actual
+}
 
 /** Android IPC boundary; cursors are consumed one row at a time and always closed. */
 internal class AndroidStagingSource(private val context: Context) {
@@ -56,6 +106,7 @@ internal class AndroidStagingSource(private val context: Context) {
     private val uriSizer = AndroidPcv3SafPlatform(resolver)
 
     fun observation(): Pcv3AndroidResourceObservation? = Pcv3AndroidResourceObservationReader(context).read()
+    fun beginSelection(rows: Int, single: Boolean) = Pcv3ProviderSelection(rows, single)
     fun uriWorkingBytes(uri: Uri): Long? = uriSizer.retainedUriWorkingBytes(uri)
     fun treeDocumentId(tree: Uri): String = DocumentsContract.getTreeDocumentId(tree)
     fun documentUri(tree: Uri, documentId: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
@@ -74,29 +125,59 @@ internal class AndroidStagingSource(private val context: Context) {
         }
     }
 
+    private val projection = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_FLAGS,
+        DocumentsContract.Document.COLUMN_SIZE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+    )
+
     fun describe(uri: Uri, includeSize: Boolean = true): StagingSourceEntry {
-        val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        val document = DocumentsContract.isDocumentUri(context, uri)
+        val projection = if (document) projection else arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         val cursor = resolver.query(uri, projection, null, null, null, signal)
             ?: throw IOException("Source metadata unavailable")
         return cursor.use {
+            signal.throwIfCanceled()
             if (!it.moveToFirst()) throw IOException("Source metadata missing")
-            val entry = StagingSourceEntry(null, it.optionalString(OpenableColumns.DISPLAY_NAME), false, false,
-                if (includeSize) it.optionalSize() else null, modifiedMillis = it.modifiedMillis())
+            val entry = it.sourceEntry(if (document) null else resolver.getType(uri), includeSize)
+            if (document && entry.documentId != DocumentsContract.getDocumentId(uri)) throw IOException("Document identity changed")
             if (it.moveToNext()) throw IOException("Ambiguous source metadata")
+            it.requireComplete()
             entry
+        }
+    }
+
+    // Older Android versions cannot require this flag, but a provider which
+    // explicitly sets the same bit must never be treated as complete.
+    @SuppressLint("InlinedApi")
+    private fun Cursor.sourceEntry(fallbackMime: String?, includeSize: Boolean): StagingSourceEntry {
+        val flagsColumn = getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+        val flags = if (flagsColumn >= 0 && !isNull(flagsColumn)) getLong(flagsColumn) else 0L
+        if (flags and DocumentsContract.Document.FLAG_PARTIAL.toLong() != 0L) throw IOException("Incomplete source document")
+        val virtual = flags and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT.toLong() != 0L
+        val mime = optionalString(DocumentsContract.Document.COLUMN_MIME_TYPE) ?: fallbackMime
+        val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+        val name = optionalString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val file = !directory && !virtual && !mime.isNullOrBlank() && !name.isNullOrBlank()
+        return StagingSourceEntry(
+            optionalString(DocumentsContract.Document.COLUMN_DOCUMENT_ID), name, directory, virtual,
+            if (file && includeSize) optionalSize() else null,
+            !mime.isNullOrBlank(), modifiedMillis(), mime,
+        )
+    }
+
+    private fun Cursor.requireComplete() {
+        signal.throwIfCanceled()
+        if (extras.getBoolean(DocumentsContract.EXTRA_LOADING) || extras.getString(DocumentsContract.EXTRA_ERROR) != null) {
+            throw IOException("Incomplete source metadata")
         }
     }
 
     fun forEachChild(tree: Uri, documentId: String, visit: (StagingSourceEntry) -> Unit) {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
-        val projection = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_FLAGS,
-            DocumentsContract.Document.COLUMN_SIZE,
-            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-        )
         val cursor = resolver.query(children, projection, null, null, null, signal)
             ?: throw IOException("Folder metadata unavailable")
         cursor.use {
@@ -104,26 +185,13 @@ internal class AndroidStagingSource(private val context: Context) {
             if (idColumn < 0) throw IOException("Document identity unavailable")
             while (it.moveToNext()) {
                 signal.throwIfCanceled()
-                val id = it.getString(idColumn)?.takeIf(String::isNotEmpty)
-                    ?: throw IOException("Document identity missing")
-                val flagsColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
-                val flags = if (flagsColumn >= 0 && !it.isNull(flagsColumn)) it.getLong(flagsColumn) else 0L
-                val virtual = flags and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT.toLong() != 0L
-                val mime = it.optionalString(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                val directory = mime == DocumentsContract.Document.MIME_TYPE_DIR
-                val name = it.optionalString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                val file = !directory && !virtual && !mime.isNullOrEmpty() && !name.isNullOrEmpty()
-                visit(StagingSourceEntry(
-                    id, name, directory, virtual, if (file) it.optionalSize() else null,
-                    !mime.isNullOrEmpty(), if (file) it.modifiedMillis() else null,
-                ))
+                val entry = it.sourceEntry(null, true)
+                if (entry.documentId.isNullOrEmpty()) throw IOException("Document identity missing")
+                visit(entry)
             }
             // A cloud provider may return cached rows while it loads the rest.
             // The number of missing rows is unknown, so there is no plan to approve.
-            val extras = it.extras
-            if (extras.getBoolean(DocumentsContract.EXTRA_LOADING) || extras.getString(DocumentsContract.EXTRA_ERROR) != null) {
-                throw IOException("Incomplete folder listing")
-            }
+            it.requireComplete()
         }
     }
 
@@ -155,7 +223,9 @@ internal class AndroidStagingSource(private val context: Context) {
                 fd = descriptor.fileDescriptor
                 events = OsConstants.POLLIN.toShort()
             })
-            val input = object : FilterInputStream(stream) {
+            val input = object : FilterInputStream(stream), StagingAsset {
+                override val assetLength = descriptor.declaredLength.takeUnless { it == AssetFileDescriptor.UNKNOWN_LENGTH }
+                    ?.also { if (it < 0) throw IOException("Invalid asset length") }
                 private var offsetRemaining = if (nonblocking) descriptor.startOffset else 0L
                 private var remaining = descriptor.declaredLength
 
@@ -205,6 +275,7 @@ internal class AndroidStagingSource(private val context: Context) {
                     skipOffset()
                     val limit = if (remaining < 0) length else minOf(remaining, length.toLong()).toInt()
                     val count = readReady(buffer, offset, limit)
+                    if (count < 0 && remaining > 0) throw IOException("Source ended before asset boundary")
                     if (count > 0 && remaining >= 0) remaining -= count
                     return count
                 }
@@ -246,8 +317,7 @@ internal class AndroidStagingSource(private val context: Context) {
     private fun Cursor.modifiedMillis(): Long? {
         val index = getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
         if (index < 0 || isNull(index)) return null
-        // The ZIP extended timestamp is an unsigned 32-bit count of seconds.
-        return getLong(index).takeIf { it >= 0 && it / 1000 <= 0xffff_ffffL }
+        return getLong(index)
     }
 }
 

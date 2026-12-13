@@ -428,6 +428,12 @@ func pcv3WarningText(warning pcv3operation.Warning) string {
 		return tr("pcv3.warning.cleanup_durability", "The app could not confirm that deleted temporary files will stay deleted after a power loss. Keep the source files.")
 	case pcv3operation.WarningCallbackFailure:
 		return tr("pcv3.warning.callback_failure", "A user-interface callback failed. No additional action was authorized.")
+	case pcv3operation.WarningArchiveSubset:
+		return tr("pcv3.warning.archive_subset", "Some items were excluded when the archive was created. Keep the originals.")
+	case pcv3operation.WarningArchiveMetadata:
+		return tr("pcv3.warning.archive_metadata", "Some modification times could not be restored. Keep the originals.")
+	case pcv3operation.WarningArchiveReadback:
+		return tr("pcv3.warning.archive_readback", "Output was saved, but its contents could not be confirmed. Keep the originals.")
 	default:
 		return tr("pcv3.warning.unknown", "The operation reported a warning.")
 	}

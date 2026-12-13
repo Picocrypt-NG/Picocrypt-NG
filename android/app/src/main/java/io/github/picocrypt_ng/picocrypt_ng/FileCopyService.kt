@@ -15,7 +15,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 
 object FileCopyService {
@@ -80,6 +79,11 @@ object FileCopyService {
         afterPublish = {},
     )
 
+    internal suspend fun copySelectedInput(
+        context: Context, uri: Uri, name: String, metadata: StagingSourceEntry, receiver: Pcv3ProviderSelection,
+    ) = copyFileToInternalStorage(context, uri, name, AndroidAtomicFilePublisher, {}, {},
+        metadata = metadata, receiver = receiver)
+
     internal suspend fun copyFileToInternalStorage(
         context: Context,
         uri: Uri,
@@ -88,6 +92,8 @@ object FileCopyService {
         afterAcquire: suspend () -> Unit,
         afterPublish: suspend () -> Unit,
         source: AndroidStagingSource = AndroidStagingSource(context),
+        metadata: StagingSourceEntry? = null,
+        receiver: Pcv3ProviderSelection? = null,
     ): Result<String> {
         inputCopyMutex.lock()
         return try {
@@ -126,7 +132,14 @@ object FileCopyService {
                             ?: throw IOException("Could not identify incomplete input copy")
                         incompleteIdentity = ownedIncompleteIdentity
 
-                        copyProviderInput(context, uri, ownedIncompleteFile, source)
+                        if (receiver != null) {
+                            requireNotNull(metadata)
+                            val renamed = originalFileName != metadata.name
+                            receiver.record(1, 0, destFile.absolutePath, originalFileName, false, renamed,
+                                metadata.size, metadata.modifiedMillis)
+                            receiver.approve(renamed)
+                        }
+                        val actual = copyProviderInput(context, uri, ownedIncompleteFile, source, metadata, receiver)
                         currentCoroutineContext().ensureActive()
 
                         val publication = publisher.publishNoReplace(ownedIncompleteFile, destFile, ownedIncompleteIdentity)
@@ -142,6 +155,12 @@ object FileCopyService {
                         }
                         if (publication == InputCopyPublication.PUBLISHED_ERROR) {
                             throw IOException("Input publication completed with an error")
+                        }
+                        if (receiver != null) {
+                            currentCoroutineContext().ensureActive()
+                            receiver.copies.remember(destFile)
+                            receiver.finish(1, actual)
+                            receiver.seal()
                         }
                         afterPublish()
                         Result.success(destFile.absolutePath)
@@ -274,32 +293,14 @@ object FileCopyService {
     }
 
     private suspend fun copyProviderInput(
-        context: Context,
-        uri: Uri,
-        destination: File,
-        source: AndroidStagingSource,
+        context: Context, uri: Uri, destination: File, source: AndroidStagingSource,
+        metadata: StagingSourceEntry? = null, receiver: Pcv3ProviderSelection? = null,
     ) = source.withCancellation {
         val buffer = ByteArray(64 * 1024)
         try {
-            val input = source.open(uri)
-            try {
-                FileOutputStream(destination).use { output ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = input.read(buffer)
-                        currentCoroutineContext().ensureActive()
-                        if (count == -1) break
-                        if (count <= 0 || count > buffer.size) throw IOException("Invalid source read progress")
-                        val usable = context.filesDir.usableSpace
-                        if (usable < StagingService.SPACE_MARGIN_BYTES ||
-                            count.toLong() > usable - StagingService.SPACE_MARGIN_BYTES
-                        ) throw IOException("Insufficient storage for source copy")
-                        output.write(buffer, 0, count)
-                    }
-                }
-            } finally {
-                source.close(input)
-            }
+            val actual = source.copyDocument(context, uri, destination, buffer, metadata?.size, Long.MAX_VALUE, receiver, 1)
+            if (metadata != null && source.describe(uri) != metadata) throw IOException("Source metadata changed")
+            actual
         } finally {
             buffer.fill(0)
         }
