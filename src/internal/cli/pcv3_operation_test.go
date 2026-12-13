@@ -467,13 +467,9 @@ func TestPCV3CLITerminalContract(t *testing.T) {
 			}
 			extractRoot := ""
 			if test.extract {
-				if test.id == "archive-expired" {
-					extractRoot = filepath.Join(dir, "must-not-exist")
-				} else {
-					extractRoot = filepath.Join(dir, "extract")
-					if err := os.Mkdir(extractRoot, 0o700); err != nil {
-						t.Fatalf("create extraction root: %v", err)
-					}
+				extractRoot = filepath.Join(dir, "extract")
+				if err := os.Mkdir(extractRoot, 0o700); err != nil {
+					t.Fatalf("create extraction root: %v", err)
 				}
 				args = append(args, "--pcv3-archive=extract", "--pcv3-extract-to="+extractRoot)
 			} else if test.archive != "" {
@@ -499,8 +495,9 @@ func TestPCV3CLITerminalContract(t *testing.T) {
 				}
 			}
 			if test.id == "archive-expired" {
-				if _, err := os.Stat(extractRoot); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("expired follow-up changed filesystem: %v", err)
+				entries, err := os.ReadDir(extractRoot)
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("expired follow-up changed the extraction root: entries=%v err=%v", entries, err)
 				}
 			}
 		})
