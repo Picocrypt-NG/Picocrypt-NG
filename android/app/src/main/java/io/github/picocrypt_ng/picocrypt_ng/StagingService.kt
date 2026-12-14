@@ -517,6 +517,7 @@ object StagingService {
                     if (!target.mkdir()) throw IOException("Could not create exclusive staging directory")
                     continue
                 }
+                checkReportedModificationTime(source, entry)
                 if (!target.createNewFile()) throw IOException("Staging destination already exists")
                 val input = source.open(entry.uri)
                 try {
@@ -541,12 +542,20 @@ object StagingService {
                 } finally {
                     source.close(input)
                 }
+                checkReportedModificationTime(source, entry)
                 if (entry.modifiedMillis != null && !target.setLastModified(entry.modifiedMillis)) {
                     throw IOException("Could not preserve source modification time")
                 }
             }
         } finally {
             buffer.fill(0)
+        }
+    }
+
+    private fun checkReportedModificationTime(source: AndroidStagingSource, entry: StagingEntry) {
+        val expected = entry.modifiedMillis ?: return
+        if (source.describe(entry.uri, includeSize = false).modifiedMillis != expected) {
+            throw IOException("Source modification time changed during staging")
         }
     }
 

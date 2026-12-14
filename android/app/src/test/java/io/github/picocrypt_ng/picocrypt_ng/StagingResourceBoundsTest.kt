@@ -205,6 +205,8 @@ class StagingResourceBoundsTest {
             ),
             "sub" to listOf(StagingSourceEntry("two", "two.txt", false, false, original.length())),
         ))
+        every { anyConstructed<AndroidStagingSource>().describe(fixture.base.uri, false) } returns
+            StagingSourceEntry("one", "one.txt", false, false, null, modifiedMillis = 946684800000L)
         try {
             var reviews = 0
             val selection = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) { summary ->
@@ -317,6 +319,34 @@ class StagingResourceBoundsTest {
             assertTrue(result.isFailure)
             assertEquals(0, fixture.opens.get())
             assertFalse(File(root, "picocrypt_files/staging").exists())
+        } finally {
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `copy refuses a changed timestamp before opening an approved document`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_changed_time").toFile()
+        val original = File(root, "original").apply { writeText("old") }
+        val opens = AtomicInteger()
+        val fixture = fixture(root, original) { opens.incrementAndGet() }
+        try {
+            var reportedMillis = 2_000L
+            every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } answers {
+                StagingSourceEntry(null, "old\\name.txt", false, false, 3, modifiedMillis = reportedMillis)
+            }
+            val result = StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1) { summary ->
+                assertEquals(1, summary.renamed)
+                original.writeText("new")
+                reportedMillis += 1_000
+                true
+            }
+            assertEquals("Source modification time changed during staging",
+                (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+            assertEquals(0, opens.get())
+            assertFalse(File(root, "picocrypt_files/staging").exists())
+            assertEquals("new", original.readText())
         } finally {
             unmockkConstructor(AndroidStagingSource::class)
             root.deleteRecursively()
