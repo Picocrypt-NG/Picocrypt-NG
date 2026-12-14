@@ -52,6 +52,55 @@ func TestArchiveManifestIndependentWriters(t *testing.T) {
 	}
 }
 
+func TestArchiveMemberReadbackOwnsExpectationAfterArchiveClose(t *testing.T) {
+	data := archiveVector(t, "store")
+	budget := NewZIPResourceBudget()
+	verified, err := VerifyArchive(t.Context(), bytes.NewReader(data), int64(len(data)), budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer verified.Close()
+	destination, err := os.CreateTemp(t.TempDir(), "readback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer destination.Close()
+	if _, err := destination.WriteString("abc"); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 2)
+	if _, err := destination.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	if got := verified.CheckStageMemberReadback(2, destination, buf); got != ReadbackMatch {
+		t.Fatalf("readback of the frozen fixture member = %v", got)
+	}
+	check := verified.StageMemberReadback(2)
+	if err := verified.Close(); err != nil || budget.CurrentBytes() != 0 {
+		t.Fatalf("archive still held after snapshot: %v", err)
+	}
+	if _, err := destination.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := check(ctx, destination, buf); got != ReadbackUnavailable {
+		t.Fatalf("cancelled readback = %v", got)
+	}
+	if got := check(t.Context(), destination, buf); got != ReadbackMatch {
+		t.Fatalf("readback after closing the archive = %v", got)
+	}
+	if _, err := destination.WriteAt([]byte("XYZ"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := destination.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	if got := check(t.Context(), destination, buf); got != ReadbackMismatch {
+		t.Fatalf("same-length changed file = %v", got)
+	}
+}
+
 func TestArchiveManifestRefusesValidZIPWithDifferentSelectionOrBytes(t *testing.T) {
 	for _, name := range []string{"different-body", "different-plan"} {
 		t.Run(name, func(t *testing.T) {

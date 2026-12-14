@@ -419,33 +419,58 @@ func (a *VerifiedArchive) StreamStageMember(index int, f *zip.File, target io.Wr
 }
 
 // CheckStageMemberReadback checks a freshly opened, regular destination file.
-// The provider bridge independently checks document identity around this read.
 func (a *VerifiedArchive) CheckStageMemberReadback(index int, f *os.File, buf []byte) ArchiveReadback {
-	e := &a.entries[index]
+	return checkStageMemberReadback(context.Background(), f, buf, a.entries[index].size, a.entries[index].digest)
+}
+
+// StageMemberReadback captures the expected length and digest. The check can
+// outlive the verified archive if a provider stalls while reading its file.
+func (a *VerifiedArchive) StageMemberReadback(index int) func(context.Context, *os.File, []byte) ArchiveReadback {
+	size, digest := a.entries[index].size, a.entries[index].digest
+	return func(ctx context.Context, f *os.File, buf []byte) ArchiveReadback {
+		return checkStageMemberReadback(ctx, f, buf, size, digest)
+	}
+}
+
+func checkStageMemberReadback(ctx context.Context, f *os.File, buf []byte, size int64, digest [32]byte) ArchiveReadback {
+	if ctx.Err() != nil {
+		return ReadbackUnavailable
+	}
 	before, err := f.Stat()
 	if err != nil || !before.Mode().IsRegular() {
 		return ReadbackUnavailable
 	}
-	if before.Size() != e.size {
+	if before.Size() != size {
 		return ReadbackMismatch
 	}
 	h := blake3.New()
 	defer clearArchiveHash(h)
-	sum, err := digestArchiveFile(context.Background(), h, f, e.size, buf, nil, nil)
+	sum, err := digestArchiveFile(ctx, h, archiveReadbackReader{f}, size, buf, nil, nil)
 	if errors.Is(err, ErrInvalidArchiveManifest) {
 		return ReadbackMismatch
 	}
 	if err != nil {
 		return ReadbackUnavailable
 	}
+	if ctx.Err() != nil {
+		return ReadbackUnavailable
+	}
 	after, err := f.Stat()
 	if err != nil {
 		return ReadbackUnavailable
 	}
-	if !os.SameFile(before, after) || after.Size() != e.size || !after.ModTime().Equal(before.ModTime()) || sum != e.digest {
+	if !os.SameFile(before, after) || after.Size() != size || !after.ModTime().Equal(before.ModTime()) || sum != digest {
 		return ReadbackMismatch
 	}
 	return ReadbackMatch
+}
+
+type archiveReadbackReader struct{ file *os.File }
+
+func (r archiveReadbackReader) Read(buf []byte) (int, error) {
+	// A stalled read must not retain the previous plaintext chunk in memory.
+	secret.SecureZero(buf)
+	return r.file.Read(buf)
 }
 
 // A final Read can return both the last expected bytes and a provider error.
