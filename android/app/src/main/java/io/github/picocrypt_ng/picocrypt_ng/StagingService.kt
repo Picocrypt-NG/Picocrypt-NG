@@ -258,6 +258,7 @@ object StagingService {
                             if (!hasSpaceFor(plan.declaredBytes, available)) {
                                 throw insufficientStorageError(context, plan.declaredBytes, available)
                             }
+                            FileCopyService.armInputCustody(context, requireNotNull(plan.directory.parentFile))
                             if (!plan.directory.mkdirs() || !plan.directory.isDirectory) {
                                 throw IOException("Could not create staging directory")
                             }

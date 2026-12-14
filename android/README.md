@@ -151,7 +151,9 @@ UI (`ui/components/`):
    remains available for Save or confirmed Discard. Clearing the operation deletes owned staging.
    If the app cannot confirm the identity of a temporary input, it records a protection marker
    before allocating a fresh workspace. Once the marker is saved, the older copy stays in place,
-   including after restart or if allocating the next workspace fails.
+   including after restart or if allocating the next workspace fails. Before copying from a
+   provider, the app also records custody. If the process stops with copies outstanding, the
+   next process keeps their workspace in place and uses a new one.
 
 ### Folder contents and free space
 

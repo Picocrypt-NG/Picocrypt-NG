@@ -17,12 +17,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.ConcurrentHashMap
 
 object FileCopyService {
     private const val INTERNAL_FILES_DIR = "picocrypt_files"
     private const val INPUT_WORKSPACE_PREFIX = ".picocrypt-inputs-"
     private const val RETIRED_INPUT_PREFIX = ".picocrypt-retired-inputs-"
+    private const val INPUT_CUSTODY_PREFIX = ".picocrypt-input-custody-"
     private const val MAX_INPUT_WORKSPACE = 999_999_999
     private const val PCV3_RETAINED_OUTPUT_NAME = "pcv3_retained_output"
     private const val PCV3_PRIVATE_PREFIX = ".picocrypt-pcv3-"
@@ -40,6 +43,7 @@ object FileCopyService {
     private val inputWorkspaceNumber = Regex("[1-9][0-9]{0,8}")
     private val retiredInputNumber = Regex("0|[1-9][0-9]{0,8}")
     private val pendingRetirements = ConcurrentHashMap<File, Int>()
+    private val liveInputCustody = ConcurrentHashMap<File, Int>()
     private val inputCopyMutex = Mutex()
     private val keyfileCopyMutex = Mutex()
 
@@ -133,6 +137,7 @@ object FileCopyService {
                         ) {
                             throw IOException("Could not create internal input directory")
                         }
+                        if (receiver != null) armInputCustody(context, internalDir)
 
                         val ownedIncompleteFile = File.createTempFile(
                             "input_",
@@ -171,8 +176,14 @@ object FileCopyService {
                         }
                         if (receiver != null) {
                             currentCoroutineContext().ensureActive()
-                            receiver.copies.remember(destFile)
+                            receiver.copies.remember(destFile, Pcv3FilesystemNode(
+                                "${ownedIncompleteIdentity.device}:${ownedIncompleteIdentity.inode}",
+                                Pcv3FilesystemKind.REGULAR,
+                            ))
                             receiver.finish(1, actual)
+                            if (publisher.identity(destFile) != ownedIncompleteIdentity) {
+                                throw IOException("Published input identity changed while recording the selection")
+                            }
                             receiver.seal()
                         }
                         afterPublish()
@@ -330,7 +341,7 @@ object FileCopyService {
             val normalized = file.absoluteFile.normalize()
             inputCopyMutex.withLock {
                 val marker = normalized.parentFile == context.filesDir.absoluteFile.normalize() &&
-                    retirementMarkerIndex(normalized.name) != null
+                    (retirementMarkerIndex(normalized.name) != null || inputCustodyIndex(normalized.name) != null)
                 marker || isRetiredInput(context, file) || NoFollowFileTree.delete(context.filesDir, file)
             }
         } catch (e: CancellationException) {
@@ -496,7 +507,10 @@ object FileCopyService {
         val names = parent.list() ?: throw IOException("Could not inspect input workspaces")
         val latest = names.mapNotNull(::inputWorkspaceIndex).maxOrNull() ?: 0
         val retired = names.mapNotNull(::retirementMarkerIndex).maxOrNull() ?: -1
-        val number = maxOf(latest, retired + 1, (pending ?: -1) + 1)
+        val abandoned = names.mapNotNull(::inputCustodyIndex)
+            .filter { it != liveInputCustody[parent] && hasUnsettledInputCopies(parent, it) }
+            .maxOrNull() ?: -1
+        val number = maxOf(latest, maxOf(retired, abandoned, pending ?: -1) + 1)
         if (number > MAX_INPUT_WORKSPACE) throw IOException("Input workspace limit reached")
         val name = if (number == 0) INTERNAL_FILES_DIR else "$INPUT_WORKSPACE_PREFIX$number"
         val directory = File(parent, name)
@@ -514,6 +528,44 @@ object FileCopyService {
     private fun retirementMarkerIndex(name: String): Int? {
         if (!name.startsWith(RETIRED_INPUT_PREFIX)) return null
         return name.removePrefix(RETIRED_INPUT_PREFIX).takeIf(retiredInputNumber::matches)?.toInt()
+    }
+
+    private fun inputCustodyIndex(name: String): Int? {
+        if (!name.startsWith(INPUT_CUSTODY_PREFIX)) return null
+        return name.removePrefix(INPUT_CUSTODY_PREFIX).takeIf(retiredInputNumber::matches)?.toInt()
+    }
+
+    private fun hasUnsettledInputCopies(parent: File, number: Int): Boolean {
+        val name = if (number == 0) INTERNAL_FILES_DIR else "$INPUT_WORKSPACE_PREFIX$number"
+        val workspace = File(parent, name)
+        val parents = parent.list() ?: return true
+        if (name !in parents) return false
+        if (workspace.canonicalFile != File(parent.canonicalFile, name)) return true
+        val copies = workspace.list() ?: return true
+        if (copies.any(::isInputFileName)) return true
+        if ("staging" !in copies) return false
+        val staging = File(workspace, "staging")
+        return staging.canonicalFile != File(workspace.canonicalFile, "staging") ||
+            staging.list()?.isNotEmpty() != false
+    }
+
+    /** A later process has no ownership proof for outstanding copies from this process. */
+    @Synchronized
+    internal fun armInputCustody(context: Context, workspace: File) {
+        val parent = context.filesDir.absoluteFile.normalize()
+        val number = inputWorkspaceIndex(workspace.name) ?: 0
+        val marker = File(parent, "$INPUT_CUSTODY_PREFIX$number")
+        if (liveInputCustody[parent] == number && marker.isFile) return
+        if (inputDirectory(context) != workspace) throw IOException("Input workspace changed")
+        if (!marker.createNewFile() && !marker.isFile) throw IOException("Could not record input custody")
+        val synced = if (System.getProperty("java.vm.name").equals("Dalvik", ignoreCase = true)) {
+            verifyPcv3Directory(parent, AndroidPcv3FilesystemBoundary, sync = true)
+        } else {
+            FileChannel.open(parent.toPath(), StandardOpenOption.READ).use { it.force(true) }
+            true
+        }
+        if (!synced) throw IOException("Could not persist input custody")
+        liveInputCustody[parent] = number
     }
 
     private fun isInputFileName(name: String): Boolean = startupInputName.matches(name) || startupInputStageName.matches(name)
@@ -557,6 +609,7 @@ object FileCopyService {
         context: Context,
         source: File,
         filesystem: Pcv3FilesystemBoundary = AndroidPcv3FilesystemBoundary,
+        recordRetirement: (File) -> Boolean = File::createNewFile,
     ): Boolean = inputCopyMutex.withLock {
         try {
             val workspace = inputWorkspaceForPath(context, source) ?: return@withLock false
@@ -570,7 +623,7 @@ object FileCopyService {
             val parentIdentity = filesystem.lstat(parent) ?: return@withLock false
             if (!verifyPcv3Directory(parent, filesystem, sync = false)) return@withLock false
             val marker = File(parent, "$RETIRED_INPUT_PREFIX$generation")
-            if (filesystem.lstat(marker) == null && !marker.createNewFile()) return@withLock false
+            if (filesystem.lstat(marker) == null && !recordRetirement(marker)) return@withLock false
             if (!verifyPcv3Directory(parent, filesystem, sync = true) ||
                 filesystem.lstat(parent) != parentIdentity
             ) return@withLock false

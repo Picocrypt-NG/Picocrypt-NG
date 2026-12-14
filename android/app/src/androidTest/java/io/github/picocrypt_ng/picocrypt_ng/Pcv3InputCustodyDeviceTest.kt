@@ -199,6 +199,39 @@ class Pcv3InputCustodyDeviceTest {
         }
     }
 
+    @Test
+    fun failedRetirementMarkerKeepsThePreexistingCustodyRecord() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<Context>()
+        val files = Files.createTempDirectory(application.cacheDir.toPath(), "workspace-marker-failure-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getFilesDir(): File = files
+        }
+        val workspace = FileCopyService.inputDirectory(context)
+        FileCopyService.armInputCustody(context, workspace)
+        val original = File(workspace, "staging/original").apply {
+            assertTrue(requireNotNull(parentFile).mkdirs())
+            writeText("unverified local fixture")
+        }
+        var markerFailed = false
+        try {
+            assertFalse(FileCopyService.retireInputDirectory(context, original, recordRetirement = {
+                markerFailed = true
+                throw IOException("injected marker write failure")
+            }))
+            assertTrue("failure did not reach retirement marker write", markerFailed)
+            assertTrue(File(files, ".picocrypt-input-custody-0").isFile)
+            assertFalse(File(files, ".picocrypt-retired-inputs-0").exists())
+            assertFalse(FileCopyService.cleanupStartupTransientFiles(context))
+            assertFalse(StagingService.wipeStaging(context))
+            assertEquals("unverified local fixture", original.readText())
+            assertTrue(FileCopyService.retireInputDirectory(context, original))
+            assertNotEquals(workspace, FileCopyService.inputDirectory(context))
+            assertEquals("unverified local fixture", original.readText())
+        } finally {
+            assertTrue(files.deleteRecursively())
+        }
+    }
+
     private suspend fun verifyFolderExport(format: Pcv3FormatIntent) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(StartupCleanup.runBeforeUi(context))

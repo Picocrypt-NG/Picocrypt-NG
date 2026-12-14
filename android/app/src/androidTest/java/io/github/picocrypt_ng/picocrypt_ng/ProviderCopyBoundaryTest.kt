@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Bundle
 import android.os.SystemClock
+import android.system.Os
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -150,6 +151,48 @@ class ProviderCopyBoundaryTest {
         }
         operation.output()?.let { assertEquals("discarded", it.discard().code) }
         assertEquals("", operation.release())
+    }
+
+    @Test
+    fun cleanupReceiptDoesNotAdoptAReplacementInodeAfterPublication() = runBlocking {
+        provider("reset")
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-published-identity-").toFile()
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        val source = AndroidStagingSource(isolated)
+        val selection = source.beginSelection(1, true)
+        var replaced: File? = null
+        val replacement = "replacement of the staged copy"
+        val publisher = object : FileCopyService.AtomicFilePublisher {
+            override fun identity(file: File): FileCopyService.FileIdentity? {
+                if (!file.exists()) return null
+                val stat = Os.lstat(file.path)
+                if (file.name == "input_file.txt" && replaced == null) {
+                    Files.move(file.toPath(), File(root, "first-copy").toPath())
+                    file.writeText(replacement)
+                    replaced = file
+                }
+                return FileCopyService.FileIdentity(stat.st_dev, stat.st_ino)
+            }
+
+            override fun publishNoReplace(source: File, target: File, expected: FileCopyService.FileIdentity): InputCopyPublication =
+                GoBridge.publishInputCopy(requireNotNull(source.parentFile).path, source.name, target.name,
+                    expected.device, expected.inode)
+        }
+        try {
+            val metadata = source.describe(CopyBoundaryProvider.URI)
+            val result = FileCopyService.copyFileToInternalStorage(
+                isolated, CopyBoundaryProvider.URI, "input_file.txt", publisher, {}, {},
+                source, metadata, selection,
+            )
+            assertTrue("the replacement must have occurred after publication", replaced != null)
+            assertTrue("replacement must refuse the input receipt", result.isFailure)
+            assertEquals(replacement, requireNotNull(replaced).readText())
+            assertFalse(selection.isReady())
+        } finally {
+            selection.close()
+            root.deleteRecursively()
+            provider("cleanup")
+        }
     }
 
     @Test

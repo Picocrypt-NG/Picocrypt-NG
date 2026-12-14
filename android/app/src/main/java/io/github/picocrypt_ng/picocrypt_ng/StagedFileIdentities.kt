@@ -28,9 +28,11 @@ internal class StagedFileIdentities {
         })
     }
 
-    fun remember(file: File) {
+    fun remember(file: File, expected: Pcv3FilesystemNode? = null) {
         val node = inspect(file) ?: throw IOException("Private copy missing")
-        if (node.kind == Pcv3FilesystemKind.OTHER || entries.put(file, node) != null) {
+        if (node.kind == Pcv3FilesystemKind.OTHER || expected != null && node != expected ||
+            entries.putIfAbsent(file, node) != null
+        ) {
             throw IOException("Invalid private copy identity")
         }
     }
