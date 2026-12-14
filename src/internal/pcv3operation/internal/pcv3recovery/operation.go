@@ -496,8 +496,7 @@ func runWithCoreOptions(
 		!options.PrepareArchive && !options.VerifyRestored && !options.RetainDurableOutput && !options.EncryptedStream
 	canSaveRecoveredZIP := func(semantic operationSemantic) bool {
 		return recoverZIP && semantic.manifest && semantic.archivePlan.RecoveredManifestZIP() &&
-			semantic.outcome == pcv3.OutcomeAuthenticatedDegraded && semantic.provenance == pcv3.ForceProvenanceNone &&
-			validOperationSemantic(semantic)
+			semantic.provenance == pcv3.ForceProvenanceNone && validOperationSemantic(semantic)
 	}
 	output := func(
 		semantic operationSemantic,

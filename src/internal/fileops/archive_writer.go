@@ -29,6 +29,21 @@ type ArchiveFingerprint struct {
 	HasTime  bool // Distinguishes a reported UTC year-one timestamp from absence.
 }
 
+// ArchiveInputCloseError identifies an input cleanup failure independently
+// of the reason archive production stopped.
+type ArchiveInputCloseError struct{ err error }
+
+func (*ArchiveInputCloseError) Error() string { return "archive input close failed" }
+
+func (err *ArchiveInputCloseError) Unwrap() error { return err.err }
+
+func closeArchiveInput(input io.Closer) error {
+	if err := input.Close(); err != nil {
+		return &ArchiveInputCloseError{err: err}
+	}
+	return nil
+}
+
 // ArchiveEvidence is local to the operation. Only accepted paths and a subset
 // bit leave the sender in the authenticated payload. Keys are local paths.
 type ArchiveEvidence struct {
@@ -446,7 +461,7 @@ func (p *ArchivePlan) emit(ctx context.Context, z *zip.Writer, e *archiveEntry, 
 				return openErr
 			}
 			names, readErr := f.Readdirnames(1)
-			err = f.Close()
+			err = closeArchiveInput(f)
 			if len(names) != 0 || readErr != io.EOF {
 				return errors.Join(ErrArchiveSelectionChanged, readErr, err)
 			} //nolint:errorlint // Require exact EOF.
@@ -472,7 +487,7 @@ func (p *ArchivePlan) emit(ctx context.Context, z *zip.Writer, e *archiveEntry, 
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, in.Close()) }()
+	defer func() { err = errors.Join(err, closeArchiveInput(in)) }()
 	check := func() error {
 		if file == nil {
 			return nil

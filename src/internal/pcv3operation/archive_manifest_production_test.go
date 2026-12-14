@@ -263,6 +263,39 @@ func TestProductionKDFSaveRecoveredManifestZIP(t *testing.T) {
 	}
 }
 
+func TestProductionKDFExplicitRecoverySavesIntactManifestZIP(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		write WriteMode
+		read  Mode
+	}{{"Normal", WriteModeNormal, ModeRecoverNormal}, {"D1", WriteModeD1, ModeRecoverD1}} {
+		t.Run(test.name, func(t *testing.T) {
+			volume, data := writeManifestVector(t, test.write, "platform-store", PayloadKindManifest)
+			target := filepath.Join(t.TempDir(), "recovered.zip")
+			result := openManifestVector(t, volume, target, test.read, ExecutionOptions{})
+			if result.CompletionClass() != CompletionClean || result.ArchiveSummary().Files != 2 ||
+				result.ArchiveFollowUp() != nil || result.OutputFollowUp() != nil || result.StreamFollowUp() != nil ||
+				result.SourceDeletionAllowed() {
+				t.Fatalf("authenticated recovery did not save only the verified ZIP: %v", result)
+			}
+			requireOperationFileBytes(t, target, data[56:len(data)-309])
+		})
+		t.Run(test.name+"/bad registry", func(t *testing.T) {
+			volume, _ := writeManifestVector(t, test.write, "different-body", PayloadKindManifest)
+			out := t.TempDir()
+			result := openManifestVector(t, volume, filepath.Join(out, "recovered.zip"), test.read, ExecutionOptions{})
+			if result.Outcome() != OutcomeOperationFailed || result.ArchiveFollowUp() != nil ||
+				result.OutputFollowUp() != nil || result.StreamFollowUp() != nil || result.SourceDeletionAllowed() {
+				t.Fatalf("authenticated recovery accepted a mismatched registry: %v", result)
+			}
+			entries, err := os.ReadDir(out)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("refusal left an output or stage: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
 func TestProductionKDFPreparedVerifyRestoredRequiresExtraction(t *testing.T) {
 	for _, test := range []struct {
 		name  string

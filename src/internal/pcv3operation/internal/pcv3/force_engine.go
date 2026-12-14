@@ -36,7 +36,7 @@ func (plan RecoveryOutputPlan) PlaintextLength() uint64 { return plan.plaintextL
 // RequiresManifest can only restrict output. It does not certify completion.
 func (plan RecoveryOutputPlan) RequiresManifest() bool { return plan.requiresManifest }
 
-// RecoveredManifestZIP permits a degraded save after the emitter succeeds
+// RecoveredManifestZIP permits an authenticated save after the emitter succeeds
 // and the registry has been verified. It carries no tree extraction authority.
 func (plan RecoveryOutputPlan) RecoveredManifestZIP() bool { return plan.recoveredManifestZIP }
 
@@ -326,7 +326,8 @@ func recoverWithRequest(
 			plan := RecoveryOutputPlan{plaintextLength: selection.candidate.PlaintextLength(), requiresManifest: selection.candidate.PayloadKind() == PayloadKindManifest}
 			if request.Mode() == RecoveryModeNormalV3 {
 				plan.authenticatedComment = selection.authenticatedComment
-				plan.recoveredManifestZIP = plan.requiresManifest && result.Outcome() == OutcomeAuthenticatedDegraded && archiveRecoveryStage(result.Stage())
+				plan.recoveredManifestZIP = plan.requiresManifest && (result.Outcome() == OutcomeSuccess ||
+					result.Outcome() == OutcomeAuthenticatedDegraded && archiveRecoveryStage(result.Stage()))
 			}
 			return output(result, selection.candidate.Role(), plan, emitter)
 		},

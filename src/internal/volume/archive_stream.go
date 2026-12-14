@@ -81,11 +81,12 @@ func admitDirectArchiveOutput(req *EncryptRequest, size uint64) error {
 // after KDF admission. Closing before or during a read releases the producer;
 // no source or metadata reservation may be retired until the worker settles.
 type archiveStream struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	plan   *fileops.ArchivePlan
-	reader *io.PipeReader
-	done   chan struct{}
+	ctx      context.Context
+	cancel   context.CancelFunc
+	plan     *fileops.ArchivePlan
+	reader   *io.PipeReader
+	done     chan struct{}
+	closeErr error
 }
 
 func newArchiveStream(parent context.Context, plan *fileops.ArchivePlan) *archiveStream {
@@ -116,6 +117,10 @@ func (s *archiveStream) produce(w *io.PipeWriter) {
 		if recover() != nil {
 			err = errors.New("archive producer failed")
 		}
+		var closeErr *fileops.ArchiveInputCloseError
+		if errors.As(err, &closeErr) {
+			s.closeErr = closeErr
+		}
 		if errors.Is(err, io.EOF) {
 			err = io.ErrUnexpectedEOF
 		}
@@ -131,5 +136,5 @@ func (s *archiveStream) Close() error {
 		<-s.done
 	}
 	s.plan = nil
-	return nil
+	return s.closeErr
 }
