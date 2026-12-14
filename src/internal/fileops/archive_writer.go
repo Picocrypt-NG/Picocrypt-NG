@@ -26,13 +26,14 @@ type ArchiveFingerprint struct {
 	Size     int64
 	Digest   [32]byte
 	Modified time.Time
+	HasTime  bool // Distinguishes a reported UTC year-one timestamp from absence.
 }
 
 // ArchiveEvidence is local to the operation. Only accepted paths and a subset
 // bit leave the sender in the authenticated payload. Keys are local paths.
 type ArchiveEvidence struct {
 	Files       map[string]ArchiveFingerprint
-	Directories map[string]time.Time
+	Directories map[string]time.Time // Only paths with a reported modification time.
 	Subset      bool
 	SingleName  string // Approved name for a single compressed provider copy in a fixed private slot.
 }
@@ -166,7 +167,11 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 		return nil, err
 	}
 	p.leaves = make(map[string]archiveInput, len(ids))
-	parents := make(map[string]time.Time)
+	type directoryTime struct {
+		value time.Time
+		known bool
+	}
+	parents := make(map[string]directoryTime)
 	for i, id := range ids {
 		if err = ctx.Err(); err != nil {
 			return nil, err
@@ -181,7 +186,7 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 		if _, exists := p.leaves[name]; exists {
 			return nil, ErrArchiveSelectionChanged
 		}
-		entry := archiveEntry{name: name, directory: id.info.IsDir(), modified: id.info.ModTime().UTC()}
+		entry := archiveEntry{name: name, directory: id.info.IsDir(), modified: id.info.ModTime().UTC(), hasTime: true}
 		input := archiveInput{id: id}
 		parent := id.parent
 		if entry.directory {
@@ -198,6 +203,7 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 				entry.size = s.Source.Info.Size()
 				// The private spool's timestamp is not a property of stdin.
 				entry.modified = time.Time{}
+				entry.hasTime = false
 			}
 			if s.Evidence != nil && s.Evidence.Files != nil {
 				expected, ok := s.Evidence.Files[s.Files[i]]
@@ -205,11 +211,13 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 					return nil, ErrArchiveSelectionChanged
 				}
 				entry.modified = expected.Modified.UTC()
+				entry.hasTime = expected.HasTime || !entry.modified.IsZero()
 				input.expected = &expected
 			}
 		}
 		if s.Evidence != nil && entry.directory && s.Evidence.Directories != nil {
-			entry.modified = s.Evidence.Directories[s.Files[i]].UTC()
+			entry.modified, entry.hasTime = s.Evidence.Directories[s.Files[i]]
+			entry.modified = entry.modified.UTC()
 		}
 		p.entries = append(p.entries, entry)
 		p.leaves[name] = input
@@ -229,13 +237,14 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 				}
 			}
 			local = filepath.Dir(local)
-			var stamp time.Time
-			if s.Evidence != nil && s.Evidence.Directories != nil {
-				stamp = s.Evidence.Directories[local].UTC()
-			} else if parent != nil && !id.followedLink {
-				stamp = parent.info.ModTime().UTC()
-			}
-			if !exists || previous.IsZero() {
+			if !exists || !previous.known {
+				var stamp directoryTime
+				if s.Evidence != nil && s.Evidence.Directories != nil {
+					stamp.value, stamp.known = s.Evidence.Directories[local]
+					stamp.value = stamp.value.UTC()
+				} else if parent != nil && !id.followedLink {
+					stamp = directoryTime{value: parent.info.ModTime().UTC(), known: true}
+				}
 				parents[prefix] = stamp
 			}
 			if parent != nil {
@@ -244,7 +253,7 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 		}
 	}
 	for name, stamp := range parents {
-		p.entries = append(p.entries, archiveEntry{name: name, directory: true, modified: stamp})
+		p.entries = append(p.entries, archiveEntry{name: name, directory: true, modified: stamp.value, hasTime: stamp.known})
 	}
 	slices.SortFunc(p.entries, func(a, b archiveEntry) int { return strings.Compare(a.name, b.name) })
 	p.summary, err = archiveTree(p.entries, s.Evidence != nil && s.Evidence.Subset)

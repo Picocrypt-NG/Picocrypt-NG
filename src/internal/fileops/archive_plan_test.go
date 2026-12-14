@@ -185,6 +185,40 @@ func TestArchivePlanRejectsReplacedDirectFileAfterItsTransfer(t *testing.T) {
 	}
 }
 
+func TestArchivePlanPreservesEarliestReportedTimeSeparatelyFromAbsence(t *testing.T) {
+	sel := selectedTree(t, false)
+	root := sel.Folders[0]
+	earliest := time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC)
+	sel.Evidence = &ArchiveEvidence{
+		Files: map[string]ArchiveFingerprint{
+			filepath.Join(root, "β.txt"): {Size: 3, Digest: blake3.Sum256([]byte("abc")), Modified: earliest, HasTime: true},
+			sel.Direct[0]:                {Digest: blake3.Sum256(nil)},
+		},
+		Directories: map[string]time.Time{root: earliest},
+	}
+	plan, err := PlanArchive(t.Context(), sel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Close()
+	var body bytes.Buffer
+	if err := plan.WriteToContext(t.Context(), &body); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := VerifyArchive(t.Context(), bytes.NewReader(body.Bytes()), int64(body.Len()), NewZIPResourceBudget())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	for i, wantName := range []string{"docs", "docs/empty", "docs/β.txt", "zero"} {
+		wantTime := i == 0 || i == 2
+		if got := archive.entries[i]; got.name != wantName || archive.StageMemberHasTime(i) != wantTime ||
+			wantTime && !archive.StageMemberTime(i).Equal(earliest) {
+			t.Fatalf("member %q: time present=%t, time=%v; want present=%t", got.name, got.hasTime, got.modified, wantTime)
+		}
+	}
+}
+
 func TestArchivePlanRejectsChangeBeforeClosing(t *testing.T) {
 	for _, change := range []string{"grow", "shrink", "missing", "new child", "empty changed", "mtime", "staged digest", "staged length", "staged omission", "staged timestamp", "unchanged evidence", "error at last byte"} {
 		t.Run(change, func(t *testing.T) {

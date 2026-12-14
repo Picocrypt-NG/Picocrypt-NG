@@ -763,7 +763,7 @@ func unpack(opts UnpackOptions, pcv3 bool, state *UnpackState, workspaceWarning 
 			stagedEntry.modified = ZIPModTime(&f.FileHeader)
 			if e := stagedEntry.manifest; e != nil {
 				stagedEntry.modified = nil
-				if !e.modified.IsZero() {
+				if e.hasTime {
 					stagedEntry.modified = &e.modified
 				}
 			}

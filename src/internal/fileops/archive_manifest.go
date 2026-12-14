@@ -64,6 +64,7 @@ const (
 type archiveEntry struct {
 	name      string
 	modified  time.Time
+	hasTime   bool
 	size      int64
 	directory bool
 	digest    [32]byte
@@ -79,7 +80,7 @@ func (e *archiveEntry) zipName() string {
 // Only the unsigned, second-resolution ZIP timestamp is lossy. The manifest
 // preserves nanoseconds and the distinction between absent and epoch.
 func (e *archiveEntry) zipTime() time.Time {
-	if e.modified.IsZero() || e.modified.Unix() < 0 || e.modified.Unix() > math.MaxUint32 {
+	if !e.hasTime || e.modified.Unix() < 0 || e.modified.Unix() > math.MaxUint32 {
 		return time.Time{}
 	}
 	return e.modified.UTC().Truncate(time.Second)
@@ -94,7 +95,7 @@ func (e *archiveEntry) metadata() [archiveFixed]byte {
 	le := binary.LittleEndian
 	le.PutUint16(b[2:], uint16(len(e.name))) //nolint:gosec // Portable names are bounded to 4096 bytes.
 	le.PutUint64(b[4:], uint64(e.size))      //nolint:gosec // Entry size is validated as non-negative.
-	if !e.modified.IsZero() {
+	if e.hasTime {
 		b[1] = 1
 		le.PutUint64(b[12:], uint64(e.modified.Unix()))       //nolint:gosec // Signed seconds are encoded in two's complement.
 		le.PutUint32(b[20:], uint32(e.modified.Nanosecond())) //nolint:gosec // Nanoseconds are in [0,1e9).
@@ -150,7 +151,7 @@ func archiveTree(entries []archiveEntry, subset bool) (ArchiveSummary, error) {
 		if err != nil || name != e.name || i > 0 && entries[i-1].name >= e.name {
 			return result, ErrInvalidArchiveManifest
 		}
-		if !e.modified.IsZero() && (e.modified.Unix() < archiveMinSecond || e.modified.Unix() > archiveMaxSecond) {
+		if e.hasTime && (e.modified.Unix() < archiveMinSecond || e.modified.Unix() > archiveMaxSecond) {
 			return result, ErrInvalidArchiveManifest
 		}
 		if parent := path.Dir(name); parent != "." {
@@ -301,6 +302,7 @@ func (a *VerifiedArchive) decode(ctx context.Context, src io.Reader, head, end [
 				return ErrInvalidArchiveManifest
 			}
 			e.modified = time.Unix(sec, int64(ns)).UTC()
+			e.hasTime = true
 		}
 		if e.metadata() != fixed {
 			return ErrInvalidArchiveManifest
@@ -391,6 +393,11 @@ func (a *VerifiedArchive) checkZIPStructure(ctx context.Context, src io.ReaderAt
 // timestamps outside the range or precision of the ZIP extra fields.
 func (a *VerifiedArchive) StageMemberTime(index int) time.Time {
 	return a.entries[index].modified
+}
+
+// StageMemberHasTime distinguishes the earliest supported time from an absent time.
+func (a *VerifiedArchive) StageMemberHasTime(index int) bool {
+	return a.entries[index].hasTime
 }
 
 // StreamStageMember copies and verifies one member of a previously checked ZIP.

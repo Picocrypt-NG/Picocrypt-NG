@@ -58,7 +58,7 @@ func (c *restoreChecker) directoryTimes(dirs *unpackDirectories) error {
 	}
 	for i := len(c.manifest.entries) - 1; i >= 0; i-- {
 		e := &c.manifest.entries[i]
-		if !e.directory || e.modified.IsZero() {
+		if !e.directory || !e.hasTime {
 			continue
 		}
 		if c.cancel != nil && c.cancel() {
