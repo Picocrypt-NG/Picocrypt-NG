@@ -155,7 +155,10 @@ class ProviderCopyBoundaryTest {
 
     @Test
     fun cleanupReceiptDoesNotAdoptAReplacementInodeAfterPublication() = runBlocking {
-        provider("reset")
+        provider("reset", Bundle().apply {
+            putBoolean("finitePipe", true)
+            putString("metadata", "one-shot")
+        })
         val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-published-identity-").toFile()
         val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
         val source = AndroidStagingSource(isolated)
@@ -184,7 +187,7 @@ class ProviderCopyBoundaryTest {
                 isolated, CopyBoundaryProvider.URI, "input_file.txt", publisher, {}, {},
                 source, metadata, selection,
             )
-            assertTrue("the replacement must have occurred after publication", replaced != null)
+            assertTrue("the replacement must have occurred after publication: ${result.exceptionOrNull()}", replaced != null)
             assertTrue("replacement must refuse the input receipt", result.isFailure)
             assertEquals(replacement, requireNotNull(replaced).readText())
             assertFalse(selection.isReady())

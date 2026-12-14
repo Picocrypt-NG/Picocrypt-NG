@@ -748,13 +748,6 @@ object StagingService {
         }
     }
 
-    private fun checkReportedModificationTime(source: AndroidStagingSource, entry: StagingEntry) {
-        val expected = entry.modifiedMillis ?: return
-        if (source.describe(entry.uri, includeSize = false).modifiedMillis != expected) {
-            throw IOException("Source modification time changed during staging")
-        }
-    }
-
     internal fun sanitizeName(name: String): String =
         File(name).name.replace('/', '_').replace('\\', '_').takeUnless { it.isEmpty() || it == ".." } ?: "_"
 

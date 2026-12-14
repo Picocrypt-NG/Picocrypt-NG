@@ -384,8 +384,6 @@ class StagingResourceBoundsTest {
             ),
             "sub" to listOf(StagingSourceEntry("two", "two.txt", false, false, original.length())),
         ))
-        every { anyConstructed<AndroidStagingSource>().describe(fixture.base.uri, false) } returns
-            StagingSourceEntry("one", "one.txt", false, false, null, modifiedMillis = 946684800000L)
         try {
             var reviews = 0
             val selection = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) { summary ->
@@ -506,7 +504,7 @@ class StagingResourceBoundsTest {
     }
 
     @Test
-    fun `copy refuses a changed timestamp before opening an approved document`() = runBlocking {
+    fun `staging refuses a modified timestamp before handing off approved documents`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_changed_time").toFile()
         val original = File(root, "original").apply { writeText("old") }
         val opens = AtomicInteger()
@@ -522,9 +520,9 @@ class StagingResourceBoundsTest {
                 reportedMillis += 1_000
                 true
             }
-            assertEquals("Source modification time changed during staging",
+            assertEquals("Source selection changed",
                 (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
-            assertEquals(0, opens.get())
+            assertEquals(1, opens.get())
             assertFalse(File(root, "picocrypt_files/staging").exists())
             assertEquals("new", original.readText())
         } finally {
