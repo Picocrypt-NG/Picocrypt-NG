@@ -90,8 +90,13 @@ func (report *recursiveReport) recordGroup(group pcv3operation.NormalGroupResult
 					item.status = recursiveCancelled
 					break
 				}
-				if group.Result.Stage() == pcv3operation.StageInputIO && len(group.Result.Warnings()) == 0 {
-					item.status = recursiveInputFailed
+				if len(group.Result.Warnings()) == 0 {
+					switch {
+					case group.Result.PublicationCode() == pcv3publication.CodeDestinationExists:
+						item.status = recursiveOutputExists
+					case group.Result.Stage() == pcv3operation.StageInputIO:
+						item.status = recursiveInputFailed
+					}
 				}
 				result.failed = 1
 			}

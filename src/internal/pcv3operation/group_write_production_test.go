@@ -205,11 +205,16 @@ func TestNormalGroupProductionCancellationAndFreshRetry(t *testing.T) {
 	}
 }
 
-func TestNormalGroupProductionOccupiedMemberPreservesExistingOutput(t *testing.T) {
+func TestNormalGroupProductionLateConflictPreservesPublishedAndExistingOutputs(t *testing.T) {
 	dir := t.TempDir()
 	request := groupWriteRequest(t, dir, SuiteStandard, "one", "two", "three")
-	if err := os.WriteFile(filepath.Join(dir, "two.pcv"), []byte("existing"), 0o600); err != nil {
-		t.Fatal(err)
+	request.Reporter = func(status Status) error {
+		if status.Code() == StatusPreparingInput && status.Args()[0] == 2 {
+			// A conflict can still arise after the preflight. Exercise the
+			// real publication path while the previous member already exists.
+			return os.WriteFile(filepath.Join(dir, "two.pcv"), []byte("existing"), 0o600)
+		}
+		return nil
 	}
 	out := runNormalGroupWithSeams(t.Context(), request, operationSeams{admitter: &operationTestAdmitter{grant: true}})
 	if out.Saved != 1 || out.FailedAt != 1 || out.Result.PublicationCode() != pcv3publication.CodeDestinationExists || out.Result.SourceDeletionAllowed() {

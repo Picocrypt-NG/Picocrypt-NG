@@ -3,6 +3,7 @@ package pcv3operation
 import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
+	"Picocrypt-NG/internal/pcv3publication"
 	"bytes"
 	"context"
 	"fmt"
@@ -107,6 +108,25 @@ func TestNormalGroupRefusesBeforeKDFOrOutput(t *testing.T) {
 			assertOperationPasswordZero(t, comment)
 			assertGroupDirectory(t, dir, "first", second)
 		})
+	}
+}
+
+func TestNormalGroupChecksOccupiedTargetBeforeAdmission(t *testing.T) {
+	dir := t.TempDir()
+	request := groupWriteRequest(t, dir, SuiteStandard, "first", "second", "third")
+	target := filepath.Join(dir, "second.pcv")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	admit := &operationTestAdmitter{grant: true}
+	out := runNormalGroupWithSeams(t.Context(), request, operationSeams{admitter: admit})
+	if admit.calls != 0 || out.Saved != 0 || out.FailedAt != 1 || out.Result.PublicationAttempted() ||
+		out.Result.PublicationCode() != pcv3publication.CodeDestinationExists || out.Result.SourceDeletionAllowed() {
+		t.Fatalf("occupied group target: %+v, admission calls=%d", out, admit.calls)
+	}
+	assertGroupDirectory(t, dir, "first", "second", "third", "second.pcv")
+	if info, err := os.Stat(target); err != nil || !info.IsDir() {
+		t.Fatalf("occupied directory was changed: %v", err)
 	}
 }
 

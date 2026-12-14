@@ -4,7 +4,6 @@ import (
 	"Picocrypt-NG/internal/app"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -118,7 +117,7 @@ func TestRecursiveGroupRequiresExplicitCompatibleSelection(t *testing.T) {
 	})
 }
 
-func TestRecursiveGroupWritesSeparateFilesAndStopsAtOccupiedMember(t *testing.T) {
+func TestRecursiveGroupRefusesOccupiedOutputBeforeWritingAnyMember(t *testing.T) {
 	resetLocalizationForTest(t)
 	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
 	dir := t.TempDir()
@@ -148,30 +147,18 @@ func TestRecursiveGroupWritesSeparateFilesAndStopsAtOccupiedMember(t *testing.T)
 			t.Fatalf("changed source %s: %v", name, err)
 		}
 	}
-	first, err := os.ReadFile(filepath.Join(dir, "a.pcv"))
-	if err != nil || len(first) < 264 || first[243] != 4 {
-		t.Fatalf("missing first grouped volume: %v", err)
-	}
-	if !nativeUIDirectorySyncSupported(t, dir) {
-		if _, err := os.Stat(filepath.Join(dir, "b.pcv")); !os.IsNotExist(err) {
-			t.Fatal("group continued after uncertain durability")
-		}
-		return
-	}
-	second, err := os.ReadFile(filepath.Join(dir, "b.pcv"))
-	if err != nil || len(second) < 264 || second[243] != 4 || !bytes.Equal(first[248:264], second[248:264]) {
-		t.Fatalf("GUI did not create one group: %v", err)
-	}
 	if got, err := os.ReadFile(filepath.Join(dir, "c.pcv")); err != nil || string(got) != "occupied" {
 		t.Fatal("existing ciphertext was replaced")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "d.pcv")); !os.IsNotExist(err) {
-		t.Fatal("group continued after occupied output")
+	for _, name := range []string{"a", "b", "d"} {
+		if _, err := os.Lstat(filepath.Join(dir, name+".pcv")); !os.IsNotExist(err) {
+			t.Fatalf("unexpected output for %s: %v", name, err)
+		}
 	}
 	fyne.DoAndWait(func() {
 		report := a.recursiveReport
 		if report == nil || report.summary.Kind != app.StatusRecursiveGroupStopped ||
-			report.summary.Args.OK != 2 || report.summary.Args.Failed != 1 || report.summary.Args.Count != 1 {
+			report.summary.Args.OK != 0 || report.summary.Args.Failed != 1 || report.summary.Args.Count != 3 {
 			t.Fatalf("group counts are missing or combine failures with unstarted files: %+v", report)
 		}
 		text := pcv3RenderedText(a.pcv3Container)
@@ -187,7 +174,7 @@ func TestRecursiveGroupWritesSeparateFilesAndStopsAtOccupiedMember(t *testing.T)
 			t.Fatal("safe group retry was not offered")
 		}
 		test.Tap(retry)
-		want := []string{filepath.Join(dir, "c"), filepath.Join(dir, "d")}
+		want := []string{filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "c"), filepath.Join(dir, "d")}
 		if got := a.State.Snapshot().InputFiles; !slices.Equal(got, want) ||
 			a.State.UISnapshot().RecursiveGroup || a.State.RecursiveSnapshot().Password != "" ||
 			len(a.State.RecursiveSnapshot().Keyfiles) != 0 {

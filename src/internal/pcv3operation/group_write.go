@@ -5,6 +5,7 @@ import (
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
+	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"errors"
 	"fmt"
@@ -43,9 +44,9 @@ type NormalGroupResult struct {
 	Result   *Result
 }
 
-// RunNormalGroup writes independent raw files to <source>.pcv. Earlier durable
-// publications survive a failure. A retry always starts a new group. Linux
-// desktop cleanup requires a file identity for each keyfile it protects.
+// RunNormalGroup checks target vacancy before deriving the group key. Earlier
+// durable publications survive a later failure. A retry starts a new group.
+// Linux desktop cleanup requires a file identity for each keyfile it protects.
 func RunNormalGroup(ctx context.Context, request *NormalGroupRequest) NormalGroupResult {
 	return runNormalGroupWithSeams(ctx, request, operationSeams{admitter: pcv3resource.NewPlatformAdmitter()})
 }
@@ -127,6 +128,20 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 		}
 		if safeCloseSource(source) {
 			out.FailedAt, out.Result = i, desktopCleanupFailure()
+			return out
+		}
+		// Also detect occupied directories and dangling links. Publication
+		// still checks vacancy and commits without replacement.
+		_, err := os.Lstat(owned.Files[i] + ".pcv") //nolint:gosec // Metadata-only check of the selected output path.
+		if !errors.Is(err, os.ErrNotExist) {
+			failure := writeFailure(pcv3.StageOutputPublication, DiagnosticCoreFailure)
+			failure.publicationState = pcv3publication.StateNotPublished
+			failure.publicationStage = pcv3.StageOutputPublication
+			failure.publicationCode = pcv3publication.CodeStageFailure
+			if err == nil {
+				failure.publicationCode = pcv3publication.CodeDestinationExists
+			}
+			out.FailedAt, out.Result = i, failure
 			return out
 		}
 	}
