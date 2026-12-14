@@ -373,7 +373,7 @@ class MainViewModel(
             inputFiles = current.inputFiles, onlyFiles = current.onlyFiles, onlyFolders = current.onlyFolders, compress = current.compress,
         )
         // Refuse before clearing either credential buffer or transferring staged paths.
-        if (GoBridge.buildPcv3WriteRequestJson(request) == null) {
+        if (GoBridge.buildPcv3WriteRequestJson(request, providerPaths = true) == null) {
             _errorMessage.value = AppError.OperationError.GenericOperation(
                 userMessage = "",
                 technicalMessage = "PCV3_BRIDGE_INVALID_REQUEST",
@@ -386,7 +386,16 @@ class MainViewModel(
             _errorMessage.value = AppError.fromException(Pcv3BridgeFailure("PCV3_BRIDGE_INPUT_UNAVAILABLE"))
             return null
         }
-        if (current.compress || request.inputFiles.size > 1 || request.onlyFolders.isNotEmpty()) {
+        val directArchive = current.stagingSummary?.directArchive == true
+        if (directArchive && (current.deniability || current.compress)) {
+            _errorMessage.value = AppError.OperationError.GenericOperation(
+                userMessage = "",
+                technicalMessage = "PCV3_RESOURCE_LIMIT",
+                messageResId = R.string.selection_direct_archive,
+            )
+            return null
+        }
+        if (!directArchive && (current.compress || request.inputFiles.size > 1 || request.onlyFolders.isNotEmpty())) {
             val portable = try {
                 owner.second.canCompress()
             } catch (_: LinkageError) {

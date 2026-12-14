@@ -493,11 +493,17 @@ PCV3 through its bounded memory facade. The Android gomobile bridge accepts `wri
 alongside the read, recovery, and force modes; `write-d1` preserves the selected standard or paranoid payload suite, and
 creation uses the same runtime resource admission as reads.
 
-For an Android folder selection, `onlyFolders` contains the selected root.
+For a version 1 Android folder request, `onlyFolders` contains the selected root.
 `inputFiles` lists regular files and empty directory leaves, including a
 completely empty root. The first entry is also `source`. A directory is admitted
 only after an identity-bound walk confirms it is empty. The writer never
 expands an unexpected directory into additional input.
+
+Version 2 write requests are accepted only by `StartPCV3WithSelection` with
+a sealed receipt for the exact revision. They include `compress` and omit
+`inputFiles`, `onlyFiles` and `onlyFolders`. Go derives those lists from the
+receipt under its existing working-memory budget. The version 1 path-list
+request retains its original transport bounds.
 
 `PCV3Selection.Finish` checks the local device and inode recorded by Android
 before it accepts the staged file or directory into the receipt.
@@ -1257,21 +1263,28 @@ of 0 (primary/front) or 1 (backup/tail). Only mode 8 accepts optional
 `pcv3D1SuiteHint` 1/2. Inapplicable authority fields are rejected.
 
 `picocryptEncrypt` and `picocryptDecrypt` remain synchronous worker exports.
-`picocryptCapabilities()` reports `pcv3: true`, `apiVersion: 3`, and byte caps:
+`picocryptCapabilities()` reports `pcv3: true`, `apiVersion: 3`,
+`verifiedArchiveDownload: true`, and byte caps:
 128 MiB creation input, 256 MiB PCV3 ciphertext, up to 352 MiB legacy input, and
 64 MiB aggregate keyfile bytes (at most 64 files). Legacy input and factor copies,
 the output and the fixed Argon2id workspace must also fit the browser budget.
-PCV3 reads retain at most 128 MiB of
-output. Empty PCV3 plaintext is permitted. New creation supports password-only,
+PCV3 reads retain at most 128 MiB of plaintext, including the registry and
+framing before archive validation. Empty PCV3 plaintext is permitted. New creation supports password-only,
 keyfile-only or combined factors, ordered keyfiles, optional Paranoid, payload
 Reed-Solomon and D1. Normal comments are plaintext authenticated metadata;
 D1 comments are encrypted within the outer stream and released only after
-authentication. Source filenames are not embedded. File/folder staging and
-splitting are not exposed.
+authentication. Browser creation does not embed source filenames. File/folder
+staging and splitting are not exposed.
 
 Codes 0 and 10 alone carry output. For creation, code 0 returns the encrypted
 volume. For PCV3 reads, code 0 returns authenticated plaintext, including degraded
-recovery (`recovered: true`). Code 10 returns partial or unverified Force bytes
+recovery (`recovered: true`). Fully authenticated ordinary Normal and D1 3.1
+archive reads also verify the complete registry and each ZIP member under the
+shared ZIP resource budget. The successful result has `outputFormat: "zip"`.
+Its `data` is the inner ZIP as a `Uint8Array`. File and directory names stay
+inside that ZIP. The marker is absent for other successful reads. Recognized
+registry archives in Recovery, Force or degraded reads return only an error `code`.
+Code 10 returns partial or unverified Force bytes
 directly in memory, without the native forensic artifact or a per-range
 verification report. Callers must treat all code 10 output as untrusted.
 Resource refusal is 14; ambiguity is 15. Other failures return only `code`. The facade

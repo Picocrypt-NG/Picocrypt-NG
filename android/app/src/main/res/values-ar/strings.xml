@@ -426,4 +426,5 @@
     <string name="comment_authenticity_unverified">لم يُتحقق من تعليق الحاوية.</string>
     <string name="legacy_v1_security_warning">الصيغة القديمة v1 لا تصادق على الترويسة أو التعليق. ربما عُدّل التعليق. أعد التشفير بصيغة PCV3.</string>
     <string name="legacy_v2_security_warning">تصادق الصيغة القديمة v2 على الترويسة باستخدام كلمة المرور فقط. لا تُستخدم ملفات المفاتيح في مصادقة الترويسة. أعد التشفير بصيغة PCV3.</string>
+    <string name="selection_direct_archive">مساحة التخزين قليلة. استخدم الوضع العادي من دون ضغط لمعالجة هذا المجلد مباشرة.</string>
 </resources>

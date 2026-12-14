@@ -56,6 +56,7 @@ const (
 )
 
 type pcv3Envelope struct {
+	providerPaths                      bool
 	mode                               pcv3operation.Mode
 	d1SuiteHint                        pcv3operation.Suite
 	create                             bool
@@ -117,8 +118,22 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies, sel
 	if err != nil || !envelope.acceptsPassword(password) {
 		return newPCV3StartResult(pcv3BridgeInvalidRequest, nil)
 	}
-	if selection != nil && !selection.matches(envelope) {
-		return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+	direct := selection != nil && selection.direct != nil
+	if direct {
+		if !envelope.providerPaths || !envelope.create || envelope.d1 || envelope.compress || copies != nil {
+			return newPCV3StartResult(pcv3BridgeInvalidRequest, nil)
+		}
+		entry := selection.paths[envelope.source]
+		if entry == nil || entry.parent {
+			return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+		}
+	} else {
+		if envelope.providerPaths && (selection == nil || !selection.populateInputPaths(&envelope)) {
+			return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+		}
+		if selection != nil && !selection.matches(envelope) {
+			return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
+		}
 	}
 	if copies != nil && (!envelope.create || len(envelope.inputFiles) == 0 ||
 		(len(envelope.inputFiles) == 1 && len(envelope.onlyFolders) == 0 && !envelope.compress &&
@@ -138,7 +153,7 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies, sel
 	// identity below before opening it, just as for subsequent ZIP entries.
 	var source *os.File
 	folder := envelope.create && len(envelope.onlyFolders) == 1 && len(envelope.onlyFiles) == 0
-	if !folder {
+	if !folder && !direct {
 		source, err = openPCV3Regular(envelope.source)
 		if err != nil {
 			return newPCV3StartResult(pcv3BridgeInputUnavailable, nil)
@@ -162,7 +177,9 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies, sel
 			}
 		}
 	}()
-	if envelope.create {
+	if direct {
+		inputBudget = selection.budget
+	} else if envelope.create {
 		if selection != nil {
 			inputBudget = selection.budget
 		} else {
@@ -267,7 +284,13 @@ func startPCV3(requestJSON string, password []byte, copies PCV3StagedCopies, sel
 		}
 		if selection != nil {
 			request.selection = selection
-			request.input.ArchiveEvidence = &selection.evidence
+			if direct {
+				request.input.InputFile = "" // The approved source is a catalog key, not a local path.
+				request.input.ProviderArchive = selection.directArchiveSource()
+				request.protected = envelope.keyfiles
+			} else {
+				request.input.ArchiveEvidence = &selection.evidence
+			}
 		}
 		if copies != nil {
 			request.input.ReleaseStagedCopies = func() bool {
@@ -395,7 +418,8 @@ func decodePCV3Envelope(input string) (pcv3Envelope, error) {
 	if err != nil {
 		return pcv3Envelope{}, errors.New("invalid PCV3 envelope")
 	}
-	if string(bytes.TrimSpace(values["version"])) != "1" {
+	version := string(bytes.TrimSpace(values["version"]))
+	if version != "1" && version != "2" {
 		return pcv3Envelope{}, errors.New("invalid PCV3 envelope")
 	}
 
@@ -404,7 +428,7 @@ func decodePCV3Envelope(input string) (pcv3Envelope, error) {
 		return pcv3Envelope{}, err
 	}
 
-	envelope := pcv3Envelope{}
+	envelope := pcv3Envelope{providerPaths: version == "2"}
 	required := pcv3ReadEnvelopeFields
 	switch modeText {
 	case "read-normal":
@@ -452,8 +476,12 @@ func decodePCV3Envelope(input string) (pcv3Envelope, error) {
 		}
 		requiredCount++
 	}
-	extended := envelope.create && len(values) == requiredCount+4
-	if !extended && len(values) != requiredCount {
+	extended := !envelope.providerPaths && envelope.create && len(values) == requiredCount+4
+	if envelope.providerPaths {
+		if !envelope.create || len(values) != requiredCount+1 {
+			return pcv3Envelope{}, errors.New("invalid PCV3 envelope")
+		}
+	} else if !extended && len(values) != requiredCount {
 		return pcv3Envelope{}, errors.New("invalid PCV3 envelope")
 	}
 	for name := range required {
@@ -544,15 +572,17 @@ func decodePCV3Envelope(input string) (pcv3Envelope, error) {
 		if err != nil {
 			return pcv3Envelope{}, err
 		}
-		envelope.compress, err = decodePCV3Boolean(values["compress"])
-		if err != nil {
-			return pcv3Envelope{}, err
-		}
 		if len(envelope.inputFiles) > 0 && envelope.source != envelope.inputFiles[0] {
 			return pcv3Envelope{}, errors.New("invalid PCV3 envelope")
 		}
 		if len(envelope.inputFiles) == 0 && (len(envelope.onlyFiles) > 0 || len(envelope.onlyFolders) > 0) {
 			return pcv3Envelope{}, errors.New("invalid PCV3 envelope")
+		}
+	}
+	if extended || envelope.providerPaths {
+		envelope.compress, err = decodePCV3Boolean(values["compress"])
+		if err != nil {
+			return pcv3Envelope{}, err
 		}
 	}
 	if !envelope.validFactorShape() {

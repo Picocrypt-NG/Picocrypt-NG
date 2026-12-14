@@ -392,4 +392,5 @@
     <string name="comment_authenticity_unverified">卷备注未经验证。</string>
     <string name="legacy_v1_security_warning">旧版 v1 不验证文件头或注释的真实性。注释可能已被篡改。请使用 PCV3 重新加密数据。</string>
     <string name="legacy_v2_security_warning">旧版 v2 仅使用密码验证文件头；密钥文件不参与文件头的真实性验证。请使用 PCV3 重新加密数据。</string>
+    <string name="selection_direct_archive">存储空间不足。请使用普通模式并关闭压缩，以流式处理此文件夹。</string>
 </resources>

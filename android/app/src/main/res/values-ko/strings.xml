@@ -406,4 +406,5 @@
     <string name="comment_authenticity_unverified">볼륨 메모의 진위가 확인되지 않았습니다.</string>
     <string name="legacy_v1_security_warning">구형 v1 형식은 헤더나 주석의 진위를 검증하지 않습니다. 주석이 변경되었을 수 있습니다. 데이터를 PCV3로 다시 암호화하세요.</string>
     <string name="legacy_v2_security_warning">구형 v2 형식은 비밀번호만으로 헤더의 진위를 검증하며 키 파일은 이 검증에 참여하지 않습니다. 데이터를 PCV3로 다시 암호화하세요.</string>
+    <string name="selection_direct_archive">저장 공간이 부족합니다. 이 폴더를 스트리밍하려면 일반 모드를 사용하고 압축을 끄세요.</string>
 </resources>

@@ -247,6 +247,70 @@ type testStagedCopies func() bool
 
 func (release testStagedCopies) ReleaseCopies() bool { return release() }
 
+func TestCompactProviderEnvelopeStartsArchiveAboveLegacyPathLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const count = 4097
+		const revision = 7
+		dir := t.TempDir()
+		s := BeginPCV3Selection(revision, count, false)
+		if s == nil {
+			t.Fatal("provider selection refused")
+		}
+		defer s.Close()
+		paths := make([]string, count)
+		for i := range paths {
+			name := fmt.Sprintf("file-%05d", i)
+			paths[i] = writePCV3MobileFile(t, dir, name, "")
+			if !s.Record(revision, int64(i+1), 0, paths[i], name, false, false, 0, false, 0) {
+				t.Fatalf("provider entry %d refused", i)
+			}
+		}
+		if !s.Approve(revision, false) {
+			t.Fatal("exact selection refused")
+		}
+		for i, path := range paths {
+			if !finishProviderSelectionFixture(t, s, revision, int64(i+1), 0, path) {
+				t.Fatalf("provider entry %d could not be sealed", i)
+			}
+		}
+		if !s.Seal(revision) {
+			t.Fatal("selection seal refused")
+		}
+		target := filepath.Join(dir, "archive.pcv")
+		wire := strings.Replace(pcv3WriteTestEnvelope("write-normal", "password", "none", "standard", false, "", paths[0], target, nil), `"version":1`, `"version":2`, 1)
+		wire = strings.TrimSuffix(wire, "}") + `,"compress":false}`
+		if result := StartPCV3(wire, []byte("public fixture")); result.Operation() != nil || result.Code() != pcv3BridgeInputUnavailable {
+			t.Fatal("compact request ran without provider ownership")
+		}
+		for _, bad := range []string{
+			strings.Replace(wire, `"compress":false`, `"inputFiles":[]`, 1),
+			strings.Replace(wire, `"compress":false`, `"compress":"false"`, 1),
+			strings.TrimSuffix(wire, "}") + `,"onlyFiles":[]}`,
+		} {
+			if result := StartPCV3(bad, []byte("public fixture")); result.Operation() != nil || result.Code() != pcv3BridgeInvalidRequest {
+				t.Fatal("invalid compact envelope crossed request validation")
+			}
+		}
+		var released bool
+		start := StartPCV3WithSelection(wire, []byte("public fixture"), testStagedCopies(func() bool {
+			released = true
+			return false // Stop after a complete archive plan and spool, before KDF.
+		}), s, revision)
+		op := start.Operation()
+		if op == nil || start.Code() != "" {
+			t.Fatalf("compact selection did not reach the worker: %q", start.Code())
+		}
+		defer cleanupOperation(op.ID())
+		synctest.Wait()
+		if !released || op.Snapshot().PublicationAttempted() {
+			t.Fatal("selection did not reach the staged copy handoff, or published too early")
+		}
+		if replay := StartPCV3WithSelection(wire, []byte("public fixture"), nil, s, revision); replay.Operation() != nil || replay.Code() != pcv3BridgeInputUnavailable {
+			t.Fatal("consumed selection admitted a duplicate compact request")
+		}
+	})
+}
+
 func TestProviderSelectionRefusesUnconfirmedOrUnfinishedRows(t *testing.T) {
 	file := writePCV3MobileFile(t, t.TempDir(), "accepted", "abc")
 	for _, tc := range []string{"stale consent", "no consent", "missing row", "missing bytes", "wrong row", "late write", "duplicate", "oversize", "different path", "bad parent", "duplicate path", "all omitted"} {

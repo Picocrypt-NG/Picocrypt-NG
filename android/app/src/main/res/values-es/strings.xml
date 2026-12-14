@@ -400,4 +400,5 @@
     <string name="comment_authenticity_unverified">Autenticidad del comentario del volumen sin verificar.</string>
     <string name="legacy_v1_security_warning">El formato antiguo v1 no autentica la cabecera ni el comentario. El comentario podría haberse modificado. Vuelva a cifrar los datos con PCV3.</string>
     <string name="legacy_v2_security_warning">El formato antiguo v2 autentica la cabecera solo con la contraseña; los archivos de clave no participan en esta verificación. Vuelva a cifrar los datos con PCV3.</string>
+    <string name="selection_direct_archive">Hay poco espacio. Usa el modo Normal sin compresión para procesar esta carpeta directamente.</string>
 </resources>

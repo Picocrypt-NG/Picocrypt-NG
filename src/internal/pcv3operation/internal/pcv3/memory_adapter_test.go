@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -139,6 +141,26 @@ func TestMemoryPlaintextSinkAbortClearsOwnedBuffer(t *testing.T) {
 	sink.abortUncommitted()
 	if !allZero(alias) || sink.data != nil {
 		t.Fatal("failed final authentication would retain staged plaintext")
+	}
+}
+
+func TestMemoryArchiveRetainsOnlyAnOwnedZIPView(t *testing.T) {
+	payload, err := os.ReadFile(filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zip, stage, err := verifyMemoryArchive(t.Context(), payload)
+	const prefixLength = 56 // P31 fixture frame before the ZIP.
+	if err != nil || len(zip) == 0 || &zip[0] != &payload[prefixLength] || cap(zip) != len(zip) {
+		t.Fatalf("verified ZIP view: stage=%v error=%v", stage, err)
+	}
+	if !allZero(payload[:prefixLength]) || !allZero(payload[prefixLength+len(zip):]) {
+		t.Fatal("discarded frame or registry was left in the owned buffer")
+	}
+	result := &MemoryReadResult{data: zip, archiveZIP: true}
+	result.Close()
+	if !allZero(payload) || result.Bytes() != nil || result.ArchiveZIP() {
+		t.Fatal("Close retained ZIP plaintext or its classification")
 	}
 }
 

@@ -197,6 +197,12 @@ type VerifiedArchive struct {
 
 func (a *VerifiedArchive) Summary() ArchiveSummary { return a.summary }
 
+// ZIPBounds returns the verified ZIP's half-open range within the unchanged
+// source passed to VerifyArchive. It is valid only until Close.
+func (a *VerifiedArchive) ZIPBounds() (start, end int64) {
+	return archiveFrame, archiveFrame + a.zipSize
+}
+
 func (a *VerifiedArchive) Close() error {
 	if a == nil || a.budget == nil {
 		return nil

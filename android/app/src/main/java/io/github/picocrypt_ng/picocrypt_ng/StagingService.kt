@@ -18,13 +18,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import mobile.PCV3ProviderArchiveSource
 import java.io.File
 import java.io.IOException
 import java.util.ArrayDeque
 import java.util.Collections
 import java.util.IdentityHashMap
-import org.json.JSONArray
-import org.json.JSONObject
 
 enum class SelectionKind { SINGLE_FILE, MULTI_FILE, FOLDER }
 
@@ -39,6 +38,7 @@ data class StagingSummary(
     val missingType: Int,
     val changes: List<StagingChange> = emptyList(),
     val unknownLengths: Int = 0,
+    val directArchive: Boolean = false,
 ) {
     val skipped: Int get() = virtual + missingName + missingType
 }
@@ -153,6 +153,7 @@ object StagingService {
     internal suspend fun discardSelection(context: Context, receipt: Pcv3ProviderSelection): Boolean =
         withContext(NonCancellable + Dispatchers.IO) {
             receipt.close()
+            if (receipt.directArchive) return@withContext true
             val root = receipt.copies.root ?: return@withContext false
             stagingMutex.withLock {
                 if (!FileCopyService.retryInputRetirement(context)) return@withLock false
@@ -204,8 +205,9 @@ object StagingService {
         treeUri: Uri,
         confirmChanges: (suspend (StagingSummary) -> Boolean)? = null,
     ): Result<StagedSelection> =
-        stageSelection(context, R.string.error_read_folder_failed, confirmChanges, reconcile = { source, plan ->
-            reconcileTree(source, treeUri, plan)
+        stageSelection(context, R.string.error_read_folder_failed, confirmChanges, directTree = treeUri, reconcile = { source, plan ->
+            val operationContext = currentCoroutineContext()
+            reconcileTree(source, treeUri, plan) { operationContext.ensureActive() }
         }) { source, budget ->
             buildTreePlan(context, treeUri, source, budget)
         }
@@ -217,7 +219,8 @@ object StagingService {
         confirmChanges: (suspend (StagingSummary) -> Boolean)? = null,
     ): Result<StagedSelection> {
         currentCoroutineContext().ensureActive()
-        if (uris.size > GoBridge.PCV3_MAX_SELECTION_PATHS) return Result.failure(resourceLimit())
+        // Even the shortest accepted file costs at least this much plan memory.
+        if (uris.size.toLong() > PCV3_SAF_MAX_WORKING_BYTES / 3072) return Result.failure(resourceLimit())
         val selected = uris.toList()
         return stageSelection(context, R.string.error_copy_files_failed, confirmChanges, reconcile = { source, plan ->
             for ((index, uri) in selected.withIndex()) {
@@ -255,6 +258,7 @@ object StagingService {
         context: Context,
         @StringRes errorResource: Int,
         confirmChanges: (suspend (StagingSummary) -> Boolean)?,
+        directTree: Uri? = null,
         reconcile: suspend (AndroidStagingSource, StagingPlan) -> Unit,
         collect: suspend (AndroidStagingSource, Pcv3SafMemoryBudget) -> StagingPlan,
     ): Result<StagedSelection> {
@@ -301,6 +305,14 @@ object StagingService {
                             if (!wipeStagingUnlocked(context)) throw cleanupError("before staging")
                             val available = context.filesDir.usableSpace
                             if (!hasSpaceFor(plan.declaredBytes, available)) {
+                                if (directTree != null && !needsReview &&
+                                    plan.declaredBytes <= available - SPACE_MARGIN_BYTES &&
+                                    source.supportsDirectArchive(directTree) &&
+                                    plan.entries.all { it.directory || it.declaredSize != null }
+                                ) {
+                                    receiver.sealDirect(directArchiveSource(context.applicationContext, directTree, plan))
+                                    return@withContext plan.selection(summary.copy(directArchive = true), receiver)
+                                }
                                 throw insufficientStorageError(context, plan.declaredBytes, available)
                             }
                             FileCopyService.armInputCustody(context, requireNotNull(plan.directory.parentFile))
@@ -444,11 +456,6 @@ object StagingService {
         var folderRoot: String? = null
         var declaredBytes = 0L
             private set
-        // Only selection-owned fields are known here. The complete envelope,
-        // including later credentials/comment/target, is checked by GoBridge.
-        private var wireBytes = JSONObject().put("source", "").put("inputFiles", JSONArray())
-            .put("onlyFiles", JSONArray()).put("onlyFolders", JSONArray()).toString()
-            .toByteArray(Charsets.UTF_8).size.toLong()
 
         fun admitUri(source: AndroidStagingSource, uri: Uri) {
             val bytes = source.uriWorkingBytes(uri) ?: throw resourceLimit()
@@ -503,7 +510,6 @@ object StagingService {
 
         fun setRoot(path: String) {
             folderRoot = path
-            addWire(quotedBytes(path))
         }
 
         fun observe(parentId: String?, metadata: StagingSourceEntry): StagingObservation {
@@ -567,20 +573,7 @@ object StagingService {
         }
 
         fun addInput(path: String) {
-            if (inputs.size >= GoBridge.PCV3_MAX_SELECTION_PATHS) throw resourceLimit()
-            val quoted = quotedBytes(path)
-            val item = quoted + if (inputs.isEmpty()) 0 else 1
-            addWire(item * if (kind == SelectionKind.MULTI_FILE) 2 else 1)
-            if (inputs.isEmpty()) addWire(quoted - 2) // replaces source:""
             inputs.add(path)
-        }
-
-        private fun quotedBytes(path: String): Long =
-            (JSONObject.quote(path).strictUtf8Size(GoBridge.PCV3_MAX_ENVELOPE_BYTES) ?: throw resourceLimit()).toLong()
-
-        private fun addWire(bytes: Long) {
-            if (bytes < 0 || bytes > GoBridge.PCV3_MAX_ENVELOPE_BYTES - wireBytes) throw resourceLimit()
-            wireBytes += bytes
         }
 
         // Retain provider display names for this review only, never document IDs or URIs.
@@ -691,19 +684,46 @@ object StagingService {
         else -> null
     }
 
-    private suspend fun reconcileTree(source: AndroidStagingSource, tree: Uri, plan: StagingPlan) {
+    private fun directArchiveSource(context: Context, tree: Uri, plan: StagingPlan): PCV3ProviderArchiveSource {
+        val source = AndroidStagingSource(context)
+        return object : PCV3ProviderArchiveSource {
+            override fun open(row: Long): Long {
+                if (row <= 0 || row > plan.entries.size) return -1
+                val entry = plan.entries[(row - 1).toInt()]
+                if (entry.row != row || entry.directory) return -1
+                val size = entry.declaredSize ?: return -1
+                return try {
+                    if (entry.observation.metadata != source.describe(entry.uri)) return -1
+                    source.detachRegular(entry.uri, size)
+                } catch (_: Exception) {
+                    -1
+                }
+            }
+
+            override fun verify(): Boolean = try {
+                plan.rows.values.forEach { it.reconciled = false }
+                reconcileTree(source, tree, plan) {}
+                plan.allRowsReconciled()
+            } catch (_: Exception) {
+                false
+            }
+
+            override fun cancel() = source.cancel()
+        }
+    }
+
+    private fun reconcileTree(source: AndroidStagingSource, tree: Uri, plan: StagingPlan, checkActive: () -> Unit) {
         val treeCharge = source.uriWorkingBytes(tree) ?: throw resourceLimit()
         if (treeCharge <= 0) throw resourceLimit()
         val root = plan.entries.first()
         val rootId = source.treeDocumentId(tree)
         plan.reconcileRow(null, rootId, source.describe(root.uri, false))
-        val operationContext = currentCoroutineContext()
         for (entry in plan.entries) {
-            operationContext.ensureActive()
+            checkActive()
             if (!entry.directory) continue
             val parentId = entry.observation.metadata.documentId ?: throw IOException("Missing source identity")
             plan.forEachChild(source, tree, parentId, treeCharge) { metadata ->
-                operationContext.ensureActive()
+                checkActive()
                 val id = metadata.documentId ?: throw IOException("Missing source identity")
                 plan.reconcileRow(parentId, id, metadata)
             }

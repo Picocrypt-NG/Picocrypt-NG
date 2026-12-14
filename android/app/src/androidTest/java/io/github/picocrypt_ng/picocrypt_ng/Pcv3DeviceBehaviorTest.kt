@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import mobile.Mobile
+import mobile.PCV3ProviderArchiveSource
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -23,6 +24,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Final-device behavior for the untagged production AAR.
@@ -382,6 +384,66 @@ class Pcv3DeviceBehaviorTest {
 
     @Test
     fun v11WriteNormalCreationRoundTrip() = creationRoundTrip("normal", "standard")
+
+    @Test
+    fun directNormalFolderStreamsOneOwnedDescriptorAcrossJni() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val directory = File(context.cacheDir, "pcv3-direct-${System.nanoTime()}")
+        assertTrue(directory.mkdir())
+        val original = File(directory, "provider-original").apply { writeBytes(ROUND_TRIP_PLAINTEXT) }
+        val chosenRoot = File(directory, "approved")
+        val chosenFile = File(chosenRoot, "data.bin")
+        val target = File(directory, "output.pcv")
+        val selection = Pcv3ProviderSelection(2, false)
+        var operation: mobile.PCV3Operation? = null
+        var failure: Throwable? = null
+        try {
+            selection.record(1, 0, chosenRoot.path, chosenRoot.name, true, false, null, null)
+            selection.record(2, 1, chosenFile.path, chosenFile.name, false, false, original.length(), original.lastModified())
+            selection.approve(false)
+            val reads = AtomicInteger()
+            val proofs = AtomicInteger()
+            selection.sealDirect(object : PCV3ProviderArchiveSource {
+                override fun open(row: Long): Long {
+                    if (row != 2L) return -1
+                    reads.incrementAndGet()
+                    return ParcelFileDescriptor.open(original, ParcelFileDescriptor.MODE_READ_ONLY).detachFd().toLong()
+                }
+
+                override fun verify(): Boolean {
+                    proofs.incrementAndGet()
+                    return true
+                }
+
+                override fun cancel() = Unit
+            })
+            val request = JSONObject(writeEnvelope("write-normal", chosenFile, target, "standard"))
+                .put("version", 2)
+                .put("compress", false)
+                .toString()
+            val started = selection.start(request, CALLER_PASSWORD.copyOf(), null)
+            operation = started.operation()
+            assertEquals("", started.code())
+            val live = requireNotNull(operation)
+            val terminal = awaitTerminalPumping(context, live)
+            assertEquals("streaming diagnostic: ${terminal.diagnostic()}", "published-durable", terminal.publicationState())
+            assertEquals(1, reads.get())
+            assertEquals(2, proofs.get())
+            assertTrue(original.readBytes().contentEquals(ROUND_TRIP_PLAINTEXT))
+            assertFalse("a direct folder must not materialize private copies", chosenRoot.exists())
+            assertEquals("discarded", requireNotNull(live.output()).discard().code())
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            selection.close()
+            try {
+                operation?.let { attachCleanupFailure(failure) { release(it, "direct folder", false) } }
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
 
     @Test
     fun v12WriteD1CreationRoundTrip() = creationRoundTrip("d1", "paranoid")

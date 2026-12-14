@@ -748,17 +748,15 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `oversized creation envelope keeps form and credentials and reports refusal`() {
-        val paths = List(4096) { "/staging/" + "x".repeat(1000) + it }
+    fun `invalid creation target keeps form and credentials and reports refusal`() {
         val owner = mockk<Pcv3ProviderSelection>()
         every { owner.isReady() } returns true
         assertTrue(viewModel.adoptProviderSelection(viewModel.formState.value.copy(
-            selectedFilename = "selection", copiedFilePath = paths.first(),
-            inputFiles = paths, onlyFiles = paths, selectionKind = SelectionKind.MULTI_FILE,
+            selectedFilename = "selection", copiedFilePath = "/staging/source",
         ), owner))
         viewModel.updatePasswords("owned password".toCharArray(), "owned password".toCharArray())
         val before = viewModel.formState.value
-        assertNull(viewModel.takePcv3CreateOperation("/private/output"))
+        assertNull(viewModel.takePcv3CreateOperation("/private/" + "x".repeat(4096)))
         assertSame(before, viewModel.formState.value)
         assertArrayEquals("owned password".toCharArray(), before.passwordInput)
         assertArrayEquals("owned password".toCharArray(), before.confirmPasswordInput)

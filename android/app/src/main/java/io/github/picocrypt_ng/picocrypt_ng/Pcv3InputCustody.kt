@@ -45,8 +45,9 @@ internal class Pcv3InputCustody internal constructor(
     private lateinit var cleaner: Pcv3TransferredResourceCleaner
     private val write = request as? Pcv3WriteRequest
     private val deferredInputs = write != null && (write.inputFiles.isNotEmpty() || write.compress)
-    private val paths = (request.keyfiles + request.source + (write?.inputFiles ?: emptyList()) +
-        (write?.onlyFiles ?: emptyList()) + (write?.onlyFolders ?: emptyList())).distinct()
+    private val paths = if (providerSelection?.directArchive == true) request.keyfiles
+        else (request.keyfiles + request.source + (write?.inputFiles ?: emptyList()) +
+            (write?.onlyFiles ?: emptyList()) + (write?.onlyFolders ?: emptyList())).distinct()
     val started = CompletableDeferred<Result<Pcv3Presentation>>()
     val cleanupAttempt = CompletableDeferred<Boolean>()
 
@@ -55,6 +56,7 @@ internal class Pcv3InputCustody internal constructor(
     /** A native ZIP worker may release only the copies in this owner's fixed
      * selection. Keep the claim and all keyfiles until terminal settlement. */
     internal fun archiveRelease(): (() -> Boolean)? {
+        if (providerSelection?.directArchive == true) return null
         val selection = write ?: return null
         val release = StagingService.archiveRelease(context, selection, providerSelection) ?: return null
         return {
@@ -167,7 +169,7 @@ internal class Pcv3InputCustody internal constructor(
                 if (!inputsReleased || cleanupRunning) false else { cleanupRunning = true; true }
             }) return false
         val result = try {
-            val unchanged = copiesReleased || providerSelection == null || try {
+            val unchanged = copiesReleased || providerSelection == null || providerSelection.directArchive || try {
                 withContext(Dispatchers.IO) {
                     !FileCopyService.isRetiredInput(context, File(request.source)) && providerSelection.copies.unchanged()
                 }

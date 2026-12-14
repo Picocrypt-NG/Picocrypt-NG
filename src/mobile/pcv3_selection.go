@@ -22,7 +22,7 @@ type selectionSlot struct {
 
 type providerEntry struct {
 	row, declared             int64
-	path                      string
+	path, archiveName         string
 	modified                  time.Time
 	hasTime                   bool
 	directory, parent, listed bool
@@ -38,12 +38,12 @@ type providerSelection struct {
 	next                              int
 	current                           *fileops.ArchiveFingerprintWriter
 	evidence                          fileops.ArchiveEvidence
+	direct                            PCV3ProviderArchiveSource
 	budget                            *fileops.ZIPResourceBudget
 	charge                            uint64
 }
 
 // BeginPCV3Selection counts all reviewed rows, including omissions and parents.
-// The existing 4096 limit remains per wire list, not a limit on all tree nodes.
 func BeginPCV3Selection(revision, rows int64, single bool) *PCV3Selection {
 	budget := fileops.NewZIPResourceBudget()
 	// One active first-read hash, borrowed and short JNI buffers, and map headers.
@@ -149,7 +149,7 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 			return false
 		}
 		d.charge += charge
-		entry := &providerEntry{row: row, declared: declared, path: path, directory: directory, hasTime: hasTime}
+		entry := &providerEntry{row: row, declared: declared, path: path, archiveName: archiveName, directory: directory, hasTime: hasTime}
 		if hasTime {
 			entry.modified = time.UnixMilli(millis).UTC()
 		}
@@ -257,6 +257,59 @@ func (s *PCV3Selection) Seal(revision int64) bool {
 	})
 }
 
+// PCV3ProviderArchiveSource opens one approved row and transfers its positive
+// descriptor to Go. Verify proves the complete catalog again. Cancel can run
+// concurrently to interrupt a blocked Open or Verify.
+type PCV3ProviderArchiveSource interface {
+	Open(row int64) int64
+	Verify() bool
+	Cancel()
+}
+
+// SealDirect consumes an unchanged approved folder without opening any local
+// staging paths. Only the compact Normal Store request can use this seal.
+func (s *PCV3Selection) SealDirect(revision int64, source PCV3ProviderArchiveSource) bool {
+	return s.step(revision, func(d *providerSelection) bool {
+		if source == nil || !d.approved || d.root == "" || d.changed || d.next != 0 || d.current != nil {
+			return false
+		}
+		for _, entry := range d.entries {
+			if !entry.directory && entry.declared < 0 {
+				return false
+			}
+		}
+		d.direct = source
+		d.sealed = true
+		return true
+	})
+}
+
+func (d *providerSelection) directArchiveSource() *fileops.ProviderArchiveSource {
+	// Record reserves the member snapshot and name storage with the receipt.
+	members := make([]fileops.ProviderArchiveMember, len(d.entries))
+	for i, entry := range d.entries {
+		member := fileops.ProviderArchiveMember{
+			Name: entry.archiveName, Row: entry.row, Directory: entry.directory,
+			Modified: entry.modified, HasTime: entry.hasTime,
+		}
+		if !entry.directory {
+			member.Size = entry.declared
+		}
+		members[i] = member
+	}
+	source := d.direct
+	return &fileops.ProviderArchiveSource{
+		Members: members, Verify: source.Verify, Cancel: source.Cancel,
+		Open: func(row int64) (*os.File, error) {
+			fd := source.Open(row)
+			if fd <= 0 || fd > maxPCV3OutputFD {
+				return nil, fileops.ErrArchiveSelectionChanged
+			}
+			return os.NewFile(uintptr(fd), "pcv3-provider-input"), nil //nolint:gosec // Checked positive descriptor range.
+		},
+	}
+}
+
 func (s *PCV3Selection) take(revision int64) *providerSelection {
 	if s == nil || s.slot == nil {
 		return nil
@@ -281,7 +334,7 @@ func (s *PCV3Selection) CanCompress(revision int64) bool {
 	s.slot.mu.Lock()
 	defer s.slot.mu.Unlock()
 	d := s.slot.data
-	return d != nil && d.sealed && d.revision == revision &&
+	return d != nil && d.sealed && d.direct == nil && d.revision == revision &&
 		(d.rows > 1 || d.root != "" || portableSingleArchiveName(d.name))
 }
 
@@ -291,6 +344,38 @@ func portableSingleArchiveName(name string) bool {
 	}
 	_, err := fileops.ParseZIPEntryPath(name, false, fileops.ZIPPathPortableExact)
 	return err == nil
+}
+
+// populateInputPaths uses only the sealed selection for the compact envelope.
+// Entry reservations include room for this list and the indexes used by matches.
+func (d *providerSelection) populateInputPaths(e *pcv3Envelope) bool {
+	if d.single {
+		return true
+	}
+	first := -1
+	paths := make([]string, 0, len(d.entries))
+	for _, entry := range d.entries {
+		if !entry.parent {
+			if entry.path == e.source {
+				first = len(paths)
+			}
+			paths = append(paths, entry.path)
+		}
+	}
+	if first < 0 {
+		return false
+	}
+	if d.root != "" {
+		paths[0], paths[first] = paths[first], paths[0]
+		e.onlyFolders = []string{d.root}
+	} else {
+		if first != 0 {
+			return false
+		}
+		e.onlyFiles = paths
+	}
+	e.inputFiles = paths
+	return true
 }
 
 // Match by path, never by independent Kotlin/Go sort order. All nonempty

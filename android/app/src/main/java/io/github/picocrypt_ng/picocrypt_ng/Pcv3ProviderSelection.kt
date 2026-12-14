@@ -1,6 +1,7 @@
 package io.github.picocrypt_ng.picocrypt_ng
 
 import mobile.Mobile
+import mobile.PCV3ProviderArchiveSource
 import mobile.PCV3Selection
 import mobile.PCV3StagedCopies
 import mobile.PCV3StartResult
@@ -19,6 +20,8 @@ internal class Pcv3ProviderSelection(rows: Int, single: Boolean) : AutoCloseable
     private var closed = false
     val copies = StagedFileIdentities()
     var subset = false
+        private set
+    var directArchive = false
         private set
 
     private fun accepted(ok: Boolean) {
@@ -57,6 +60,12 @@ internal class Pcv3ProviderSelection(rows: Int, single: Boolean) : AutoCloseable
 
     @Synchronized fun seal() {
         accepted(native.seal(revision))
+        ready = true
+    }
+
+    @Synchronized fun sealDirect(source: PCV3ProviderArchiveSource) {
+        accepted(native.sealDirect(revision, source))
+        directArchive = true
         ready = true
     }
 

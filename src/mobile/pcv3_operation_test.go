@@ -673,8 +673,14 @@ func TestPCV3OperationABI(t *testing.T) {
 	if !ok || finish.Type != reflect.TypeOf((func(*PCV3Selection, int64, int64, int64, string) bool)(nil)) {
 		t.Fatal("staged completion must bind the local identity captured by Android")
 	}
+	provider := reflect.TypeFor[PCV3ProviderArchiveSource]()
+	open, ok := provider.MethodByName("Open")
+	if !ok || open.Type != reflect.TypeFor[func(int64) int64]() {
+		t.Fatal("provider open must transfer a descriptor for an approved row")
+	}
 	wantMethods := map[reflect.Type][]string{
-		reflect.TypeOf((*PCV3Selection)(nil)):   {"Approve", "CanCompress", "Close", "Finish", "Record", "Seal", "Skip", "Write"},
+		reflect.TypeOf((*PCV3Selection)(nil)):   {"Approve", "CanCompress", "Close", "Finish", "Record", "Seal", "SealDirect", "Skip", "Write"},
+		provider:                                {"Cancel", "Open", "Verify"},
 		staging:                                 {"ReleaseCopies"},
 		reflect.TypeOf((*PCV3StartResult)(nil)): {"Code", "Operation"},
 		reflect.TypeOf((*PCV3Operation)(nil)): {

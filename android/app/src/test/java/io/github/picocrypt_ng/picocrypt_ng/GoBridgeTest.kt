@@ -55,6 +55,20 @@ class GoBridgeTest {
     }
 
     @Test
+    fun `provider selection sends its authority separately from the compact request`() {
+        val paths = List(4097) { "/selected/file-$it" }
+        val request = Pcv3WriteRequest("write-normal", "password", "none", paths.first(), "/target",
+            emptyList(), "", "standard", false, inputFiles = paths, onlyFiles = paths, compress = true)
+        val wire = JSONObject(requireNotNull(GoBridge.buildPcv3WriteRequestJson(request, providerPaths = true)))
+        assertEquals(2, wire.getInt("version"))
+        assertEquals(paths.first(), wire.getString("source"))
+        assertTrue(wire.getBoolean("compress"))
+        assertFalse(wire.has("inputFiles"))
+        assertFalse(wire.has("onlyFiles"))
+        assertFalse(wire.has("onlyFolders"))
+    }
+
+    @Test
     fun `buildEncryptRequestJson serializes every option and never the password`() {
         val json = JSONObject(
             GoBridge.buildEncryptRequestJson(

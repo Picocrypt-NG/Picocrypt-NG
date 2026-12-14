@@ -164,8 +164,8 @@ item. Confirming applies only to the current plan. Cancelling leaves the form
 without a runnable selection. An unfinished provider listing, an ambiguous
 folder destination or a root containing only unsupported items stops the operation.
 
-Empty directories are represented by their leaves and count toward the
-4,096-path input list. An embedded `..` stays intact. The app preserves
+Empty directories are represented by their leaves and charged to the
+selection's working-memory budget. An embedded `..` stays intact. The app preserves
 representable file modification times supplied by the provider in the staged
 ZIP. On export, pipes and sockets have no file timestamp, and the receiving
 provider may set its own date even for regular files.
@@ -176,6 +176,15 @@ The encrypted temporary ZIP first coexists with the private input copies, then
 with the final volume. The native worker rechecks output space after releasing
 the copies. Archive metadata, compression, error correction, quotas and changes
 in available space can still affect the result. Provider originals stay in place.
+
+If there is enough room for the final volume but conventional staging is
+refused, a folder from Android's local storage provider can be encrypted
+directly in Normal mode with compression off. This requires known file lengths
+and a complete selection with no omitted or renamed documents. The app rereads
+the catalog before and after transfer, checks each file during its read and
+keeps the final volume private until transfer and archive checks succeed.
+If a regular file read is blocked by storage, cancellation waits for that
+read to return before cleanup can settle.
 
 ## Localization
 
@@ -279,11 +288,12 @@ source retention follow the [security contract](../docs/SECURITY_CONTRACT.md#rec
 including the unverified whole-result status of raw-selected D1 output even
 when inner ranges verify.
 
-Android uses a bounded 4 MiB UTF-8 JSON request, including JSON escaping and all path
-lists. This aggregate transport limit is separate from the 99,999-byte UTF-8 comment,
-4,096-byte path, 64-keyfile and 4,096-path-per-selection-list limits. Creation checks
-these limits before transferring form ownership; a refusal keeps the selection and
-credentials available for correction. JSON size is admitted before aggregate allocation.
+Android uses a bounded 4 MiB UTF-8 JSON request. The app sends file selections
+through a revision-bound native receipt instead of embedding path lists in the
+request. The receipt is bounded by the working-memory budget. Each path is
+limited to 4,096 bytes. The JSON request also bounds the comment to 99,999 bytes
+and allows up to 64 keyfiles. The legacy bridge request retains its limit of
+4,096 paths per list. Creation checks transport limits before transferring form ownership.
 
 An ordinary retained ciphertext or plaintext result offers Save and explicit, confirmed
 Discard. A rejected destination keeps the result available and displays the save error.
