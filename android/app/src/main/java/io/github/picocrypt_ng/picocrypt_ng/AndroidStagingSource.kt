@@ -141,15 +141,31 @@ internal class AndroidStagingSource(private val context: Context) {
         DocumentsContract.Document.COLUMN_LAST_MODIFIED,
     )
 
-    fun describe(uri: Uri, includeSize: Boolean = true): StagingSourceEntry {
+    fun describe(uri: Uri, includeSize: Boolean = true, single: Boolean = false): StagingSourceEntry {
         val document = DocumentsContract.isDocumentUri(context, uri)
-        val projection = if (document) projection else arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-        val cursor = resolver.query(uri, projection, null, null, null, signal)
-            ?: throw IOException("Source metadata unavailable")
+        val opaque = if (single && !document) StagingSourceEntry(null, null, false, false, null) else null
+        val projection = if (document) projection else arrayOf(
+            OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        val cursor = try {
+            resolver.query(uri, projection, null, null, null, signal)
+        } catch (failure: IllegalArgumentException) {
+            if (document) throw failure
+            // Some openable providers accept only the standard name/size columns.
+            signal.throwIfCanceled()
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null, signal)
+        }
+        if (cursor == null) {
+            signal.throwIfCanceled()
+            return opaque ?: throw IOException("Source metadata unavailable")
+        }
         return cursor.use {
             signal.throwIfCanceled()
-            if (!it.moveToFirst()) throw IOException("Source metadata missing")
-            val entry = it.sourceEntry(includeSize, requireMime = document)
+            if (!it.moveToFirst()) {
+                it.requireComplete()
+                return@use opaque ?: throw IOException("Source metadata missing")
+            }
+            val entry = it.sourceEntry(includeSize, requireMime = document && !single)
             if (document && entry.documentId != DocumentsContract.getDocumentId(uri)) throw IOException("Document identity changed")
             if (it.moveToNext()) throw IOException("Ambiguous source metadata")
             it.requireComplete()

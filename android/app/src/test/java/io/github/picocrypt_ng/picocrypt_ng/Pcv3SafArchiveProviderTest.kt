@@ -765,13 +765,22 @@ class Pcv3SafArchiveProviderTest {
         val replacement = exactMetadata("provider", "different-id", "second", PCV3_SAF_FILE_MIME)
         val writer = RecordingOriginalDescriptor(events)
         val reader = RecordingOriginalDescriptor(events)
-        val platform = RecordingSafPlatform(
+        val firstDocument = opaqueUri("provider")
+        val secondDocument = opaqueUri("provider")
+        val reopened = mutableListOf<Uri>()
+        val delegate = RecordingSafPlatform(
             events = events,
-            creations = ArrayDeque(listOf(opaqueUri("provider"), opaqueUri("provider"))),
+            creations = ArrayDeque(listOf(firstDocument, secondDocument)),
             metadata = ArrayDeque(listOf(first, second, first, first, replacement)),
             descriptor = writer,
             readDescriptor = reader,
         )
+        val platform = object : Pcv3SafPlatform by delegate {
+            override fun openDocument(document: Uri, mode: String, cancellation: Pcv3SafCancellation): Pcv3SafOriginalDescriptor? {
+                if (mode == "r") reopened.add(document)
+                return delegate.openDocument(document, mode, cancellation)
+            }
+        }
         val result = Pcv3SafArchiveProvider(platform).publish(
             opaqueUri("provider"),
             requireNotNull(capturePcv3SafManifest(session)),
@@ -780,7 +789,9 @@ class Pcv3SafArchiveProviderTest {
         )
         assertEquals(Pcv3SafPublicationResult.READY_TO_FINISH, result)
         assertEquals(listOf("open:w", "open:w", "open:r"), events.filter { it.startsWith("open:") })
-        assertEquals(listOf("check:-1:-1:writes-closed", "check:0:73:read", "check:1:-1:mismatch"),
+        assertEquals(listOf(firstDocument), reopened)
+        assertEquals(listOf("check:0:-1:write-closed", "check:1:-1:write-closed", "check:-1:-1:writes-closed",
+            "check:0:73:read", "check:1:-1:mismatch"),
             events.filter { it.startsWith("check:") })
         assertEquals(2, writer.closeCalls)
         assertEquals(1, reader.closeCalls)
@@ -802,8 +813,54 @@ class Pcv3SafArchiveProviderTest {
         val result = Pcv3SafArchiveProvider(platform).publish(opaqueUri("provider"),
             requireNotNull(capturePcv3SafManifest(session)), session, RecordingSafCancellation(events))
         assertEquals(Pcv3SafPublicationResult.READY_TO_FINISH, result)
-        assertEquals(listOf("check:-1:-1:writes-closed", "check:0:-1:mismatch"),
+        assertEquals(listOf("check:0:-1:write-closed", "check:-1:-1:writes-closed", "check:0:-1:mismatch"),
             events.filter { it.startsWith("check:") })
+    }
+
+    @Test
+    fun `cancellation sends the observed mismatch while the provider still holds close`() {
+        val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val session = RecordingArchiveSession(listOf(Pcv3ArchiveEntryData("file", -1, false, 3)), events, readback = true)
+        val original = exactMetadata("provider", "file-id", "file", PCV3_SAF_FILE_MIME)
+        val replacement = exactMetadata("provider", "replacement-id", "file", PCV3_SAF_FILE_MIME)
+        val closeEntered = CountDownLatch(1)
+        val releaseClose = CountDownLatch(1)
+        val reader = object : Pcv3SafOriginalDescriptor {
+            override fun duplicate() = error("an identity mismatch cannot transfer a descriptor")
+            override fun close() {
+                closeEntered.countDown()
+                check(releaseClose.await(5, TimeUnit.SECONDS))
+            }
+            override fun closeWithError(message: String) = error("read-only descriptor has no write error")
+        }
+        val provider = RecordingSafPlatform(
+            events, creations = ArrayDeque(listOf(opaqueUri("provider"))),
+            metadata = ArrayDeque(listOf(original, original, replacement)),
+            descriptor = RecordingOriginalDescriptor(events),
+        )
+        val platform = object : Pcv3SafPlatform by provider {
+            override fun openDocument(document: Uri, mode: String, cancellation: Pcv3SafCancellation): Pcv3SafOriginalDescriptor? =
+                if (mode == "r") reader else provider.openDocument(document, mode, cancellation)
+        }
+        val cancellation = RecordingSafCancellation(events)
+        val publishing = java.util.concurrent.FutureTask {
+            Pcv3SafArchiveProvider(platform).publish(opaqueUri("provider"),
+                requireNotNull(capturePcv3SafManifest(session)), session, cancellation)
+        }
+        Thread(publishing).start()
+        try {
+            assertTrue("the read descriptor must reach close after the changed identity was observed",
+                closeEntered.await(5, TimeUnit.SECONDS))
+            cancellation.cancel()
+            assertEquals(Pcv3SafPublicationResult.NEEDS_ABORT, publishing.get(2, TimeUnit.SECONDS))
+            assertEquals(listOf("check:0:-1:write-closed", "check:-1:-1:writes-closed", "check:0:-1:mismatch"),
+                events.filter { it.startsWith("check:") })
+        } finally {
+            releaseClose.countDown()
+            assertTrue("detached readback still owns the worker slot",
+                Pcv3SafArchiveProvider.readbackSlot.tryAcquire(5, TimeUnit.SECONDS))
+            Pcv3SafArchiveProvider.readbackSlot.release()
+        }
     }
 
     @Test
@@ -846,14 +903,40 @@ class Pcv3SafArchiveProviderTest {
             cancellation.cancel()
             assertEquals(Pcv3SafPublicationResult.NEEDS_ABORT, publishing.get(2, TimeUnit.SECONDS))
             assertTrue("reopen did not receive cancellation", preparationCancellation.awaitCancellation())
-            assertEquals(listOf("check:-1:-1:writes-closed"), events.filter { it.startsWith("check:") })
+            assertEquals(listOf("check:0:-1:write-closed", "check:-1:-1:writes-closed"),
+                events.filter { it.startsWith("check:") })
         } finally {
             allowOpen.countDown()
+            assertTrue("late descriptor did not close", readerClosed.await(5, TimeUnit.SECONDS))
+            assertTrue("detached readback still owns the worker slot",
+                Pcv3SafArchiveProvider.readbackSlot.tryAcquire(5, TimeUnit.SECONDS))
+            Pcv3SafArchiveProvider.readbackSlot.release()
         }
-        assertTrue("late descriptor did not close", readerClosed.await(5, TimeUnit.SECONDS))
-        assertTrue("detached readback still owns the worker slot",
-            Pcv3SafArchiveProvider.readbackSlot.tryAcquire(5, TimeUnit.SECONDS))
-        Pcv3SafArchiveProvider.readbackSlot.release()
+    }
+
+    @Test
+    fun `a completed provider close is acknowledged when it races cancellation`() {
+        val events = mutableListOf<String>()
+        val cancellation = RecordingSafCancellation(events)
+        val session = RecordingArchiveSession(listOf(Pcv3ArchiveEntryData("file", -1, false, 3)), events, readback = true)
+        val original = exactMetadata("provider", "file-id", "file", PCV3_SAF_FILE_MIME)
+        val descriptor = RecordingOriginalDescriptor(events)
+        val writer = object : Pcv3SafOriginalDescriptor by descriptor {
+            override fun close() {
+                descriptor.close()
+                cancellation.cancel()
+            }
+        }
+        val platform = RecordingSafPlatform(
+            events, creations = ArrayDeque(listOf(opaqueUri("provider"))),
+            metadata = ArrayDeque(listOf(original)), descriptor = writer,
+        )
+        val result = Pcv3SafArchiveProvider(platform).publish(opaqueUri("provider"),
+            requireNotNull(capturePcv3SafManifest(session)), session, cancellation)
+        assertEquals(Pcv3SafPublicationResult.NEEDS_ABORT, result)
+        assertEquals(listOf("check:0:-1:write-closed", "check:-1:-1:writes-closed"),
+            events.filter { it.startsWith("check:") })
+        assertEquals(1, descriptor.closeCalls)
     }
 
     @Test
@@ -1179,7 +1262,7 @@ class Pcv3SafArchiveProviderTest {
         private val events: MutableList<String>,
         private val creations: ArrayDeque<Uri> = ArrayDeque(),
         private val metadata: ArrayDeque<Pcv3SafDocumentMetadata?> = ArrayDeque(),
-        private val descriptor: RecordingOriginalDescriptor? = null,
+        private val descriptor: Pcv3SafOriginalDescriptor? = null,
         private val normalizer: (Uri) -> Uri? = { it },
         private val queryEntered: CountDownLatch? = null,
         private val waitForQueryCancellation: Boolean = false,

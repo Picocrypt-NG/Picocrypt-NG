@@ -71,7 +71,7 @@ class FileCopyServiceTest {
         context = ApplicationProvider.getApplicationContext()
         // Clean up any existing test files
         runTest {
-            FileCopyService.cleanupAllFiles(context)
+            FileCopyService.cleanupOriginalRuntimeDirectory(context)
         }
     }
     
@@ -79,7 +79,7 @@ class FileCopyServiceTest {
     fun tearDown() {
         // Clean up test files after each test
         runTest {
-            FileCopyService.cleanupAllFiles(context)
+            FileCopyService.cleanupOriginalRuntimeDirectory(context)
         }
     }
     
@@ -135,7 +135,7 @@ class FileCopyServiceTest {
     }
     
     @Test
-    fun cleanupAllFiles_removes_all_files_from_internal_storage() = runTest {
+    fun cleanupOriginalRuntimeDirectory_removes_all_files_from_internal_storage() = runTest {
         // Create some test files
         val internalDir = File(context.filesDir, "picocrypt_files")
         internalDir.mkdirs()
@@ -147,7 +147,7 @@ class FileCopyServiceTest {
         assertTrue("Files should exist before cleanup", file1.exists())
         assertTrue("Files should exist before cleanup", file2.exists())
         
-        val result = FileCopyService.cleanupAllFiles(context)
+        val result = FileCopyService.cleanupOriginalRuntimeDirectory(context)
         
         assertTrue("Cleanup should succeed", result)
         assertFalse("File1 should be deleted", file1.exists())
@@ -155,7 +155,7 @@ class FileCopyServiceTest {
     }
 
     @Test
-    fun cleanupAllFiles_removes_stale_staging_directories_from_internal_storage() = runTest {
+    fun cleanupOriginalRuntimeDirectory_removes_stale_staging_directories_from_internal_storage() = runTest {
         val internalDir = File(context.filesDir, "picocrypt_files")
         val stagedDir = File(internalDir, "staging/MyDocs")
         stagedDir.mkdirs()
@@ -165,7 +165,7 @@ class FileCopyServiceTest {
         assertTrue("Staged file should exist before cleanup", stagedFile.exists())
         assertTrue("Direct file should exist before cleanup", directFile.exists())
 
-        val result = FileCopyService.cleanupAllFiles(context)
+        val result = FileCopyService.cleanupOriginalRuntimeDirectory(context)
 
         assertTrue("Startup cleanup should succeed", result)
         assertFalse("Stale staged file should be deleted", stagedFile.exists())
@@ -174,14 +174,14 @@ class FileCopyServiceTest {
     }
     
     @Test
-    fun cleanupAllFiles_handles_non_existent_directory() = runTest {
+    fun cleanupOriginalRuntimeDirectory_handles_non_existent_directory() = runTest {
         // Ensure directory doesn't exist
         val internalDir = File(context.filesDir, "picocrypt_files")
         if (internalDir.exists()) {
             internalDir.deleteRecursively()
         }
         
-        val result = FileCopyService.cleanupAllFiles(context)
+        val result = FileCopyService.cleanupOriginalRuntimeDirectory(context)
         
         // Should return true even if directory doesn't exist
         assertTrue("Cleanup should succeed even if directory doesn't exist", result)

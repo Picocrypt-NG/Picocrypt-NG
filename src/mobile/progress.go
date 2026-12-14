@@ -269,6 +269,14 @@ func newPCV3Snapshot(
 	}
 	for index, warning := range warnings {
 		snapshot.warnings[index] = pcv3WarningCode(warning)
+		if warning == pcv3operation.WarningArchiveReadback {
+			switch presentation.ArchiveSummary().Readback {
+			case fileops.ReadbackCancelled:
+				snapshot.warnings[index] = "archive-readback-cancelled"
+			case fileops.ReadbackMismatch:
+				snapshot.warnings[index] = "archive-readback-mismatch"
+			}
+		}
 	}
 	snapshot.warningCount = len(warnings)
 	return snapshot

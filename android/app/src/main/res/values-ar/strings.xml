@@ -8,7 +8,7 @@
     <string name="choose_folder">مجلد</string>
     <string name="selection_review_title">مراجعة محتويات الأرشيف</string>
     <string name="selection_counts">الملفات %1$d، المجلدات الفارغة %2$d\nتغيّرت أسماء %3$d، وتم تخطي %4$d</string>
-    <string name="selection_unknown_lengths">لم يحدّد المزوّد حجم بعض الملفات (%1$d). لا يمكن قياس حجمها إلا أثناء القراءة.</string>
+    <string name="selection_unknown_lengths">لم يحدّد المزوّد حجم بعض الملفات (%1$d).</string>
     <string name="selection_omissions">لن تُضاف هذه العناصر إلى الأرشيف\nمستندات افتراضية %1$d\nعناصر بلا اسم %2$d\nعناصر بلا نوع MIME ‏%3$d\nستُستبعد أيضًا محتويات المجلدات التي تم تخطيها.</string>
     <string name="selection_accept_partial">المتابعة دون هذه العناصر</string>
     <string name="selection_accept_renamed">قبول الأسماء الجديدة</string>
@@ -215,6 +215,7 @@
     <string name="error_read_folder_failed">تعذّرت قراءة المجلد: %1$s</string>
     <string name="error_could_not_open_selected_file">تعذّر فتح أحد الملفات المحددة.</string>
     <string name="error_no_files_selected">لم تُحدّد أي ملفات.</string>
+    <string name="error_selected_files_unusable">لا توجد ملفات قابلة للاستخدام ضمن التحديد.</string>
     <string name="error_copy_files_failed">تعذّر نسخ الملفات: %1$s</string>
     <string name="error_detect_operation_type_failed">تعذّر تحديد نوع العملية.</string>
     <!-- PCV3 read and recovery surface -->
@@ -326,9 +327,13 @@
     <string name="pcv3_warning_archive_subset_body">يحتوي الأرشيف على العناصر التي وافقت عليها فقط. احتفظ بالنسخ الأصلية للعناصر المستبعدة.</string>
     <string name="pcv3_warning_archive_metadata_title">تعذّرت استعادة بعض التواريخ الأصلية</string>
     <string name="pcv3_warning_archive_metadata_body">احتفظ بالنسخ الأصلية إذا كانت تواريخها مهمة.</string>
-    <string name="info_pcv3_input_workspace_preserved">تُركت النسخة المؤقتة التي تعذّر التحقق منها في مكانها. يمكنك اختيار الملفات مجددًا.</string>
+    <string name="info_pcv3_input_workspace_preserved">توقف التطبيق عن استخدام مجلد مؤقت لتعذّر التحقق منه. يمكنك اختيار الملفات مجددًا.</string>
     <string name="pcv3_warning_archive_readback_title">تعذّر التحقق من الملفات المحفوظة</string>
     <string name="pcv3_warning_archive_readback_body">قد تختلف الملفات في الوجهة عن محتويات الأرشيف. احتفظ بالأرشيف الأصلي حتى تتحقق من الملفات في الوجهة.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">توقّف التحقق من الملفات في الوجهة</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">تبقى الملفات المنقولة في الوجهة. احتفظ بالأرشيف الأصلي حتى تتحقق منها.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">الملفات في الوجهة تختلف عن محتويات الأرشيف</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">احتفظ بالأرشيف الأصلي حتى تتحقق من الملفات في الوجهة.</string>
     <string name="pcv3_warning_cleanup_title">تعذّر تأكيد تنظيف الملفات المؤقتة</string>
     <string name="pcv3_warning_cleanup_body">تعذّر على التطبيق تأكيد إزالة جميع الملفات المؤقتة التي أنشأتها هذه العملية. احتفظ بالملفات الأصلية ولا تحذف أي ملفات بناءً على هذه النتيجة.</string>
     <string name="pcv3_warning_cleanup_durability_title">قد لا يدوم حذف الملفات بعد انقطاع الطاقة</string>

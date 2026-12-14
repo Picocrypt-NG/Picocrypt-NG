@@ -146,6 +146,7 @@ type nativeArchiveSAFManifestEntry struct {
 	NativeArchiveSAFEntry
 	explicit      bool
 	metadataIssue bool
+	writeClosed   bool
 	file          *zip.File
 	zipIndex      int
 }
@@ -214,8 +215,6 @@ type nativeArchiveSAFSessionState struct {
 	manifest          []nativeArchiveSAFManifestEntry
 	verified          *fileops.VerifiedArchive
 	archiveSummary    fileops.ArchiveSummary
-	providerWrites    int
-	writeMetadataDiff int
 	readbackIndex     int
 	readbackCancelled bool
 	writesClosed      bool
@@ -791,11 +790,7 @@ func (session *NativeArchiveSAFSession) Write(
 	}
 	if writeErr == nil && closeErr == nil && state.status == nativeArchiveSAFWriting {
 		if state.verified != nil {
-			state.providerWrites++
-			if owned.metadataIssue {
-				state.manifest[index].metadataIssue = true
-				state.writeMetadataDiff++
-			}
+			state.manifest[index].metadataIssue = owned.metadataIssue
 		}
 		state.current++
 		state.status = nativeArchiveSAFReady
@@ -903,7 +898,37 @@ func (session *NativeArchiveSAFSession) RequiresReadback() bool {
 	return state.verified != nil && state.status < nativeArchiveSAFFinishing
 }
 
-// ConfirmWritesClosed records the host's successful closure of all original
+// ConfirmWriteClosed records the host's close of the original descriptor for
+// the last completed native write, even if cancellation has since arrived.
+func (session *NativeArchiveSAFSession) ConfirmWriteClosed(index int) bool {
+	if session == nil || session.state == nil {
+		return false
+	}
+	state := session.state
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.verified == nil || state.writesClosed || state.activeWriter != nil ||
+		(state.status != nativeArchiveSAFReady && state.status != nativeArchiveSAFPoisoned) ||
+		index < 0 || index >= len(state.manifest) || index != state.current-1 {
+		return false
+	}
+	return state.recordWriteClosed(index)
+}
+
+func (state *nativeArchiveSAFSessionState) recordWriteClosed(index int) bool {
+	entry := &state.manifest[index]
+	if entry.directory || entry.writeClosed {
+		return false
+	}
+	entry.writeClosed = true
+	state.archiveSummary.PublishedFiles++
+	if entry.metadataIssue {
+		state.archiveSummary.MetadataDifferences++
+	}
+	return true
+}
+
+// ConfirmWritesClosed records the host's close of all remaining original
 // provider descriptors. Closing their Go duplicates alone cannot prove this.
 func (session *NativeArchiveSAFSession) ConfirmWritesClosed() bool {
 	if session == nil || session.state == nil {
@@ -916,8 +941,9 @@ func (session *NativeArchiveSAFSession) ConfirmWritesClosed() bool {
 		return false
 	}
 	state.writesClosed = true
-	state.archiveSummary.PublishedFiles = state.providerWrites
-	state.archiveSummary.MetadataDifferences += state.writeMetadataDiff
+	for index := range state.manifest {
+		state.recordWriteClosed(index)
+	}
 	if state.readbackCancelled {
 		state.archiveSummary.Readback = fileops.ReadbackCancelled
 	}

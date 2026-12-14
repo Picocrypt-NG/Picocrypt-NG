@@ -123,6 +123,8 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		finish              bool
 		staleWrite          bool
 		closeFailed         bool
+		partialClose        bool
+		cancelBeforeAck     bool
 		cancelBeforeClose   bool
 		mismatchAfterCancel bool
 		timedOut            bool
@@ -138,6 +140,8 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		{name: "finish during provider read", stalled: true, finish: true},
 		{name: "abort during provider read after a stale write attempt", stalled: true, staleWrite: true},
 		{name: "abort before host confirms its descriptor close", closeFailed: true},
+		{name: "partial export counts only the host-confirmed file", closeFailed: true, partialClose: true},
+		{name: "cancellation does not discard an acknowledged partial close", closeFailed: true, partialClose: true, cancelBeforeAck: true},
 		{name: "cancel before host confirms a successful close", cancelBeforeClose: true},
 		{name: "record observed identity mismatch after cancellation", mismatchAfterCancel: true},
 		{name: "deadline while provider is still reading", stalled: true, timedOut: true, finish: true},
@@ -175,6 +179,7 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 			t.Cleanup(func() { _ = session.Abort() })
 			paths := make([]string, session.EntryCount())
 			var rewrittenPath string
+			confirmedFiles := 0
 			for index := range session.EntryCount() {
 				if session.Attempt(index).Kind() != NativeArchiveSAFStepAttempted {
 					t.Fatalf("provider entry %d was refused", index)
@@ -197,6 +202,18 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				}
 				if session.Write(index, writer).Kind() != NativeArchiveSAFStepReady {
 					t.Fatalf("provider file %d did not finish writing", index)
+				}
+				if (scenario.partialClose && confirmedFiles == 0) || scenario.fullyRead {
+					if scenario.cancelBeforeAck {
+						session.Cancel()
+					}
+					if !session.ConfirmWriteClosed(index) || session.ConfirmWriteClosed(index) {
+						t.Fatalf("provider close %d did not acknowledge exactly once", index)
+					}
+					confirmedFiles++
+					if scenario.cancelBeforeAck {
+						break
+					}
 				}
 			}
 			want := fileops.ReadbackCancelled
@@ -312,7 +329,7 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 			wantExtracted := !scenario.staleWrite && !scenario.closeFailed
 			wantPublishedFiles := 2
 			if scenario.closeFailed {
-				wantPublishedFiles = 0
+				wantPublishedFiles = confirmedFiles
 			}
 			if result.State() != wantState || summary.Extracted != wantExtracted ||
 				summary.PublishedFiles != wantPublishedFiles || summary.Readback != want {

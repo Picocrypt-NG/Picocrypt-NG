@@ -359,7 +359,7 @@ internal class Pcv3SafArchiveProvider(
                     return Pcv3SafPublicationResult.NEEDS_ABORT
                 }
             } else {
-                if (publishFile(created, index, session, cancellation) != Pcv3SafPublicationResult.READY_TO_FINISH) {
+                if (publishFile(created, index, session, cancellation, readback) != Pcv3SafPublicationResult.READY_TO_FINISH) {
                     return Pcv3SafPublicationResult.NEEDS_ABORT
                 }
                 if (!readback) manifest.memory.release(uriCharge)
@@ -390,16 +390,21 @@ internal class Pcv3SafArchiveProvider(
         cancellation: Pcv3SafCancellation,
     ): Boolean {
         val preparationCancellation = platform.newCancellation()
+        val mismatchObserved = AtomicBoolean(false)
         val prepared = awaitDestinationCheck(cancellation, preparationCancellation) {
-            prepareDestinationCheck(document, identity, entry, preparationCancellation)
+            prepareDestinationCheck(document, identity, entry, preparationCancellation, mismatchObserved)
         }
         if (cancellation.isCancelled()) {
             prepared?.descriptor.closeQuietly()
+            if (mismatchObserved.get()) {
+                safStep { session.checkDestination(index, -1, "mismatch") }
+            }
             return false
         }
         val duplicate = prepared?.descriptor
         if (duplicate == null) {
-            return safStep { session.checkDestination(index, -1, prepared?.observation ?: "unavailable") } == true
+            val observation = prepared?.observation ?: if (mismatchObserved.get()) "mismatch" else "unavailable"
+            return safStep { session.checkDestination(index, -1, observation) } == true
         }
         val fd = platformCall { duplicate.detachFd() }
         if (fd == null) {
@@ -439,40 +444,34 @@ internal class Pcv3SafArchiveProvider(
             }
         }
 
-        var received = false
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(PCV3_SAF_READBACK_TIMEOUT_SECONDS)
         try {
             while (!cancellation.isCancelled() && System.nanoTime() < deadline) {
                 try {
                     val prepared = result.get(50, TimeUnit.MILLISECONDS)
-                    received = true
                     return prepared
                 } catch (_: TimeoutException) {
                     // Report local cancellation even if the provider is still in Binder.
                 } catch (_: java.util.concurrent.CancellationException) {
-                    return null
+                    break
                 }
             }
-            return null
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            return null
-        } finally {
-            if (!received) {
-                val cancelledPreparation = synchronized(result) { result.cancel(false) }
-                if (cancelledPreparation) {
-                    readbackCancellationWorker.execute {
-                        try {
-                            platformCall { preparationCancellation.cancel() }
-                        } finally {
-                            cancellationSettled.complete(Unit)
-                        }
-                    }
-                } else {
-                    result.getNow(null)?.descriptor.closeQuietly()
+        }
+        val cancelledPreparation = synchronized(result) { result.cancel(false) }
+        if (cancelledPreparation) {
+            readbackCancellationWorker.execute {
+                try {
+                    platformCall { preparationCancellation.cancel() }
+                } finally {
+                    cancellationSettled.complete(Unit)
                 }
             }
+        } else {
+            result.getNow(null)?.descriptor.closeQuietly()
         }
+        return null
     }
 
     private fun prepareDestinationCheck(
@@ -480,11 +479,15 @@ internal class Pcv3SafArchiveProvider(
         identity: Pcv3SafDocumentIdentity,
         entry: Pcv3ArchiveEntryData,
         cancellation: Pcv3SafCancellation,
+        mismatchObserved: AtomicBoolean,
     ): DestinationCheck {
         fun observation(): String? {
             val metadata = platformCall { platform.queryDocument(document, cancellation) } ?: return "unavailable"
             val mime = if (entry.isDirectory) PCV3_SAF_DIRECTORY_MIME else PCV3_SAF_FILE_MIME
-            return if (metadata.isExactMetadata(identity, entry.name, mime, entry.isDirectory)) null else "mismatch"
+            if (metadata.isExactMetadata(identity, entry.name, mime, entry.isDirectory)) return null
+            // Report the observation before any provider close can stall.
+            mismatchObserved.set(true)
+            return "mismatch"
         }
         val before = observation()
         if (before != null || entry.isDirectory) {
@@ -525,6 +528,7 @@ internal class Pcv3SafArchiveProvider(
         index: Int,
         session: Pcv3SafEntrySession,
         cancellation: Pcv3SafCancellation,
+        readback: Boolean,
     ): Pcv3SafPublicationResult {
         val original = platformCall {
             platform.openDocument(document, "w", cancellation)
@@ -553,7 +557,9 @@ internal class Pcv3SafArchiveProvider(
             ) {
                 originalSettled = true
                 original.close()
-                Pcv3SafPublicationResult.READY_TO_FINISH
+                if (!readback || session.checkDestination(index.toLong(), -1, "write-closed")) {
+                    Pcv3SafPublicationResult.READY_TO_FINISH
+                } else Pcv3SafPublicationResult.NEEDS_ABORT
             } else {
                 originalSettled = true
                 original.closeWithError(PCV3_SAF_FIXED_WRITE_ERROR)

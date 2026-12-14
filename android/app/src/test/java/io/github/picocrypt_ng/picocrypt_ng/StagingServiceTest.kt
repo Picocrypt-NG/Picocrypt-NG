@@ -27,6 +27,9 @@ class StagingServiceTest {
                 "write-normal", "password", "none", original.path, FileCopyService.getPcv3RetainedOutputPath(context),
                 emptyList(), "", "standard", false, inputFiles = inputs, onlyFiles = inputs, compress = true,
             )
+            assertTrue(requireNotNull(StagingService.archiveRelease(context, request))())
+            assertFalse(original.exists())
+            original.writeText("first")
             val release = requireNotNull(StagingService.archiveRelease(context, request))
             val relocated = File(staging, "relocated")
             check(original.renameTo(relocated))

@@ -543,8 +543,14 @@ func TestPCV3MobileArchiveSAFFinishReachesCoreWhileDestinationReadbackIsWaiting(
 	}
 	operation, archive := newMobileArchiveSAFOperation(t, action)
 	session := armMobileArchiveSAFSession(t, archive.BeginSAF())
+	destination, err := os.CreateTemp(t.TempDir(), "readback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer destination.Close()
+	fd := duplicateMobileTransferredFD(t, destination)
 	checked := make(chan bool, 1)
-	go func() { checked <- session.CheckDestination(0, -1, "unavailable") }()
+	go func() { checked <- session.CheckDestination(0, fd, "read") }()
 	select {
 	case <-probe.started:
 	case <-time.After(5 * time.Second):
@@ -560,12 +566,56 @@ func TestPCV3MobileArchiveSAFFinishReachesCoreWhileDestinationReadbackIsWaiting(
 	case <-time.After(5 * time.Second):
 		t.Fatal("mobile Finish waited instead of letting core cancel readback")
 	}
-	if <-checked {
-		t.Fatal("cancelled destination observation was accepted")
+	select {
+	case accepted := <-checked:
+		if accepted {
+			t.Fatal("cancelled destination observation was accepted")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancelled destination check did not return")
 	}
 	if code := operation.Release(); code != "" {
 		t.Fatalf("Release after Finish = %q", code)
 	}
+}
+
+func TestPCV3MobileArchiveSAFFinishWaitsForScalarObservation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		probe := &mobileSAFReadbackProbe{
+			mobileArchiveSAFSessionProbe: newMobileArchiveSAFSessionProbe(t, nil),
+			started:                      make(chan struct{}),
+			cancelled:                    make(chan struct{}),
+		}
+		defer probe.cancelReadback()
+		action := &mobileArchiveSAFActionProbe{
+			begin: func() pcv3ArchiveSAFCoreBegin {
+				return pcv3ArchiveSAFCoreBegin{kind: "session", session: probe}
+			},
+			closeResult: probe.abortResult,
+		}
+		operation, archive := newMobileArchiveSAFOperation(t, action)
+		session := armMobileArchiveSAFSession(t, archive.BeginSAF())
+		checked := make(chan bool, 1)
+		go func() { checked <- session.CheckDestination(0, -1, "mismatch") }()
+		<-probe.started
+
+		finished := make(chan *PCV3Snapshot, 1)
+		go func() { finished <- session.Finish() }()
+		synctest.Wait()
+		select {
+		case <-finished:
+			t.Fatal("terminal result froze before the admitted observation settled")
+		default:
+		}
+		probe.cancelReadback()
+		<-checked
+		if result := <-finished; result == nil || result.CompletionClass() == "unknown" {
+			t.Fatalf("no terminal result after settling observation: %#v", result)
+		}
+		if code := operation.Release(); code != "" {
+			t.Fatalf("Release after Finish = %q", code)
+		}
+	})
 }
 
 func TestPCV3MobileArchiveSAFBeginContainsPreparationAndReceiptFailures(t *testing.T) {

@@ -73,7 +73,7 @@ class FileCardPickerOverlapTest {
     @Test fun multiCopyRejectsOverlappingSingleAndFolderCallbacks() = exercise(SelectionKind.MULTI_FILE)
 
     @Test fun partialFolderRequiresFreshConsentBeforeAnyCopy() {
-        assertTrue(runBlocking { FileCopyService.cleanupAllFiles(app) })
+        assertTrue(runBlocking { cleanupPickerFixtures() })
         provider("reset")
         val registry = PickerRegistry()
         val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
@@ -124,18 +124,18 @@ class FileCardPickerOverlapTest {
             assertEquals(1, provider("source-state").getInt("opens"))
             assertEquals("contract", readSource("root/contract..2026.txt"))
         } finally {
-            compose.runOnIdle { visible.value = false }
+            compose.runOnIdle { visible.value = false; main.resetFormToDefaults() }
             compose.waitForIdle()
             runBlocking {
                 withTimeout(10_000) { privateServiceOwnershipMutex(StagingService, "stagingMutex").withLock { } }
-                assertTrue(FileCopyService.cleanupAllFiles(app))
+                assertTrue(cleanupPickerFixtures())
             }
             assertTrue(provider("cleanup").getBoolean("cleaned"))
         }
     }
 
     @Test fun singleFilePublicationRefusesAConcurrentTargetAndPreservesBothOwners() = runBlocking {
-        assertTrue(FileCopyService.cleanupAllFiles(app))
+        assertTrue(cleanupPickerFixtures())
         provider("reset")
         provider("seed-source")
         provider("block-source", "root/a.txt")
@@ -149,7 +149,7 @@ class FileCardPickerOverlapTest {
             }
             // The real copy owns its temporary inode and is waiting for the
             // source FD. A different owner wins the documented final pathname.
-            val directory = File(FileCopyService.getInternalStoragePath(app))
+            val directory = FileCopyService.inputDirectory(app)
             val winner = File(directory, "input_file.txt")
             assertTrue("the competing owner must create a previously absent target", winner.createNewFile())
             val winnerBytes = "another operation's complete private input".toByteArray()
@@ -174,7 +174,7 @@ class FileCardPickerOverlapTest {
                 provider("release-source")
                 withContext(NonCancellable) {
                     withTimeout(10_000) { copying.cancelAndJoin() }
-                    assertTrue(FileCopyService.cleanupAllFiles(app))
+                    assertTrue(cleanupPickerFixtures())
                     assertTrue(provider("cleanup").getBoolean("cleaned"))
                 }
             } catch (cleanup: Throwable) {
@@ -184,7 +184,7 @@ class FileCardPickerOverlapTest {
     }
 
     @Test fun slowSingleFileMetadataDoesNotBlockMainThread() {
-        assertTrue(runBlocking { FileCopyService.cleanupAllFiles(app) })
+        assertTrue(runBlocking { cleanupPickerFixtures() })
         provider("reset")
         provider("seed-source")
         provider("block-metadata", "root/a.txt")
@@ -240,14 +240,14 @@ class FileCardPickerOverlapTest {
                 frameDriver?.join(10_000)
                 assertFalse("test must not leave a frame driver running", frameDriver?.isAlive == true)
                 frameFailure.get()?.let { throw it }
-                compose.runOnIdle { visible.value = false }
+                compose.runOnIdle { visible.value = false; main.resetFormToDefaults() }
                 compose.waitForIdle()
                 runBlocking {
                     withTimeout(10_000) {
                         privateServiceOwnershipMutex(StagingService, "stagingMutex").withLock { }
                         privateServiceOwnershipMutex(FileCopyService, "inputCopyMutex").withLock { }
                     }
-                    assertTrue(FileCopyService.cleanupAllFiles(app))
+                    assertTrue(cleanupPickerFixtures())
                 }
                 assertTrue(provider("cleanup").getBoolean("cleaned"))
             } catch (cleanup: Throwable) {
@@ -257,11 +257,11 @@ class FileCardPickerOverlapTest {
     }
 
     private fun exercise(first: SelectionKind) {
-        assertTrue(runBlocking { FileCopyService.cleanupAllFiles(app) })
+        assertTrue(runBlocking { cleanupPickerFixtures() })
         provider("reset")
         provider("seed-source")
         provider("block-source", "root/a.txt")
-        val previous = File(app.filesDir, "picocrypt_files/staging/previous.txt")
+        val previous = File(FileCopyService.inputDirectory(app), "staging/previous.txt")
         assertTrue(previous.parentFile!!.mkdirs())
         previous.writeText("old staged plaintext")
         val store = ViewModelStore()
@@ -331,7 +331,7 @@ class FileCardPickerOverlapTest {
                         privateServiceOwnershipMutex(StagingService, "stagingMutex").withLock { }
                         privateServiceOwnershipMutex(FileCopyService, "inputCopyMutex").withLock { }
                     }
-                    assertTrue(FileCopyService.cleanupAllFiles(app))
+                    assertTrue(cleanupPickerFixtures())
                 }
                 assertTrue(provider("cleanup").getBoolean("cleaned"))
             } catch (cleanup: Throwable) {
@@ -339,6 +339,9 @@ class FileCardPickerOverlapTest {
             }
         }
     }
+
+    private suspend fun cleanupPickerFixtures(): Boolean =
+        StagingService.awaitSelectionCleanup() && FileCopyService.cleanupStartupTransientFiles(app)
 
     private fun result(kind: SelectionKind, id: String): Any = when (kind) {
         SelectionKind.FOLDER -> BoundedSafDocumentsProvider.tree

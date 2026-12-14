@@ -8,7 +8,7 @@
     <string name="choose_folder">Carpeta</string>
     <string name="selection_review_title">Reviseu el contingut de l’arxiu</string>
     <string name="selection_counts">Fitxers %1$d, carpetes buides %2$d\nReanomenats %3$d, omesos %4$d</string>
-    <string name="selection_unknown_lengths">El proveïdor no ha indicat la mida d’alguns fitxers (%1$d). Només es pot mesurar quan es llegeixen.</string>
+    <string name="selection_unknown_lengths">El proveïdor no ha indicat la mida d’alguns fitxers (%1$d).</string>
     <string name="selection_omissions">S’exclouran de l’arxiu\nDocuments virtuals %1$d\nSense nom %2$d\nSense tipus MIME %3$d\nTambé s’exclourà el contingut de les carpetes omeses.</string>
     <string name="selection_accept_partial">Continua amb omissions</string>
     <string name="selection_accept_renamed">Accepta els noms nous</string>
@@ -195,6 +195,7 @@
     <string name="error_read_folder_failed">No s’ha pogut llegir la carpeta: %1$s</string>
     <string name="error_could_not_open_selected_file">No s’ha pogut obrir un dels fitxers seleccionats.</string>
     <string name="error_no_files_selected">No s’ha seleccionat cap fitxer.</string>
+    <string name="error_selected_files_unusable">La selecció no conté fitxers que es puguin utilitzar.</string>
     <string name="error_copy_files_failed">No s’han pogut copiar els fitxers: %1$s</string>
     <string name="error_detect_operation_type_failed">No s’ha pogut detectar el tipus d’operació.</string>
     <!-- PCV3 read and recovery surface -->
@@ -306,9 +307,13 @@
     <string name="pcv3_warning_archive_subset_body">L’arxiu només conté els elements aprovats. Conserveu els originals dels elements exclosos.</string>
     <string name="pcv3_warning_archive_metadata_title">No s’han pogut restaurar algunes dates originals</string>
     <string name="pcv3_warning_archive_metadata_body">Conserveu els originals si us calen les dates originals.</string>
-    <string name="info_pcv3_input_workspace_preserved">La còpia temporal sense verificar s’ha conservat al seu lloc. Podeu tornar a seleccionar fitxers.</string>
+    <string name="info_pcv3_input_workspace_preserved">L’aplicació ha deixat d’utilitzar una carpeta temporal perquè no l’ha pogut verificar. Podeu tornar a seleccionar fitxers.</string>
     <string name="pcv3_warning_archive_readback_title">No s’han pogut verificar els fitxers desats</string>
     <string name="pcv3_warning_archive_readback_body">Els fitxers a la destinació poden ser diferents dels de l’arxiu. Conserveu l’arxiu original fins que hàgiu verificat els fitxers a la destinació.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">S’ha interromput la verificació de la destinació</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Els fitxers ja transferits continuen a la destinació. Conserveu l’arxiu original fins que els hàgiu verificat.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Els fitxers a la destinació difereixen dels de l’arxiu</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Conserveu l’arxiu original fins que hàgiu verificat els fitxers a la destinació.</string>
     <string name="pcv3_warning_cleanup_title">No s’ha pogut confirmar la neteja</string>
     <string name="pcv3_warning_cleanup_body">L’aplicació no ha pogut confirmar que s’hagin suprimit tots els fitxers temporals que ha creat aquesta operació. Conserveu els originals i no us baseu en aquest resultat per suprimir fitxers.</string>
     <string name="pcv3_warning_cleanup_durability_title">La neteja podria no persistir després d’un tall de corrent</string>

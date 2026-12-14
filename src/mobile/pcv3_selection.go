@@ -108,6 +108,9 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 			return false
 		}
 		archiveName := name
+		// A lone file can still be encrypted as raw data. Multiple reviewed
+		// rows imply an archive, even if all but one file are omitted.
+		deferArchiveName := d.rows == 1 && !directory
 		if parent == 0 {
 			if d.root != "" || directory && (d.single || len(d.entries) != 0) {
 				return false
@@ -115,7 +118,7 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 			if directory {
 				d.root = path
 			}
-			if d.single {
+			if deferArchiveName {
 				d.name = name
 			}
 			if len(d.entries) > 0 && filepath.Dir(path) != filepath.Dir(d.entries[0].path) {
@@ -134,7 +137,7 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 			archiveName = filepath.ToSlash(relative)
 			p.parent = true
 		}
-		if !d.single {
+		if !deferArchiveName {
 			if _, err := fileops.ParseZIPEntryPath(archiveName, directory, fileops.ZIPPathPortableExact); err != nil {
 				return false
 			}
@@ -278,7 +281,8 @@ func (s *PCV3Selection) CanCompress(revision int64) bool {
 	s.slot.mu.Lock()
 	defer s.slot.mu.Unlock()
 	d := s.slot.data
-	return d != nil && d.sealed && d.revision == revision && (!d.single || portableSingleArchiveName(d.name))
+	return d != nil && d.sealed && d.revision == revision &&
+		(d.rows > 1 || d.root != "" || portableSingleArchiveName(d.name))
 }
 
 func portableSingleArchiveName(name string) bool {
@@ -313,7 +317,8 @@ func (d *providerSelection) matches(e pcv3Envelope) bool {
 			return false
 		}
 	default:
-		if len(e.onlyFolders) != 0 || !slices.Equal(paths, e.onlyFiles) {
+		if len(e.onlyFolders) != 0 || !slices.Equal(paths, e.onlyFiles) ||
+			(e.compress && d.rows == 1 && !portableSingleArchiveName(d.name)) {
 			return false
 		}
 	}

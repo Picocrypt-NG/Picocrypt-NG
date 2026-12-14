@@ -262,9 +262,10 @@ archive before preparing a SAF export. It checks the destination identities
 after transfer and reopens readable regular-file documents to compare their
 bytes with the registry. A provider that cannot supply these observations,
 or a mismatch, yields a warning. Cancelling during readback preserves the
-acknowledged exports and reports that verification was interrupted. A separate
-warning reports original dates the provider could not restore. The encrypted
-source remains available.
+acknowledged exports. Android reports interrupted verification if it has no
+known mismatch to report. Keep the original encrypted archive until you have
+checked the destination files. A separate warning reports original dates the
+provider could not restore.
 
 ### PCV3 request and retained-output limits
 

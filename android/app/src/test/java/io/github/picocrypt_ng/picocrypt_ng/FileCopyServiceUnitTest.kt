@@ -513,6 +513,34 @@ class FileCopyServiceUnitTest {
     }
 
     @Test
+    fun selectedInputWithAnIndeterminateMoveLeavesItsDestinationInProtectedCustody() = runTest {
+        val bytes = byteArrayOf(7, 8, 9)
+        val fixture = singleFileCopyFixture(ByteArrayInputStream(bytes))
+        val workspace = FileCopyService.inputDirectory(fixture.context)
+        val metadata = StagingSourceEntry(null, "plain.txt", false, false, bytes.size.toLong())
+        every { fixture.source.describe(fixture.uri, single = true) } returns metadata
+        val publisher = object : FileCopyService.AtomicFilePublisher by JvmAtomicFilePublisher {
+            override fun publishNoReplace(source: File, target: File, expected: FileCopyService.FileIdentity): InputCopyPublication {
+                assertEquals(InputCopyPublication.PUBLISHED, JvmAtomicFilePublisher.publishNoReplace(source, target, expected))
+                return InputCopyPublication.INDETERMINATE
+            }
+        }
+        try {
+            val result = FileCopyService.copyFileToInternalStorage(
+                fixture.context, fixture.uri, "plain.txt", publisher, {},
+                { fail("An indeterminate publication must not hand off the input") },
+                source = fixture.source, metadata = metadata, receiver = mockk(relaxed = true),
+            )
+            assertTrue(result.exceptionOrNull() is AppError.FileError.DeleteFailed)
+            assertArrayEquals("indeterminate publication grants no deletion authority", bytes, fixture.destination.readBytes())
+            assertTrue("the next input must not reuse this workspace",
+                runCatching { FileCopyService.inputDirectory(fixture.context) }.getOrNull() != workspace)
+        } finally {
+            fixture.filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun copyFileRemovesItsPartialInputWhenTheProviderReadFails() = runTest {
         val readFailure = IOException("provider failed after a plaintext chunk")
         val fixture = singleFileCopyFixture(
@@ -882,6 +910,47 @@ class FileCopyServiceUnitTest {
                 "Post-publish cleanup must remove its owned temporary path",
                 fixture.destination.parentFile!!.listFiles().orEmpty().none { it.name.endsWith(".incomplete") },
             )
+        } finally {
+            fixture.filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cancellationAfterSelectedInputPublicationCleansTheCopyWithoutRetiringItsWorkspace() = runTest {
+        val bytes = byteArrayOf(7, 8, 9)
+        val fixture = singleFileCopyFixture(ByteArrayInputStream(bytes))
+        val published = CompletableDeferred<Unit>()
+        val workspace = FileCopyService.inputDirectory(fixture.context)
+        val metadata = StagingSourceEntry(null, "plain.txt", false, false, bytes.size.toLong())
+        every { fixture.source.describe(fixture.uri, single = true) } returns metadata
+        val receipt = mockk<Pcv3ProviderSelection>(relaxed = true)
+        val copies = mockk<StagedFileIdentities>()
+        every { receipt.copies } returns copies
+        every { copies.remember(any(), any()) } answers { requireNotNull(secondArg()) }
+
+        try {
+            val copy = async(Dispatchers.Default) {
+                FileCopyService.copyFileToInternalStorage(
+                    fixture.context, fixture.uri, "plain.txt", JvmAtomicFilePublisher,
+                    afterAcquire = {},
+                    afterPublish = {
+                        published.complete(Unit)
+                        awaitCancellation()
+                    },
+                    source = fixture.source, metadata = metadata, receiver = receipt,
+                )
+            }
+            published.await()
+            assertArrayEquals(bytes, fixture.destination.readBytes())
+
+            copy.cancel(CancellationException("cancel before receipt handoff"))
+            val failure = runCatching { copy.await() }.exceptionOrNull()
+            assertTrue(failure is CancellationException)
+            assertFalse("a confirmed deletion is not a cleanup failure",
+                requireNotNull(failure).suppressed.any { it is AppError.FileError.DeleteFailed })
+            assertTrue("neither private copy name may remain", workspace.list().orEmpty().isEmpty())
+            assertEquals("the confirmed cleanup keeps this workspace available",
+                workspace, FileCopyService.inputDirectory(fixture.context))
         } finally {
             fixture.filesDir.deleteRecursively()
         }
@@ -1587,7 +1656,7 @@ class FileCopyServiceUnitTest {
     }
 
     @Test
-    fun cleanupAllFiles_reportsFailureWhenInternalDirectoryCannotBeListed() = runTest {
+    fun cleanupOriginalRuntimeDirectory_reportsFailureWhenInternalDirectoryCannotBeListed() = runTest {
         val filesDir = createTempDirectory("picocrypt-files-dir").toFile()
         val internalDir = File(filesDir, "picocrypt_files")
         val context = mockk<Context>()
@@ -1605,7 +1674,7 @@ class FileCopyServiceUnitTest {
                 internalDir.setExecutable(false, false),
             )
 
-            val result = FileCopyService.cleanupAllFiles(context)
+            val result = FileCopyService.cleanupOriginalRuntimeDirectory(context)
 
             assertFalse("Cleanup must fail loud when existing staged files cannot be listed", result)
         } finally {
@@ -1616,7 +1685,7 @@ class FileCopyServiceUnitTest {
     }
 
     @Test
-    fun cleanupAllFiles_preservesJournalStageTempAndRetainedNamesOwnedByPcv3() = runTest {
+    fun cleanupOriginalRuntimeDirectory_preservesJournalStageTempAndRetainedNamesOwnedByPcv3() = runTest {
         val filesDir = createTempDirectory("picocrypt-cleanup-all-pcv3").toFile()
         val internalDir = File(filesDir, "picocrypt_files")
         val context = mockk<Context>()
@@ -1632,7 +1701,7 @@ class FileCopyServiceUnitTest {
         File(internalDir, "legacy-transient").writeText("delete me")
 
         try {
-            assertTrue(FileCopyService.cleanupAllFiles(context))
+            assertTrue(FileCopyService.cleanupOriginalRuntimeDirectory(context))
             protected.forEachIndexed { index, file ->
                 assertEquals("private-$index", file.readText())
             }
@@ -1643,7 +1712,7 @@ class FileCopyServiceUnitTest {
     }
 
     @Test
-    fun cleanupAllFiles_unlinksNestedSymlinkWithoutDeletingOutsideData() = runTest {
+    fun cleanupOriginalRuntimeDirectory_unlinksNestedSymlinkWithoutDeletingOutsideData() = runTest {
         val filesDir = createTempDirectory("picocrypt-cleanup-all-link").toFile()
         val outsideDir = createTempDirectory("picocrypt-cleanup-all-outside").toFile()
         val internalDir = File(filesDir, "picocrypt_files")
@@ -1660,7 +1729,7 @@ class FileCopyServiceUnitTest {
             outsideFile.writeBytes(outsideBytes)
             Files.createSymbolicLink(link.toPath(), outsideDir.toPath())
 
-            val result = FileCopyService.cleanupAllFiles(context)
+            val result = FileCopyService.cleanupOriginalRuntimeDirectory(context)
 
             assertTrue("Startup cleanup must remove its real app-private tree", result)
             assertTrue("The runtime directory itself remains available", internalDir.isDirectory)

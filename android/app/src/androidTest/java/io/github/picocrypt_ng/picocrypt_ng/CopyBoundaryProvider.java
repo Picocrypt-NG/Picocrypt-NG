@@ -140,8 +140,15 @@ public final class CopyBoundaryProvider extends ContentProvider {
             metadata.equals("oversized") ? new String(new char[8192]).replace('\0', 'x') : "provider-key";
         Object[] row = new Object[cursor.getColumnCount()];
         for (int i = 0; i < row.length; i++) {
-            if (cursor.getColumnNames()[i].equals(OpenableColumns.DISPLAY_NAME)) row[i] = name;
-            else if (metadata.equals("unnamed")) row[i] = source.length();
+            if (cursor.getColumnNames()[i].equals(OpenableColumns.DISPLAY_NAME)) {
+                row[i] = name;
+                continue;
+            }
+            if (cursor.getColumnNames()[i].equals(android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED)) {
+                if (metadata.equals("timestamp")) row[i] = 1700000000000L;
+                continue;
+            }
+            if (metadata.equals("unnamed") || metadata.equals("timestamp")) row[i] = source.length();
             else if (metadata.equals("matching-slice")) row[i] = 100003L;
             else if (metadata.equals("bounded-failure")) row[i] = assetLength;
             else if (metadata.startsWith("discovered-size")) {

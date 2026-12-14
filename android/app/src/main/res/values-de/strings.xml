@@ -8,7 +8,7 @@
     <string name="choose_folder">Ordner</string>
     <string name="selection_review_title">Archivinhalt prüfen</string>
     <string name="selection_counts">Dateien %1$d, leere Ordner %2$d\nUmbenannt %3$d, übersprungen %4$d</string>
-    <string name="selection_unknown_lengths">Für einige Dateien (%1$d) hat der Anbieter keine Größe gemeldet. Die Größe lässt sich erst beim Lesen ermitteln.</string>
+    <string name="selection_unknown_lengths">Für einige Dateien (%1$d) hat der Anbieter keine Größe gemeldet.</string>
     <string name="selection_omissions">Nicht im Archiv enthalten\nVirtuelle Dokumente %1$d\nOhne Namen %2$d\nOhne MIME-Typ %3$d\nAuch der Inhalt übersprungener Ordner fehlt.</string>
     <string name="selection_accept_partial">Mit Auslassungen fortfahren</string>
     <string name="selection_accept_renamed">Neue Namen übernehmen</string>
@@ -185,6 +185,7 @@
     <string name="error_read_folder_failed">Ordner konnte nicht gelesen werden: %1$s</string>
     <string name="error_could_not_open_selected_file">Eine ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="error_no_files_selected">Keine Dateien ausgewählt.</string>
+    <string name="error_selected_files_unusable">Die Auswahl enthält keine verwendbaren Dateien.</string>
     <string name="error_copy_files_failed">Dateien konnten nicht kopiert werden: %1$s</string>
     <string name="error_detect_operation_type_failed">Vorgangstyp konnte nicht erkannt werden.</string>
     <!-- PCV3-Lese- und Wiederherstellungsoberfläche -->
@@ -296,9 +297,13 @@
     <string name="pcv3_warning_archive_subset_body">Das Archiv enthält nur die bestätigten Elemente. Bewahren Sie die Originale der ausgelassenen Elemente auf.</string>
     <string name="pcv3_warning_archive_metadata_title">Einige ursprüngliche Zeitstempel konnten nicht wiederhergestellt werden</string>
     <string name="pcv3_warning_archive_metadata_body">Bewahren Sie die Originale auf, falls Sie deren Zeitstempel benötigen.</string>
-    <string name="info_pcv3_input_workspace_preserved">Die ungeprüfte temporäre Kopie wurde an ihrem bisherigen Ort belassen. Sie können erneut Dateien auswählen.</string>
+    <string name="info_pcv3_input_workspace_preserved">Die App verwendet den temporären Ordner nicht mehr, weil sie ihn nicht prüfen konnte. Sie können erneut Dateien auswählen.</string>
     <string name="pcv3_warning_archive_readback_title">Die gespeicherten Dateien konnten nicht geprüft werden</string>
     <string name="pcv3_warning_archive_readback_body">Die Dateien am Zielort können vom Archiv abweichen. Bewahren Sie das Originalarchiv auf, bis Sie die Dateien am Zielort geprüft haben.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Die Prüfung am Zielort wurde unterbrochen</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Bereits übertragene Dateien bleiben am Zielort. Bewahren Sie das Originalarchiv auf, bis Sie die Dateien geprüft haben.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Die Dateien am Zielort weichen vom Archiv ab</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Bewahren Sie das Originalarchiv auf, bis Sie die Dateien am Zielort geprüft haben.</string>
     <string name="pcv3_warning_cleanup_title">Bereinigung konnte nicht bestätigt werden</string>
     <string name="pcv3_warning_cleanup_body">Die App konnte nicht bestätigen, dass alle für diesen Vorgang erstellten temporären Dateien entfernt wurden. Bewahren Sie die Quelldateien auf und löschen Sie aufgrund dieses Ergebnisses keine Dateien.</string>
     <string name="pcv3_warning_cleanup_durability_title">Löschung nach Stromausfall nicht bestätigt</string>

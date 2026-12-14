@@ -10,6 +10,8 @@ import java.nio.file.attribute.BasicFileAttributes
 /** Private copy identities live through native acknowledgement and terminal cleanup. */
 internal class StagedFileIdentities {
     private val entries = mutableMapOf<File, Pcv3FilesystemNode>()
+    // The single file or outer staging directory is recorded before its descendants.
+    val root: File? get() = entries.keys.firstOrNull()
 
     private fun inspect(file: File): Pcv3FilesystemNode? {
         if (System.getProperty("java.vm.name").equals("Dalvik", ignoreCase = true)) {

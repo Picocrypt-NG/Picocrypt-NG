@@ -10,7 +10,7 @@
     <string name="choose_folder">Folder</string>
     <string name="selection_review_title">Review archive contents</string>
     <string name="selection_counts">Files %1$d, empty folders %2$d\nRenamed %3$d, skipped %4$d</string>
-    <string name="selection_unknown_lengths">Files with no size reported by the provider (%1$d). Their length can only be measured during reading.</string>
+    <string name="selection_unknown_lengths">Files whose provider did not report a size (%1$d).</string>
     <string name="selection_omissions">Excluded from the archive\nVirtual documents %1$d\nNo name %2$d\nNo MIME type %3$d\nContents of skipped folders are also excluded.</string>
     <string name="selection_accept_partial">Continue with omissions</string>
     <string name="selection_accept_renamed">Accept renamed items</string>
@@ -201,6 +201,7 @@
     <string name="error_read_folder_failed">Failed to read folder: %1$s</string>
     <string name="error_could_not_open_selected_file">Could not open a selected file.</string>
     <string name="error_no_files_selected">No files selected.</string>
+    <string name="error_selected_files_unusable">No usable files in the selection.</string>
     <string name="error_copy_files_failed">Failed to copy files: %1$s</string>
     <string name="error_detect_operation_type_failed">Failed to detect operation type.</string>
     <!-- PCV3 read and recovery surface -->
@@ -312,9 +313,13 @@
     <string name="pcv3_warning_archive_subset_body">The archive contains only the approved items. Keep the originals of the excluded items.</string>
     <string name="pcv3_warning_archive_metadata_title">Some original dates could not be restored</string>
     <string name="pcv3_warning_archive_metadata_body">Keep your originals if you need their original dates.</string>
-    <string name="info_pcv3_input_workspace_preserved">An unverified temporary copy was left in place. You can select files again.</string>
+    <string name="info_pcv3_input_workspace_preserved">The app stopped using a temporary workspace because it could not verify it. You can select files again.</string>
     <string name="pcv3_warning_archive_readback_title">The destination could not be verified</string>
     <string name="pcv3_warning_archive_readback_body">Files at the destination may differ from the archive. Keep the original archive until you have checked the files at the destination.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Destination verification was interrupted</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">The files already transferred remain at the destination. Keep the original archive until you check them.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Destination files differ from the archive</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Keep the original archive until you have checked the files at the destination.</string>
     <string name="pcv3_warning_cleanup_title">Cleanup could not be confirmed</string>
     <string name="pcv3_warning_cleanup_body">The application could not confirm that all temporary files created by this operation were removed. Keep the source files and do not delete files based on this result.</string>
     <string name="pcv3_warning_cleanup_durability_title">Cleanup may not persist after a power loss</string>

@@ -107,7 +107,7 @@ func TestMobileDirectoryEntriesMustBeEmptyLeavesOfTheSelectedFolder(t *testing.T
 
 func TestProviderSelectionChecksNamesInTheirArchivePath(t *testing.T) {
 	dir := t.TempDir()
-	topLevel := BeginPCV3Selection(1, 1, false)
+	topLevel := BeginPCV3Selection(1, 2, false)
 	defer topLevel.Close()
 	if topLevel.Record(1, 1, 0, filepath.Join(dir, "a:b.txt"), "a:b.txt", false, false, 3, false, 0) {
 		t.Fatal("accepted a drive-prefixed top-level archive name")
@@ -294,7 +294,7 @@ func TestProviderSelectionRefusesUnconfirmedOrUnfinishedRows(t *testing.T) {
 			ok := s.Approve(rev, tc != "no consent")
 			switch tc {
 			case "stale consent", "no consent", "missing row":
-				if ok || s.Approve(7, true) {
+				if ok || tc == "missing row" && s.Skip(7, 2) || s.Approve(7, true) {
 					t.Fatal("missing or stale approval was reusable")
 				}
 				return
@@ -319,7 +319,22 @@ func TestProviderSelectionRefusesUnconfirmedOrUnfinishedRows(t *testing.T) {
 					ok = s.Write(7, 1, []byte("a"))
 				}
 			}
-			if ok || s.Seal(7) {
+			if ok {
+				t.Fatal("invalid transfer accepted")
+			}
+			switch tc {
+			case "wrong row", "oversize":
+				if s.Write(7, 1, []byte("abc")) {
+					t.Fatal("rejected write left a usable receipt")
+				}
+			case "missing bytes":
+				// Finish has already closed the fingerprint writer. An
+				// unsuccessful retry would not prove it closed the receipt.
+				if s.slot.data != nil {
+					t.Fatal("failed finish retained the receipt")
+				}
+			}
+			if s.Seal(7) {
 				t.Fatal("failed transfer could be sealed")
 			}
 		})
@@ -391,6 +406,13 @@ func TestProviderSelectionRejectsSubstitutedBytesBeforeAcknowledgement(t *testin
 					wire = strings.TrimSuffix(wire, "}") + fmt.Sprintf(`,"inputFiles":[%q,%q],"onlyFiles":[],"onlyFolders":[%q],"compress":false}`, paths[0], paths[1], root)
 					password := []byte("public fixture")
 					releases := 0
+					coreWrites := 0
+					run := runPCV3WriteWithOptions
+					runPCV3WriteWithOptions = func(context.Context, *pcv3operation.WriteRequest, pcv3operation.ExecutionOptions) *pcv3operation.Result {
+						coreWrites++
+						return nil
+					}
+					t.Cleanup(func() { runPCV3WriteWithOptions = run })
 					start := StartPCV3WithSelection(wire, password, testStagedCopies(func() bool {
 						releases++
 						if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
@@ -401,18 +423,32 @@ func TestProviderSelectionRejectsSubstitutedBytesBeforeAcknowledgement(t *testin
 					if !allZero(password) {
 						t.Fatal("caller credential retained")
 					}
-					if op := start.Operation(); op != nil {
+					op := start.Operation()
+					if mutation == "in place" || mutation == "confirmed" {
+						if op == nil || start.Code() != "" {
+							t.Fatalf("unexpected start refusal %q", start.Code())
+						}
 						defer cleanupOperation(op.ID())
 						synctest.Wait()
 						snap := op.Snapshot()
 						if snap.Outcome() != "operation-failed" || snap.PublicationAttempted() || op.Output() != nil {
 							t.Fatal("refusal reached publication")
 						}
-						if mutation == "in place" && snap.Stage() != "input-io" {
-							t.Fatalf("incorrect failure stage %q", snap.Stage())
+						if coreWrites != 0 || snap.Stage() != "input-io" {
+							t.Fatalf("input refusal reached core or reported the wrong stage: calls=%d stage=%q", coreWrites, snap.Stage())
 						}
-					} else if start.Code() == "" || mutation == "in place" || mutation == "confirmed" {
-						t.Fatalf("unexpected start refusal %q", start.Code())
+						if mutation == "confirmed" && (snap.WarningCount() != 1 || snap.WarningAt(0) != "cleanup-incomplete") {
+							t.Fatalf("refused staged-copy cleanup lost its warning: %s", pcv3MobileSnapshotText(snap))
+						}
+					} else if op != nil || start.Code() != pcv3BridgeInputUnavailable {
+						if op != nil {
+							defer cleanupOperation(op.ID())
+							synctest.Wait()
+						}
+						t.Fatalf("invalid input did not refuse synchronously: %q, operation=%t", start.Code(), op != nil)
+					}
+					if mutation == "unsealed" && s.Seal(7) {
+						t.Fatal("refused start left a sealable receipt")
 					}
 					if releases != 0 && mutation != "confirmed" || mutation == "confirmed" && releases != 1 {
 						t.Fatalf("release count %d", releases)

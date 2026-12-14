@@ -63,14 +63,22 @@ class MainViewModel(
     }
 
     @Synchronized
-    private fun releaseProviderSelection() {
-        providerSelection?.second?.close()
+    private fun releaseProviderSelection(cleanup: Boolean = true): Boolean {
+        val receipt = providerSelection?.second ?: return false
         providerSelection = null
+        if (cleanup) return StagingService.scheduleSelectionCleanup(getApplication(), receipt)
+        receipt.close()
+        return false
     }
 
     override fun onCleared() {
-        releaseProviderSelection()
+        val current = _formState.value
+        releaseProviderSelection(cleanup = !legacyOwnsCurrentInput(current))
     }
+
+    private fun legacyOwnsCurrentInput(form: FormData): Boolean =
+        form.legacyStartPending ||
+            OperationManager.currentOperation.value?.formSelectionGeneration == form.selectionGeneration
     
     val formState: StateFlow<FormData> = _formState.asStateFlow()
     private val _sensitiveInputReset = MutableStateFlow(0L)
@@ -103,6 +111,17 @@ class MainViewModel(
     ): String? = retainPcv3Selection(
         selectedFilename, ownedCopyPath, refusedError = null, normalFactorHint = normalFactorHint,
     )
+
+    @Synchronized
+    internal fun adoptStagedPcv3Normal(staged: StagedSelection, generation: Long, hint: Pcv3NormalFactorHint?): Boolean {
+        val current = _formState.value
+        if (current.selectionGeneration != generation || current.hasSelectedInput ||
+            !staged.providerSelection.isReady()
+        ) return false
+        claimPcv3Normal(staged.displayName, staged.inputFiles.single(), hint)
+        providerSelection = _formState.value.selectionGeneration to staged.providerSelection
+        return true
+    }
 
     /** Retains bounded refusal metadata and returns every owned copy for immediate cleanup. */
     @Synchronized
@@ -180,7 +199,7 @@ class MainViewModel(
         ) {
             return false
         }
-        releaseProviderSelection()
+        val previousReceipt = providerSelection?.second
         _formState.value = current.copy(
             copiedFilePath = "",
             comments = "",
@@ -196,6 +215,7 @@ class MainViewModel(
             pcv3OwnedSource = Pcv3OwnedSource(current.copiedFilePath),
             selectionGeneration = nextSelectionGeneration.incrementAndGet(),
         )
+        if (previousReceipt != null) providerSelection = _formState.value.selectionGeneration to previousReceipt
         clearSavedForm()
         _errorMessage.value = null
         return true
@@ -265,6 +285,8 @@ class MainViewModel(
         val keyfileOrder = intent.keyfileOrderCodeOrNull() ?: return null
         if (target.isBlank() || !current.canStartOperation) return null
         val source = current.pcv3OwnedSource?.take() ?: return null
+        val receipt = providerSelection?.second
+        providerSelection = null
 
         val password = current.passwordInput
         current.confirmPasswordInput.fill('\u0000')
@@ -280,6 +302,7 @@ class MainViewModel(
                 d1SuiteHint = intent.d1SuiteHintCodeOrNull(),
             ),
             password = password,
+            providerSelection = receipt,
         )
 
         _formState.value = current.copy(
@@ -363,7 +386,7 @@ class MainViewModel(
             _errorMessage.value = AppError.fromException(Pcv3BridgeFailure("PCV3_BRIDGE_INPUT_UNAVAILABLE"))
             return null
         }
-        if (current.compress && current.selectionKind == SelectionKind.SINGLE_FILE) {
+        if (current.compress || request.inputFiles.size > 1 || request.onlyFolders.isNotEmpty()) {
             val portable = try {
                 owner.second.canCompress()
             } catch (_: LinkageError) {
@@ -594,6 +617,7 @@ class MainViewModel(
     fun clearSensitiveData(clearFiles: Boolean = true): String? {
         val current = _formState.value
         val releasedSource = if (clearFiles) current.pcv3OwnedSource?.release() else null
+        var cleanupScheduled = false
         
         // Clear and zero password arrays
         current.clearPasswords()
@@ -607,7 +631,7 @@ class MainViewModel(
         
         // Conditionally clear files
         if (clearFiles) {
-            releaseProviderSelection()
+            cleanupScheduled = releaseProviderSelection(cleanup = !legacyOwnsCurrentInput(current))
             cleared = cleared.copy(
                 selectedFilename = "",
                 copiedFilePath = "",
@@ -632,7 +656,7 @@ class MainViewModel(
         _formState.value = cleared
         _sensitiveInputReset.value += 1
         persistFormData(cleared)
-        return releasedSource
+        return releasedSource.takeUnless { cleanupScheduled }
     }
     
     /**
@@ -642,11 +666,14 @@ class MainViewModel(
      */
     @Synchronized
     fun resetFormToDefaults(): List<String> {
-        releaseProviderSelection()
         val current = _formState.value
+        val cleanupScheduled = releaseProviderSelection(cleanup = !legacyOwnsCurrentInput(current))
+        val pcv3Source = current.pcv3OwnedSource?.release()
         val releasedSources = buildList {
-            current.copiedFilePath.takeIf(String::isNotBlank)?.let(::add)
-            current.pcv3OwnedSource?.release()?.let(::add)
+            if (!cleanupScheduled) {
+                current.copiedFilePath.takeIf(String::isNotBlank)?.let(::add)
+                pcv3Source?.let(::add)
+            }
         }.distinct()
         
         // Clear and zero existing password arrays

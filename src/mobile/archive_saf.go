@@ -493,14 +493,24 @@ func (session *PCV3ArchiveSession) CheckDestination(index int, descriptor int64,
 		}
 	}
 	core, done := session.beginCoreCall()
-	// Native custody drains readback itself. Keeping this call pending here
-	// would stop Finish or Abort from reaching the cancellation callback.
 	if done != nil {
-		done()
+		if file == nil {
+			// Close acknowledgements and scalar observations must settle before
+			// Finish or Abort freezes the publication report.
+			defer done()
+		} else {
+			// Native custody drains a descriptor readback. Finish or Abort must
+			// reach native cancellation while this call is waiting on provider I/O.
+			done()
+		}
 	}
 	if observation == "writes-closed" {
 		native, ok := core.(*nativePCV3ArchiveSAFSession)
 		return index == -1 && descriptor == -1 && ok && native.session.ConfirmWritesClosed()
+	}
+	if observation == "write-closed" {
+		native, ok := core.(*nativePCV3ArchiveSAFSession)
+		return descriptor == -1 && ok && native.session.ConfirmWriteClosed(index)
 	}
 	readback, ok := core.(interface {
 		CheckDestination(int, *os.File, fileops.ArchiveReadback) bool

@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -35,12 +36,18 @@ class Pcv3InputCustodyDeviceTest {
             try {
                 assertTrue(StagingService.wipeStaging(context))
                 resolver.call(tree, "bounded-test-seed-source", mode, null)
+                val staging = File(FileCopyService.inputDirectory(context), "staging")
                 val result = StagingService.copyTreeToStaging(context, tree) { true }
                 assertTrue("provider signalled an incomplete $mode document", result.isFailure)
                 val state = requireNotNull(resolver.call(tree, "bounded-test-source-state", null, null))
                 if (mode == "partial") assertEquals(0, state.getInt("opens"))
+                else {
+                    assertTrue("the short document must reach the copy", state.getInt("opens") > 0)
+                    assertEquals("Source ended before declared size",
+                        (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+                }
                 assertEquals(0, state.getInt("creations"))
-                assertFalse(File(FileCopyService.inputDirectory(context), "staging").exists())
+                assertFalse(staging.exists())
                 val doc = DocumentsContract.buildDocumentUriUsingTree(tree, "root/a.txt")
                 assertEquals("a", requireNotNull(resolver.openInputStream(doc)).bufferedReader().use { it.readText() })
             } finally {
@@ -73,7 +80,9 @@ class Pcv3InputCustodyDeviceTest {
         BoundedSafDocumentsProvider.grantAccessForTest(application)
         val resolver = application.contentResolver
         val model = withContext(Dispatchers.Main) { OperationViewModel() }
+        var primaryFailure: Throwable? = null
         try {
+            StartupCleanup.resetForTests()
             assertTrue(StartupCleanup.runBeforeUi(context))
             resolver.call(tree, "bounded-test-reset", null, null)
             resolver.call(tree, "bounded-test-seed-partial", null, null)
@@ -148,14 +157,32 @@ class Pcv3InputCustodyDeviceTest {
             assertEquals("replacement bytes", source.readText())
             OperationManager.retryPcv3InputCleanup(notice)
             assertNull(OperationManager.currentPcv3InputCleanupFailure.value)
+        } catch (failure: Throwable) {
+            primaryFailure = failure
+            throw failure
         } finally {
-            withContext(Dispatchers.Main) { model.viewModelScope.coroutineContext[Job]!!.cancelAndJoin() }
-            OperationManager.cancelCurrentPcv3ForHost()
-            OperationManager.currentPcv3Presentation.value?.let { OperationManager.dismissPcv3(it.operationId, it.generation) }
-            assertTrue(requireNotNull(resolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
-            StartupCleanup.resetForTests()
-            assertFalse("a live native owner must keep its workspace", OperationManager.currentPcv3InputCleanupPending.value)
-            assertTrue(files.deleteRecursively())
+            withContext(NonCancellable) {
+                var teardownFailure = primaryFailure
+                fun retain(failure: Throwable) {
+                    val prior = teardownFailure
+                    if (prior == null) teardownFailure = failure else prior.addSuppressed(failure)
+                }
+                val settled = runCatching {
+                    withContext(Dispatchers.Main) { model.viewModelScope.coroutineContext[Job]!!.cancelAndJoin() }
+                    OperationManager.cancelCurrentPcv3ForHost()
+                    OperationManager.currentPcv3Presentation.value?.let {
+                        OperationManager.dismissPcv3(it.operationId, it.generation)
+                    }
+                    assertFalse("a live native owner must keep its workspace",
+                        OperationManager.currentPcv3InputCleanupPending.value)
+                }.onFailure(::retain).isSuccess
+                runCatching {
+                    assertTrue(requireNotNull(resolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
+                }.onFailure(::retain)
+                StartupCleanup.resetForTests()
+                if (settled) runCatching { assertTrue(files.deleteRecursively()) }.onFailure(::retain)
+                if (primaryFailure == null) teardownFailure?.let { throw it }
+            }
         }
     }
 
@@ -318,7 +345,7 @@ class Pcv3InputCustodyDeviceTest {
             val exported = requireNotNull(lifecycle.presentation.value).snapshot
             assertEquals("published-durability-uncertain", exported.publication.state)
             assertTrue("archive-subset" in exported.warnings)
-            assertFalse("readback must succeed on the local provider", "archive-readback" in exported.warnings)
+            assertFalse("readback must succeed on the local provider", exported.warnings.any { it.startsWith("archive-readback") })
             assertTrue(saved.isFile)
             val restored = "root/bounded-saf-provider"
             fun read(id: String) = requireNotNull(resolver.openInputStream(

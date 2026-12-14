@@ -89,6 +89,12 @@ class MainViewModelTest {
             assertEquals("Test comments", formState.comments)
             assertEquals(0, formState.passwordInput.size)
             assertEquals(0, formState.confirmPasswordInput.size)
+            restoredViewModel.updatePasswords("public fixture".toCharArray(), "public fixture".toCharArray())
+            val ready = restoredViewModel.formState.value
+            assertTrue(ready.canStartOperation)
+            assertNull(restoredViewModel.takePcv3CreateOperation(File(root, "encrypted.pcv").path))
+            assertEquals("PCV3_BRIDGE_INPUT_UNAVAILABLE", restoredViewModel.errorMessage.value?.technicalMessage)
+            assertSame(ready, restoredViewModel.formState.value)
         } finally { root.deleteRecursively() }
     }
     
@@ -884,7 +890,7 @@ class MainViewModelTest {
         assertEquals("/app-private/secret.txt", retained.copiedFilePath)
     }
     @Test
-    fun `raw provider input cannot be recreated from a saved path or stale generation`() {
+    fun `a replaced form cannot adopt a receipt from its stale generation`() {
         val selected = viewModel.formState.value.copy(
             selectedFilename = "source.txt", copiedFilePath = "/private/input_file.txt",
         )
@@ -922,6 +928,7 @@ class MainViewModelTest {
         val files = listOf("/private/tree/a", "/private/tree/b")
         val owner = mockk<Pcv3ProviderSelection>()
         every { owner.isReady() } returns true
+        every { owner.canCompress() } returns true
         assertTrue(viewModel.adoptProviderSelection(viewModel.formState.value.copy(
             selectedFilename = "tree", copiedFilePath = "", selectionKind = SelectionKind.FOLDER,
             inputFiles = files, onlyFolders = listOf("/private/tree"), compress = true,

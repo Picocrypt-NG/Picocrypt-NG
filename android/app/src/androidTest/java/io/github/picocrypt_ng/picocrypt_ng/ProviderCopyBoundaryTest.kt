@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.system.Os
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -117,6 +118,7 @@ class ProviderCopyBoundaryTest {
                 assertEquals("stage=${result.stage}, diagnostic=${result.diagnostic}", "success", result.outcome)
                 assertEquals("published-durable", result.publicationState)
                 assertTrue(target.isFile)
+                verifyCreatedArchive(root, target)
                 assertEquals("discarded", requireNotNull(operation.output()).discard().code)
             }
             assertEquals(1, provider("state").getInt("opens"))
@@ -127,16 +129,57 @@ class ProviderCopyBoundaryTest {
             primaryFailure = failure
             throw failure
         } finally {
-            try {
-                withContext(NonCancellable) {
-                    settleLateCompression(active)
-                    selection?.close()
-                    assertTrue("test-owned workspace cleanup", root.deleteRecursively())
-                    provider("cleanup")
+            withContext(NonCancellable) {
+                var teardownFailure = primaryFailure
+                fun retain(failure: Throwable) {
+                    val prior = teardownFailure
+                    if (prior == null) teardownFailure = failure else prior.addSuppressed(failure)
                 }
-            } catch (cleanupFailure: Throwable) {
-                val original = primaryFailure ?: throw cleanupFailure
-                original.addSuppressed(cleanupFailure)
+                val settled = runCatching { settleLateCompression(active) }.onFailure(::retain).isSuccess
+                runCatching { selection?.close() }.onFailure(::retain)
+                runCatching { provider("cleanup") }.onFailure(::retain)
+                if (settled) runCatching {
+                    assertTrue("test-owned workspace cleanup", root.deleteRecursively())
+                }.onFailure(::retain)
+                if (primaryFailure == null) teardownFailure?.let { throw it }
+            }
+        }
+    }
+
+    private suspend fun verifyCreatedArchive(root: File, target: File) {
+        val tree = BoundedSafDocumentsProvider.tree
+        BoundedSafDocumentsProvider.grantAccessForTest(context)
+        val resolver = context.contentResolver
+        resolver.call(tree, "bounded-test-reset", null, null)
+        val lifecycle = Pcv3Lifecycle(GoBridge.pcv3Bridge)
+        try {
+            lifecycle.start(
+                Pcv3Request("read-normal", "password", "none", target.path, File(root, "decoded").path, emptyList()),
+                "public fixture".toCharArray(), File(root, "receipt"),
+            ).getOrThrow()
+            assertTrue(lifecycle.installResourceObservationReader(Pcv3AndroidResourceObservationReader(context)))
+            val archive = withTimeout(120_000L) {
+                var state = lifecycle.refreshPcv3().getOrThrow()
+                while (state.snapshot.completionClass == "unknown") {
+                    delay(25)
+                    state = lifecycle.refreshPcv3().getOrThrow()
+                }
+                state
+            }
+            assertTrue("the intact compressed selection must decrypt as an archive", archive.snapshot.archivePending)
+            lifecycle.exportPcv3Archive(archive.operationId, archive.generation, tree,
+                Pcv3SafArchiveProvider(AndroidPcv3SafPlatform(resolver))).getOrThrow()
+            val member = DocumentsContract.buildDocumentUriUsingTree(tree, "root/provider-key")
+            assertArrayEquals(CopyBoundaryProvider.body(), requireNotNull(resolver.openInputStream(member)).use { it.readBytes() })
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    lifecycle.cancelCurrentPcv3ForHost()
+                    lifecycle.presentation.value?.let { lifecycle.dismissPcv3(it.operationId, it.generation) }
+                    assertFalse("readback retained a native owner", lifecycle.busy.value)
+                } finally {
+                    resolver.call(tree, "bounded-test-cleanup", null, null)
+                }
             }
         }
     }
@@ -200,19 +243,35 @@ class ProviderCopyBoundaryTest {
 
     @Test
     fun unnamedOpenableContentCopiesWithoutUsingItsFallbackAsAnArchiveName() = runBlocking {
-        provider("reset", Bundle().apply { putString("metadata", "unnamed") })
-        val root = File(context.filesDir, "copy-unnamed").apply { check(mkdir()) }
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-unnamed-").toFile()
         val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
         try {
-            val copied = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) {
-                error("opaque input should be copied for byte-based routing")
-            }.getOrThrow()
+            for (metadata in listOf("unnamed", "no-cursor", "empty")) {
+                provider("reset", Bundle().apply { putString("metadata", metadata) })
+                val copied = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) {
+                    error("opaque input should be copied for byte-based routing")
+                }.getOrThrow()
+                try {
+                    assertEquals("input_file", copied.displayName)
+                    assertArrayEquals(CopyBoundaryProvider.body(), File(copied.inputFiles.single()).readBytes())
+                    assertFalse(copied.providerSelection.canCompress())
+                    assertTrue(provider("state").getBoolean("sourcePreserved"))
+                } finally { assertTrue(StagingService.discardSelection(isolated, copied.providerSelection)) }
+            }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
+    fun genericArchiveInputPreservesTheProvidersOptionalModificationTime() = runBlocking {
+        provider("reset", Bundle().apply { putString("metadata", "timestamp") })
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-modified-time-").toFile()
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val copied = StagingService.copyFilesToStaging(isolated, listOf(CopyBoundaryProvider.URI), 0).getOrThrow()
             try {
-                assertEquals("input_file", copied.displayName)
+                assertEquals(1700000000000L, File(copied.inputFiles.single()).lastModified())
                 assertArrayEquals(CopyBoundaryProvider.body(), File(copied.inputFiles.single()).readBytes())
-                assertFalse(copied.providerSelection.canCompress())
-                assertTrue(provider("state").getBoolean("sourcePreserved"))
-            } finally { copied.providerSelection.close() }
+            } finally { assertTrue(StagingService.discardSelection(isolated, copied.providerSelection)) }
         } finally { root.deleteRecursively(); provider("cleanup") }
     }
 
@@ -261,10 +320,12 @@ class ProviderCopyBoundaryTest {
         val root = File(context.filesDir, "copy-discovered-size").apply { check(mkdir()) }
         val isolated = object : ContextWrapper(context) {
             override fun getFilesDir(): File = root
+            override fun getApplicationContext(): Context = this
             override fun getSystemService(name: String): Any? =
                 if (name == Context.ACTIVITY_SERVICE) null else super.getSystemService(name)
         }
         try {
+            assertNull(Pcv3AndroidResourceObservationReader(isolated).read())
             provider("reset", Bundle().apply { putString("metadata", "discovered-size-mismatch") })
             val rejected = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }
             assertEquals("Source metadata changed", (rejected.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)

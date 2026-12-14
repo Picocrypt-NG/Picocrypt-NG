@@ -1243,6 +1243,19 @@ class OperationStatusTest {
         )
     }
 
+    @Test
+    fun `archive destination verification distinguishes unavailable interrupted and differing files`() {
+        val resources = mapOf(
+            "archive-readback" to R.string.pcv3_warning_archive_readback_title,
+            "archive-readback-cancelled" to R.string.pcv3_warning_archive_readback_cancelled_title,
+            "archive-readback-mismatch" to R.string.pcv3_warning_archive_readback_mismatch_title,
+        )
+        for ((warning, title) in resources) {
+            val display = pcv3ResultDisplay(snapshot(completionClass = "warning", warnings = listOf(warning)))
+            assertEquals(listOf(title), display.warnings.map { it.titleResId })
+        }
+    }
+
     private fun snapshot(
         statusCode: String = "none",
         statusArgs: List<String> = emptyList(),

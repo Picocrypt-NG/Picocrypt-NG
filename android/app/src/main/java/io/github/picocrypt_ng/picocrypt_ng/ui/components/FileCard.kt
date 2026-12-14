@@ -118,7 +118,6 @@ fun ChooseFile(
     // Handle file copying and detection when URI is selected
     LaunchedEffect(pendingSingleFile) {
         val selection = pendingSingleFile ?: return@LaunchedEffect
-        var localCopiedOwner: String? = null
         var localReceipt: Pcv3ProviderSelection? = null
         isCopying = true
         try {
@@ -139,7 +138,6 @@ fun ChooseFile(
             val copiedPath = staged.inputFiles.single()
             val displayName = staged.displayName
             localReceipt = staged.providerSelection
-            localCopiedOwner = copiedPath
             if (!selectionEnabled || viewModel.formState.value.selectionGeneration != selection.generation) {
                 return@LaunchedEffect
             }
@@ -154,31 +152,22 @@ fun ChooseFile(
                 viewModel.setError(pcv3RouteFailure())
                 return@LaunchedEffect
             }
+            if (!selectionEnabled || viewModel.formState.value.selectionGeneration != selection.generation) {
+                return@LaunchedEffect
+            }
 
             when (route) {
                 Pcv3Route.NORMAL -> {
                     val normalFactorHint = if (pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED) {
                         withContext(Dispatchers.IO) { GoBridge.pcv3NormalFactorHint(copiedPath) }
                     } else null
-                    val cleanup = routeNormalPcv3Selection(
-                        viewModel = viewModel,
-                        selectedFilename = displayName,
-                        copiedPath = copiedPath,
-                        policyState = pcv3AndroidPolicyState,
-                        normalFactorHint = normalFactorHint,
-                    )
-                    val cleanupComplete = deleteOwnedCopies(context, cleanup)
-                    if (pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED ||
-                        cleanupComplete
-                    ) {
-                        localCopiedOwner = null
-                    }
-                    // An UNCONFIGURED refusal is the primary result and must not be
-                    // replaced by a secondary app-private cleanup diagnostic.
-                    if (!cleanupComplete &&
-                        pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED
-                    ) {
-                        viewModel.setError(selectionCleanupError())
+                    if (!selectionEnabled) return@LaunchedEffect
+                    if (pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED) {
+                        if (viewModel.adoptStagedPcv3Normal(staged, selection.generation, normalFactorHint)) {
+                            localReceipt = null
+                        }
+                    } else {
+                        routeNormalPcv3Selection(viewModel, displayName, copiedPath, pcv3AndroidPolicyState)
                     }
                 }
                 Pcv3Route.UNSUPPORTED,
@@ -194,19 +183,10 @@ fun ChooseFile(
                         technicalMessage = code,
                         messageResId = R.string.error_pcv_unavailable,
                     )
-                    val cleanup = viewModel.retainRefusedPcv3(
-                        displayName,
-                        copiedPath,
-                        refusal,
-                    )
-                    // Cleanup failure must not mask the primary typed refusal.
-                    if (deleteOwnedCopies(context, cleanup)) {
-                        localCopiedOwner = null
-                    }
+                    viewModel.retainRefusedPcv3(displayName, copiedPath, refusal)
                 }
                 Pcv3Route.LEGACY -> {
                     if (applyLegacySelection(
-                        context = context,
                         viewModel = viewModel,
                         selectedFilename = displayName,
                         copiedPath = copiedPath,
@@ -214,16 +194,17 @@ fun ChooseFile(
                         receipt = staged.providerSelection,
                         summary = staged.summary,
                     )) {
-                        localCopiedOwner = null
-                        if (viewModel.formState.value.isEncrypt) localReceipt = null
+                        localReceipt = null
                     }
                     allowPcv3D1 = pcv3AndroidPolicyState == Pcv3AndroidPolicyState.CONFIGURED
                 }
             }
+        } catch (cancelled: CancellationException) {
+            StagingService.cleanupFailure(cancelled)?.let(viewModel::setError)
+            throw cancelled
         } finally {
-            localReceipt?.close()
-            localCopiedOwner?.let { path ->
-                val cleanupComplete = deleteOwnedCopies(context, listOf(path))
+            localReceipt?.let { receipt ->
+                val cleanupComplete = StagingService.discardSelection(context, receipt)
                 if (!cleanupComplete && viewModel.errorMessage.value == null) {
                     viewModel.setError(selectionCleanupError())
                 }
@@ -464,7 +445,6 @@ internal fun routeNormalPcv3Selection(
 }
 
 private suspend fun applyLegacySelection(
-    context: android.content.Context,
     viewModel: MainViewModel,
     selectedFilename: String,
     copiedPath: String,
@@ -495,15 +475,15 @@ private suspend fun applyLegacySelection(
     return withContext(Dispatchers.IO) {
         GoBridge.getDecryptionInfo(copiedPath)
     }.fold(onSuccess = { info ->
-        viewModel.updateFormData(
+        viewModel.adoptProviderSelection(
             current.copy(
                 selectedFilename = selectedFilename,
                 copiedFilePath = copiedPath,
                 comments = if (info.readable) info.comments else "",
                 decryptionInfo = info,
             ),
+            receipt,
         )
-        viewModel.formState.value.copiedFilePath == copiedPath
     }, onFailure = { error ->
         val appError = error.toAppError(unknownErrorMsg)
         if (appError is AppError.OperationError.PCVUnavailable) {
@@ -517,21 +497,22 @@ private suspend fun applyLegacySelection(
             // The common detector already selected legacy; retain its copy for the
             // existing legacy diagnostic/recovery path without guessing from an error.
             viewModel.setError(appError)
-            viewModel.updateFormData(
+            viewModel.adoptProviderSelection(
                 current.copy(
                     selectedFilename = selectedFilename,
                     copiedFilePath = copiedPath,
                     comments = "",
                     decryptionInfo = null,
                 ),
+                receipt,
             )
-            viewModel.formState.value.copiedFilePath == copiedPath
         }
     })
 }
 
 internal suspend fun cleanupReplacedSelection(context: android.content.Context, sources: List<String>): Boolean =
     withContext(NonCancellable) {
+        if (!StagingService.awaitSelectionCleanup()) return@withContext false
         if (!FileCopyService.retryInputRetirement(context)) return@withContext false
         val sourcesDeleted = deleteOwnedCopies(context, sources.distinct())
         val keyfilesDeleted = FileCopyService.cleanupKeyfiles(context)
@@ -593,10 +574,7 @@ internal suspend fun applyStagedSelection(
             ), sel.providerSelection,
         )
         if (!adopted) {
-            sel.providerSelection.close()
-            val cleaned = withContext(NonCancellable + Dispatchers.IO) {
-                StagingService.discardSelection(viewModel.getApplication(), sel)
-            }
+            val cleaned = StagingService.discardSelection(viewModel.getApplication(), sel.providerSelection)
             if (!cleaned) viewModel.setError(selectionCleanupError())
         }
     }.onFailure { error ->

@@ -129,10 +129,13 @@ object FileCopyService {
             var incompleteFile: File? = null
             var incompleteIdentity: FileIdentity? = null
             var publishedIdentity: FileIdentity? = null
+            var publicationUnconfirmed = false
             var resultDelivered = false
+            var result: Result<String>? = null
+            var interrupted: Throwable? = null
 
             try {
-                val result = withContext(Dispatchers.IO) {
+                result = withContext(Dispatchers.IO) {
                     try {
                         if ((!internalDir.exists() && !internalDir.mkdirs()) ||
                             !internalDir.isDirectory ||
@@ -163,13 +166,16 @@ object FileCopyService {
                         val actual = copyProviderInput(context, uri, ownedIncompleteFile, source, metadata, receiver)
                         currentCoroutineContext().ensureActive()
 
+                        publicationUnconfirmed = true
                         val publication = publisher.publishNoReplace(ownedIncompleteFile, destFile, ownedIncompleteIdentity)
+                        publicationUnconfirmed = publication == InputCopyPublication.INDETERMINATE
                         if (publication != InputCopyPublication.PUBLISHED && publication != InputCopyPublication.PUBLISHED_ERROR) {
                             throw IOException("Input publication was not confirmed")
                         }
                         publishedIdentity = ownedIncompleteIdentity
                         // Confirmed native publication consumed the source name. A new
                         // file at that name belongs to a different owner.
+                        incompleteFile = null
                         incompleteIdentity = null
                         if (publisher.identity(destFile) != ownedIncompleteIdentity) {
                             throw IOException("Published input identity does not match its complete copy")
@@ -194,24 +200,47 @@ object FileCopyService {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Result.failure(copyFailed(context, e.message))
+                        Result.failure(if (e is AppError || e is Pcv3BridgeFailure) e else copyFailed(context, e.message))
                     }
                 }
                 resultDelivered = result.isSuccess
-                result
+            } catch (failure: Throwable) {
+                interrupted = failure
+                throw failure
             } finally {
                 if (!resultDelivered) {
                     // Until the successful result reaches FileCard this service remains
                     // the sole owner. A cancelled dispatcher handoff must not leak either
                     // name, and an identity mismatch must never delete a replacement.
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        deleteIfOwned(incompleteFile, incompleteIdentity, publisher)
-                        if (!deleteIfOwned(destFile, publishedIdentity, publisher) && receiver != null) {
-                            retireInputWorkspaceLocked(context, internalDir, AndroidPcv3FilesystemBoundary, File::createNewFile)
+                    val cleanup = withContext(NonCancellable + Dispatchers.IO) {
+                        val incompleteRemoved = deleteIfOwned(incompleteFile, incompleteIdentity, publisher) &&
+                            (incompleteFile == null || incompleteIdentity != null)
+                        val publishedRemoved = if (receiver != null && publicationUnconfirmed) {
+                            // Uncertain publication grants no deletion authority.
+                            try { publisher.identity(destFile) == null } catch (_: Exception) { false }
+                        } else deleteIfOwned(destFile, publishedIdentity, publisher)
+                        if (receiver == null || incompleteRemoved && publishedRemoved) return@withContext null
+                        val preserved = retireInputWorkspaceLocked(
+                            context, internalDir, AndroidPcv3FilesystemBoundary, File::createNewFile,
+                        )
+                        AppError.FileError.DeleteFailed(
+                            technicalMessage = if (preserved) "Preserved an unverified input workspace"
+                                else "Could not clear undelivered input",
+                            messageResId = if (preserved) R.string.info_pcv3_input_workspace_preserved
+                                else R.string.error_delete_failed,
+                        )
+                    }
+                    if (cleanup != null) {
+                        val primary = interrupted
+                        if (primary != null) primary.addSuppressed(cleanup)
+                        else {
+                            result?.exceptionOrNull()?.let(cleanup::addSuppressed)
+                            result = Result.failure(cleanup)
                         }
                     }
                 }
             }
+            requireNotNull(result)
         } finally {
             inputCopyMutex.unlock()
         }
@@ -328,7 +357,7 @@ object FileCopyService {
         val buffer = ByteArray(64 * 1024)
         try {
             val actual = source.copyDocument(context, uri, destination, buffer, metadata?.size, Long.MAX_VALUE, receiver, 1)
-            if (metadata != null && !metadata.matchesAfterCopy(source.describe(uri), actual)) {
+            if (metadata != null && !metadata.matchesAfterCopy(source.describe(uri, single = true), actual)) {
                 throw IOException("Source metadata changed")
             }
             actual
@@ -357,13 +386,10 @@ object FileCopyService {
     }
 
     /**
-     * Cleans up all files copied into the internal runtime directory.
-     *
-     * This is used for process-start stale-file cleanup. Do not use it as the
-     * pre-operation cleanup path: staged folder/multi-file inputs live under
-     * staging/ and must survive until the Go operation has consumed them.
+     * Clears the original runtime directory for test teardown. Numbered input
+     * workspaces have independent process custody and are outside this helper.
      */
-    suspend fun cleanupAllFiles(context: Context): Boolean = withContext(Dispatchers.IO) {
+    internal suspend fun cleanupOriginalRuntimeDirectory(context: Context): Boolean = withContext(Dispatchers.IO) {
         try {
             val filesDir = context.filesDir
             val entries = filesDir.list() ?: return@withContext false

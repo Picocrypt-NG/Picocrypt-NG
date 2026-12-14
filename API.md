@@ -408,8 +408,8 @@ with a verified 3.1 registry. For registry archives, the live session owns the
 registry and the original private descriptor. D1 must also transfer one-shot
 authority from the fully authenticated volume emitter. `CheckDestination` consumes a
 reopened read descriptor or a closed provider observation after all writes. The
-published file count requires the host to confirm closure of its original
-provider descriptors. Destination reads time out after 30 seconds. A read that
+published file count includes individually confirmed original descriptor closes,
+including earlier files in a partial export. Destination reads time out after 30 seconds. A read that
 is still in provider I/O keeps the sole native readback slot until it settles.
 Metadata differences and readback warnings grant no retry or deletion authority.
 PCV3 creation publishes through the identity-bound no-replace publisher.

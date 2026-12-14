@@ -8,7 +8,7 @@
     <string name="choose_folder">Папка</string>
     <string name="selection_review_title">Проверьте состав архива</string>
     <string name="selection_counts">Файлов %1$d, пустых папок %2$d\nПереименовано %3$d, пропущено %4$d</string>
-    <string name="selection_unknown_lengths">Провайдер не сообщил размер некоторых файлов (%1$d). Их длину можно измерить только при чтении.</string>
+    <string name="selection_unknown_lengths">Провайдер не сообщил размер некоторых файлов (%1$d).</string>
     <string name="selection_omissions">В архив не попадут\nВиртуальные документы (%1$d)\nОбъекты без имени (%2$d)\nОбъекты без MIME-типа (%3$d)\nСодержимое пропущенных папок также не войдёт в архив.</string>
     <string name="selection_accept_partial">Продолжить с пропусками</string>
     <string name="selection_accept_renamed">Принять новые имена</string>
@@ -207,6 +207,7 @@
     <string name="error_read_folder_failed">Не удалось прочитать папку: %1$s</string>
     <string name="error_could_not_open_selected_file">Не удалось открыть выбранный файл.</string>
     <string name="error_no_files_selected">Файлы не выбраны.</string>
+    <string name="error_selected_files_unusable">Среди выбранных файлов нет доступных для обработки.</string>
     <string name="error_copy_files_failed">Не удалось скопировать файлы: %1$s</string>
     <string name="error_detect_operation_type_failed">Не удалось определить тип операции.</string>
     <!-- Интерфейс чтения и восстановления PCV3 -->
@@ -318,9 +319,13 @@
     <string name="pcv3_warning_archive_subset_body">В архиве только подтверждённые объекты. Сохраните оригиналы пропущенных файлов.</string>
     <string name="pcv3_warning_archive_metadata_title">Некоторые исходные даты не восстановлены</string>
     <string name="pcv3_warning_archive_metadata_body">Если исходные даты важны, сохраните оригиналы.</string>
-    <string name="info_pcv3_input_workspace_preserved">Непроверенная временная копия оставлена на прежнем месте. Можно снова выбрать файлы.</string>
+    <string name="info_pcv3_input_workspace_preserved">Приложение перестало использовать временную папку, потому что не смогло её проверить. Можно снова выбрать файлы.</string>
     <string name="pcv3_warning_archive_readback_title">Не удалось проверить сохранённые файлы</string>
     <string name="pcv3_warning_archive_readback_body">Файлы в папке назначения могут отличаться от файлов в архиве. Сохраните исходный архив до проверки файлов в папке назначения.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Проверка файлов в папке назначения прервана</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Уже перенесённые файлы остались в папке назначения. Храните исходный архив, пока не проверите их.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Файлы в папке назначения отличаются от содержимого архива</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Храните исходный архив, пока не проверите файлы в папке назначения.</string>
     <string name="pcv3_warning_cleanup_title">Не удалось подтвердить очистку</string>
     <string name="pcv3_warning_cleanup_body">Приложение не смогло подтвердить удаление всех временных файлов этой операции. Сохраните исходные файлы и не удаляйте файлы на основании этого результата.</string>
     <string name="pcv3_warning_cleanup_durability_title">Удаление может не сохраниться после сбоя питания</string>

@@ -8,6 +8,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
@@ -77,6 +80,8 @@ object StagingService {
         total <= (Long.MAX_VALUE - SPACE_MARGIN_BYTES) / 2 && usable >= requiredBytes(total)
 
     private val stagingMutex = kotlinx.coroutines.sync.Mutex()
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var discardedSelection: Deferred<Boolean>? = null
 
     private fun stagingDir(context: Context): File = File(FileCopyService.inputDirectory(context), "staging")
 
@@ -122,9 +127,44 @@ object StagingService {
         return { releaseCopies(context, copies, identities) }
     }
 
-    internal fun discardSelection(context: Context, selection: StagedSelection): Boolean =
-        releaseCopies(context, (selection.onlyFolders.ifEmpty { selection.inputFiles }).map(::File),
-            selection.providerSelection.copies)
+    @Synchronized
+    internal fun scheduleSelectionCleanup(context: Context, receipt: Pcv3ProviderSelection): Boolean {
+        receipt.close()
+        if (receipt.copies.root == null) return false
+        val previous = discardedSelection
+        discardedSelection = cleanupScope.async {
+            val priorClean = previous?.await() ?: true
+            discardSelection(context, receipt) && priorClean
+        }
+        return true
+    }
+
+    internal suspend fun awaitSelectionCleanup(): Boolean {
+        var clean = true
+        while (true) {
+            val pending = synchronized(this) { discardedSelection } ?: return clean
+            clean = pending.await() && clean
+            synchronized(this) {
+                if (discardedSelection === pending) discardedSelection = null
+            }
+        }
+    }
+
+    internal suspend fun discardSelection(context: Context, receipt: Pcv3ProviderSelection): Boolean =
+        withContext(NonCancellable + Dispatchers.IO) {
+            receipt.close()
+            val root = receipt.copies.root ?: return@withContext false
+            stagingMutex.withLock {
+                if (!FileCopyService.retryInputRetirement(context)) return@withLock false
+                val clean = try {
+                    FileCopyService.isRetiredInput(context, root) ||
+                        receipt.copies.unchanged() && NoFollowFileTree.delete(context.filesDir, root)
+                } catch (_: Exception) {
+                    false
+                }
+                clean || FileCopyService.retireInputDirectory(context, root)
+            }
+        }
 
     private fun releaseCopies(context: Context, copies: List<File>, identities: StagedFileIdentities): Boolean {
         if (!stagingMutex.tryLock()) return false
@@ -243,7 +283,11 @@ object StagingService {
                             val memory = workingBudget(source)
                             val plan = collect(source, memory)
                             val summary = plan.summary()
-                            if (plan.inputs.isEmpty()) throw copyError(context, R.string.error_selected_folder_empty, null)
+                            if (plan.inputs.isEmpty()) {
+                                val message = if (plan.kind == SelectionKind.FOLDER) R.string.error_selected_folder_empty
+                                    else R.string.error_selected_files_unusable
+                                throw copyError(context, message, null)
+                            }
                             val receiver = source.beginSelection(plan.rows.size, false)
                             receipt = receiver
                             plan.register(receiver)
@@ -264,7 +308,8 @@ object StagingService {
                                 throw IOException("Could not create staging directory")
                             }
                             ownedStaging = plan.directory
-                            owned.remember(plan.directory)
+                            val rootNode = owned.remember(plan.directory)
+                            receiver.copies.remember(plan.directory, rootNode)
                             stagingIdentityRecorded = true
                             copyPlan(context, plan, source, (available - SPACE_MARGIN_BYTES) / 2, receiver, owned)
                             // Reconcile against a fresh listing, without reopening document streams
@@ -592,10 +637,10 @@ object StagingService {
         }
         val directory = stagingDir(context)
         val rootMetadata = source.describe(rootUri, false)
-        if (rootMetadata.documentId != rootId || !rootMetadata.directory || rootMetadata.exclusion() != null) {
+        if (rootMetadata.documentId != rootId || !rootMetadata.directory || rootMetadata.virtual) {
             throw IOException("Invalid root document")
         }
-        val name = admittedName(memory, requireNotNull(rootMetadata.name))
+        val name = admittedName(memory, rootMetadata.name?.takeIf(String::isNotBlank) ?: "folder")
         val plan = StagingPlan(SelectionKind.FOLDER, directory, memory, name, folderOutputName(name))
         if (name != rootMetadata.name) plan.note(R.string.selection_rename, "", rootMetadata.name, name)
         val rootPath = plan.path(directory.path, name)
@@ -707,7 +752,7 @@ object StagingService {
             val (metadata, name) = withContext(Dispatchers.IO) {
                 val source = AndroidStagingSource(context)
                 source.withCancellation {
-                    val entry = source.describe(uri)
+                    val entry = source.describe(uri, single = true)
                     val reason = entry.exclusion()
                     val unnamedOpenable = entry.documentId == null && reason == R.string.selection_missing_name
                     if (reason != null && !unnamedOpenable) {

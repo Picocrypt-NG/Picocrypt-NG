@@ -46,8 +46,11 @@ class StagingResourceBoundsTest {
                     StagingSourceEntry("a", "first", false, false, size),
                     StagingSourceEntry("b", "second", false, false, 6L - size),
                 )
+                val oldOpens = fixture.opens.get()
                 val result = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree)
-                assertTrue("declared $size but read 3", result.isFailure)
+                val expected = if (size == 4L) "Source ended before declared size" else "Source exceeds declared size"
+                assertEquals(expected, (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+                assertEquals("the first file must settle before the second opens", oldOpens + 1, fixture.opens.get())
                 assertFalse(File(root, "picocrypt_files/staging").exists())
                 assertEquals("abc", original.readText())
             }
@@ -66,11 +69,21 @@ class StagingResourceBoundsTest {
         val children = mutableMapOf("root" to listOf(accepted, omitted))
         val fixture = treeFixture(root, original, children)
         try {
+            val control = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) {
+                assertEquals(1, it.skipped)
+                true
+            }.getOrThrow()
+            assertEquals("abc", File(control.inputFiles.single()).readText())
+            assertTrue(StagingService.discardSelection(fixture.base.context, control.providerSelection))
+            var reviewed = false
             val result = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree) {
+                reviewed = true
                 children["root"] = listOf(accepted, omitted.copy(documentId = "other"))
                 true
             }
-            assertTrue(result.isFailure)
+            assertTrue(reviewed)
+            assertEquals("Source selection changed",
+                (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
             assertFalse(File(root, "picocrypt_files/staging").exists())
             assertEquals("abc", original.readText())
         } finally {
@@ -767,7 +780,10 @@ class StagingResourceBoundsTest {
         mockkConstructor(AndroidStagingSource::class)
         // JVM has no libgojni. Instrumentation exercises the real receiver.
         every { anyConstructed<AndroidStagingSource>().beginSelection(any(), any()) } answers {
-            mockk<Pcv3ProviderSelection>(relaxed = true)
+            mockk<Pcv3ProviderSelection>(relaxed = true).also { receipt ->
+                val copies = StagedFileIdentities()
+                every { receipt.copies } returns copies
+            }
         }
         every { anyConstructed<AndroidStagingSource>().observation() } returns
             Pcv3AndroidResourceObservation(8L shl 30, 6L shl 30, 128L shl 20, 64L shl 20, true, false)

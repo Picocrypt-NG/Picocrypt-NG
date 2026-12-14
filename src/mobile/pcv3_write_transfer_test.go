@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"testing/synctest"
 )
@@ -416,7 +415,13 @@ func TestApprovedProviderSubsetKeepsCiphertextSaveAndRetry(t *testing.T) {
 				if op.Release() != "" {
 					t.Fatal("cannot release saved output")
 				}
-				requireMobileManifestSAFExport(t, strings.Replace(mode, "write", "read", 1), saved, dir)
+				switch mode {
+				case "write-normal":
+					requireMobileManifestSAFExport(t, "read-normal", saved, dir, "")
+					requireMobileManifestSAFExport(t, "read-normal", saved, t.TempDir(), "archive-readback-cancelled")
+				case "write-d1":
+					requireMobileManifestSAFExport(t, "read-d1", saved, dir, "archive-readback-mismatch")
+				}
 			})
 		})
 	}
@@ -424,7 +429,7 @@ func TestApprovedProviderSubsetKeepsCiphertextSaveAndRetry(t *testing.T) {
 
 // Exercise the real read worker, one-shot archive action and transferred
 // provider descriptor for both supported manifest volume routes.
-func requireMobileManifestSAFExport(t *testing.T, mode, source, dir string) {
+func requireMobileManifestSAFExport(t *testing.T, mode, source, dir, wantWarning string) {
 	t.Helper()
 	privateTarget := filepath.Join(dir, "unpublished.zip")
 	read := StartPCV3(pcv3TestEnvelope(mode, "password", "none", source, privateTarget, nil), []byte("public fixture"))
@@ -463,35 +468,42 @@ func requireMobileManifestSAFExport(t *testing.T, mode, source, dir string) {
 	if got, err := os.ReadFile(provider.Name()); err != nil || string(got) != "abc" {
 		t.Fatalf("provider received %q before readback, want the archived bytes: %v", got, err)
 	}
-	want := "abc"
-	changed := mode == "read-d1"
-	if changed {
-		want = "xyz"
-		if _, err := provider.WriteAt([]byte(want), 0); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if err := provider.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if !session.CheckDestination(-1, -1, "writes-closed") {
+	if !session.CheckDestination(0, -1, "write-closed") || !session.CheckDestination(-1, -1, "writes-closed") {
 		t.Fatal("host write closure was refused")
 	}
-	reopened, err := os.Open(provider.Name())
-	if err != nil {
-		t.Fatal(err)
+	want := "abc"
+	if wantWarning == "archive-readback-mismatch" {
+		want = "xyz"
+		if err := os.WriteFile(provider.Name(), []byte(want), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	defer reopened.Close()
-	if !session.CheckDestination(0, duplicateMobileTransferredFD(t, reopened), "read") {
-		t.Fatal("destination check was refused")
+	var terminal *PCV3Snapshot
+	if wantWarning == "archive-readback-cancelled" {
+		session.Cancel()
+		terminal = session.Abort()
+	} else {
+		reopened, err := os.Open(provider.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reopened.Close()
+		if !session.CheckDestination(0, duplicateMobileTransferredFD(t, reopened), "read") {
+			t.Fatal("destination check was refused")
+		}
+		terminal = session.Finish()
 	}
-	terminal := session.Finish()
 	warnings := make([]string, 0, terminal.WarningCount())
 	for i := range terminal.WarningCount() {
 		warnings = append(warnings, terminal.WarningAt(i))
 	}
 	if terminal.CompletionClass() != "durability-uncertain" || !slices.Contains(warnings, "archive-subset") ||
-		slices.Contains(warnings, "archive-readback") != changed {
+		slices.Contains(warnings, "archive-readback-cancelled") != (wantWarning == "archive-readback-cancelled") ||
+		slices.Contains(warnings, "archive-readback-mismatch") != (wantWarning == "archive-readback-mismatch") ||
+		slices.Contains(warnings, "archive-readback") {
 		t.Fatalf("export lost publication or approved subset evidence: %s", pcv3MobileSnapshotText(terminal))
 	}
 	got, err := os.ReadFile(provider.Name())
