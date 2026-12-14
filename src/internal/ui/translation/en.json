@@ -25,7 +25,7 @@
   "batch.delete_failed": "File saved. Could not delete the original.",
   "batch.not_started": "Not processed",
   "batch.group_stopped": "Group stopped ({{.OK}} saved, {{.Failed}} failed, {{.Pending}} unfinished)",
-  "batch.group_check_destination": "Check {{.Count}} results at the destination.",
+  "batch.group_check_destination": "Check the destination ({{.Count}} unverified).",
   "batch.group_retry": "Select failed and unfinished files",
   "batch.group_keyfile_limit": "You can use up to {{.Count}} keyfiles.",
   "language.menu": "Language",

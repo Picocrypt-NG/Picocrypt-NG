@@ -25,7 +25,7 @@
   "batch.delete_failed": "S’ha desat el fitxer. No s’ha pogut suprimir l’original.",
   "batch.not_started": "Sense processar",
   "batch.group_stopped": "Grup aturat ({{.OK}} desats, {{.Failed}} amb errors, {{.Pending}} sense acabar)",
-  "batch.group_check_destination": "Comproveu {{.Count}} resultats a la destinació.",
+  "batch.group_check_destination": "Reviseu la destinació ({{.Count}} sense verificar).",
   "batch.group_retry": "Selecciona els fitxers amb errors i els pendents",
   "batch.group_keyfile_limit": "Podeu utilitzar fins a {{.Count}} fitxers de clau.",
   "language.menu": "Llengua",

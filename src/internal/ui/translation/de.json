@@ -25,7 +25,7 @@
   "batch.delete_failed": "Datei gespeichert. Das Original konnte nicht gelöscht werden.",
   "batch.not_started": "Nicht verarbeitet",
   "batch.group_stopped": "Gruppe angehalten ({{.OK}} gespeichert, {{.Failed}} fehlgeschlagen, {{.Pending}} nicht abgeschlossen)",
-  "batch.group_check_destination": "Prüfen Sie {{.Count}} Ergebnisse am Zielort.",
+  "batch.group_check_destination": "Prüfen Sie den Zielort ({{.Count}} ungeprüft).",
   "batch.group_retry": "Fehlgeschlagene und nicht abgeschlossene Dateien auswählen",
   "batch.group_keyfile_limit": "Es sind höchstens {{.Count}} Schlüsseldateien möglich.",
   "language.menu": "Sprache",

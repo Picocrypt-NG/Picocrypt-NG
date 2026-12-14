@@ -25,7 +25,7 @@
   "batch.delete_failed": "Archivo guardado. No se pudo eliminar el original.",
   "batch.not_started": "Sin procesar",
   "batch.group_stopped": "Grupo detenido ({{.OK}} guardados, {{.Failed}} con errores, {{.Pending}} sin terminar)",
-  "batch.group_check_destination": "Comprueba {{.Count}} resultados en el destino.",
+  "batch.group_check_destination": "Revisa el destino ({{.Count}} sin verificar).",
   "batch.group_retry": "Seleccionar archivos con errores y sin terminar",
   "batch.group_keyfile_limit": "Puedes usar hasta {{.Count}} archivos de claves.",
   "language.menu": "Idioma",

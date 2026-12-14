@@ -976,7 +976,7 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 			"OK": msg.Args.OK, "Failed": msg.Args.Failed, "Pending": msg.Args.Count,
 		})
 		if msg.Args.Unverified > 0 {
-			text += "\n" + tr("batch.group_check_destination", "Check {{.Count}} results at the destination.", map[string]any{"Count": msg.Args.Unverified})
+			text += "\n" + tr("batch.group_check_destination", "Check the destination ({{.Count}} unverified).", map[string]any{"Count": msg.Args.Unverified})
 		}
 		if msg.Args.Cancelled {
 			text += "\n" + tr("status.cancelled_by_user", "Operation cancelled by user")
