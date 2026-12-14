@@ -149,9 +149,9 @@ UI (`ui/components/`):
    localized status and progress
 6. Operation completes → The app shows the result and stops the service. Retained PCV3 output
    remains available for Save or confirmed Discard. Clearing the operation deletes owned staging.
-   If the app cannot confirm the identity of a temporary input, it preserves that copy in place
-   and switches to a fresh input workspace. Startup cleanup uses the active workspace, so the
-   preserved copy stays in place after a restart.
+   If the app cannot confirm the identity of a temporary input, it records a protection marker
+   before allocating a fresh workspace. Once the marker is saved, the older copy stays in place,
+   including after restart or if allocating the next workspace fails.
 
 ### Folder contents and free space
 

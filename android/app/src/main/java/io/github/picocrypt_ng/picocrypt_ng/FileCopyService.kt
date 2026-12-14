@@ -17,10 +17,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 object FileCopyService {
     private const val INTERNAL_FILES_DIR = "picocrypt_files"
     private const val INPUT_WORKSPACE_PREFIX = ".picocrypt-inputs-"
+    private const val RETIRED_INPUT_PREFIX = ".picocrypt-retired-inputs-"
+    private const val MAX_INPUT_WORKSPACE = 999_999_999
     private const val PCV3_RETAINED_OUTPUT_NAME = "pcv3_retained_output"
     private const val PCV3_PRIVATE_PREFIX = ".picocrypt-pcv3-"
     private const val MAX_INPUT_EXTENSION_LENGTH = 32
@@ -35,6 +38,8 @@ object FileCopyService {
     private val startupKeyfileName = Regex("keyfile_[0-9]+")
     private val startupKeyfileStageName = Regex("keyfile_[0-9]+_.+\\.incomplete")
     private val inputWorkspaceNumber = Regex("[1-9][0-9]{0,8}")
+    private val retiredInputNumber = Regex("0|[1-9][0-9]{0,8}")
+    private val pendingRetirements = ConcurrentHashMap<File, Int>()
     private val inputCopyMutex = Mutex()
     private val keyfileCopyMutex = Mutex()
 
@@ -322,8 +327,11 @@ object FileCopyService {
     suspend fun deleteFile(context: Context, filePath: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val file = File(filePath)
+            val normalized = file.absoluteFile.normalize()
             inputCopyMutex.withLock {
-                isRetiredInput(context, file) || NoFollowFileTree.delete(context.filesDir, file)
+                val marker = normalized.parentFile == context.filesDir.absoluteFile.normalize() &&
+                    retirementMarkerIndex(normalized.name) != null
+                marker || isRetiredInput(context, file) || NoFollowFileTree.delete(context.filesDir, file)
             }
         } catch (e: CancellationException) {
             throw e
@@ -394,8 +402,11 @@ object FileCopyService {
                 ) return@withContext false
                 internalDir.listFiles() ?: return@withContext false
             }
-            val inputFiles = if (activeInputs == internalDir) files
-                else activeInputs.listFiles() ?: return@withContext false
+            val inputFiles = when {
+                activeInputs == internalDir -> files
+                activeInputs.name !in entries -> emptyArray()
+                else -> activeInputs.listFiles() ?: return@withContext false
+            }
             var allDeleted = true
             inputFiles.forEach { file ->
                 when {
@@ -472,15 +483,22 @@ object FileCopyService {
     }
 
     /**
-     * Numbered directories live beside the original runtime directory. The latest one
-     * is the active input workspace. Older directories remain in place and never become
-     * eligible for import or cleanup again. There is no process-local current pointer.
+     * Numbered directories live beside the original runtime directory. A retirement
+     * marker reserves the next number even if its directory could not be created.
+     * Older paths remain in place and are excluded from import and cleanup.
      */
-    internal fun inputDirectory(context: Context): File {
+    internal fun inputDirectory(context: Context): File = resolveInputDirectory(context, retryingRetirement = false)
+
+    private fun resolveInputDirectory(context: Context, retryingRetirement: Boolean): File {
         val parent = context.filesDir.absoluteFile.normalize()
+        val pending = pendingRetirements[parent]
+        if (pending != null && !retryingRetirement) throw IOException("Input workspace retirement is unconfirmed")
         val names = parent.list() ?: throw IOException("Could not inspect input workspaces")
-        val number = names.mapNotNull(::inputWorkspaceIndex).maxOrNull()
-        val name = if (number == null) INTERNAL_FILES_DIR else "$INPUT_WORKSPACE_PREFIX$number"
+        val latest = names.mapNotNull(::inputWorkspaceIndex).maxOrNull() ?: 0
+        val retired = names.mapNotNull(::retirementMarkerIndex).maxOrNull() ?: -1
+        val number = maxOf(latest, retired + 1, (pending ?: -1) + 1)
+        if (number > MAX_INPUT_WORKSPACE) throw IOException("Input workspace limit reached")
+        val name = if (number == 0) INTERNAL_FILES_DIR else "$INPUT_WORKSPACE_PREFIX$number"
         val directory = File(parent, name)
         if (name in names &&
             (directory.canonicalFile != File(parent.canonicalFile, name) || !directory.isDirectory)
@@ -491,6 +509,11 @@ object FileCopyService {
     private fun inputWorkspaceIndex(name: String): Int? {
         if (!name.startsWith(INPUT_WORKSPACE_PREFIX)) return null
         return name.removePrefix(INPUT_WORKSPACE_PREFIX).takeIf(inputWorkspaceNumber::matches)?.toInt()
+    }
+
+    private fun retirementMarkerIndex(name: String): Int? {
+        if (!name.startsWith(RETIRED_INPUT_PREFIX)) return null
+        return name.removePrefix(RETIRED_INPUT_PREFIX).takeIf(retiredInputNumber::matches)?.toInt()
     }
 
     private fun isInputFileName(name: String): Boolean = startupInputName.matches(name) || startupInputStageName.matches(name)
@@ -530,26 +553,32 @@ object FileCopyService {
         return generation < activeGeneration || generation > 0 && file.absoluteFile.normalize() == workspace
     }
 
-    internal fun retireInputDirectory(context: Context, source: File): Boolean {
-        if (!inputCopyMutex.tryLock()) return false
-        return try {
-            val workspace = inputWorkspaceForPath(context, source) ?: return false
-            val active = inputDirectory(context)
+    internal suspend fun retireInputDirectory(
+        context: Context,
+        source: File,
+        filesystem: Pcv3FilesystemBoundary = AndroidPcv3FilesystemBoundary,
+    ): Boolean = inputCopyMutex.withLock {
+        try {
+            val workspace = inputWorkspaceForPath(context, source) ?: return@withLock false
+            val active = resolveInputDirectory(context, retryingRetirement = true)
+            if (workspace != active && !isRetiredInput(workspace, active, source)) return@withLock false
             val parent = context.filesDir.absoluteFile.normalize()
-            val filesystem = AndroidPcv3FilesystemBoundary
-            val parentIdentity = filesystem.lstat(parent) ?: return false
-            if (!verifyPcv3Directory(parent, filesystem, sync = false)) return false
-            val newInputs = if (workspace == active) {
-                val next = (inputWorkspaceIndex(active.name) ?: 0) + 1
-                if (next > 999_999_999) return false
-                val fresh = File(parent, "$INPUT_WORKSPACE_PREFIX$next")
-                filesystem.createDirectory(fresh)
-                fresh
-            } else {
-                if (!isRetiredInput(workspace, active, source)) return false
-                active
-            }
-            val identity = filesystem.lstat(newInputs) ?: return false
+            val generation = inputWorkspaceIndex(workspace.name) ?: 0
+            // Block cleanup immediately. The marker is synced before trying to
+            // allocate the successor, which can fail on a full filesystem.
+            pendingRetirements.merge(parent, generation, ::maxOf)
+            val parentIdentity = filesystem.lstat(parent) ?: return@withLock false
+            if (!verifyPcv3Directory(parent, filesystem, sync = false)) return@withLock false
+            val marker = File(parent, "$RETIRED_INPUT_PREFIX$generation")
+            if (filesystem.lstat(marker) == null && !marker.createNewFile()) return@withLock false
+            if (!verifyPcv3Directory(parent, filesystem, sync = true) ||
+                filesystem.lstat(parent) != parentIdentity
+            ) return@withLock false
+            pendingRetirements.remove(parent, generation)
+
+            val newInputs = inputDirectory(context)
+            if (filesystem.lstat(newInputs) == null) filesystem.createDirectory(newInputs)
+            val identity = filesystem.lstat(newInputs) ?: return@withLock false
             verifyPcv3Directory(newInputs, filesystem, sync = true) &&
                 verifyPcv3Directory(parent, filesystem, sync = true) &&
                 filesystem.lstat(parent) == parentIdentity &&
@@ -558,8 +587,6 @@ object FileCopyService {
             false
         } catch (_: LinkageError) {
             false
-        } finally {
-            inputCopyMutex.unlock()
         }
     }
 
@@ -869,7 +896,7 @@ object FileCopyService {
                         ) allSuccess = false
                     }
                 }
-                if (activeInputs != internalDir) {
+                if (activeInputs != internalDir && activeInputs.name in entries) {
                     val files = activeInputs.listFiles() ?: return@withLock false
                     files.forEach { file ->
                         if (startupInputStageName.matches(file.name) && !deleteStartupFile(activeInputs, file)) {

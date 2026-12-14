@@ -18,6 +18,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 /** Real JNI + ViewModel teardown smoke; controlled late-ack timing belongs to the JVM lane. */
@@ -154,6 +155,46 @@ class Pcv3InputCustodyDeviceTest {
             assertTrue(requireNotNull(resolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
             StartupCleanup.resetForTests()
             assertFalse("a live native owner must keep its workspace", OperationManager.currentPcv3InputCleanupPending.value)
+            assertTrue(files.deleteRecursively())
+        }
+    }
+
+    @Test
+    fun failedSuccessorCreationKeepsTheOldWorkspaceOutOfCleanup() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<Context>()
+        val files = Files.createTempDirectory(application.cacheDir.toPath(), "workspace-create-failure-").toFile()
+        fun sandbox() = object : ContextWrapper(application) {
+            override fun getFilesDir(): File = files
+        }
+        val context = sandbox()
+        val original = File(FileCopyService.inputDirectory(context), "staging/original").apply {
+            assertTrue(requireNotNull(parentFile).mkdirs())
+            writeText("unverified local fixture")
+        }
+        var creationFailed = false
+        val failingFilesystem = object : Pcv3FilesystemBoundary by AndroidPcv3FilesystemBoundary {
+            override fun createDirectory(directory: File) {
+                creationFailed = true
+                throw IOException("injected successor allocation failure")
+            }
+        }
+        try {
+            assertFalse(FileCopyService.retireInputDirectory(context, original, failingFilesystem))
+            assertTrue("failure did not reach successor allocation", creationFailed)
+            val afterRestart = sandbox()
+            val successor = FileCopyService.inputDirectory(afterRestart)
+            assertNotEquals(original.parentFile?.parentFile, successor)
+            assertFalse("successor must still be absent", successor.exists())
+            assertTrue(FileCopyService.isRetiredInput(afterRestart, original))
+            assertTrue(FileCopyService.cleanupStartupTransientFiles(afterRestart))
+            assertTrue(StagingService.wipeStaging(afterRestart))
+            assertTrue(FileCopyService.deleteFile(afterRestart, original.path))
+            assertEquals("unverified local fixture", original.readText())
+            assertTrue(StagingService.retireInputDirectory(afterRestart, original))
+            assertEquals(successor, FileCopyService.inputDirectory(afterRestart))
+            assertTrue(successor.isDirectory)
+            assertEquals("unverified local fixture", original.readText())
+        } finally {
             assertTrue(files.deleteRecursively())
         }
     }

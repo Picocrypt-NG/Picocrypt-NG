@@ -13,6 +13,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -155,14 +156,8 @@ object StagingService {
     private fun wipeStagingUnlocked(context: Context): Boolean =
         NoFollowFileTree.delete(context.filesDir, stagingDir(context))
 
-    internal fun retireInputDirectory(context: Context, source: File): Boolean {
-        if (!stagingMutex.tryLock()) return false
-        return try {
-            FileCopyService.retireInputDirectory(context, source)
-        } finally {
-            stagingMutex.unlock()
-        }
-    }
+    internal suspend fun retireInputDirectory(context: Context, source: File): Boolean =
+        stagingMutex.withLock { FileCopyService.retireInputDirectory(context, source) }
 
     suspend fun copyTreeToStaging(
         context: Context,
@@ -792,7 +787,7 @@ object StagingService {
     )
 
     // The caller already owns the staging mutex.
-    private fun preserveUndeliveredStaging(context: Context, stage: File): AppError.FileError.DeleteFailed =
+    private suspend fun preserveUndeliveredStaging(context: Context, stage: File): AppError.FileError.DeleteFailed =
         if (FileCopyService.retireInputDirectory(context, stage)) {
             AppError.FileError.DeleteFailed(
                 technicalMessage = "Preserved an unverified input workspace",
