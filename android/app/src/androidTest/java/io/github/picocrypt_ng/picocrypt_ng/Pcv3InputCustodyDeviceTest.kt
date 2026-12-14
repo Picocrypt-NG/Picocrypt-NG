@@ -1,6 +1,7 @@
 package io.github.picocrypt_ng.picocrypt_ng
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import androidx.lifecycle.viewModelScope
@@ -17,6 +18,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.file.Files
 
 /** Real JNI + ViewModel teardown smoke; controlled late-ack timing belongs to the JVM lane. */
 @RunWith(AndroidJUnit4::class)
@@ -55,6 +57,105 @@ class Pcv3InputCustodyDeviceTest {
     @Test
     fun approvedD1FolderSurvivesNativeCreationCleanupAndProviderExport() = runBlocking {
         verifyFolderExport(Pcv3FormatIntent.D1)
+    }
+
+    @Test
+    fun changedInputIdentityRetiresItsWorkspaceWithoutDeletingOrReusingIt() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<Context>()
+        val files = Files.createTempDirectory(application.cacheDir.toPath(), "workspace-recovery-").toFile()
+        fun sandbox() = object : ContextWrapper(application) {
+            override fun getFilesDir(): File = files
+            override fun getApplicationContext(): Context = this
+        }
+        val context = sandbox()
+        val tree = BoundedSafDocumentsProvider.tree
+        BoundedSafDocumentsProvider.grantAccessForTest(application)
+        val resolver = application.contentResolver
+        val model = withContext(Dispatchers.Main) { OperationViewModel() }
+        try {
+            assertTrue(StartupCleanup.runBeforeUi(context))
+            resolver.call(tree, "bounded-test-reset", null, null)
+            resolver.call(tree, "bounded-test-seed-partial", null, null)
+            val selection = StagingService.copyTreeToStaging(context, tree) { it.skipped == 3 }.getOrThrow()
+            val oldRoot = File(selection.stagingRoot)
+            val source = selection.inputFiles.map(::File).single { it.isFile }
+            val original = File(files, "test-owned-original")
+            Files.move(source.toPath(), original.toPath())
+            source.writeText("replacement bytes")
+            val legacyInput = File(requireNotNull(oldRoot.parentFile), "input_file.txt").apply { writeText("older single copy") }
+            val password = "public fixture for retired staging".toCharArray()
+            withContext(Dispatchers.Main) {
+                model.startPcv3(context, Pcv3OperationTransfer(
+                    Pcv3OperationIntent(Pcv3FormatIntent.NORMAL, action = Pcv3ActionIntent.CREATE),
+                    Pcv3WriteRequest(
+                        "write-normal", "password", "none", selection.inputFiles.first(),
+                        FileCopyService.getPcv3RetainedOutputPath(context), emptyList(), "", "standard", false,
+                        inputFiles = selection.inputFiles, onlyFolders = selection.onlyFolders, onlyFiles = selection.onlyFiles,
+                    ),
+                    password,
+                    providerSelection = selection.providerSelection,
+                ))
+            }
+            val notice = withTimeout(30_000) {
+                requireNotNull(OperationManager.currentPcv3InputCleanupFailure.first { it != null })
+            }
+            assertEquals(R.string.info_pcv3_input_workspace_preserved, notice.error.messageResId)
+            withTimeout(30_000) { OperationManager.currentPcv3InputCleanupPending.first { !it } }
+            assertTrue(password.all { it == '\u0000' })
+            assertEquals("replacement bytes", source.readText())
+            assertEquals("contract", original.readText())
+            assertFalse(FileCopyService.isOwnedLegacyInput(context, legacyInput.path))
+            assertTrue(FileCopyService.deleteFile(context, source.path))
+            assertTrue(StagingService.wipeStaging(context))
+            assertEquals("replacement bytes", source.readText())
+
+            val doc = DocumentsContract.buildDocumentUriUsingTree(tree, "root/contract..2026.txt")
+            val fresh = StagingService.copySingleToStaging(context, doc) { false }.getOrThrow()
+            val newInput = File(fresh.inputFiles.single())
+            fresh.providerSelection.close()
+            assertNotEquals(legacyInput.parentFile, newInput.parentFile)
+            assertTrue(FileCopyService.isOwnedLegacyInput(context, newInput.path))
+            assertEquals("contract", newInput.readText())
+            val freshFolder = StagingService.copyTreeToStaging(context, tree) { it.skipped == 3 }.getOrThrow()
+            val newRoot = File(freshFolder.stagingRoot)
+            freshFolder.providerSelection.close()
+            assertNotEquals(oldRoot, newRoot)
+
+            StartupCleanup.resetForTests()
+            assertTrue(StartupCleanup.runBeforeUi(sandbox()))
+            assertFalse(newInput.exists())
+            assertFalse(newRoot.exists())
+            assertEquals("replacement bytes", source.readText())
+            assertEquals("older single copy", legacyInput.readText())
+            assertEquals("contract", original.readText())
+            val afterRestart = StagingService.copyTreeToStaging(sandbox(), tree) { it.skipped == 3 }.getOrThrow()
+            val laterSource = afterRestart.inputFiles.map(::File).single { it.isFile }
+            try {
+                assertEquals(newRoot, File(afterRestart.stagingRoot))
+                assertEquals("replacement bytes", source.readText())
+            } finally {
+                afterRestart.providerSelection.close()
+            }
+            assertTrue(StagingService.retireInputDirectory(sandbox(), laterSource))
+            val nextWorkspace = FileCopyService.inputDirectory(sandbox())
+            assertNotEquals(newRoot.parentFile, nextWorkspace)
+            assertTrue("retiring the same old path twice must be safe",
+                StagingService.retireInputDirectory(sandbox(), laterSource))
+            assertEquals(nextWorkspace, FileCopyService.inputDirectory(sandbox()))
+            assertTrue(FileCopyService.cleanupStartupTransientFiles(sandbox()))
+            assertEquals("contract", laterSource.readText())
+            assertEquals("replacement bytes", source.readText())
+            OperationManager.retryPcv3InputCleanup(notice)
+            assertNull(OperationManager.currentPcv3InputCleanupFailure.value)
+        } finally {
+            withContext(Dispatchers.Main) { model.viewModelScope.coroutineContext[Job]!!.cancelAndJoin() }
+            OperationManager.cancelCurrentPcv3ForHost()
+            OperationManager.currentPcv3Presentation.value?.let { OperationManager.dismissPcv3(it.operationId, it.generation) }
+            assertTrue(requireNotNull(resolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
+            StartupCleanup.resetForTests()
+            assertFalse("a live native owner must keep its workspace", OperationManager.currentPcv3InputCleanupPending.value)
+            assertTrue(files.deleteRecursively())
+        }
     }
 
     private suspend fun verifyFolderExport(format: Pcv3FormatIntent) {

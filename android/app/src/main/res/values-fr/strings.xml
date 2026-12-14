@@ -300,6 +300,7 @@
     <string name="pcv3_warning_archive_subset_body">L’archive contient uniquement les éléments approuvés. Conservez les originaux des éléments exclus.</string>
     <string name="pcv3_warning_archive_metadata_title">Certaines dates d’origine n’ont pas pu être restaurées</string>
     <string name="pcv3_warning_archive_metadata_body">Conservez les originaux si vous avez besoin de leurs dates d’origine.</string>
+    <string name="info_pcv3_input_workspace_preserved">La copie temporaire non vérifiée a été conservée à son emplacement. Vous pouvez sélectionner de nouveaux fichiers.</string>
     <string name="pcv3_warning_archive_readback_title">Les fichiers enregistrés n’ont pas pu être vérifiés</string>
     <string name="pcv3_warning_archive_readback_body">Les fichiers à destination peuvent différer de ceux de l’archive. Conservez l’archive d’origine jusqu’à ce que vous ayez vérifié les fichiers à destination.</string>
     <string name="pcv3_warning_cleanup_title">Impossible de confirmer le nettoyage</string>

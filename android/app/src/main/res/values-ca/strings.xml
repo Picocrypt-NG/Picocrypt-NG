@@ -306,6 +306,7 @@
     <string name="pcv3_warning_archive_subset_body">L’arxiu només conté els elements aprovats. Conserveu els originals dels elements exclosos.</string>
     <string name="pcv3_warning_archive_metadata_title">No s’han pogut restaurar algunes dates originals</string>
     <string name="pcv3_warning_archive_metadata_body">Conserveu els originals si us calen les dates originals.</string>
+    <string name="info_pcv3_input_workspace_preserved">La còpia temporal sense verificar s’ha conservat al seu lloc. Podeu tornar a seleccionar fitxers.</string>
     <string name="pcv3_warning_archive_readback_title">No s’han pogut verificar els fitxers desats</string>
     <string name="pcv3_warning_archive_readback_body">Els fitxers a la destinació poden ser diferents dels de l’arxiu. Conserveu l’arxiu original fins que hàgiu verificat els fitxers a la destinació.</string>
     <string name="pcv3_warning_cleanup_title">No s’ha pogut confirmar la neteja</string>

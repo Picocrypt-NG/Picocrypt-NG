@@ -292,6 +292,7 @@
     <string name="pcv3_warning_archive_subset_body">归档仅包含已确认的项目。请保留被排除项目的原件。</string>
     <string name="pcv3_warning_archive_metadata_title">部分原始日期无法恢复</string>
     <string name="pcv3_warning_archive_metadata_body">如果需要原始日期，请保留原件。</string>
+    <string name="info_pcv3_input_workspace_preserved">未能验证的临时副本已保留在原位置。你可以重新选择文件。</string>
     <string name="pcv3_warning_archive_readback_title">无法验证目标位置的文件</string>
     <string name="pcv3_warning_archive_readback_body">目标位置的文件可能与归档内容不同。请保留原始归档，直至检查完目标位置的文件。</string>
     <string name="pcv3_warning_cleanup_title">无法确认清理已完成</string>

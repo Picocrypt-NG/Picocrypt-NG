@@ -2365,25 +2365,36 @@ object OperationManager {
         }
     }
 
-    internal fun finishPcv3InputCleanup(owner: Pcv3InputCustody, complete: Boolean) = synchronized(pcv3InputCustodyLock) {
+    internal fun finishPcv3InputCleanup(owner: Pcv3InputCustody, result: Pcv3InputCleanupResult) = synchronized(pcv3InputCustodyLock) {
         if (pcv3InputCustody === owner) {
-            if (complete) {
-                pcv3InputCustody = null
-                _pcv3InputCleanupFailure.value = null
-                _pcv3InputCleanupPending.value = false
-            } else {
-                _pcv3InputCleanupFailure.value = Pcv3InputCleanupFailure(owner, AppError.FileError.DeleteFailed(
+            if (result != Pcv3InputCleanupResult.INCOMPLETE) pcv3InputCustody = null
+            _pcv3InputCleanupFailure.value = when (result) {
+                Pcv3InputCleanupResult.CLEANED -> null
+                Pcv3InputCleanupResult.PRESERVED -> Pcv3InputCleanupFailure(owner, AppError.FileError.DeleteFailed(
+                    userMessage = "",
+                    technicalMessage = "Preserved an unverified input workspace",
+                    messageResId = R.string.info_pcv3_input_workspace_preserved,
+                ))
+                Pcv3InputCleanupResult.INCOMPLETE -> Pcv3InputCleanupFailure(owner, AppError.FileError.DeleteFailed(
                     userMessage = "",
                     technicalMessage = "Failed to clear transferred PCV3 input resources",
                     messageResId = R.string.error_delete_failed,
                 ))
+            }
+            if (result != Pcv3InputCleanupResult.INCOMPLETE) {
+                _pcv3InputCleanupPending.value = false
             }
         }
     }
 
     internal fun retryPcv3InputCleanup(failure: Pcv3InputCleanupFailure) {
         val owner = synchronized(pcv3InputCustodyLock) {
-            failure.owner.takeIf { pcv3InputCustody === it && _pcv3InputCleanupFailure.value === failure }
+            if (_pcv3InputCleanupFailure.value !== failure) return@synchronized null
+            if (pcv3InputCustody !== failure.owner) {
+                _pcv3InputCleanupFailure.value = null
+                return@synchronized null
+            }
+            failure.owner
         }
         owner?.retryCleanup()
     }
@@ -2422,7 +2433,13 @@ object OperationManager {
         if (!ownsPcv3Inputs(inputCustody, request) || !StartupCleanup.allowsPcv3Dispatch()) {
             Result.failure(Pcv3BridgeFailure("PCV3_OPERATION_UNAVAILABLE"))
         } else {
-            withContext(Dispatchers.IO) { pcv3Lifecycle.start(request, password, receiptFile, inputCustody) }
+            withContext(Dispatchers.IO) {
+                if (requireNotNull(inputCustody).hasRetiredInputs()) {
+                    Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_INPUT_UNAVAILABLE"))
+                } else {
+                    pcv3Lifecycle.start(request, password, receiptFile, inputCustody)
+                }
+            }
         }
     } finally {
         password.fill('\u0000')

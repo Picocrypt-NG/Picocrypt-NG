@@ -52,8 +52,6 @@ class StagedSelection internal constructor(
 )
 
 object StagingService {
-    private const val STAGING_DIR = "picocrypt_files/staging"
-
     // ---- pure helpers (JVM-testable) ----
     fun resolveCollision(existing: Set<String>, name: String): String {
         if (name !in existing) return name
@@ -79,7 +77,7 @@ object StagingService {
 
     private val stagingMutex = kotlinx.coroutines.sync.Mutex()
 
-    private fun stagingDir(context: Context): File = File(context.filesDir, STAGING_DIR)
+    private fun stagingDir(context: Context): File = File(FileCopyService.inputDirectory(context), "staging")
 
     /** Match only the two shapes we produced. Neither a provider URI nor a
      * path supplied by the native worker is ever used to choose a deletion. */
@@ -87,9 +85,13 @@ object StagingService {
         selection: Pcv3ProviderSelection? = null): (() -> Boolean)? {
         if (request.inputFiles.isEmpty() || request.source != request.inputFiles.first() ||
             request.target != FileCopyService.getPcv3RetainedOutputPath(context) ||
-            request.keyfiles.any { File(it).parentFile != stagingDir(context).parentFile }
+            request.keyfiles.any { File(it).parentFile != File(FileCopyService.getInternalStoragePath(context)) }
         ) return null
-        val root = stagingDir(context)
+        val root = try {
+            stagingDir(context)
+        } catch (_: IOException) {
+            return null
+        }
         fun directChild(path: String): Boolean {
             val file = File(path)
             return file.path == path && file.parentFile == root && file.name != "." && file.name != ".."
@@ -126,7 +128,10 @@ object StagingService {
     private fun releaseCopies(context: Context, copies: List<File>, identities: StagedFileIdentities): Boolean {
         if (!stagingMutex.tryLock()) return false
         return try {
-            identities.unchanged() && copies.all { NoFollowFileTree.delete(context.filesDir, it) }
+            copies.all { FileCopyService.isRetiredInput(context, it) } ||
+                identities.unchanged() && copies.all {
+                    FileCopyService.isRetiredInput(context, it) || NoFollowFileTree.delete(context.filesDir, it)
+                }
         } catch (_: Exception) {
             false
         } catch (_: LinkageError) {
@@ -140,6 +145,8 @@ object StagingService {
         if (!stagingMutex.tryLock()) return false
         return try {
             wipeStagingUnlocked(context)
+        } catch (_: IOException) {
+            false
         } finally {
             stagingMutex.unlock()
         }
@@ -147,6 +154,15 @@ object StagingService {
 
     private fun wipeStagingUnlocked(context: Context): Boolean =
         NoFollowFileTree.delete(context.filesDir, stagingDir(context))
+
+    internal fun retireInputDirectory(context: Context, source: File): Boolean {
+        if (!stagingMutex.tryLock()) return false
+        return try {
+            FileCopyService.retireInputDirectory(context, source)
+        } finally {
+            stagingMutex.unlock()
+        }
+    }
 
     suspend fun copyTreeToStaging(
         context: Context,
@@ -209,7 +225,7 @@ object StagingService {
     ): Result<StagedSelection> {
         stagingMutex.lock()
         try {
-            var ownsStaging = false
+            var ownedStaging: File? = null
             var stagingIdentityRecorded = false
             var receipt: Pcv3ProviderSelection? = null
             val owned = StagedFileIdentities()
@@ -250,7 +266,7 @@ object StagingService {
                             if (!plan.directory.mkdirs() || !plan.directory.isDirectory) {
                                 throw IOException("Could not create staging directory")
                             }
-                            ownsStaging = true
+                            ownedStaging = plan.directory
                             owned.remember(plan.directory)
                             stagingIdentityRecorded = true
                             copyPlan(context, plan, source, (available - SPACE_MARGIN_BYTES) / 2, receiver, owned)
@@ -277,14 +293,19 @@ object StagingService {
                 return Result.success(selection)
             } finally {
                 if (!delivered) receipt?.close()
-                if (ownsStaging && !delivered) {
+                val stage = ownedStaging
+                if (stage != null && !delivered) {
                     withContext(NonCancellable) {
                         withContext(Dispatchers.IO) {
                             val cleanup = try {
-                                if (stagingIdentityRecorded && owned.unchanged() && wipeStagingUnlocked(context)) null
-                                else cleanupError("after undelivered staging")
+                                val confirmed = stagingIdentityRecorded && owned.unchanged()
+                                when {
+                                    confirmed && NoFollowFileTree.delete(context.filesDir, stage) -> null
+                                    confirmed -> cleanupError("after undelivered staging")
+                                    else -> preserveUndeliveredStaging(context, stage)
+                                }
                             } catch (inspection: Exception) {
-                                cleanupError("after undelivered staging").also { it.addSuppressed(inspection) }
+                                preserveUndeliveredStaging(context, stage).also { it.addSuppressed(inspection) }
                             }
                             if (cleanup != null) {
                                 val cause = primaryFailure
@@ -714,7 +735,7 @@ object StagingService {
                 )))
             ) throw CancellationException("Selection declined")
             val path = FileCopyService.copySelectedInput(context, uri, name, metadata, selection).getOrThrow()
-            val result = StagedSelection(SelectionKind.SINGLE_FILE, name, FileCopyService.getInternalStoragePath(context),
+            val result = StagedSelection(SelectionKind.SINGLE_FILE, name, requireNotNull(File(path).parent),
                 listOf(path), emptyList(), emptyList(), "", summary, selection)
             delivered = true
             return Result.success(result)
@@ -769,6 +790,15 @@ object StagingService {
     private fun cleanupError(phase: String) = AppError.FileError.DeleteFailed(
         technicalMessage = "Could not clear staging $phase",
     )
+
+    // The caller already owns the staging mutex.
+    private fun preserveUndeliveredStaging(context: Context, stage: File): AppError.FileError.DeleteFailed =
+        if (FileCopyService.retireInputDirectory(context, stage)) {
+            AppError.FileError.DeleteFailed(
+                technicalMessage = "Preserved an unverified input workspace",
+                messageResId = R.string.info_pcv3_input_workspace_preserved,
+            )
+        } else cleanupError("after undelivered staging")
 
     internal fun insufficientStorageError(context: Context, total: Long, usable: Long): AppError.FileError.InsufficientStorage {
         val required = requiredBytes(total)

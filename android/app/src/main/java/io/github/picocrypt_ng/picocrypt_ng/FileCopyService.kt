@@ -12,6 +12,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -19,6 +20,7 @@ import java.io.IOException
 
 object FileCopyService {
     private const val INTERNAL_FILES_DIR = "picocrypt_files"
+    private const val INPUT_WORKSPACE_PREFIX = ".picocrypt-inputs-"
     private const val PCV3_RETAINED_OUTPUT_NAME = "pcv3_retained_output"
     private const val PCV3_PRIVATE_PREFIX = ".picocrypt-pcv3-"
     private const val MAX_INPUT_EXTENSION_LENGTH = 32
@@ -32,6 +34,7 @@ object FileCopyService {
     private val startupInputStageName = Regex("input_.+\\.incomplete")
     private val startupKeyfileName = Regex("keyfile_[0-9]+")
     private val startupKeyfileStageName = Regex("keyfile_[0-9]+_.+\\.incomplete")
+    private val inputWorkspaceNumber = Regex("[1-9][0-9]{0,8}")
     private val inputCopyMutex = Mutex()
     private val keyfileCopyMutex = Mutex()
 
@@ -98,7 +101,11 @@ object FileCopyService {
         inputCopyMutex.lock()
         return try {
             afterAcquire()
-            val internalDir = File(context.filesDir, INTERNAL_FILES_DIR)
+            val internalDir = try {
+                withContext(Dispatchers.IO) { inputDirectory(context) }
+            } catch (error: IOException) {
+                return Result.failure(copyFailed(context, error.message))
+            }
             val ext = originalFileName.substringAfterLast(".", "")
                 .takeIf {
                     it.length in 1..MAX_INPUT_EXTENSION_LENGTH &&
@@ -117,7 +124,7 @@ object FileCopyService {
                     try {
                         if ((!internalDir.exists() && !internalDir.mkdirs()) ||
                             !internalDir.isDirectory ||
-                            internalDir.canonicalFile != File(context.filesDir.canonicalFile, INTERNAL_FILES_DIR)
+                            internalDir.canonicalFile != File(context.filesDir.canonicalFile, internalDir.name)
                         ) {
                             throw IOException("Could not create internal input directory")
                         }
@@ -314,7 +321,10 @@ object FileCopyService {
      */
     suspend fun deleteFile(context: Context, filePath: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            NoFollowFileTree.delete(context.filesDir, File(filePath))
+            val file = File(filePath)
+            inputCopyMutex.withLock {
+                isRetiredInput(context, file) || NoFollowFileTree.delete(context.filesDir, file)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -350,7 +360,8 @@ object FileCopyService {
 
             var allDeleted = true
             files.forEach { file ->
-                if (!isPcv3PrivateEntry(file) && !NoFollowFileTree.delete(filesDir, file)) {
+                if (!isPcv3PrivateEntry(file) && !isRetiredInput(context, file) &&
+                    !NoFollowFileTree.delete(filesDir, file)) {
                     allDeleted = false
                 }
             }
@@ -373,41 +384,33 @@ object FileCopyService {
         try {
             val filesDir = context.filesDir
             val entries = filesDir.list() ?: return@withContext false
-            if (INTERNAL_FILES_DIR !in entries) return@withContext true
-
-            val internalDir = File(filesDir, INTERNAL_FILES_DIR)
-            val expectedInternalDir = File(filesDir.canonicalFile, INTERNAL_FILES_DIR)
-            if (internalDir.canonicalFile != expectedInternalDir ||
-                !internalDir.exists() ||
-                !internalDir.isDirectory
-            ) {
-                return@withContext false
+            val activeInputs = inputDirectory(context)
+            val internalDir = File(filesDir, INTERNAL_FILES_DIR).absoluteFile
+            val files = if (INTERNAL_FILES_DIR !in entries) {
+                emptyArray()
+            } else {
+                if (internalDir.canonicalFile != File(filesDir.canonicalFile, INTERNAL_FILES_DIR) ||
+                    !internalDir.isDirectory
+                ) return@withContext false
+                internalDir.listFiles() ?: return@withContext false
             }
-
-            val files = internalDir.listFiles() ?: return@withContext false
+            val inputFiles = if (activeInputs == internalDir) files
+                else activeInputs.listFiles() ?: return@withContext false
             var allDeleted = true
+            inputFiles.forEach { file ->
+                when {
+                    file.name == "staging" -> if (!NoFollowFileTree.delete(filesDir, file)) allDeleted = false
+                    isInputFileName(file.name) -> if (!deleteStartupFile(activeInputs, file)) allDeleted = false
+                }
+            }
             files.forEach { file ->
-                val transientTree = file.name == "staging"
-                val transientFile = file.name.matches(startupInputName) ||
-                    file.name.matches(startupInputStageName) ||
+                val transientFile =
                     file.name.matches(startupKeyfileName) ||
                     file.name.matches(startupKeyfileStageName) ||
                     file.name == "output_file.incomplete" ||
                     file.name == "output_file.pcv.incomplete"
 
-                when {
-                    transientTree -> {
-                        if (!NoFollowFileTree.delete(filesDir, file)) allDeleted = false
-                    }
-                    transientFile -> {
-                        if (!isRegularFileInDirectory(internalDir, file) ||
-                            !file.delete() ||
-                            file.exists()
-                        ) {
-                            allDeleted = false
-                        }
-                    }
-                }
+                if (transientFile && !deleteStartupFile(internalDir, file)) allDeleted = false
             }
             allDeleted
         } catch (e: CancellationException) {
@@ -469,6 +472,98 @@ object FileCopyService {
     }
 
     /**
+     * Numbered directories live beside the original runtime directory. The latest one
+     * is the active input workspace. Older directories remain in place and never become
+     * eligible for import or cleanup again. There is no process-local current pointer.
+     */
+    internal fun inputDirectory(context: Context): File {
+        val parent = context.filesDir.absoluteFile.normalize()
+        val names = parent.list() ?: throw IOException("Could not inspect input workspaces")
+        val number = names.mapNotNull(::inputWorkspaceIndex).maxOrNull()
+        val name = if (number == null) INTERNAL_FILES_DIR else "$INPUT_WORKSPACE_PREFIX$number"
+        val directory = File(parent, name)
+        if (name in names &&
+            (directory.canonicalFile != File(parent.canonicalFile, name) || !directory.isDirectory)
+        ) throw IOException("Invalid input workspace")
+        return directory
+    }
+
+    private fun inputWorkspaceIndex(name: String): Int? {
+        if (!name.startsWith(INPUT_WORKSPACE_PREFIX)) return null
+        return name.removePrefix(INPUT_WORKSPACE_PREFIX).takeIf(inputWorkspaceNumber::matches)?.toInt()
+    }
+
+    private fun isInputFileName(name: String): Boolean = startupInputName.matches(name) || startupInputStageName.matches(name)
+
+    private fun inputWorkspaceForPath(context: Context, file: File): File? {
+        val root = context.filesDir.absoluteFile.normalize().toPath()
+        val target = file.absoluteFile.normalize().toPath()
+        if (target == root || !target.startsWith(root)) return null
+        val relative = root.relativize(target)
+        val name = relative.getName(0).toString()
+        if (inputWorkspaceIndex(name) != null) return File(root.toFile(), name)
+        if (name != INTERNAL_FILES_DIR || relative.nameCount < 2) return null
+        val component = relative.getName(1).toString()
+        return File(root.toFile(), name).takeIf { component == "staging" || isInputFileName(component) }
+    }
+
+    internal fun isRetiredInput(context: Context, file: File): Boolean {
+        val workspace = inputWorkspaceForPath(context, file) ?: return false
+        val active = inputDirectory(context)
+        return isRetiredInput(workspace, active, file)
+    }
+
+    internal fun hasRetiredInputs(context: Context, paths: List<String>): Boolean {
+        val active = inputDirectory(context)
+        return paths.any { path ->
+            val file = File(path)
+            val workspace = inputWorkspaceForPath(context, file)
+            workspace != null && isRetiredInput(workspace, active, file)
+        }
+    }
+
+    private fun isRetiredInput(workspace: File, active: File, file: File): Boolean {
+        // Keep the workspace directory itself: its existence records retirement even
+        // when an earlier workspace contained no data at the time of the failure.
+        val generation = inputWorkspaceIndex(workspace.name) ?: 0
+        val activeGeneration = inputWorkspaceIndex(active.name) ?: 0
+        return generation < activeGeneration || generation > 0 && file.absoluteFile.normalize() == workspace
+    }
+
+    internal fun retireInputDirectory(context: Context, source: File): Boolean {
+        if (!inputCopyMutex.tryLock()) return false
+        return try {
+            val workspace = inputWorkspaceForPath(context, source) ?: return false
+            val active = inputDirectory(context)
+            val parent = context.filesDir.absoluteFile.normalize()
+            val filesystem = AndroidPcv3FilesystemBoundary
+            val parentIdentity = filesystem.lstat(parent) ?: return false
+            if (!verifyPcv3Directory(parent, filesystem, sync = false)) return false
+            val newInputs = if (workspace == active) {
+                val next = (inputWorkspaceIndex(active.name) ?: 0) + 1
+                if (next > 999_999_999) return false
+                val fresh = File(parent, "$INPUT_WORKSPACE_PREFIX$next")
+                filesystem.createDirectory(fresh)
+                fresh
+            } else {
+                if (!isRetiredInput(workspace, active, source)) return false
+                active
+            }
+            val identity = filesystem.lstat(newInputs) ?: return false
+            verifyPcv3Directory(newInputs, filesystem, sync = true) &&
+                verifyPcv3Directory(parent, filesystem, sync = true) &&
+                filesystem.lstat(parent) == parentIdentity &&
+                inputDirectory(context) == newInputs && filesystem.lstat(newInputs) == identity
+        } catch (_: Exception) {
+            false
+        } catch (_: LinkageError) {
+            false
+        } finally {
+            inputCopyMutex.unlock()
+        }
+    }
+
+    /**
      * Creates the existing app-private PCV3 parent on a clean install, then pins
      * and validates both directory identities without following a replacement.
      */
@@ -509,12 +604,11 @@ object FileCopyService {
 
     internal fun isOwnedLegacyInput(context: Context, path: String): Boolean = try {
         val file = File(path)
-        isOwnedLegacyPath(context, file, startupInputName::matches) && file.isFile
+        isOwnedLegacyPath(context, file, startupInputName::matches, inputDirectory(context)) && file.isFile
     } catch (_: Exception) { false }
 
-    private fun isOwnedLegacyPath(context: Context, file: File, admittedName: (String) -> Boolean): Boolean {
-        val root = File(context.filesDir, INTERNAL_FILES_DIR).absoluteFile
-        val expected = File(context.filesDir.canonicalFile, INTERNAL_FILES_DIR)
+    private fun isOwnedLegacyPath(context: Context, file: File, admittedName: (String) -> Boolean, root: File): Boolean {
+        val expected = File(context.filesDir.canonicalFile, root.name)
         if (root.name in (context.filesDir.list() ?: return false) && !root.isDirectory) return false
         val entries = if (root.isDirectory) root.list() ?: return false else emptyArray()
         return admittedName(file.name) && file.isAbsolute && file.absoluteFile.parentFile == root &&
@@ -535,14 +629,18 @@ object FileCopyService {
         try {
             var allSuccess = true
             
-            fun deleteOwned(path: String?, admittedName: (String) -> Boolean) {
+            fun deleteOwned(path: String?, admittedName: (String) -> Boolean, fromInputWorkspace: Boolean = false) {
                 if (path.isNullOrEmpty()) return
                 val file = File(path)
-                if (!isOwnedLegacyPath(context, file, admittedName) ||
+                if (fromInputWorkspace && isRetiredInput(context, file)) return
+                val directory = if (fromInputWorkspace) inputDirectory(context) else File(context.filesDir, INTERNAL_FILES_DIR).absoluteFile
+                if (!isOwnedLegacyPath(context, file, admittedName, directory) ||
                     (file.exists() && (!file.delete() || file.exists()))) allSuccess = false
             }
-            deleteOwned(inputFilePath, startupInputName::matches)
-            deleteOwned(outputFilePath) { it == "output_file" || it == "output_file.pcv" }
+            inputCopyMutex.withLock {
+                deleteOwned(inputFilePath, startupInputName::matches, fromInputWorkspace = true)
+            }
+            deleteOwned(outputFilePath, { it == "output_file" || it == "output_file.pcv" })
             keyfilePaths.forEach { deleteOwned(it, startupKeyfileName::matches) }
             allSuccess
         } catch (e: CancellationException) {
@@ -753,35 +851,34 @@ object FileCopyService {
      */
     suspend fun cleanupIncompleteFiles(context: Context): Boolean = withContext(Dispatchers.IO) {
         try {
-            val filesDir = context.filesDir
-            val entries = filesDir.list() ?: return@withContext false
-            if (INTERNAL_FILES_DIR !in entries) {
-                return@withContext true
-            }
-
-            val internalDir = File(filesDir, INTERNAL_FILES_DIR)
-            val expectedInternalDir = File(filesDir.canonicalFile, INTERNAL_FILES_DIR)
-            if (internalDir.canonicalFile != expectedInternalDir ||
-                !internalDir.exists() ||
-                !internalDir.isDirectory
-            ) {
-                return@withContext false
-            }
-
-            val files = internalDir.listFiles() ?: return@withContext false
-            var allSuccess = true
-            files.forEach { file ->
-                if (file.name.endsWith(".incomplete") && !isPcv3PrivateEntry(file)) {
-                    if (!isRegularFileInDirectory(internalDir, file) ||
-                        !file.delete() ||
-                        file.exists()
-                    ) {
-                        allSuccess = false
+            inputCopyMutex.withLock {
+                val filesDir = context.filesDir
+                val entries = filesDir.list() ?: return@withLock false
+                val internalDir = File(filesDir, INTERNAL_FILES_DIR).absoluteFile
+                val activeInputs = inputDirectory(context)
+                var allSuccess = true
+                if (INTERNAL_FILES_DIR in entries) {
+                    if (internalDir.canonicalFile != File(filesDir.canonicalFile, INTERNAL_FILES_DIR) ||
+                        !internalDir.isDirectory
+                    ) return@withLock false
+                    val files = internalDir.listFiles() ?: return@withLock false
+                    files.forEach { file ->
+                        if (file.name.endsWith(".incomplete") && !isPcv3PrivateEntry(file) &&
+                            (activeInputs == internalDir || !isInputFileName(file.name)) &&
+                            !deleteStartupFile(internalDir, file)
+                        ) allSuccess = false
                     }
                 }
+                if (activeInputs != internalDir) {
+                    val files = activeInputs.listFiles() ?: return@withLock false
+                    files.forEach { file ->
+                        if (startupInputStageName.matches(file.name) && !deleteStartupFile(activeInputs, file)) {
+                            allSuccess = false
+                        }
+                    }
+                }
+                allSuccess
             }
-            
-            allSuccess
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -900,6 +997,9 @@ object FileCopyService {
     private fun isRegularFileInDirectory(directory: File, file: File): Boolean {
         return file.isFile && file.canonicalFile == File(directory.canonicalFile, file.name)
     }
+
+    private fun deleteStartupFile(directory: File, file: File): Boolean =
+        isRegularFileInDirectory(directory, file) && file.delete() && !file.exists()
 
     private fun isPcv3PrivateEntry(file: File): Boolean =
         file.name == PCV3_RETAINED_OUTPUT_NAME || file.name.startsWith(PCV3_PRIVATE_PREFIX)

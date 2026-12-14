@@ -20,6 +20,8 @@ internal data class Pcv3InputCleanupFailure(
     val error: AppError.FileError.DeleteFailed,
 )
 
+internal enum class Pcv3InputCleanupResult { CLEANED, PRESERVED, INCOMPLETE }
+
 /** Process-owned authority over the exact transferred paths, independent of a UI coroutine. */
 internal class Pcv3InputCustody internal constructor(
     internal val request: Pcv3StartRequest,
@@ -47,6 +49,8 @@ internal class Pcv3InputCustody internal constructor(
         (write?.onlyFiles ?: emptyList()) + (write?.onlyFolders ?: emptyList())).distinct()
     val started = CompletableDeferred<Result<Pcv3Presentation>>()
     val cleanupAttempt = CompletableDeferred<Boolean>()
+
+    internal fun hasRetiredInputs(): Boolean = FileCopyService.hasRetiredInputs(context, paths)
 
     /** A native ZIP worker may release only the copies in this owner's fixed
      * selection. Keep the claim and all keyfiles until terminal settlement. */
@@ -162,25 +166,38 @@ internal class Pcv3InputCustody internal constructor(
         if (!synchronized(lock) {
                 if (!inputsReleased || cleanupRunning) false else { cleanupRunning = true; true }
             }) return false
-        val complete = try {
+        val result = try {
             val unchanged = copiesReleased || providerSelection == null || try {
-                withContext(Dispatchers.IO) { providerSelection.copies.unchanged() }
+                withContext(Dispatchers.IO) {
+                    !FileCopyService.isRetiredInput(context, File(request.source)) && providerSelection.copies.unchanged()
+                }
             } catch (_: Exception) {
                 false
             } catch (_: LinkageError) {
                 false
             }
-            cleaner.delete(context, if (copiesReleased || !unchanged) request.keyfiles else paths) && unchanged
+            if (unchanged) {
+                if (cleaner.delete(context, if (copiesReleased) request.keyfiles else paths)) {
+                    Pcv3InputCleanupResult.CLEANED
+                } else Pcv3InputCleanupResult.INCOMPLETE
+            } else {
+                val preserved = withContext(Dispatchers.IO) {
+                    StagingService.retireInputDirectory(context, File(request.source))
+                }
+                val keyfilesDeleted = cleaner.delete(context, request.keyfiles)
+                if (preserved && keyfilesDeleted) Pcv3InputCleanupResult.PRESERVED else Pcv3InputCleanupResult.INCOMPLETE
+            }
         } catch (_: Exception) {
-            false
+            Pcv3InputCleanupResult.INCOMPLETE
         } catch (_: LinkageError) {
-            false
+            Pcv3InputCleanupResult.INCOMPLETE
         }
+        val complete = result != Pcv3InputCleanupResult.INCOMPLETE
         synchronized(lock) {
             cleanupRunning = false
             if (complete) inputsReleased = false
         }
-        OperationManager.finishPcv3InputCleanup(this, complete)
+        OperationManager.finishPcv3InputCleanup(this, result)
         return complete
     }
 

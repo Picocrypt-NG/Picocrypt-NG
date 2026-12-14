@@ -326,6 +326,7 @@
     <string name="pcv3_warning_archive_subset_body">يحتوي الأرشيف على العناصر التي وافقت عليها فقط. احتفظ بالنسخ الأصلية للعناصر المستبعدة.</string>
     <string name="pcv3_warning_archive_metadata_title">تعذّرت استعادة بعض التواريخ الأصلية</string>
     <string name="pcv3_warning_archive_metadata_body">احتفظ بالنسخ الأصلية إذا كانت تواريخها مهمة.</string>
+    <string name="info_pcv3_input_workspace_preserved">تُركت النسخة المؤقتة التي تعذّر التحقق منها في مكانها. يمكنك اختيار الملفات مجددًا.</string>
     <string name="pcv3_warning_archive_readback_title">تعذّر التحقق من الملفات المحفوظة</string>
     <string name="pcv3_warning_archive_readback_body">قد تختلف الملفات في الوجهة عن محتويات الأرشيف. احتفظ بالأرشيف الأصلي حتى تتحقق من الملفات في الوجهة.</string>
     <string name="pcv3_warning_cleanup_title">تعذّر تأكيد تنظيف الملفات المؤقتة</string>

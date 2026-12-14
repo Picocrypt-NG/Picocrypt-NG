@@ -300,6 +300,7 @@
     <string name="pcv3_warning_archive_subset_body">El archivo solo contiene los elementos aprobados. Conserve los originales de los elementos omitidos.</string>
     <string name="pcv3_warning_archive_metadata_title">No se pudieron restaurar algunas fechas originales</string>
     <string name="pcv3_warning_archive_metadata_body">Guarda los originales si necesitas sus fechas originales.</string>
+    <string name="info_pcv3_input_workspace_preserved">La copia temporal sin verificar se ha conservado en su ubicación. Puedes volver a seleccionar archivos.</string>
     <string name="pcv3_warning_archive_readback_title">No se pudieron verificar los archivos guardados</string>
     <string name="pcv3_warning_archive_readback_body">Los archivos del destino pueden diferir de los del archivo original. Conserva el archivo original hasta que hayas comprobado los archivos en el destino.</string>
     <string name="pcv3_warning_cleanup_title">No se ha podido confirmar la limpieza</string>

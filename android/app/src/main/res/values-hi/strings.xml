@@ -296,6 +296,7 @@
     <string name="pcv3_warning_archive_subset_body">संग्रह में केवल स्वीकृत आइटम हैं। छोड़े गए आइटम की मूल प्रतियाँ रखें।</string>
     <string name="pcv3_warning_archive_metadata_title">कुछ मूल तारीखें बहाल नहीं हो सकीं</string>
     <string name="pcv3_warning_archive_metadata_body">अगर मूल तारीखें ज़रूरी हैं, तो मूल फ़ाइलें रखें।</string>
+    <string name="info_pcv3_input_workspace_preserved">जिस अस्थायी प्रति की पुष्टि नहीं हो सकी, उसे उसी स्थान पर रखा गया है। आप फिर से फ़ाइलें चुन सकते हैं।</string>
     <string name="pcv3_warning_archive_readback_title">सहेजी गई फ़ाइलों की जाँच नहीं हो सकी</string>
     <string name="pcv3_warning_archive_readback_body">गंतव्य की फ़ाइलें आर्काइव की फ़ाइलों से अलग हो सकती हैं। गंतव्य पर फ़ाइलों की जाँच करने तक मूल आर्काइव रखें।</string>
     <string name="pcv3_warning_cleanup_title">सफ़ाई की पुष्टि नहीं हो सकी</string>

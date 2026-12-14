@@ -311,6 +311,7 @@
     <string name="pcv3_warning_archive_subset_body">Arhiivis on ainult kinnitatud üksused. Hoidke väljajäetud üksuste originaalid alles.</string>
     <string name="pcv3_warning_archive_metadata_title">Mõnda algset kuupäeva ei saanud taastada</string>
     <string name="pcv3_warning_archive_metadata_body">Kui vajad algseid kuupäevi, säilita originaalid.</string>
+    <string name="info_pcv3_input_workspace_preserved">Kontrollimata ajutine koopia jäeti senisesse asukohta. Saad failid uuesti valida.</string>
     <string name="pcv3_warning_archive_readback_title">Salvestatud faile ei saanud kontrollida</string>
     <string name="pcv3_warning_archive_readback_body">Sihtkohas olevad failid võivad arhiivis olevatest erineda. Säilita algne arhiiv, kuni oled sihtkohas olevad failid üle kontrollinud.</string>
     <string name="pcv3_warning_cleanup_title">Ajutiste failide kustutamist ei saanud kinnitada</string>

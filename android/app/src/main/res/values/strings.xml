@@ -312,6 +312,7 @@
     <string name="pcv3_warning_archive_subset_body">The archive contains only the approved items. Keep the originals of the excluded items.</string>
     <string name="pcv3_warning_archive_metadata_title">Some original dates could not be restored</string>
     <string name="pcv3_warning_archive_metadata_body">Keep your originals if you need their original dates.</string>
+    <string name="info_pcv3_input_workspace_preserved">An unverified temporary copy was left in place. You can select files again.</string>
     <string name="pcv3_warning_archive_readback_title">The destination could not be verified</string>
     <string name="pcv3_warning_archive_readback_body">Files at the destination may differ from the archive. Keep the original archive until you have checked the files at the destination.</string>
     <string name="pcv3_warning_cleanup_title">Cleanup could not be confirmed</string>

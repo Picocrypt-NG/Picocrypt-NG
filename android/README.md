@@ -148,8 +148,10 @@ UI (`ui/components/`):
    the shared `OperationStatus` renderer, so the UI and foreground notification show the same
    localized status and progress
 6. Operation completes → The app shows the result and stops the service. Retained PCV3 output
-   remains available for Save or confirmed Discard. Clearing the operation deletes owned staging;
-   failed cleanup remains an error with retained cleanup custody.
+   remains available for Save or confirmed Discard. Clearing the operation deletes owned staging.
+   If the app cannot confirm the identity of a temporary input, it preserves that copy in place
+   and switches to a fresh input workspace. Startup cleanup uses the active workspace, so the
+   preserved copy stays in place after a restart.
 
 ### Folder contents and free space
 
