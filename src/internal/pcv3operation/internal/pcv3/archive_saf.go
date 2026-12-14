@@ -212,6 +212,7 @@ type nativeArchiveSAFSessionState struct {
 	archiveSummary    fileops.ArchiveSummary
 	readbackIndex     int
 	readbackCancelled bool
+	writesClosed      bool
 	zipReader         *fileops.ZIPReader
 	manifestCharge    uint64
 	copyBuffer        []byte
@@ -895,6 +896,23 @@ func (session *NativeArchiveSAFSession) RequiresReadback() bool {
 	return state.verified != nil && state.status < nativeArchiveSAFFinishing
 }
 
+// ConfirmWritesClosed records the host's successful closure of all original
+// provider descriptors. Closing their Go duplicates alone cannot prove this.
+func (session *NativeArchiveSAFSession) ConfirmWritesClosed() bool {
+	if session == nil || session.state == nil {
+		return false
+	}
+	state := session.state
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.verified == nil || state.status != nativeArchiveSAFReady ||
+		state.current != len(state.manifest) || state.activeWriter != nil || state.writesClosed {
+		return false
+	}
+	state.writesClosed = true
+	return true
+}
+
 // CheckDestination consumes a reopened file or the provider's final identity
 // observation in archive order, after all writes have settled.
 func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.File, observed fileops.ArchiveReadback) bool {
@@ -915,7 +933,7 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 	}
 	state := session.state
 	state.mu.Lock()
-	if state.verified == nil || state.status != nativeArchiveSAFReady ||
+	if state.verified == nil || !state.writesClosed || state.status != nativeArchiveSAFReady ||
 		state.current != len(state.manifest) || state.activeReadback != nil ||
 		state.readbackCancelled ||
 		index < 0 || index >= len(state.manifest) || index != state.readbackIndex {
@@ -1007,7 +1025,7 @@ func (state *nativeArchiveSAFSessionState) recordReadback(readback fileops.Archi
 // Completed writes remain published even if the provider has yet to reopen
 // the first file. Cancellation stops new checks without erasing a mismatch.
 func (state *nativeArchiveSAFSessionState) cancelReadbackAfterWrites() bool {
-	complete := state.verified != nil && state.status == nativeArchiveSAFReady &&
+	complete := state.verified != nil && state.writesClosed && state.status == nativeArchiveSAFReady &&
 		state.current == len(state.manifest) && state.activeWriter == nil
 	if state.activeReadback != nil || complete && state.readbackIndex < len(state.manifest) {
 		state.readbackCancelled = true
@@ -1139,7 +1157,7 @@ func (session *NativeArchiveSAFSession) Finish() *NativeArchiveSAFResult {
 		return result
 	}
 	if state.status != nativeArchiveSAFReady || state.current != len(state.manifest) ||
-		state.activeWriter != nil {
+		state.activeWriter != nil || state.verified != nil && !state.writesClosed {
 		state.status = nativeArchiveSAFPoisoned
 		state.mu.Unlock()
 		return session.Abort()

@@ -7,6 +7,11 @@ import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val PCV3_SAF_DIRECTORY_MIME = DocumentsContract.Document.MIME_TYPE_DIR
@@ -19,6 +24,7 @@ private const val PCV3_SAF_MAX_DEPTH = 128
 internal const val PCV3_SAF_MAX_WORKING_BYTES = 192L * 1_024 * 1_024
 private const val PCV3_SAF_FIXED_WORKING_BYTES = 8L * 1_024 * 1_024
 private const val PCV3_SAF_ENTRY_WORKING_BYTES = 768L
+private const val PCV3_SAF_READBACK_TIMEOUT_SECONDS = 30L
 
 data class Pcv3ArchiveEntryData(
     val name: String,
@@ -262,6 +268,20 @@ internal interface Pcv3SafPublisher {
 internal class Pcv3SafArchiveProvider(
     private val platform: Pcv3SafPlatform,
 ) : Pcv3SafPublisher {
+    companion object {
+        // A provider can ignore cancellation. Limit detached readback preparation
+        // to one worker for the whole process, including any late close.
+        private val readbackSlot = Semaphore(1)
+        private val readbackWorker = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "picocrypt-saf-readback").apply { isDaemon = true }
+        }
+    }
+
+    private data class DestinationCheck(
+        val observation: String,
+        val descriptor: Pcv3SafDuplicateDescriptor? = null,
+    )
+
     override fun newCancellation(): Pcv3SafCancellation = platform.newCancellation()
 
     override fun publish(
@@ -343,6 +363,9 @@ internal class Pcv3SafArchiveProvider(
             }
         }
         if (writtenIdentities != null) {
+            if (safStep { session.checkDestination(-1, -1, "writes-closed") } != true) {
+                return Pcv3SafPublicationResult.NEEDS_ABORT
+            }
             manifest.entries.forEachIndexed { index, entry ->
                 if (cancellation.isCancelled()) return Pcv3SafPublicationResult.NEEDS_ABORT
                 val document = documents[index] ?: return Pcv3SafPublicationResult.NEEDS_ABORT
@@ -363,6 +386,86 @@ internal class Pcv3SafArchiveProvider(
         session: Pcv3SafEntrySession,
         cancellation: Pcv3SafCancellation,
     ): Boolean {
+        val prepared = awaitDestinationCheck(cancellation) {
+            prepareDestinationCheck(document, identity, entry, platform.newCancellation())
+        }
+        if (cancellation.isCancelled()) {
+            prepared?.descriptor.closeQuietly()
+            return false
+        }
+        val duplicate = prepared?.descriptor
+        if (duplicate == null) {
+            return safStep { session.checkDestination(index, -1, prepared?.observation ?: "unavailable") } == true
+        }
+        val fd = platformCall { duplicate.detachFd() }
+        if (fd == null) {
+            duplicate.closeQuietly()
+            return safStep { session.checkDestination(index, -1, "unavailable") } == true
+        }
+        return safStep { session.checkDestination(index, fd.toLong(), "read") } == true
+    }
+
+    private fun awaitDestinationCheck(
+        cancellation: Pcv3SafCancellation,
+        prepare: () -> DestinationCheck,
+    ): DestinationCheck? {
+        if (cancellation.isCancelled() || !readbackSlot.tryAcquire()) return null
+        val result = CompletableFuture<DestinationCheck>()
+        readbackWorker.execute {
+            var transferred = false
+            try {
+                val prepared = platformCall(prepare) ?: DestinationCheck("unavailable")
+                synchronized(result) {
+                    if (!result.isCancelled) {
+                        // The caller can immediately check the next member.
+                        readbackSlot.release()
+                        transferred = true
+                        result.complete(prepared)
+                    }
+                }
+                if (!transferred) prepared.descriptor.closeQuietly()
+            } finally {
+                if (!transferred) {
+                    readbackSlot.release()
+                    result.cancel(false)
+                }
+            }
+        }
+
+        var received = false
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(PCV3_SAF_READBACK_TIMEOUT_SECONDS)
+        try {
+            while (!cancellation.isCancelled() && System.nanoTime() < deadline) {
+                try {
+                    val prepared = result.get(50, TimeUnit.MILLISECONDS)
+                    received = true
+                    return prepared
+                } catch (_: TimeoutException) {
+                    // Report local cancellation even if the provider is still in Binder.
+                } catch (_: java.util.concurrent.CancellationException) {
+                    return null
+                }
+            }
+            return null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return null
+        } finally {
+            if (!received) {
+                val abandoned = synchronized(result) {
+                    if (result.cancel(false)) null else result.getNow(null)
+                }
+                abandoned?.descriptor.closeQuietly()
+            }
+        }
+    }
+
+    private fun prepareDestinationCheck(
+        document: Uri,
+        identity: Pcv3SafDocumentIdentity,
+        entry: Pcv3ArchiveEntryData,
+        cancellation: Pcv3SafCancellation,
+    ): DestinationCheck {
         fun observation(): String? {
             val metadata = platformCall { platform.queryDocument(document, cancellation) } ?: return "unavailable"
             val mime = if (entry.isDirectory) PCV3_SAF_DIRECTORY_MIME else PCV3_SAF_FILE_MIME
@@ -370,27 +473,24 @@ internal class Pcv3SafArchiveProvider(
         }
         val before = observation()
         if (before != null || entry.isDirectory) {
-            return safStep { session.checkDestination(index, -1, before ?: "directory") } == true
+            return DestinationCheck(before ?: "directory")
         }
         val original = platformCall { platform.openDocument(document, "r", cancellation) }
-            ?: return safStep { session.checkDestination(index, -1, "unavailable") } == true
-        try {
-            if (cancellation.isCancelled()) return false
+            ?: return DestinationCheck("unavailable")
+        val prepared = try {
             val afterOpen = observation()
-            if (afterOpen != null) {
-                return safStep { session.checkDestination(index, -1, afterOpen) } == true
-            }
-            val duplicate = platformCall { original.duplicate() }
-                ?: return safStep { session.checkDestination(index, -1, "unavailable") } == true
-            val fd = platformCall { duplicate.detachFd() }
-            if (fd == null) {
-                duplicate.closeQuietly()
-                return safStep { session.checkDestination(index, -1, "unavailable") } == true
-            }
-            return safStep { session.checkDestination(index, fd.toLong(), "read") } == true
-        } finally {
+            if (afterOpen != null) DestinationCheck(afterOpen)
+            else platformCall { original.duplicate() }?.let { DestinationCheck("read", it) }
+                ?: DestinationCheck("unavailable")
+        } catch (failure: Throwable) {
             platformCall { original.close() }
+            throw failure
         }
+        if (platformCall { original.close() } == null) {
+            prepared.descriptor.closeQuietly()
+            return DestinationCheck("unavailable")
+        }
+        return prepared
     }
 
     private fun uriCharge(document: Uri): Long? {

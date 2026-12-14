@@ -121,6 +121,7 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		stalled     bool
 		finish      bool
 		staleWrite  bool
+		closeFailed bool
 	}{
 		{name: "cancel before reopening", cancelFirst: true},
 		{name: "abort before reopening"},
@@ -131,6 +132,7 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		{name: "abort during provider read", stalled: true},
 		{name: "finish during provider read", stalled: true, finish: true},
 		{name: "abort during provider read after a stale write attempt", stalled: true, staleWrite: true},
+		{name: "abort before host confirms its descriptor close", closeFailed: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
@@ -183,6 +185,11 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				}
 			}
 			want := fileops.ReadbackCancelled
+			if scenario.closeFailed {
+				want = fileops.ReadbackNotRequested
+			} else if !session.ConfirmWritesClosed() {
+				t.Fatal("completed writes could not be acknowledged by the host")
+			}
 			if scenario.mismatch {
 				if !session.CheckDestination(0, nil, fileops.ReadbackMismatch) {
 					t.Fatal("provider mismatch observation was rejected")
@@ -222,6 +229,9 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				}
 				wantState = fileops.UnpackStatePublicationIndeterminate
 			}
+			if scenario.closeFailed {
+				wantState = fileops.UnpackStatePublicationIndeterminate
+			}
 			go func() {
 				if scenario.finish {
 					terminal <- session.Finish()
@@ -242,7 +252,8 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				t.Fatal("cancelled provider observation was accepted")
 			}
 			summary := result.ArchiveSummary()
-			if result.State() != wantState || summary.Extracted == scenario.staleWrite ||
+			wantExtracted := !scenario.staleWrite && !scenario.closeFailed
+			if result.State() != wantState || summary.Extracted != wantExtracted ||
 				summary.PublishedFiles != 2 || summary.Readback != want {
 				t.Fatalf("cancelling readback lost publication or readback evidence: state=%v summary=%+v", result.State(), summary)
 			}

@@ -476,6 +476,9 @@ func requireMobileManifestSAFExport(t *testing.T, mode, source, dir string) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
+	if !session.CheckDestination(-1, -1, "writes-closed") {
+		t.Fatal("host write closure was refused")
+	}
 	if !session.CheckDestination(0, duplicateMobileTransferredFD(t, reopened), "read") {
 		t.Fatal("destination check was refused")
 	}

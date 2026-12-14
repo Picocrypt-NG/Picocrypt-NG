@@ -780,10 +780,71 @@ class Pcv3SafArchiveProviderTest {
         )
         assertEquals(Pcv3SafPublicationResult.READY_TO_FINISH, result)
         assertEquals(listOf("open:w", "open:w", "open:r"), events.filter { it.startsWith("open:") })
-        assertEquals(listOf("check:0:73:read", "check:1:-1:mismatch"), events.filter { it.startsWith("check:") })
+        assertEquals(listOf("check:-1:-1:writes-closed", "check:0:73:read", "check:1:-1:mismatch"),
+            events.filter { it.startsWith("check:") })
         assertEquals(2, writer.closeCalls)
         assertEquals(1, reader.closeCalls)
         assertEquals(0, reader.duplicate.closeCalls)
+    }
+
+    @Test
+    fun `cancellation returns while provider reopen is stalled and closes its late descriptor`() {
+        val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val session = RecordingArchiveSession(listOf(Pcv3ArchiveEntryData("file", -1, false, 3)), events, readback = true)
+        val metadata = exactMetadata("provider", "file-id", "file", PCV3_SAF_FILE_MIME)
+        val writer = RecordingOriginalDescriptor(events)
+        val readerClosed = CountDownLatch(1)
+        val reader = object : Pcv3SafOriginalDescriptor {
+            override fun duplicate() = RecordingOriginalDescriptor(events).duplicate()
+            override fun close() { readerClosed.countDown() }
+            override fun closeWithError(message: String) = error("read-only descriptor has no write error")
+        }
+        val opening = CountDownLatch(1)
+        val allowOpen = CountDownLatch(1)
+        val provider = RecordingSafPlatform(
+            events, creations = ArrayDeque(listOf(opaqueUri("provider"))),
+            metadata = ArrayDeque(listOf(metadata, metadata, metadata)), descriptor = writer,
+        )
+        val platform = object : Pcv3SafPlatform by provider {
+            override fun openDocument(document: Uri, mode: String, cancellation: Pcv3SafCancellation): Pcv3SafOriginalDescriptor? {
+                if (mode != "r") return provider.openDocument(document, mode, cancellation)
+                opening.countDown()
+                check(allowOpen.await(5, TimeUnit.SECONDS))
+                return reader
+            }
+        }
+        val cancellation = RecordingSafCancellation(events)
+        val publishing = java.util.concurrent.FutureTask {
+            Pcv3SafArchiveProvider(platform).publish(opaqueUri("provider"),
+                requireNotNull(capturePcv3SafManifest(session)), session, cancellation)
+        }
+        Thread(publishing).start()
+        try {
+            assertTrue("provider did not start reopening", opening.await(5, TimeUnit.SECONDS))
+            cancellation.cancel()
+            assertEquals(Pcv3SafPublicationResult.NEEDS_ABORT, publishing.get(2, TimeUnit.SECONDS))
+            assertEquals(listOf("check:-1:-1:writes-closed"), events.filter { it.startsWith("check:") })
+        } finally {
+            allowOpen.countDown()
+        }
+        assertTrue("late descriptor did not close", readerClosed.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `failure to close the original provider descriptor prevents write acknowledgement`() {
+        val events = mutableListOf<String>()
+        val session = RecordingArchiveSession(listOf(Pcv3ArchiveEntryData("file", -1, false, 3)), events, readback = true)
+        val metadata = exactMetadata("provider", "file-id", "file", PCV3_SAF_FILE_MIME)
+        val failingWriter = RecordingOriginalDescriptor(events, closeFailure = java.io.IOException("provider close failed"))
+        val platform = RecordingSafPlatform(
+            events, creations = ArrayDeque(listOf(opaqueUri("provider"))),
+            metadata = ArrayDeque(listOf(metadata)), descriptor = failingWriter,
+        )
+        val result = Pcv3SafArchiveProvider(platform).publish(opaqueUri("provider"),
+            requireNotNull(capturePcv3SafManifest(session)), session, RecordingSafCancellation(events))
+        assertEquals(Pcv3SafPublicationResult.NEEDS_ABORT, result)
+        assertEquals(1, session.writeCalls)
+        assertTrue(events.none { it.startsWith("check:") || it == "open:r" })
     }
 
     @Test

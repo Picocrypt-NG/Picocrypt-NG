@@ -498,6 +498,10 @@ func (session *PCV3ArchiveSession) CheckDestination(index int, descriptor int64,
 	if done != nil {
 		done()
 	}
+	if observation == "writes-closed" {
+		native, ok := core.(*nativePCV3ArchiveSAFSession)
+		return index == -1 && descriptor == -1 && ok && native.session.ConfirmWritesClosed()
+	}
 	readback, ok := core.(interface {
 		CheckDestination(int, *os.File, fileops.ArchiveReadback) bool
 	})

@@ -482,6 +482,10 @@ func (session *ArchiveSAFSession) RequiresReadback() bool {
 	return session != nil && session.state != nil && session.state.native.RequiresReadback()
 }
 
+func (session *ArchiveSAFSession) ConfirmWritesClosed() bool {
+	return session != nil && session.state != nil && session.state.native.ConfirmWritesClosed()
+}
+
 func (session *ArchiveSAFSession) CheckDestination(index int, file *os.File, observed fileops.ArchiveReadback) bool {
 	if session == nil || session.state == nil {
 		if file != nil {
