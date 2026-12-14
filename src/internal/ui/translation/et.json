@@ -267,6 +267,7 @@
   "advanced.verify_restored.label": "Kontrolli taastatud faile",
   "advanced.verify_restored.tooltip": "Loe salvestatud failid uuesti ja võrdle neid arhiivi manifestiga. Vajalik on versiooni 3.1 arhiiv.",
   "pcv3.archive.verified": "Arhiiv kontrollitud (faile {{.Files}}, kaustu {{.Folders}}, neist tühje {{.Empty}}, {{.Size}})",
+  "pcv3.archive.created": "Arhiiv loodud (faile {{.Files}}, kaustu {{.Folders}}, neist tühje {{.Empty}}, {{.Size}})",
   "pcv3.archive.restored": "Taastatud faile {{.Count}}, metaandmete erinevusi {{.Differences}}",
   "pcv3.archive.matched": "Kõik uuesti loetud failid vastavad arhiivile.",
   "pcv3.warning.archive_subset": "Arhiivi loomisel jäeti osa üksusi välja. Hoia originaalid alles.",

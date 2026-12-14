@@ -271,6 +271,7 @@
   "advanced.verify_restored.label": "Verificar archivos restaurados",
   "advanced.verify_restored.tooltip": "Volver a leer los archivos guardados y compararlos con el manifiesto. Requiere un archivo de la versión 3.1.",
   "pcv3.archive.verified": "Archivo verificado ({{.Files}} archivos, {{.Folders}} carpetas, {{.Empty}} vacías, {{.Size}})",
+  "pcv3.archive.created": "Archivo creado ({{.Files}} archivos, {{.Folders}} carpetas, {{.Empty}} vacías, {{.Size}})",
   "pcv3.archive.restored": "{{.Count}} archivos restaurados, {{.Differences}} diferencias de metadatos",
   "pcv3.archive.matched": "La nueva lectura confirmó que todos los archivos restaurados coinciden con el archivo original.",
   "pcv3.warning.archive_subset": "Se excluyeron algunos elementos al crear el archivo. Conserve los originales.",

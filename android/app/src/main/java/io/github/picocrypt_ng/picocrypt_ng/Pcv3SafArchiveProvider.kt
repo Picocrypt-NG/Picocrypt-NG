@@ -271,9 +271,12 @@ internal class Pcv3SafArchiveProvider(
     companion object {
         // A provider can ignore cancellation. Limit detached readback preparation
         // to one worker for the whole process, including any late close.
-        private val readbackSlot = Semaphore(1)
+        internal val readbackSlot = Semaphore(1)
         private val readbackWorker = Executors.newSingleThreadExecutor { task ->
             Thread(task, "picocrypt-saf-readback").apply { isDaemon = true }
+        }
+        private val readbackCancellationWorker = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "picocrypt-saf-readback-cancel").apply { isDaemon = true }
         }
     }
 
@@ -386,8 +389,9 @@ internal class Pcv3SafArchiveProvider(
         session: Pcv3SafEntrySession,
         cancellation: Pcv3SafCancellation,
     ): Boolean {
-        val prepared = awaitDestinationCheck(cancellation) {
-            prepareDestinationCheck(document, identity, entry, platform.newCancellation())
+        val preparationCancellation = platform.newCancellation()
+        val prepared = awaitDestinationCheck(cancellation, preparationCancellation) {
+            prepareDestinationCheck(document, identity, entry, preparationCancellation)
         }
         if (cancellation.isCancelled()) {
             prepared?.descriptor.closeQuietly()
@@ -407,10 +411,12 @@ internal class Pcv3SafArchiveProvider(
 
     private fun awaitDestinationCheck(
         cancellation: Pcv3SafCancellation,
+        preparationCancellation: Pcv3SafCancellation,
         prepare: () -> DestinationCheck,
     ): DestinationCheck? {
         if (cancellation.isCancelled() || !readbackSlot.tryAcquire()) return null
         val result = CompletableFuture<DestinationCheck>()
+        val cancellationSettled = CompletableFuture<Unit>()
         readbackWorker.execute {
             var transferred = false
             try {
@@ -426,8 +432,9 @@ internal class Pcv3SafArchiveProvider(
                 if (!transferred) prepared.descriptor.closeQuietly()
             } finally {
                 if (!transferred) {
-                    readbackSlot.release()
                     result.cancel(false)
+                    // Bound both provider calls even when either ignores cancellation.
+                    cancellationSettled.thenRun { readbackSlot.release() }
                 }
             }
         }
@@ -452,10 +459,18 @@ internal class Pcv3SafArchiveProvider(
             return null
         } finally {
             if (!received) {
-                val abandoned = synchronized(result) {
-                    if (result.cancel(false)) null else result.getNow(null)
+                val cancelledPreparation = synchronized(result) { result.cancel(false) }
+                if (cancelledPreparation) {
+                    readbackCancellationWorker.execute {
+                        try {
+                            platformCall { preparationCancellation.cancel() }
+                        } finally {
+                            cancellationSettled.complete(Unit)
+                        }
+                    }
+                } else {
+                    result.getNow(null)?.descriptor.closeQuietly()
                 }
-                abandoned?.descriptor.closeQuietly()
             }
         }
     }
@@ -488,7 +503,7 @@ internal class Pcv3SafArchiveProvider(
         }
         if (platformCall { original.close() } == null) {
             prepared.descriptor.closeQuietly()
-            return DestinationCheck("unavailable")
+            return if (prepared.observation == "mismatch") prepared else DestinationCheck("unavailable")
         }
         return prepared
     }

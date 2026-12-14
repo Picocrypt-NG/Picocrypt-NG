@@ -336,6 +336,7 @@
   "advanced.verify_restored.label": "Vérifier les fichiers restaurés",
   "advanced.verify_restored.tooltip": "Relire les fichiers enregistrés et les comparer au manifeste. Nécessite une archive 3.1.",
   "pcv3.archive.verified": "Archive vérifiée ({{.Files}} fichiers, {{.Folders}} dossiers, dont {{.Empty}} vides, {{.Size}})",
+  "pcv3.archive.created": "Archive créée ({{.Files}} fichiers, {{.Folders}} dossiers, dont {{.Empty}} vides, {{.Size}})",
   "pcv3.archive.restored": "{{.Count}} fichiers restaurés, {{.Differences}} écarts de métadonnées",
   "pcv3.archive.matched": "La relecture confirme que tous les fichiers restaurés correspondent à l’archive.",
   "pcv3.warning.archive_subset": "Certains éléments ont été exclus lors de la création de l’archive. Conservez les originaux.",

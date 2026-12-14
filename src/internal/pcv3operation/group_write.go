@@ -119,19 +119,13 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 		protected = append(protected, file.Name())
 		if linuxCleanup {
 			// Credential validation closes the reader before Argon2id. Keep
-			// an identity-only handle for the subsequent stage cleanup.
-			pins, err := PinDesktopCleanupInputs([]string{file.Name()}, nil)
-			keyfilePins = append(keyfilePins, pins...)
-			if err != nil || len(pins) != 1 {
+			// the open identity for subsequent stage cleanup.
+			pin, err := duplicateDesktopCleanupInput(file)
+			if err != nil {
 				out.Result = desktopCleanupFailure()
 				return out
 			}
-			original, originalErr := file.Stat()
-			pinned, pinnedErr := pins[0].Stat()
-			if originalErr != nil || pinnedErr != nil || !os.SameFile(original, pinned) {
-				out.Result = desktopCleanupFailure()
-				return out
-			}
+			keyfilePins = append(keyfilePins, pin)
 		}
 	}
 	owner := &operationOwner{reporter: owned.Reporter}

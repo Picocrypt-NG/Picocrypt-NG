@@ -263,6 +263,7 @@
   "advanced.verify_restored.label": "복원된 파일 확인",
   "advanced.verify_restored.tooltip": "저장한 파일을 다시 읽고 보관 파일의 목록과 대조합니다. 버전 3.1 보관 파일이 필요합니다.",
   "pcv3.archive.verified": "보관 파일 확인 완료 (파일 {{.Files}}개, 폴더 {{.Folders}}개, 그중 빈 폴더 {{.Empty}}개, {{.Size}})",
+  "pcv3.archive.created": "보관 파일 생성 완료 (파일 {{.Files}}개, 폴더 {{.Folders}}개, 그중 빈 폴더 {{.Empty}}개, {{.Size}})",
   "pcv3.archive.restored": "복원된 파일 {{.Count}}개, 메타데이터 차이 {{.Differences}}건",
   "pcv3.archive.matched": "복원된 파일을 다시 읽은 결과 모두 보관 파일과 일치합니다.",
   "pcv3.warning.archive_subset": "보관 파일을 만들 때 일부 항목이 제외되었습니다. 원본을 보관하세요.",

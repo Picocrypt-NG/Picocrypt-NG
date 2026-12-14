@@ -402,7 +402,10 @@ SAF extraction accepts the declared Normal archive handoff and ordinary D1
 with a verified 3.1 registry. For registry archives, the live session owns the
 registry and the original private descriptor. D1 must also transfer one-shot
 authority from the fully authenticated volume emitter. `CheckDestination` consumes a
-reopened read descriptor or a closed provider observation after all writes.
+reopened read descriptor or a closed provider observation after all writes. The
+published file count requires the host to confirm closure of its original
+provider descriptors. Destination reads time out after 30 seconds. A read that
+is still in provider I/O keeps the sole native readback slot until it settles.
 Metadata differences and readback warnings grant no retry or deletion authority.
 PCV3 creation publishes through the identity-bound no-replace publisher.
 Temporary files and cleanup journals live in a pinned private operation directory
@@ -487,6 +490,9 @@ For an Android folder selection, `onlyFolders` contains the selected root.
 completely empty root. The first entry is also `source`. A directory is admitted
 only after an identity-bound walk confirms it is empty. The writer never
 expands an unexpected directory into additional input.
+
+`PCV3Selection.Finish` checks the local device and inode recorded by Android
+before it accepts the staged file or directory into the receipt.
 
 `StartPCV3Staged` accepts the same creation envelope plus a one-shot Android
 callback for app-owned ZIP inputs. No path is passed to the callback. Once the

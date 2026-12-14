@@ -267,6 +267,7 @@
   "advanced.verify_restored.label": "Wiederhergestellte Dateien prüfen",
   "advanced.verify_restored.tooltip": "Gespeicherte Dateien erneut lesen und mit dem Archivverzeichnis abgleichen. Erfordert ein Archiv der Version 3.1.",
   "pcv3.archive.verified": "Archiv geprüft ({{.Files}} Dateien, {{.Folders}} Ordner, davon {{.Empty}} leer, {{.Size}})",
+  "pcv3.archive.created": "Archiv erstellt (Dateien {{.Files}}, Ordner {{.Folders}}, davon {{.Empty}} leer, {{.Size}})",
   "pcv3.archive.restored": "{{.Count}} Dateien wiederhergestellt, {{.Differences}} Abweichungen bei Metadaten",
   "pcv3.archive.matched": "Alle erneut gelesenen Dateien stimmen mit dem Archiv überein.",
   "pcv3.warning.archive_subset": "Beim Erstellen des Archivs wurden einige Einträge ausgeschlossen. Bewahren Sie die Originale auf.",

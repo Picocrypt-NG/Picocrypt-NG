@@ -111,7 +111,10 @@ object FileCopyService {
         return try {
             afterAcquire()
             val internalDir = try {
-                withContext(Dispatchers.IO) { inputDirectory(context) }
+                withContext(Dispatchers.IO) {
+                    if (!retryInputRetirementLocked(context)) throw IOException("Input workspace retirement is unconfirmed")
+                    inputDirectory(context)
+                }
             } catch (error: IOException) {
                 return Result.failure(copyFailed(context, error.message))
             }
@@ -176,11 +179,11 @@ object FileCopyService {
                         }
                         if (receiver != null) {
                             currentCoroutineContext().ensureActive()
-                            receiver.copies.remember(destFile, Pcv3FilesystemNode(
+                            val node = receiver.copies.remember(destFile, Pcv3FilesystemNode(
                                 "${ownedIncompleteIdentity.device}:${ownedIncompleteIdentity.inode}",
                                 Pcv3FilesystemKind.REGULAR,
                             ))
-                            receiver.finish(1, actual)
+                            receiver.finish(1, actual, node)
                             if (publisher.identity(destFile) != ownedIncompleteIdentity) {
                                 throw IOException("Published input identity changed while recording the selection")
                             }
@@ -203,7 +206,9 @@ object FileCopyService {
                     // name, and an identity mismatch must never delete a replacement.
                     withContext(NonCancellable + Dispatchers.IO) {
                         deleteIfOwned(incompleteFile, incompleteIdentity, publisher)
-                        deleteIfOwned(destFile, publishedIdentity, publisher)
+                        if (!deleteIfOwned(destFile, publishedIdentity, publisher) && receiver != null) {
+                            retireInputWorkspaceLocked(context, internalDir, AndroidPcv3FilesystemBoundary, File::createNewFile)
+                        }
                     }
                 }
             }
@@ -543,10 +548,8 @@ object FileCopyService {
         if (workspace.canonicalFile != File(parent.canonicalFile, name)) return true
         val copies = workspace.list() ?: return true
         if (copies.any(::isInputFileName)) return true
-        if ("staging" !in copies) return false
-        val staging = File(workspace, "staging")
-        return staging.canonicalFile != File(workspace.canonicalFile, "staging") ||
-            staging.list()?.isNotEmpty() != false
+        // Even an empty directory may be an unconfirmed replacement.
+        return "staging" in copies
     }
 
     /** A later process has no ownership proof for outstanding copies from this process. */
@@ -611,27 +614,47 @@ object FileCopyService {
         filesystem: Pcv3FilesystemBoundary = AndroidPcv3FilesystemBoundary,
         recordRetirement: (File) -> Boolean = File::createNewFile,
     ): Boolean = inputCopyMutex.withLock {
-        try {
-            val workspace = inputWorkspaceForPath(context, source) ?: return@withLock false
+        val workspace = inputWorkspaceForPath(context, source) ?: return@withLock false
+        retireInputWorkspaceLocked(context, workspace, filesystem, recordRetirement)
+    }
+
+    internal suspend fun retryInputRetirement(context: Context): Boolean = withContext(Dispatchers.IO) {
+        inputCopyMutex.withLock { retryInputRetirementLocked(context) }
+    }
+
+    private fun retryInputRetirementLocked(context: Context): Boolean {
+        val parent = context.filesDir.absoluteFile.normalize()
+        val generation = pendingRetirements[parent] ?: return true
+        val name = if (generation == 0) INTERNAL_FILES_DIR else "$INPUT_WORKSPACE_PREFIX$generation"
+        return retireInputWorkspaceLocked(context, File(parent, name), AndroidPcv3FilesystemBoundary, File::createNewFile)
+    }
+
+    private fun retireInputWorkspaceLocked(
+        context: Context,
+        workspace: File,
+        filesystem: Pcv3FilesystemBoundary,
+        recordRetirement: (File) -> Boolean,
+    ): Boolean {
+        return try {
             val active = resolveInputDirectory(context, retryingRetirement = true)
-            if (workspace != active && !isRetiredInput(workspace, active, source)) return@withLock false
             val parent = context.filesDir.absoluteFile.normalize()
             val generation = inputWorkspaceIndex(workspace.name) ?: 0
+            if (workspace != active && generation >= (inputWorkspaceIndex(active.name) ?: 0)) return false
             // Block cleanup immediately. The marker is synced before trying to
             // allocate the successor, which can fail on a full filesystem.
             pendingRetirements.merge(parent, generation, ::maxOf)
-            val parentIdentity = filesystem.lstat(parent) ?: return@withLock false
-            if (!verifyPcv3Directory(parent, filesystem, sync = false)) return@withLock false
+            val parentIdentity = filesystem.lstat(parent) ?: return false
+            if (!verifyPcv3Directory(parent, filesystem, sync = false)) return false
             val marker = File(parent, "$RETIRED_INPUT_PREFIX$generation")
-            if (filesystem.lstat(marker) == null && !recordRetirement(marker)) return@withLock false
+            if (filesystem.lstat(marker) == null && !recordRetirement(marker)) return false
             if (!verifyPcv3Directory(parent, filesystem, sync = true) ||
                 filesystem.lstat(parent) != parentIdentity
-            ) return@withLock false
+            ) return false
             pendingRetirements.remove(parent, generation)
 
             val newInputs = inputDirectory(context)
             if (filesystem.lstat(newInputs) == null) filesystem.createDirectory(newInputs)
-            val identity = filesystem.lstat(newInputs) ?: return@withLock false
+            val identity = filesystem.lstat(newInputs) ?: return false
             verifyPcv3Directory(newInputs, filesystem, sync = true) &&
                 verifyPcv3Directory(parent, filesystem, sync = true) &&
                 filesystem.lstat(parent) == parentIdentity &&

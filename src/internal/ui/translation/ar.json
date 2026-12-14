@@ -283,6 +283,7 @@
   "advanced.verify_restored.label": "التحقق من الملفات المستعادة",
   "advanced.verify_restored.tooltip": "إعادة قراءة الملفات المحفوظة ومقارنتها بفهرس الأرشيف. يلزم أرشيف بالإصدار 3.1.",
   "pcv3.archive.verified": "تم التحقق من الأرشيف (الملفات {{.Files}}، المجلدات {{.Folders}}، الفارغة منها {{.Empty}}، {{.Size}})",
+  "pcv3.archive.created": "تم إنشاء الأرشيف (الملفات {{.Files}}، المجلدات {{.Folders}}، الفارغة منها {{.Empty}}، {{.Size}})",
   "pcv3.archive.restored": "الملفات المستعادة {{.Count}}، الاختلافات في البيانات الوصفية {{.Differences}}",
   "pcv3.archive.matched": "تطابقت جميع الملفات المستعادة مع الأرشيف بعد إعادة قراءتها.",
   "pcv3.warning.archive_subset": "استُبعدت بعض العناصر عند إنشاء الأرشيف. احتفظ بالملفات الأصلية.",

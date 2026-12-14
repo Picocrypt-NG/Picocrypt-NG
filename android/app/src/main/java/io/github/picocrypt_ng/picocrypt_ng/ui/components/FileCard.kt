@@ -532,6 +532,7 @@ private suspend fun applyLegacySelection(
 
 internal suspend fun cleanupReplacedSelection(context: android.content.Context, sources: List<String>): Boolean =
     withContext(NonCancellable) {
+        if (!FileCopyService.retryInputRetirement(context)) return@withContext false
         val sourcesDeleted = deleteOwnedCopies(context, sources.distinct())
         val keyfilesDeleted = FileCopyService.cleanupKeyfiles(context)
         val stagingDeleted = StagingService.wipeStaging(context)

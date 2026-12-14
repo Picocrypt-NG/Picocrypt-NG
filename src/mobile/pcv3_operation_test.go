@@ -669,6 +669,10 @@ func TestPCV3OperationABI(t *testing.T) {
 	if !ok || release.Type != reflect.TypeOf((func() bool)(nil)) {
 		t.Fatal("staging handoff must be a path-free acknowledgement")
 	}
+	finish, ok := reflect.TypeOf((*PCV3Selection)(nil)).MethodByName("Finish")
+	if !ok || finish.Type != reflect.TypeOf((func(*PCV3Selection, int64, int64, int64, string) bool)(nil)) {
+		t.Fatal("staged completion must bind the local identity captured by Android")
+	}
 	wantMethods := map[reflect.Type][]string{
 		reflect.TypeOf((*PCV3Selection)(nil)):   {"Approve", "CanCompress", "Close", "Finish", "Record", "Seal", "Skip", "Write"},
 		staging:                                 {"ReleaseCopies"},

@@ -114,14 +114,16 @@ func TestArchiveSAFVerifiedPlaintextCannotAuthorizeD1Handoff(t *testing.T) {
 
 func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *testing.T) {
 	for _, scenario := range []struct {
-		name        string
-		cancelFirst bool
-		mismatch    bool
-		fullyRead   bool
-		stalled     bool
-		finish      bool
-		staleWrite  bool
-		closeFailed bool
+		name              string
+		cancelFirst       bool
+		mismatch          bool
+		fullyRead         bool
+		stalled           bool
+		finish            bool
+		staleWrite        bool
+		closeFailed       bool
+		cancelBeforeClose bool
+		timedOut          bool
 	}{
 		{name: "cancel before reopening", cancelFirst: true},
 		{name: "abort before reopening"},
@@ -133,6 +135,8 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		{name: "finish during provider read", stalled: true, finish: true},
 		{name: "abort during provider read after a stale write attempt", stalled: true, staleWrite: true},
 		{name: "abort before host confirms its descriptor close", closeFailed: true},
+		{name: "cancel before host confirms a successful close", cancelBeforeClose: true},
+		{name: "deadline while provider is still reading", stalled: true, timedOut: true, finish: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
@@ -185,6 +189,9 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				}
 			}
 			want := fileops.ReadbackCancelled
+			if scenario.cancelBeforeClose {
+				session.Cancel()
+			}
 			if scenario.closeFailed {
 				want = fileops.ReadbackNotRequested
 			} else if !session.ConfirmWritesClosed() {
@@ -210,7 +217,11 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 						t.Fatal(err)
 					}
 					if scenario.stalled {
-						check = startStalledArchiveReadback(t, session, index, file)
+						timeout := nativeArchiveSAFReadbackTimeout
+						if scenario.timedOut {
+							timeout = 100 * time.Millisecond
+						}
+						check = startStalledArchiveReadback(t, session, index, file, timeout)
 						break
 					}
 					if !session.CheckDestination(index, file, fileops.ReadbackNotRequested) {
@@ -220,6 +231,18 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				if scenario.fullyRead {
 					want = fileops.ReadbackMatch
 				}
+			}
+			if scenario.timedOut {
+				select {
+				case recorded := <-check:
+					if !recorded {
+						t.Fatal("readback deadline did not record an unavailable observation")
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("readback deadline waited for the stalled provider")
+				}
+				check = nil
+				want = fileops.ReadbackUnavailable
 			}
 			terminal := make(chan *NativeArchiveSAFResult, 1)
 			wantState := fileops.UnpackStatePublishedDurabilityUncertain
@@ -253,15 +276,19 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 			}
 			summary := result.ArchiveSummary()
 			wantExtracted := !scenario.staleWrite && !scenario.closeFailed
+			wantPublishedFiles := 2
+			if scenario.closeFailed {
+				wantPublishedFiles = 0
+			}
 			if result.State() != wantState || summary.Extracted != wantExtracted ||
-				summary.PublishedFiles != 2 || summary.Readback != want {
+				summary.PublishedFiles != wantPublishedFiles || summary.Readback != want {
 				t.Fatalf("cancelling readback lost publication or readback evidence: state=%v summary=%+v", result.State(), summary)
 			}
 		})
 	}
 }
 
-func startStalledArchiveReadback(t *testing.T, session *NativeArchiveSAFSession, index int, file *os.File) <-chan bool {
+func startStalledArchiveReadback(t *testing.T, session *NativeArchiveSAFSession, index int, file *os.File, timeout time.Duration) <-chan bool {
 	t.Helper()
 	started, release := make(chan struct{}), make(chan struct{})
 	check := make(chan bool, 1)
@@ -282,7 +309,7 @@ func startStalledArchiveReadback(t *testing.T, session *NativeArchiveSAFSession,
 		}
 	})
 	go func() {
-		check <- session.checkDestination(index, file, fileops.ReadbackNotRequested,
+		check <- session.checkDestination(index, file, fileops.ReadbackNotRequested, timeout,
 			func(context.Context, *os.File, []byte) fileops.ArchiveReadback {
 				close(started)
 				<-release

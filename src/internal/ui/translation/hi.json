@@ -267,6 +267,7 @@
   "advanced.verify_restored.label": "बहाल की गई फ़ाइलों की जाँच करें",
   "advanced.verify_restored.tooltip": "सहेजी गई फ़ाइलें फिर से पढ़ें और संग्रह की सूची से मिलाएँ। इसके लिए संस्करण 3.1 का संग्रह चाहिए।",
   "pcv3.archive.verified": "संग्रह की जाँच हुई (फ़ाइलें {{.Files}}, फ़ोल्डर {{.Folders}}, इनमें खाली {{.Empty}}, {{.Size}})",
+  "pcv3.archive.created": "संग्रह बनाया गया (फ़ाइलें {{.Files}}, फ़ोल्डर {{.Folders}}, इनमें खाली {{.Empty}}, {{.Size}})",
   "pcv3.archive.restored": "बहाल फ़ाइलें {{.Count}}, मेटाडेटा में अंतर {{.Differences}}",
   "pcv3.archive.matched": "दोबारा पढ़ने पर सभी बहाल फ़ाइलें संग्रह से मेल खाती हैं।",
   "pcv3.warning.archive_subset": "संग्रह बनाते समय कुछ आइटम छोड़े गए। मूल फ़ाइलें रखें।",

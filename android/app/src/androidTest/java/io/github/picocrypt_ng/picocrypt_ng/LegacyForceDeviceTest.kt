@@ -34,7 +34,9 @@ class LegacyForceDeviceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val runtime = File(context.filesDir, "picocrypt_files").apply { mkdirs() }
-        val source = File(runtime, "input_file.pcv")
+        val inputs = FileCopyService.inputDirectory(context).apply { mkdirs() }
+        FileCopyService.armInputCustody(context, inputs)
+        val source = File(inputs, "input_file.pcv")
         val keyfile = File(runtime, "keyfile_0")
         assertTrue("test must own the legacy input slot", source.createNewFile())
         var ownsKeyfile = false

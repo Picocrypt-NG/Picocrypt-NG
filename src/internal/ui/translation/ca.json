@@ -271,6 +271,7 @@
   "advanced.verify_restored.label": "Verifica els fitxers restaurats",
   "advanced.verify_restored.tooltip": "Torna a llegir els fitxers desats i compara’ls amb el manifest. Cal un arxiu de la versió 3.1.",
   "pcv3.archive.verified": "Arxiu verificat ({{.Files}} fitxers, {{.Folders}} carpetes, {{.Empty}} de buides, {{.Size}})",
+  "pcv3.archive.created": "Arxiu creat ({{.Files}} fitxers, {{.Folders}} carpetes, {{.Empty}} de buides, {{.Size}})",
   "pcv3.archive.restored": "{{.Count}} fitxers restaurats, {{.Differences}} diferències de metadades",
   "pcv3.archive.matched": "La relectura ha confirmat que tots els fitxers restaurats coincideixen amb l’arxiu.",
   "pcv3.warning.archive_subset": "S’han exclòs alguns elements en crear l’arxiu. Conserveu els originals.",

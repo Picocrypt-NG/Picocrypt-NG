@@ -267,6 +267,7 @@
   "advanced.verify_restored.label": "Verify restored files",
   "advanced.verify_restored.tooltip": "Read back saved files and compare them with the archive manifest. Requires a 3.1 archive.",
   "pcv3.archive.verified": "Archive checked (files {{.Files}}, folders {{.Folders}}, empty {{.Empty}}, {{.Size}})",
+  "pcv3.archive.created": "Archive created (files {{.Files}}, folders {{.Folders}}, empty {{.Empty}}, {{.Size}})",
   "pcv3.archive.restored": "Files restored {{.Count}}, metadata differences {{.Differences}}",
   "pcv3.archive.matched": "All restored files were read back and matched the archive.",
   "pcv3.warning.archive_subset": "Some items were excluded when the archive was created. Keep the originals.",

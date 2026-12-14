@@ -18,7 +18,10 @@ import (
 	"time"
 )
 
-const nativeArchiveSAFWorkspaceBytes = uint64(8 << 20)
+const (
+	nativeArchiveSAFWorkspaceBytes  = uint64(8 << 20)
+	nativeArchiveSAFReadbackTimeout = 30 * time.Second
+)
 
 var errNativeArchiveSAFManifest = errors.New("pcv3: invalid SAF archive manifest")
 
@@ -210,6 +213,8 @@ type nativeArchiveSAFSessionState struct {
 	manifest          []nativeArchiveSAFManifestEntry
 	verified          *fileops.VerifiedArchive
 	archiveSummary    fileops.ArchiveSummary
+	providerWrites    int
+	writeMetadataDiff int
 	readbackIndex     int
 	readbackCancelled bool
 	writesClosed      bool
@@ -785,9 +790,9 @@ func (session *NativeArchiveSAFSession) Write(
 	}
 	if writeErr == nil && closeErr == nil && state.status == nativeArchiveSAFWriting {
 		if state.verified != nil {
-			state.archiveSummary.PublishedFiles++
+			state.providerWrites++
 			if owned.metadataIssue {
-				state.archiveSummary.MetadataDifferences++
+				state.writeMetadataDiff++
 			}
 		}
 		state.current++
@@ -905,21 +910,25 @@ func (session *NativeArchiveSAFSession) ConfirmWritesClosed() bool {
 	state := session.state
 	state.mu.Lock()
 	defer state.mu.Unlock()
-	if state.verified == nil || state.status != nativeArchiveSAFReady ||
-		state.current != len(state.manifest) || state.activeWriter != nil || state.writesClosed {
+	if !state.allManifestWritesComplete() || state.writesClosed {
 		return false
 	}
 	state.writesClosed = true
+	state.archiveSummary.PublishedFiles = state.providerWrites
+	state.archiveSummary.MetadataDifferences += state.writeMetadataDiff
+	if state.readbackCancelled {
+		state.archiveSummary.Readback = fileops.ReadbackCancelled
+	}
 	return true
 }
 
 // CheckDestination consumes a reopened file or the provider's final identity
 // observation in archive order, after all writes have settled.
 func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.File, observed fileops.ArchiveReadback) bool {
-	return session.checkDestination(index, source, observed, nil)
+	return session.checkDestination(index, source, observed, nativeArchiveSAFReadbackTimeout, nil)
 }
 
-func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.File, observed fileops.ArchiveReadback, verify func(context.Context, *os.File, []byte) fileops.ArchiveReadback) bool {
+func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.File, observed fileops.ArchiveReadback, timeout time.Duration, verify func(context.Context, *os.File, []byte) fileops.ArchiveReadback) bool {
 	transferred := false
 	if source != nil {
 		defer func() {
@@ -965,12 +974,15 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 	if verify == nil {
 		verify = state.verified.StageMemberReadback(entry.zipIndex)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	state.activeReadback = cancel
 	transferred = true
 	buffer := state.copyBuffer
 	state.copyBuffer = nil
+	if buffer == nil {
+		buffer = make([]byte, 64*util.KiB)
+	}
 	state.mu.Unlock()
 	// Only the worker touches this descriptor and buffer until it reports
 	// completion. It has no reference to the session or private ZIP stage.
@@ -990,10 +1002,15 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 		readback = verify(ctx, source, buffer)
 		mismatch.Store(readback == fileops.ReadbackMismatch)
 	}()
-	var readback fileops.ArchiveReadback
+	readback := fileops.ReadbackUnavailable
+	workerSettled := false
 	select {
 	case readback = <-settled:
+		workerSettled = true
 	case <-ctx.Done():
+		if mismatch.Load() {
+			readback = fileops.ReadbackMismatch
+		}
 	}
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -1008,7 +1025,12 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 	if state.status != nativeArchiveSAFReady {
 		return false
 	}
-	state.copyBuffer = buffer
+	if readback == fileops.ReadbackCancelled && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		readback = fileops.ReadbackUnavailable
+	}
+	if workerSettled {
+		state.copyBuffer = buffer
+	}
 	state.recordReadback(readback)
 	return true
 }
@@ -1024,9 +1046,13 @@ func (state *nativeArchiveSAFSessionState) recordReadback(readback fileops.Archi
 
 // Completed writes remain published even if the provider has yet to reopen
 // the first file. Cancellation stops new checks without erasing a mismatch.
-func (state *nativeArchiveSAFSessionState) cancelReadbackAfterWrites() bool {
-	complete := state.verified != nil && state.writesClosed && state.status == nativeArchiveSAFReady &&
+func (state *nativeArchiveSAFSessionState) allManifestWritesComplete() bool {
+	return state.verified != nil && state.status == nativeArchiveSAFReady &&
 		state.current == len(state.manifest) && state.activeWriter == nil
+}
+
+func (state *nativeArchiveSAFSessionState) cancelReadbackAfterWrites() bool {
+	complete := state.writesClosed && state.allManifestWritesComplete()
 	if state.activeReadback != nil || complete && state.readbackIndex < len(state.manifest) {
 		state.readbackCancelled = true
 		if state.archiveSummary.Readback != fileops.ReadbackMismatch {
@@ -1053,7 +1079,12 @@ func (session *NativeArchiveSAFSession) Cancel() *NativeArchiveSAFStep {
 		return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepRejected, nextIndex: next}
 	}
 	if !state.cancelReadbackAfterWrites() {
-		state.status = nativeArchiveSAFPoisoned
+		if state.allManifestWritesComplete() {
+			// The host can still acknowledge a successful final close.
+			state.readbackCancelled = true
+		} else {
+			state.status = nativeArchiveSAFPoisoned
+		}
 	}
 	writer := state.activeWriter
 	next := state.current

@@ -40,7 +40,7 @@ class Pcv3InputCustodyDeviceTest {
                 val state = requireNotNull(resolver.call(tree, "bounded-test-source-state", null, null))
                 if (mode == "partial") assertEquals(0, state.getInt("opens"))
                 assertEquals(0, state.getInt("creations"))
-                assertFalse(File(context.filesDir, "picocrypt_files/staging").exists())
+                assertFalse(File(FileCopyService.inputDirectory(context), "staging").exists())
                 val doc = DocumentsContract.buildDocumentUriUsingTree(tree, "root/a.txt")
                 assertEquals("a", requireNotNull(resolver.openInputStream(doc)).bufferedReader().use { it.readText() })
             } finally {
@@ -200,6 +200,27 @@ class Pcv3InputCustodyDeviceTest {
     }
 
     @Test
+    fun startupPreservesEmptyStagingWithAnOutstandingCustodyMarker() = runBlocking {
+        val application = ApplicationProvider.getApplicationContext<Context>()
+        val files = Files.createTempDirectory(application.cacheDir.toPath(), "workspace-empty-staging-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getFilesDir(): File = files
+        }
+        try {
+            val workspace = FileCopyService.inputDirectory(context)
+            val staging = File(workspace, "staging")
+            assertTrue(staging.mkdirs())
+            assertTrue(File(files, ".picocrypt-input-custody-0").createNewFile())
+
+            assertTrue(FileCopyService.cleanupStartupTransientFiles(context))
+            assertTrue(staging.isDirectory)
+            assertNotEquals(workspace, FileCopyService.inputDirectory(context))
+        } finally {
+            assertTrue(files.deleteRecursively())
+        }
+    }
+
+    @Test
     fun failedRetirementMarkerKeepsThePreexistingCustodyRecord() = runBlocking {
         val application = ApplicationProvider.getApplicationContext<Context>()
         val files = Files.createTempDirectory(application.cacheDir.toPath(), "workspace-marker-failure-").toFile()
@@ -224,7 +245,7 @@ class Pcv3InputCustodyDeviceTest {
             assertFalse(FileCopyService.cleanupStartupTransientFiles(context))
             assertFalse(StagingService.wipeStaging(context))
             assertEquals("unverified local fixture", original.readText())
-            assertTrue(FileCopyService.retireInputDirectory(context, original))
+            assertTrue(FileCopyService.retryInputRetirement(context))
             assertNotEquals(workspace, FileCopyService.inputDirectory(context))
             assertEquals("unverified local fixture", original.readText())
         } finally {
@@ -325,7 +346,9 @@ class Pcv3InputCustodyDeviceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(StartupCleanup.runBeforeUi(context))
         assertTrue(StartupCleanup.allowsPcv3Dispatch())
-        val directory = File(context.filesDir, "picocrypt_files/staging/input-custody-${System.nanoTime()}").apply { mkdirs() }
+        val workspace = FileCopyService.inputDirectory(context)
+        FileCopyService.armInputCustody(context, workspace)
+        val directory = File(workspace, "staging/input-custody-${System.nanoTime()}").apply { mkdirs() }
         val source = File(directory, "source.txt").apply { writeText("public custody fixture") }
         val target = File(directory, "output.pcv")
         val model = withContext(Dispatchers.Main) { OperationViewModel() }

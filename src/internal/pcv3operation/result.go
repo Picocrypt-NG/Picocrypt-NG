@@ -424,6 +424,9 @@ func (result *Result) ArchiveSummary() fileops.ArchiveSummary {
 	return result.archive
 }
 
+// IsWriteOutput reports that the operation created an encrypted output.
+func (result *Result) IsWriteOutput() bool { return result != nil && result.writeOutput }
+
 func (presentation Presentation) ArchiveSummary() fileops.ArchiveSummary { return presentation.archive }
 
 // A pending archive is a one-shot capability. Keep its confirmation data

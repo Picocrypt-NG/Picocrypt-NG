@@ -202,16 +202,23 @@ func (s *PCV3Selection) Write(revision, row int64, data []byte) bool {
 	})
 }
 
-// Finish is called only after both streams closed successfully and the local
-// copy reached its final private name. Empty files also require this call.
-func (s *PCV3Selection) Finish(revision, row, actual int64) bool {
+// Finish verifies the Android staging identity after both streams close
+// and the local copy reaches its final private name. Empty files and directories
+// require the same check.
+func (s *PCV3Selection) Finish(revision, row, actual int64, identity string) bool {
+	return s.finish(revision, row, actual, func(info os.FileInfo) bool {
+		return identity != "" && len(identity) <= 41 && stagedNodeIdentity(info) == identity
+	})
+}
+
+func (s *PCV3Selection) finish(revision, row, actual int64, matches func(os.FileInfo) bool) bool {
 	return s.step(revision, func(d *providerSelection) bool {
 		e := d.active(row)
 		if e == nil {
 			return false
 		}
 		info, err := os.Lstat(e.path)
-		if err != nil || !os.SameFile(info, info) {
+		if err != nil || !matches(info) {
 			return false
 		}
 		if e.directory {

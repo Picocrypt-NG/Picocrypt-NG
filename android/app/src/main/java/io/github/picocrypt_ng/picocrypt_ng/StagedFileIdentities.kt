@@ -28,13 +28,14 @@ internal class StagedFileIdentities {
         })
     }
 
-    fun remember(file: File, expected: Pcv3FilesystemNode? = null) {
+    fun remember(file: File, expected: Pcv3FilesystemNode? = null): Pcv3FilesystemNode {
         val node = inspect(file) ?: throw IOException("Private copy missing")
         if (node.kind == Pcv3FilesystemKind.OTHER || expected != null && node != expected ||
             entries.putIfAbsent(file, node) != null
         ) {
             throw IOException("Invalid private copy identity")
         }
+        return node
     }
 
     // Existing deletion uses a no-follow root. Refuse an exchanged name or a

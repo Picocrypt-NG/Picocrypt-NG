@@ -52,7 +52,8 @@ internal class Pcv3ProviderSelection(rows: Int, single: Boolean) : AutoCloseable
         }
     }
 
-    fun finish(row: Long, size: Long) = accepted(native.finish(revision, row, size))
+    fun finish(row: Long, size: Long, node: Pcv3FilesystemNode) =
+        accepted(native.finish(revision, row, size, node.identity))
 
     @Synchronized fun seal() {
         accepted(native.seal(revision))

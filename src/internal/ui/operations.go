@@ -1521,9 +1521,14 @@ func (a *App) buildPCV3ResultView(
 	}
 	if a.recursiveReport == nil && result != nil && result == a.pcv3Result {
 		if summary := result.ArchiveSummary(); summary.Files+summary.Directories > 0 {
-			content.Add(wrappedPCV3Label(tr("pcv3.archive.verified", "Archive checked (files {{.Files}}, folders {{.Folders}}, empty {{.Empty}}, {{.Size}})", map[string]any{
+			counts := map[string]any{
 				"Files": summary.Files, "Folders": summary.Directories, "Empty": summary.EmptyDirectories, "Size": util.Sizeify(summary.UnpackedBytes),
-			})))
+			}
+			if result.IsWriteOutput() {
+				content.Add(wrappedPCV3Label(tr("pcv3.archive.created", "Archive created (files {{.Files}}, folders {{.Folders}}, empty {{.Empty}}, {{.Size}})", counts)))
+			} else {
+				content.Add(wrappedPCV3Label(tr("pcv3.archive.verified", "Archive checked (files {{.Files}}, folders {{.Folders}}, empty {{.Empty}}, {{.Size}})", counts)))
+			}
 			if summary.Extracted || summary.PublishedFiles > 0 {
 				content.Add(wrappedPCV3Label(tr("pcv3.archive.restored", "Files restored {{.Count}}, metadata differences {{.Differences}}", map[string]any{"Count": summary.PublishedFiles, "Differences": summary.MetadataDifferences})))
 			}

@@ -224,19 +224,23 @@ func TestNormalGroupProductionLateConflictPreservesPublishedAndExistingOutputs(t
 	assertGroupDirectory(t, dir, "one", "two", "three", "one.pcv", "two.pcv")
 }
 
-func TestNormalGroupProductionRetainsKeyfileIdentityAfterRename(t *testing.T) {
+func TestNormalGroupProductionRetainsLinkedKeyfileIdentityAfterRename(t *testing.T) {
 	if !linuxDesktopCleanupSupported() {
 		t.Skip("requires Linux desktop stage recovery")
 	}
 	dir := t.TempDir()
 	request := groupWriteRequest(t, dir, SuiteStandard, "one", "two")
 	keyfile := filepath.Join(dir, "factor")
+	selected := filepath.Join(dir, "selected-factor")
 	renamed := filepath.Join(dir, "moved-factor")
 	content := []byte("public keyfile fixture")
 	if err := os.WriteFile(keyfile, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	file, err := os.Open(keyfile)
+	if err := os.Symlink(keyfile, selected); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(selected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,5 +261,11 @@ func TestNormalGroupProductionRetainsKeyfileIdentityAfterRename(t *testing.T) {
 			out.Result.Stage(), out.Saved, out.FailedAt, admit.calls, out.Result.Warnings())
 	}
 	requireOperationFileBytes(t, renamed, content)
+	if linked, err := os.Readlink(selected); err != nil || linked != keyfile {
+		t.Fatalf("selected keyfile link changed: %q, %v", linked, err)
+	}
+	if err := os.Remove(selected); err != nil {
+		t.Fatal(err)
+	}
 	assertGroupDirectory(t, dir, "one", "two", "one.pcv", "two.pcv", "moved-factor")
 }

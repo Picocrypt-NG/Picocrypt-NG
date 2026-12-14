@@ -13,6 +13,19 @@ import (
 	"testing/synctest"
 )
 
+func finishProviderSelectionFixture(t *testing.T, selection *PCV3Selection, revision, row, size int64, path string) bool {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if identity := stagedNodeIdentity(info); identity != "" {
+		return selection.Finish(revision, row, size, identity)
+	}
+	// Non-Linux hosts exercise the same receipt checks with native Go identity.
+	return selection.finish(revision, row, size, func(current os.FileInfo) bool { return os.SameFile(info, current) })
+}
+
 func TestMobileSingleProviderDisplayNameIsValidatedOnlyWhenArchived(t *testing.T) {
 	for _, tc := range []struct {
 		name               string
@@ -28,7 +41,8 @@ func TestMobileSingleProviderDisplayNameIsValidatedOnlyWhenArchived(t *testing.T
 		selection := BeginPCV3Selection(1, 1, true)
 		defer selection.Close()
 		if !selection.Record(1, 1, 0, path, tc.name, false, false, 7, false, 0) ||
-			!selection.Approve(1, false) || !selection.Write(1, 1, []byte("fixture")) || !selection.Finish(1, 1, 7) || !selection.Seal(1) {
+			!selection.Approve(1, false) || !selection.Write(1, 1, []byte("fixture")) ||
+			!finishProviderSelectionFixture(t, selection, 1, 1, 7, path) || !selection.Seal(1) {
 			t.Fatal("display name refused before archive mode was selected")
 		}
 		if selection.CanCompress(1) != tc.portable || selection.CanCompress(2) {
@@ -123,11 +137,12 @@ func TestProviderSelectionKeepsPresentYearOneTime(t *testing.T) {
 	if !selection.Record(1, 1, 0, root, "tree", true, false, -1, true, earliestMillis) ||
 		!selection.Record(1, 2, 1, known, "known", false, false, 3, true, earliestMillis) ||
 		!selection.Record(1, 3, 1, absent, "absent", false, false, 3, false, 0) ||
-		!selection.Approve(1, false) || !selection.Finish(1, 1, 0) {
+		!selection.Approve(1, false) || !finishProviderSelectionFixture(t, selection, 1, 1, 0, root) {
 		t.Fatal("provider selection rejected the lower timestamp bound")
 	}
-	for _, row := range []int64{2, 3} {
-		if !selection.Write(1, row, []byte("abc")) || !selection.Finish(1, row, 3) {
+	for i, path := range []string{known, absent} {
+		row := int64(i) + 2
+		if !selection.Write(1, row, []byte("abc")) || !finishProviderSelectionFixture(t, selection, 1, row, 3, path) {
 			t.Fatal("provider file did not settle")
 		}
 	}
@@ -293,13 +308,13 @@ func TestProviderSelectionRefusesUnconfirmedOrUnfinishedRows(t *testing.T) {
 			case "oversize":
 				ok = s.Write(7, 1, make([]byte, 65537))
 			case "missing bytes":
-				ok = s.Finish(7, 1, 3)
+				ok = finishProviderSelectionFixture(t, s, 7, 1, 3, file)
 			default:
-				if !s.Write(7, 1, []byte("abc")) || !s.Finish(7, 1, 3) {
+				if !s.Write(7, 1, []byte("abc")) || !finishProviderSelectionFixture(t, s, 7, 1, 3, file) {
 					t.Fatal("first transfer failed")
 				}
 				if tc == "duplicate" {
-					ok = s.Finish(7, 1, 3)
+					ok = finishProviderSelectionFixture(t, s, 7, 1, 3, file)
 				} else {
 					ok = s.Write(7, 1, []byte("a"))
 				}
@@ -332,12 +347,13 @@ func TestProviderSelectionRejectsSubstitutedBytesBeforeAcknowledgement(t *testin
 					if !s.Record(7, 1, 0, root, "tree", true, false, -1, true, 0) ||
 						!s.Record(7, 2, 1, a, "one", false, false, -1, true, -1) ||
 						!s.Record(7, 3, 1, b, "two", false, false, 3, false, 0) ||
-						!s.Approve(7, false) || !s.Finish(7, 1, 0) {
+						!s.Approve(7, false) || !finishProviderSelectionFixture(t, s, 7, 1, 0, root) {
 						t.Fatal("tree submission refused")
 					}
-					for _, row := range []int64{2, 3} {
+					for i, path := range []string{a, b} {
+						row := int64(i) + 2
 						borrowed := []byte("abc")
-						if !s.Write(7, row, borrowed) || !allZero(borrowed) || !s.Finish(7, row, 3) {
+						if !s.Write(7, row, borrowed) || !allZero(borrowed) || !finishProviderSelectionFixture(t, s, 7, row, 3, path) {
 							t.Fatal("provider stream not consumed")
 						}
 					}

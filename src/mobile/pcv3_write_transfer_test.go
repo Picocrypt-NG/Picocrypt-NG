@@ -385,7 +385,7 @@ func TestApprovedProviderSubsetKeepsCiphertextSaveAndRetry(t *testing.T) {
 				defer selection.Close()
 				if !selection.Skip(12, 1) || !selection.Record(12, 2, 0, file, "accepted", false, false, -1, false, 0) ||
 					!selection.Approve(12, true) || !selection.Write(12, 2, []byte("abc")) ||
-					!selection.Finish(12, 2, 3) || !selection.Seal(12) {
+					!finishProviderSelectionFixture(t, selection, 12, 2, 3, file) || !selection.Seal(12) {
 					t.Fatal("approved subset refused")
 				}
 				var wire map[string]any
@@ -471,14 +471,17 @@ func requireMobileManifestSAFExport(t *testing.T, mode, source, dir string) {
 			t.Fatal(err)
 		}
 	}
+	if err := provider.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !session.CheckDestination(-1, -1, "writes-closed") {
+		t.Fatal("host write closure was refused")
+	}
 	reopened, err := os.Open(provider.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if !session.CheckDestination(-1, -1, "writes-closed") {
-		t.Fatal("host write closure was refused")
-	}
 	if !session.CheckDestination(0, duplicateMobileTransferredFD(t, reopened), "read") {
 		t.Fatal("destination check was refused")
 	}

@@ -324,6 +324,7 @@
   "advanced.verify_restored.label": "验证恢复的文件",
   "advanced.verify_restored.tooltip": "重新读取已保存的文件并与归档清单进行核对。需要 3.1 版归档。",
   "pcv3.archive.verified": "归档已验证（{{.Files}} 个文件，{{.Folders}} 个文件夹，其中 {{.Empty}} 个为空，{{.Size}}）",
+  "pcv3.archive.created": "归档已创建（{{.Files}} 个文件，{{.Folders}} 个文件夹，其中 {{.Empty}} 个为空，{{.Size}}）",
   "pcv3.archive.restored": "已恢复 {{.Count}} 个文件，发现 {{.Differences}} 处元数据差异",
   "pcv3.archive.matched": "重新读取后，所有恢复的文件均与归档一致。",
   "pcv3.warning.archive_subset": "创建归档时已排除部分项目。请保留原件。",

@@ -114,7 +114,7 @@ object StagingService {
                     var file = File(path)
                     while (file != root && paths.add(file)) file = file.parentFile ?: return null
                 }
-                paths.forEach(owned::remember)
+                paths.forEach { owned.remember(it) }
             }
         } catch (_: Exception) {
             return null
@@ -229,6 +229,7 @@ object StagingService {
             try {
                 val selection = try {
                     withContext(Dispatchers.IO) {
+                        if (!FileCopyService.retryInputRetirement(context)) throw cleanupError("before staging")
                         val source = AndroidStagingSource(context)
                         val watcher = CoroutineScope(currentCoroutineContext()).launch(start = CoroutineStart.UNDISPATCHED) {
                             try {
@@ -677,8 +678,8 @@ object StagingService {
                 if (entry.directory) {
                     if (!target.mkdir()) throw IOException("Could not create exclusive staging directory")
                 } else if (!target.createNewFile()) throw IOException("Staging destination already exists")
-                owned.remember(target)
-                receiver.copies.remember(target)
+                val node = owned.remember(target)
+                receiver.copies.remember(target, node)
                 val size = if (entry.directory) 0L else {
                     val actual = source.copyDocument(context, entry.uri, target, buffer, entry.declaredSize,
                         availableBytes - copied, receiver, entry.row, copiedBefore = copied)
@@ -689,7 +690,7 @@ object StagingService {
                     actual
                 }
                 currentCoroutineContext().ensureActive()
-                receiver.finish(entry.row, size)
+                receiver.finish(entry.row, size, node)
                 if (!entry.directory) entry.observation.copiedSize = size
             }
         } finally {
