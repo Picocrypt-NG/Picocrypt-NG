@@ -91,6 +91,25 @@ func TestMobileDirectoryEntriesMustBeEmptyLeavesOfTheSelectedFolder(t *testing.T
 	}
 }
 
+func TestProviderSelectionChecksNamesInTheirArchivePath(t *testing.T) {
+	dir := t.TempDir()
+	topLevel := BeginPCV3Selection(1, 1, false)
+	defer topLevel.Close()
+	if topLevel.Record(1, 1, 0, filepath.Join(dir, "a:b.txt"), "a:b.txt", false, false, 3, false, 0) {
+		t.Fatal("accepted a drive-prefixed top-level archive name")
+	}
+
+	folder := BeginPCV3Selection(1, 2, false)
+	defer folder.Close()
+	root := filepath.Join(dir, "photos")
+	if !folder.Record(1, 1, 0, root, "photos", true, false, -1, false, 0) {
+		t.Fatal("refused the archive directory")
+	}
+	if !folder.Record(1, 2, 1, filepath.Join(root, "a:b.txt"), "a:b.txt", false, false, 3, false, 0) {
+		t.Fatal("refused a nested name whose full ZIP path has no drive prefix")
+	}
+}
+
 // Keyfile opening happens after selection capture and before the asynchronous
 // input preparation. This boundary mutation tests the actual mobile start and
 // preparation paths without a timing race or a synthetic archive reader.

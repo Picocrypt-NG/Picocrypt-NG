@@ -106,11 +106,7 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 			len(name) > maxPCV3PathBytes || !utf8.ValidString(name) || !d.single && filepath.Base(path) != name {
 			return false
 		}
-		if !d.single {
-			if _, err := fileops.ParseZIPEntryPath(name, false, fileops.ZIPPathPortableExact); err != nil {
-				return false
-			}
-		}
+		archiveName := name
 		if parent == 0 {
 			if d.root != "" || directory && (d.single || len(d.entries) != 0) {
 				return false
@@ -129,7 +125,18 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 			if p == nil || p.row != parent || !p.directory {
 				return false
 			}
+			// The ZIP writer includes the selected folder name in each path.
+			relative, err := filepath.Rel(filepath.Dir(d.root), path)
+			if err != nil {
+				return false
+			}
+			archiveName = filepath.ToSlash(relative)
 			p.parent = true
+		}
+		if !d.single {
+			if _, err := fileops.ParseZIPEntryPath(archiveName, directory, fileops.ZIPPathPortableExact); err != nil {
+				return false
+			}
 		}
 		// Charge retained strings, entry, identity, indexes, and map growth
 		// against the same budget later used by preflight and the ZIP writer.
