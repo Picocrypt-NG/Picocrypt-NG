@@ -25,7 +25,7 @@
   "batch.delete_failed": "Fail salvestati. Algset faili ei saanud kustutada.",
   "batch.not_started": "Töötlemata",
   "batch.group_stopped": "Rühm peatatud ({{.OK}} salvestatud, {{.Failed}} nurjunud, {{.Pending}} lõpetamata)",
-  "batch.group_check_destination": "Kontrolli sihtkohas {{.Count}} tulemust.",
+  "batch.group_check_destination": "Kontrolli sihtkohta. Kontrollimata tulemusi: {{.Count}}.",
   "batch.group_retry": "Vali nurjunud ja lõpetamata failid",
   "batch.group_keyfile_limit": "Saad kasutada kuni {{.Count}} võtmefaili.",
   "language.menu": "Keel",

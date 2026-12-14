@@ -9,6 +9,7 @@ import (
 	"Picocrypt-NG/internal/legacyprogress"
 	"Picocrypt-NG/internal/log"
 	"Picocrypt-NG/internal/pcv3operation"
+	"Picocrypt-NG/internal/pcv3publication"
 	"Picocrypt-NG/internal/util"
 	"context"
 	"errors"
@@ -214,7 +215,7 @@ func encryptPCV3(ctx *OperationContext, req *EncryptRequest, options pcv3operati
 		request.Split = &pcv3operation.WriteSplitOptions{ChunkSize: req.ChunkSize, Unit: req.ChunkUnit}
 	}
 	if req.VerifyBeforeRemoval && request.PayloadKind == pcv3operation.PayloadKindManifest && !request.ArchiveSummary.Subset {
-		request.RemovalFactors, err = pcv3WriteFactors(req)
+		request.RemovalFactors, err = pcv3ArchiveRemovalFactors(req, factors)
 		if err != nil {
 			clear(request.Comment)
 			return nil, err
@@ -237,6 +238,18 @@ func pcv3WriteFactors(req *EncryptRequest) (*pcv3operation.FactorRequest, error)
 			return nil, fmt.Errorf("open PCV3 keyfile: %w", err)
 		}
 		request.Keyfiles = append(request.Keyfiles, pcv3operation.OwnKeyfileReader(file))
+	}
+	return request, nil
+}
+
+func pcv3ArchiveRemovalFactors(req *EncryptRequest, original *pcv3operation.FactorRequest) (*pcv3operation.FactorRequest, error) {
+	request := pcv3operation.NewSelectedFactorRequest(append([]byte(nil), req.Password...), len(original.Keyfiles) != 0, req.KeyfileOrdered)
+	for _, keyfile := range original.Keyfiles {
+		reader, err := pcv3publication.NewPinnedFileReader(keyfile.BorrowFile())
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("pin PCV3 readback keyfile: %w", err), request.Close())
+		}
+		request.Keyfiles = append(request.Keyfiles, pcv3operation.OwnKeyfileReader(reader))
 	}
 	return request, nil
 }

@@ -51,11 +51,13 @@ func TestRecursiveGroupRetainsPublishedWarningAndCancelledMember(t *testing.T) {
 	if !errors.Is(cancelled.Result, context.Canceled) {
 		t.Fatalf("fixture cancellation: %v", cancelled.Result)
 	}
+	cancelled.Result.WithCleanupWarning()
 	report = newRecursiveReport(app.Snapshot{InputFiles: paths}, app.RecursiveSnapshot{RecursiveGroup: true})
 	operation = report.recordGroup(pcv3operation.NormalGroupResult{Saved: 1, FailedAt: 1, Result: cancelled.Result}, true)
 	report.finish(operation)
 	if report.summary.Args.OK != 1 || report.summary.Args.Failed != 0 || report.summary.Args.Count != 2 ||
-		report.items[1].status != recursiveCancelled || report.items[2].status != recursiveNotStarted {
+		report.items[1].status != recursiveCancelled || report.items[2].status != recursiveNotStarted ||
+		!slices.Contains(report.items[1].detail.Warnings(), pcv3operation.WarningCleanupIncomplete) {
 		t.Fatalf("cancelled member was not counted: summary %+v, items %+v", report.summary, report.items)
 	}
 }
@@ -174,7 +176,7 @@ func TestRecursiveGroupRefusesOccupiedOutputBeforeWritingAnyMember(t *testing.T)
 			t.Fatal("safe group retry was not offered")
 		}
 		test.Tap(retry)
-		want := []string{filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "c"), filepath.Join(dir, "d")}
+		want := []string{filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "d")}
 		if got := a.State.Snapshot().InputFiles; !slices.Equal(got, want) ||
 			a.State.UISnapshot().RecursiveGroup || a.State.RecursiveSnapshot().Password != "" ||
 			len(a.State.RecursiveSnapshot().Keyfiles) != 0 {

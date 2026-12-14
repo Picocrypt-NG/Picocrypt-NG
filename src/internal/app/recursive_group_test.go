@@ -10,6 +10,8 @@ func TestRecursiveGroupCannotOutliveCompatibleEncryptionIntent(t *testing.T) {
 		"delete":      func(s *State) { s.Delete = true },
 		"split":       func(s *State) { s.Split = true },
 		"compress":    func(s *State) { s.Compress = true },
+		"pcv input":   func(s *State) { s.AllFiles = []string{"plain", "volume.PCV"} },
+		"split input": func(s *State) { s.AllFiles = []string{"plain", "volume.pcv.0"} },
 		"scanning":    func(s *State) { s.Scanning = true },
 		"working":     func(s *State) { s.Working = true },
 	} {
@@ -25,5 +27,21 @@ func TestRecursiveGroupCannotOutliveCompatibleEncryptionIntent(t *testing.T) {
 				t.Fatal("stale grouped choice authorized an incompatible operation")
 			}
 		})
+	}
+}
+
+func TestRecursiveD1ReadbackIsClearedWhenLeavingD1(t *testing.T) {
+	state := mustNewState(t)
+	state.Recursively = true
+	if !state.SetRecursiveD1(true) {
+		t.Fatal("could not select recursive D1")
+	}
+	state.SetAutoUnzip(true)
+	state.SetVerifyRestored(true)
+	if !state.UISnapshot().VerifyRestored {
+		t.Fatal("could not select readback for recursive D1")
+	}
+	if !state.SetRecursiveD1(false) || state.UISnapshot().VerifyRestored {
+		t.Fatal("readback opt-in carried from D1 to ordinary recursive mode")
 	}
 }

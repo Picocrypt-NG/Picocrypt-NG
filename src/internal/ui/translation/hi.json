@@ -25,7 +25,7 @@
   "batch.delete_failed": "फ़ाइल सहेजी गई। मूल फ़ाइल नहीं हटाई जा सकी।",
   "batch.not_started": "प्रोसेस नहीं हुई",
   "batch.group_stopped": "समूह रुक गया ({{.OK}} सहेजे गए, {{.Failed}} विफल, {{.Pending}} अधूरे)",
-  "batch.group_check_destination": "गंतव्य पर {{.Count}} नतीजों की जाँच करें।",
+  "batch.group_check_destination": "गंतव्य पर मौजूद {{.Count}} नतीजों की पुष्टि नहीं हुई है। उनकी जाँच करें।",
   "batch.group_retry": "विफल और अधूरी फ़ाइलें चुनें",
   "batch.group_keyfile_limit": "आप अधिकतम {{.Count}} कुंजी फ़ाइलें इस्तेमाल कर सकते हैं।",
   "language.menu": "भाषा",

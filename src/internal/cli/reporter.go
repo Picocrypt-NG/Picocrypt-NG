@@ -226,8 +226,12 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult, hideComment boo
 	if _, err := fmt.Fprintf(output, "Outcome: %s\nPublication: %s\n", outcome, publication); err != nil {
 		return ExitGeneralError
 	}
-	if archive != nil && archive.Readback != "not-requested" && !decQuiet {
-		if _, err := fmt.Fprintf(output, "Verified archive (files %d, directories %d, empty directories %d, bytes %d)\n", archive.Files, archive.Directories, archive.EmptyDirectories, archive.LogicalBytes); err != nil {
+	archiveLabel, quiet := "Verified archive", decQuiet
+	if write, ok := result.(interface{ IsWriteOutput() bool }); ok && write.IsWriteOutput() {
+		archiveLabel, quiet = "Archive created", encQuiet
+	}
+	if archive != nil && !quiet {
+		if _, err := fmt.Fprintf(output, "%s (files %d, directories %d, empty directories %d, bytes %d)\n", archiveLabel, archive.Files, archive.Directories, archive.EmptyDirectories, archive.LogicalBytes); err != nil {
 			return ExitGeneralError
 		}
 		if archive.PublishedFiles != nil {

@@ -43,6 +43,7 @@ func TestNormalGroupRefusesBeforeKDFOrOutput(t *testing.T) {
 		{"missing snapshot", -1, DiagnosticInvalidRequest},
 		{"wrong identity", -1, DiagnosticInvalidRequest},
 		{"changed source", 1, DiagnosticInvalidRequest},
+		{"duplicate target", 1, DiagnosticInvalidRequest},
 		{"PCV input", 1, DiagnosticInvalidRequest},
 		{"legacy volume name", 1, DiagnosticInvalidRequest},
 		{"invalid suite", -1, DiagnosticInvalidRequest},
@@ -69,6 +70,9 @@ func TestNormalGroupRefusesBeforeKDFOrOutput(t *testing.T) {
 				request.Identities = nil
 			case "wrong identity":
 				request.Identities[0], request.Identities[1] = request.Identities[1], request.Identities[0]
+			case "duplicate target":
+				request.Files = append(request.Files[:1], request.Files...)
+				request.Identities = append(request.Identities[:1], request.Identities...)
 			case "changed source":
 				if err := os.Rename(request.Files[1], request.Files[1]+".old"); err != nil {
 					t.Fatal(err)
@@ -94,7 +98,7 @@ func TestNormalGroupRefusesBeforeKDFOrOutput(t *testing.T) {
 			password, comment := request.Factors.Password, request.Comment
 			admit := &operationTestAdmitter{admission: pcv3credential.KDFAdmissionDeniedUnknown}
 			result := runNormalGroupWithSeams(ctx, request, operationSeams{admitter: admit})
-			if result.Saved != 0 || result.FailedAt != test.wantIndex || result.Result.Diagnostic() != test.diagnostic ||
+			if result.Saved != 0 || result.LastPublication != nil || result.FailedAt != test.wantIndex || result.Result.Diagnostic() != test.diagnostic ||
 				result.Result.SourceDeletionAllowed() || result.Result.PublicationAttempted() {
 				t.Fatalf("unexpected result %+v, diagnostic %v", result, result.Result.Diagnostic())
 			}

@@ -206,22 +206,67 @@ func TestNormalGroupProductionCancellationAndFreshRetry(t *testing.T) {
 }
 
 func TestNormalGroupProductionLateConflictPreservesPublishedAndExistingOutputs(t *testing.T) {
+	for _, conflict := range []struct {
+		name string
+		when StatusCode
+	}{
+		{"stage admission", StatusPreparingInput},
+		{"publication", StatusPublishing},
+	} {
+		t.Run(conflict.name, func(t *testing.T) {
+			dir := t.TempDir()
+			request := groupWriteRequest(t, dir, SuiteStandard, "one", "two", "three")
+			calls := 0
+			request.Reporter = func(status Status) error {
+				if status.Code() == conflict.when {
+					calls++
+					if calls == 2 {
+						return os.WriteFile(filepath.Join(dir, "two.pcv"), []byte("existing"), 0o600)
+					}
+				}
+				return nil
+			}
+			out := runNormalGroupWithSeams(t.Context(), request, operationSeams{admitter: &operationTestAdmitter{grant: true}})
+			if calls != 2 || out.Saved != 1 || out.FailedAt != 1 ||
+				out.LastPublication.PublicationState() != pcv3publication.StatePublishedDurable ||
+				out.Result.PublicationCode() != pcv3publication.CodeDestinationExists || out.Result.SourceDeletionAllowed() {
+				t.Fatalf("occupied group member=%+v, callbacks=%d", out, calls)
+			}
+			requireOperationFileBytes(t, filepath.Join(dir, "two.pcv"), []byte("existing"))
+			assertGroupDirectory(t, dir, "one", "two", "three", "one.pcv", "two.pcv")
+		})
+	}
+}
+
+// Make cancellation observable as soon as the first atomic publication
+// creates its destination, without racing a second goroutine.
+type cancelAfterGroupPublication struct {
+	context.Context
+	cancel context.CancelFunc
+	target string
+}
+
+func (ctx cancelAfterGroupPublication) Err() error {
+	if _, err := os.Lstat(ctx.target); err == nil {
+		ctx.cancel()
+	}
+	return ctx.Context.Err()
+}
+
+func TestNormalGroupProductionCancellationKeepsLastPublication(t *testing.T) {
 	dir := t.TempDir()
-	request := groupWriteRequest(t, dir, SuiteStandard, "one", "two", "three")
-	request.Reporter = func(status Status) error {
-		if status.Code() == StatusPreparingInput && status.Args()[0] == 2 {
-			// A conflict can still arise after the preflight. Exercise the
-			// real publication path while the previous member already exists.
-			return os.WriteFile(filepath.Join(dir, "two.pcv"), []byte("existing"), 0o600)
-		}
-		return nil
+	request := groupWriteRequest(t, dir, SuiteStandard, "one", "two")
+	lifetime, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ctx := cancelAfterGroupPublication{Context: lifetime, cancel: cancel, target: filepath.Join(dir, "one.pcv")}
+	out := runNormalGroupWithSeams(ctx, request, operationSeams{admitter: &operationTestAdmitter{grant: true}})
+	if out.Saved != 1 || out.FailedAt != -1 || !errors.Is(out.Result, context.Canceled) ||
+		out.LastPublication.PublicationState() != pcv3publication.StatePublishedDurable ||
+		out.LastPublication.SourceDeletionAllowed() {
+		t.Fatalf("group lost publication on cancellation: saved=%d stopped=%d result=%v last=%v",
+			out.Saved, out.FailedAt, out.Result, out.LastPublication)
 	}
-	out := runNormalGroupWithSeams(t.Context(), request, operationSeams{admitter: &operationTestAdmitter{grant: true}})
-	if out.Saved != 1 || out.FailedAt != 1 || out.Result.PublicationCode() != pcv3publication.CodeDestinationExists || out.Result.SourceDeletionAllowed() {
-		t.Fatalf("occupied group member=%+v", out)
-	}
-	requireOperationFileBytes(t, filepath.Join(dir, "two.pcv"), []byte("existing"))
-	assertGroupDirectory(t, dir, "one", "two", "three", "one.pcv", "two.pcv")
+	assertGroupDirectory(t, dir, "one", "two", "one.pcv")
 }
 
 func TestNormalGroupProductionRetainsLinkedKeyfileIdentityAfterRename(t *testing.T) {
@@ -233,8 +278,12 @@ func TestNormalGroupProductionRetainsLinkedKeyfileIdentityAfterRename(t *testing
 	keyfile := filepath.Join(dir, "factor")
 	selected := filepath.Join(dir, "selected-factor")
 	renamed := filepath.Join(dir, "moved-factor")
+	unrelated := filepath.Join(t.TempDir(), "unrelated")
 	content := []byte("public keyfile fixture")
 	if err := os.WriteFile(keyfile, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(unrelated, []byte("unrelated fixture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(keyfile, selected); err != nil {
@@ -249,7 +298,10 @@ func TestNormalGroupProductionRetainsLinkedKeyfileIdentityAfterRename(t *testing
 	request.Factors.Keyfiles = []*KeyfileReader{OwnKeyfileReader(file)}
 	request.Reporter = func(status Status) error {
 		if status.Code() == StatusDerivingKey {
-			return os.Rename(keyfile, renamed)
+			if err := os.Rename(keyfile, renamed); err != nil {
+				return err
+			}
+			return os.Symlink(unrelated, keyfile)
 		}
 		return nil
 	}
@@ -261,11 +313,12 @@ func TestNormalGroupProductionRetainsLinkedKeyfileIdentityAfterRename(t *testing
 			out.Result.Stage(), out.Saved, out.FailedAt, admit.calls, out.Result.Warnings())
 	}
 	requireOperationFileBytes(t, renamed, content)
+	requireOperationFileBytes(t, unrelated, []byte("unrelated fixture"))
 	if linked, err := os.Readlink(selected); err != nil || linked != keyfile {
 		t.Fatalf("selected keyfile link changed: %q, %v", linked, err)
 	}
-	if err := os.Remove(selected); err != nil {
-		t.Fatal(err)
+	if linked, err := os.Readlink(keyfile); err != nil || linked != unrelated {
+		t.Fatalf("replacement keyfile link changed: %q, %v", linked, err)
 	}
-	assertGroupDirectory(t, dir, "one", "two", "one.pcv", "two.pcv", "moved-factor")
+	assertGroupDirectory(t, dir, "one", "two", "one.pcv", "two.pcv", "moved-factor", "selected-factor", "factor")
 }

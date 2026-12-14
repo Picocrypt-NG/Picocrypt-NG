@@ -37,11 +37,13 @@ func (request NormalGroupRequest) Format(state fmt.State, _ rune) {
 
 // NormalGroupResult records the cleanly published prefix in Saved. FailedAt is the zero-based file
 // index for a member failure, or -1 for success or a group-wide refusal.
-// Result preserves the exact last publication or failure, including warnings.
+// Result describes the terminal group outcome. LastPublication preserves the
+// most recent member's durable, uncertain, or indeterminate publication.
 type NormalGroupResult struct {
-	Saved    int
-	FailedAt int
-	Result   *Result
+	Saved           int
+	FailedAt        int
+	Result          *Result
+	LastPublication *Result
 }
 
 // RunNormalGroup checks target vacancy before deriving the group key. Earlier
@@ -92,7 +94,8 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 
 	// Bound the selection copies and the set of already issued 32-byte IDs.
 	budget := fileops.NewZIPResourceBudget()
-	if uint64(len(owned.Files)) > budget.LimitBytes()/256 {
+	if uint64(len(owned.Files)) > budget.LimitBytes()/256 ||
+		budget.Reserve(uint64(len(owned.Files))*256) != nil {
 		out.Result = writeFailure(pcv3.StageResourceBudget, DiagnosticResourceLimit)
 		return out
 	}
@@ -133,11 +136,23 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 		out.Result = owner.reportFailure()
 		return out
 	}
+	targets := make(map[string]struct{}, len(owned.Files))
 	for i := range owned.Files {
 		if ctx.Err() != nil {
 			out.Result = writeFailure(pcv3.StageCancellation, DiagnosticCancellation)
 			return out
 		}
+		target, err := filepath.Abs(owned.Files[i] + ".pcv")
+		_, repeated := targets[target]
+		if err != nil || repeated {
+			out.FailedAt, out.Result = i, writeFailure(pcv3.StageInputIO, DiagnosticInvalidRequest)
+			return out
+		}
+		if budget.Reserve(uint64(len(target))) != nil {
+			out.Result = writeFailure(pcv3.StageResourceBudget, DiagnosticResourceLimit)
+			return out
+		}
+		targets[target] = struct{}{}
 		source, _, failure := owned.openGroupInput(i)
 		if failure != nil {
 			out.FailedAt, out.Result = i, failure
@@ -149,7 +164,7 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 		}
 		// Also detect occupied directories and dangling links. Publication
 		// still checks vacancy and commits without replacement.
-		_, err := os.Lstat(owned.Files[i] + ".pcv") //nolint:gosec // Metadata-only check of the selected output path.
+		_, err = os.Lstat(target) //nolint:gosec // Metadata-only check of the selected output path.
 		if !errors.Is(err, os.ErrNotExist) {
 			failure := writeFailure(pcv3.StageOutputPublication, DiagnosticCoreFailure)
 			failure.publicationState = pcv3publication.StateNotPublished
@@ -174,6 +189,10 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 			return false
 		}
 		out.Result = owned.writeGroupFile(ctx, i, protected, keyfilePins, member, seams)
+		switch out.Result.PublicationState() {
+		case pcv3publication.StatePublishedDurable, pcv3publication.StatePublishedDurabilityUncertain, pcv3publication.StatePublicationIndeterminate:
+			out.LastPublication = out.Result
+		}
 		if out.Result.CompletionClass() != CompletionClean {
 			return false
 		}
@@ -210,11 +229,17 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 	return out
 }
 
+// NormalGroupInputPathEligible excludes volume and chunk names before opening
+// a potential group member. The operation also checks the opened file's type.
+func NormalGroupInputPathEligible(path string) bool {
+	return path != "" && !fileops.IsSplitChunkPath(path) && !strings.EqualFold(filepath.Ext(path), ".pcv")
+}
+
 // Check the whole selection before Argon2id and recheck each actual source.
 // Explicit grouping must never turn an auto-routed read into another write.
 func (request *NormalGroupRequest) openGroupInput(index int) (*os.File, uint64, *Result) {
 	path := request.Files[index]
-	if path == "" || fileops.IsSplitChunkPath(path) || strings.EqualFold(filepath.Ext(path), ".pcv") {
+	if !NormalGroupInputPathEligible(path) {
 		return nil, 0, writeFailure(pcv3.StageInputIO, DiagnosticInvalidRequest)
 	}
 	source, err := request.Identities[index].Open()
@@ -235,7 +260,7 @@ func (request *NormalGroupRequest) openGroupInput(index int) (*os.File, uint64, 
 	return nil, 0, failure
 }
 
-func (request *NormalGroupRequest) writeGroupFile(ctx context.Context, i int, protected []string, keyfilePins []*os.File, member *pcv3credential.Owner, seams operationSeams) (result *Result) {
+func (request *NormalGroupRequest) writeGroupFile(ctx context.Context, i int, keyfilePaths []string, keyfilePins []*os.File, member *pcv3credential.Owner, seams operationSeams) (result *Result) {
 	source, length, failure := request.openGroupInput(i)
 	if failure != nil {
 		return failure
@@ -248,12 +273,12 @@ func (request *NormalGroupRequest) writeGroupFile(ctx context.Context, i int, pr
 	path := request.Files[i]
 	// Protect the destination directory itself during Linux orphan inspection:
 	// siblings later in the selection must not be retired as abandoned stages.
-	paths := append([]string{filepath.Dir(path), request.Identities[i].ReadPath()}, protected...)
+	paths := []string{filepath.Dir(path), request.Identities[i].ReadPath()}
 	write := &WriteRequest{
 		Mode: WriteModeNormal, Suite: request.Suite, PayloadKind: PayloadKindRaw,
 		PayloadBodyRS: request.PayloadBodyRS, PlaintextLength: length,
 		Source: source, SourceFile: source, SourcePath: path, Target: path + ".pcv",
 		Protected: paths, Comment: slices.Clone(request.Comment), Reporter: request.Reporter,
 	}
-	return runWriteMember(ctx, write, ExecutionOptions{LinuxDesktopCleanup: true, DesktopProtectedFiles: keyfilePins}, seams, member)
+	return runWriteMember(ctx, write, ExecutionOptions{LinuxDesktopCleanup: true, DesktopProtectedFiles: keyfilePins}, seams, member, keyfilePaths)
 }

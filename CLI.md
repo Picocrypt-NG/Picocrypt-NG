@@ -254,7 +254,9 @@ PCV3 creation, decryption, and recovery use no-replace publication. An occupied
 PCV3 destination is normally rejected before KDF work. On an ordinary Normal
 PCV3 read with `--pcv3-archive=extract` or `close`, the command authenticates the payload before
 deciding whether it needs the file named by `-o`. An archive can be extracted
-elsewhere even when that file exists. Raw file output, recovery, and Force still require a vacant path.
+elsewhere even when that file exists. Ordinary D1 archive extraction with
+`--verify-restored` likewise permits an occupied unused output. Raw file output,
+recovery, and Force still require a vacant path.
 
 When extracting a 3.1 archive, Picocrypt NG checks the full registry before
 publishing any files. It attempts to restore recorded file and directory
@@ -739,7 +741,7 @@ aws s3 cp "$backup" "s3://my-bucket/backups/$(basename "$backup")"
 | Code | Description |
 |------|-------------|
 | 0 | Success |
-| 1 | General error (invalid arguments, file not found, encryption/decryption failure) |
+| 1 | General error (invalid arguments, file not found, encryption/decryption failure), or archive readback failed after durable publication. Published output can remain. |
 | 2 | PCV3 completed with a warning (including degraded recovery or incomplete cleanup), or legacy force-decrypt kept unverified output |
 | 3 | PCV3 output was published, but durability could not be confirmed |
 | 4 | PCV3 publication state is indeterminate |

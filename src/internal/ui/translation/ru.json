@@ -25,7 +25,7 @@
   "batch.delete_failed": "Файл сохранён. Не удалось удалить оригинал.",
   "batch.not_started": "Не обработан",
   "batch.group_stopped": "Группа остановлена (сохранено {{.OK}}, ошибок {{.Failed}}, не завершено {{.Pending}})",
-  "batch.group_check_destination": "Проверьте результаты в папке назначения. Количество — {{.Count}}.",
+  "batch.group_check_destination": "Проверьте состояние файлов в папке назначения. Не подтверждено: {{.Count}}.",
   "batch.group_retry": "Выбрать файлы с ошибками и незавершённые",
   "batch.group_keyfile_limit": "Допускается до {{.Count}} ключевых файлов.",
   "language.menu": "Язык",

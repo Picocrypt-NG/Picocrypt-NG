@@ -25,7 +25,7 @@
   "batch.delete_failed": "文件已保存。无法删除原文件。",
   "batch.not_started": "未处理",
   "batch.group_stopped": "群组已停止（已保存 {{.OK}} 个，失败 {{.Failed}} 个，未完成 {{.Pending}} 个）",
-  "batch.group_check_destination": "请在目标位置检查 {{.Count}} 个结果。",
+  "batch.group_check_destination": "请检查目标位置。未确认的结果：{{.Count}}。",
   "batch.group_retry": "选择失败和未完成的文件",
   "batch.group_keyfile_limit": "最多可使用 {{.Count}} 个密钥文件。",
   "language.menu": "语言",

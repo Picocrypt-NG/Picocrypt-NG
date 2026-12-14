@@ -75,10 +75,12 @@ func RunWriteWithOptions(ctx context.Context, request *WriteRequest, options Exe
 }
 
 func runWriteWithSeams(ctx context.Context, request *WriteRequest, options ExecutionOptions, seams operationSeams) (result *Result) {
-	return runWriteMember(ctx, request, options, seams, nil)
+	return runWriteMember(ctx, request, options, seams, nil, nil)
 }
 
-func runWriteMember(ctx context.Context, request *WriteRequest, options ExecutionOptions, seams operationSeams, member *pcv3credential.Owner) (result *Result) {
+// Group keyfile paths protect publication aliases. Linux cleanup uses their
+// already-open identities instead of reacquiring those paths.
+func runWriteMember(ctx context.Context, request *WriteRequest, options ExecutionOptions, seams operationSeams, member *pcv3credential.Owner, groupKeyfilePaths []string) (result *Result) {
 	var owned WriteRequest
 	if request != nil {
 		owned = *request
@@ -192,6 +194,7 @@ func runWriteMember(ctx context.Context, request *WriteRequest, options Executio
 	var err error
 	if owned.Mode == WriteModeNormal {
 		protected := append([]string(nil), owned.Protected...)
+		protected = append(protected, groupKeyfilePaths...)
 		if owned.SourcePath != "" {
 			protected = append(protected, owned.SourcePath)
 		}

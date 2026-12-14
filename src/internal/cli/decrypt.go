@@ -113,6 +113,8 @@ func (adapter pcv3CLIResultAdapter) ArchiveSummary() fileops.ArchiveSummary {
 	return adapter.result.ArchiveSummary()
 }
 
+func (adapter pcv3CLIResultAdapter) IsWriteOutput() bool { return adapter.result.IsWriteOutput() }
+
 func (adapter pcv3CLIResultAdapter) Outcome() pcv3operation.Outcome { return adapter.result.Outcome() }
 
 func (adapter pcv3CLIResultAdapter) Stage() pcv3operation.Stage { return adapter.result.Stage() }

@@ -25,7 +25,7 @@
   "batch.delete_failed": "حُفظ الملف. تعذّر حذف الملف الأصلي.",
   "batch.not_started": "لم تتم المعالجة",
   "batch.group_stopped": "توقفت المجموعة (تم حفظ {{.OK}}، فشل {{.Failed}}، غير مكتمل {{.Pending}})",
-  "batch.group_check_destination": "تحقّق من {{.Count}} من النتائج في الوجهة.",
+  "batch.group_check_destination": "افحص الوجهة. عدد النتائج غير المؤكدة: {{.Count}}.",
   "batch.group_retry": "اختيار الملفات التي فشلت وغير المكتملة",
   "batch.group_keyfile_limit": "يمكن استخدام {{.Count}} من ملفات المفاتيح كحد أقصى.",
   "language.menu": "اللغة",

@@ -25,7 +25,7 @@
   "batch.delete_failed": "Fichier enregistré. Impossible de supprimer l’original.",
   "batch.not_started": "Non traité",
   "batch.group_stopped": "Groupe arrêté ({{.OK}} enregistrés, {{.Failed}} en échec, {{.Pending}} inachevés)",
-  "batch.group_check_destination": "Vérifiez la destination ({{.Count}} à contrôler).",
+  "batch.group_check_destination": "Vérifiez la destination. Résultats non confirmés : {{.Count}}.",
   "batch.group_retry": "Sélectionner les fichiers en échec et inachevés",
   "batch.group_keyfile_limit": "Vous pouvez utiliser jusqu’à {{.Count}} fichiers-clés.",
   "language.menu": "Langue",

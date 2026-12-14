@@ -86,7 +86,7 @@ func (report *recursiveReport) recordGroup(group pcv3operation.NormalGroupResult
 			case pcv3publication.StatePublishedDurabilityUncertain, pcv3publication.StatePublicationIndeterminate:
 				result.unverified++
 			default:
-				if memberCancelled && len(group.Result.Warnings()) == 0 {
+				if memberCancelled {
 					item.status = recursiveCancelled
 					break
 				}

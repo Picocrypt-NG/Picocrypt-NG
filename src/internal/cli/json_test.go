@@ -273,6 +273,19 @@ func TestCLIJSONArchiveSummaryAndStrictReadback(t *testing.T) {
 	if entries, e := os.ReadDir(filepath.Join(dest, "private-folder", "empty")); e != nil || len(entries) != 0 {
 		t.Fatal("lost empty leaf")
 	}
+	textDest := filepath.Join(dir, "text-restored")
+	if err := os.Mkdir(textDest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	textCmd := newCLIInputContractCommand(t, binary, dir, "decrypt", volume, "--pcv3-archive=extract",
+		"--pcv3-extract-to", textDest, "--pcv3-factors=password", "-P", "-o", "unused")
+	textCmd.Stdin = stdinFile(t, []byte("synthetic archive credential\n"))
+	textResult := captureCLIContractCommand(textCmd)
+	if textResult.exitCode != nativePCV3FileExit(t) ||
+		!strings.Contains(textResult.stderr, "Verified archive (files 1, directories 2, empty directories 1, bytes 3)") ||
+		!strings.Contains(textResult.stderr, "Restored 1 files, readback not-requested, metadata differences 0") {
+		t.Fatalf("archive extraction without readback lost verified counts: exit=%d, stderr=%q", textResult.exitCode, textResult.stderr)
+	}
 	refused := run("decrypt", volume, "-P", "--pcv3-factors=password", "--verify-restored", "-o", "invalid")
 	if refused.exitCode != 1 {
 		t.Fatal("strict readback without extraction")

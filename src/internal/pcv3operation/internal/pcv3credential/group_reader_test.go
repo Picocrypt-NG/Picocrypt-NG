@@ -3,6 +3,8 @@ package pcv3credential
 import (
 	"bytes"
 	"testing"
+
+	pcsecret "Picocrypt-NG/internal/secret"
 )
 
 // Both readers must derive a member-specific credential root. A fixed synthetic
@@ -16,7 +18,9 @@ func TestGroupReadersDeriveTheSameIsolatedMember(t *testing.T) {
 			seams := probe.seams()
 			var member []byte
 			seams.observeCredentialMaterial = func(material *keyMaterial) {
-				member = bytes.Clone(material.credentialRoot.secret.Bytes())
+				copyOfRoot := bytes.Clone(material.credentialRoot.secret.Bytes())
+				t.Cleanup(func() { pcsecret.SecureZero(copyOfRoot) })
+				member = copyOfRoot
 			}
 			request := readerCredentialRequest(t, suite)
 			request.ArgonSalt[0], request.VolumeID[0], request.ProfileID = saltByte, idByte, profileID

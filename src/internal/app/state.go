@@ -972,6 +972,9 @@ func (s *State) SetRecursiveD1(enabled bool) bool {
 	if s.Working || s.Scanning || (enabled && (!s.Recursively || s.encryptSelectionOnly || s.RecursiveGroup)) {
 		return false
 	}
+	if s.RecursiveD1 && !enabled && (s.PCV3Route != PCV3RouteReady || s.PCV3Action != PCV3ActionDecrypt) {
+		s.VerifyRestored = false
+	}
 	s.RecursiveD1 = enabled
 	return true
 }
@@ -989,8 +992,16 @@ func (s *State) SetRecursiveGroup(enabled bool) bool {
 }
 
 func (s *State) canGroupLocked() bool {
-	return !s.Working && !s.Scanning && s.Recursively && s.Mode == "encrypt" &&
-		s.PCV3Route == PCV3RouteNone && !s.RecursiveD1 && !s.Deniability && !s.Delete && !s.Split && !s.Compress
+	if s.Working || s.Scanning || !s.Recursively || s.Mode != "encrypt" ||
+		s.PCV3Route != PCV3RouteNone || s.RecursiveD1 || s.Deniability || s.Delete || s.Split || s.Compress {
+		return false
+	}
+	for _, path := range s.AllFiles {
+		if !pcv3operation.NormalGroupInputPathEligible(path) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *State) takePCV3OperationIntentLocked() PCV3OperationIntent {
@@ -1352,6 +1363,9 @@ type RecursiveSnapshot struct {
 	RecursiveD1    bool
 	RecursiveGroup bool
 	EncryptOnly    bool
+	AutoUnzip      bool
+	SameLevel      bool
+	VerifyRestored bool
 	Password       string
 	Keyfile        bool
 	Keyfiles       []string
@@ -1478,6 +1492,9 @@ func (s *State) RecursiveSnapshot() RecursiveSnapshot {
 		RecursiveD1:    s.RecursiveD1,
 		RecursiveGroup: s.RecursiveGroup,
 		EncryptOnly:    s.encryptSelectionOnly,
+		AutoUnzip:      s.AutoUnzip,
+		SameLevel:      s.SameLevel,
+		VerifyRestored: s.VerifyRestored,
 		Password:       s.Password,
 		Keyfile:        s.Keyfile,
 		Keyfiles:       append([]string(nil), s.Keyfiles...),
@@ -1504,6 +1521,11 @@ func (s *State) ApplyRecursiveSelection(rs RecursiveSnapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.RecursiveD1 = rs.RecursiveD1
+	if rs.RecursiveD1 {
+		s.AutoUnzip = rs.AutoUnzip
+		s.SameLevel = rs.AutoUnzip && rs.SameLevel
+		s.VerifyRestored = rs.AutoUnzip && rs.VerifyRestored
+	}
 	s.Password = rs.Password
 	s.CPassword = rs.Password
 	s.Keyfile = rs.Keyfile

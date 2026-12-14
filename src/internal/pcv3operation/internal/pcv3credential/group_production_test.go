@@ -51,7 +51,9 @@ func TestGroupProductionIndependentVectors(t *testing.T) {
 		seams.derive = func(input, salt []byte, profile KDFProfile) ([]byte, error) {
 			check("group input", input, "f34c9ca9a04f60d6fb081b9d2ab346ad7a81f8eeeda1b950f932d957e0543061")
 			root, err := deriveArgon2ID(input, salt, profile)
-			check("Argon2id", root, test.root)
+			if fmt.Sprintf("%x", sha256.Sum256(root)) != test.root {
+				t.Error("Argon2id differs from the independent vector")
+			}
 			return root, err
 		}
 		admit := &pipelineAdmission{result: KDFAdmissionGranted}

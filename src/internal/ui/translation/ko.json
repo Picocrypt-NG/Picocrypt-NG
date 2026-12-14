@@ -25,7 +25,7 @@
   "batch.delete_failed": "파일이 저장되었습니다. 원본을 삭제할 수 없습니다.",
   "batch.not_started": "처리되지 않음",
   "batch.group_stopped": "그룹 중지됨 ({{.OK}}개 저장, {{.Failed}}개 실패, {{.Pending}}개 미완료)",
-  "batch.group_check_destination": "대상에서 확인할 결과 {{.Count}}개",
+  "batch.group_check_destination": "대상 위치를 확인하세요. 확인되지 않은 결과 {{.Count}}개",
   "batch.group_retry": "실패한 파일과 완료되지 않은 파일 선택",
   "batch.group_keyfile_limit": "키 파일은 최대 {{.Count}}개까지 사용할 수 있습니다.",
   "language.menu": "언어",
