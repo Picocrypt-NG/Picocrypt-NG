@@ -3,6 +3,7 @@ package pcv3
 import (
 	pcencoding "Picocrypt-NG/internal/encoding"
 	"bytes"
+	"encoding/binary"
 	"testing"
 )
 
@@ -40,5 +41,21 @@ func TestGroupSerializerCannotChangeOperationOrPayload(t *testing.T) {
 				t.Fatal("invalid group combination reached keys, entropy or I/O")
 			}
 		})
+	}
+}
+
+func TestD1CapsuleValidatorRejectsGroupedKDFProfile(t *testing.T) {
+	fixture := requireNormalFixture(t, loadNormalFixtureManifest(t).FixturesByID(), "normal-standard-combined-ordered-one")
+	volume := readNormalFixtureArtifact(t, fixture.Volume)
+	decoded := decodeWriterFixtureCapsule(t, volume, writerFixturePrimaryOffset)
+	features := binary.BigEndian.Uint16(decoded[10:12]) | d1DerivedRootFeatureMask
+	binary.BigEndian.PutUint16(decoded[10:12], features)
+	decoded[99] = byte(KDFProfileD1DerivedRoot)
+	if _, err := validateDecodedCapsule(decoded[:], CapsuleRolePrimary, true); err != nil {
+		t.Fatalf("refused the D1 control capsule: %v", err)
+	}
+	decoded[99] = byte(KDFProfileGroupStandard)
+	if _, err := validateDecodedCapsule(decoded[:], CapsuleRolePrimary, true); err == nil {
+		t.Fatal("D1 capsule validator accepted a grouped credential root")
 	}
 }
