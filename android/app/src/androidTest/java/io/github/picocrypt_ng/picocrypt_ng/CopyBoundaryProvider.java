@@ -29,6 +29,7 @@ public final class CopyBoundaryProvider extends ContentProvider {
     private volatile boolean displayNameOnly;
     private volatile boolean queryCancellable;
     private final AtomicInteger cursorCloses = new AtomicInteger();
+    private final AtomicInteger opens = new AtomicInteger();
     private volatile boolean blockedQuery;
     private volatile boolean queryCancelled;
     private volatile boolean readerClosed;
@@ -71,6 +72,7 @@ public final class CopyBoundaryProvider extends ContentProvider {
                     displayNameOnly = false;
                     queryCancellable = false;
                     cursorCloses.set(0);
+                    opens.set(0);
                     blockedQuery = false;
                     queryCancelled = false;
                     readerClosed = false;
@@ -86,6 +88,7 @@ public final class CopyBoundaryProvider extends ContentProvider {
                     state.putBoolean("displayNameOnly", displayNameOnly);
                     state.putBoolean("queryCancellable", queryCancellable);
                     state.putInt("cursorCloses", cursorCloses.get());
+                    state.putInt("opens", opens.get());
                     state.putBoolean("queryCancelled", queryCancelled);
                     state.putBoolean("pipeOpened", pipeOpened);
                     state.putBoolean("readerClosed", readerClosed);
@@ -133,15 +136,47 @@ public final class CopyBoundaryProvider extends ContentProvider {
             @Override public void close() { super.close(); cursorCloses.incrementAndGet(); }
         };
         if (metadata.equals("empty")) return cursor;
-        Object name = metadata.equals("null") ? null : metadata.equals("oversized") ? new String(new char[8192]).replace('\0', 'x') : "provider-key";
+        Object name = metadata.equals("null") || metadata.equals("unnamed") ? null :
+            metadata.equals("oversized") ? new String(new char[8192]).replace('\0', 'x') : "provider-key";
         Object[] row = new Object[cursor.getColumnCount()];
-        for (int i = 0; i < row.length; i++) row[i] = cursor.getColumnNames()[i].equals(OpenableColumns.DISPLAY_NAME) ? name : 0L;
+        for (int i = 0; i < row.length; i++) {
+            if (cursor.getColumnNames()[i].equals(OpenableColumns.DISPLAY_NAME)) {
+                row[i] = name;
+                continue;
+            }
+            if (cursor.getColumnNames()[i].equals(android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED)) {
+                if (metadata.equals("timestamp")) row[i] = 1700000000000L;
+                continue;
+            }
+            if (metadata.equals("unnamed") || metadata.equals("timestamp")) row[i] = source.length();
+            else if (metadata.equals("matching-slice")) row[i] = 100003L;
+            else if (metadata.equals("bounded-failure")) row[i] = assetLength;
+            else if (metadata.startsWith("discovered-size")) {
+                if (opens.get() > 0) row[i] = source.length() + (metadata.equals("discovered-size-mismatch") ? 1 : 0);
+            }
+            else if (!metadata.equals("one-shot")) row[i] = 0L;
+        }
         cursor.addRow(row);
         if (metadata.equals("duplicate")) cursor.addRow(row);
         return cursor;
     }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (opens.incrementAndGet() > 1 && metadata.equals("one-shot")) throw new FileNotFoundException("Already read");
+        if (boundedPipe && metadata.equals("bounded-failure")) {
+            try {
+                ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createReliablePipe();
+                try (ParcelFileDescriptor.AutoCloseOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
+                    // This fixture emits one short, already-complete bounded asset.
+                    out.write(body(), 0, (int) assetLength);
+                    pipe[1].closeWithError("Synthetic provider transfer error");
+                    return pipe[0];
+                } catch (IOException e) {
+                    pipe[0].close();
+                    throw e;
+                }
+            } catch (IOException e) { throw new FileNotFoundException(e.toString()); }
+        }
         if (boundedPipe && !blockRead) {
             try {
                 ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();

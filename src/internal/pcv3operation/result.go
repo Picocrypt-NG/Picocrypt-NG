@@ -1,6 +1,7 @@
 package pcv3operation
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3recovery"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
@@ -46,6 +47,9 @@ const (
 	WarningCleanupIncomplete
 	WarningCallbackFailure
 	WarningCleanupDurabilityUncertain
+	WarningArchiveSubset
+	WarningArchiveMetadata
+	WarningArchiveReadback
 )
 
 // Diagnostic is a fixed, non-sensitive diagnostic class. Raw errors, paths,
@@ -97,6 +101,7 @@ type PresentationSpec struct {
 // Presentation is an authority-free, defensively owned result snapshot for
 // native surfaces. Its zero value is an unknown completion and grants nothing.
 type Presentation struct {
+	archive               fileops.ArchiveSummary
 	outcome               pcv3.Outcome
 	stage                 pcv3.Stage
 	code                  pcv3.Code
@@ -146,9 +151,9 @@ func NewPresentation(spec PresentationSpec) (Presentation, error) {
 }
 
 func validWarningSlice(warnings []Warning) bool {
-	var seen [maxResultWarnings + 1]bool
+	var seen [WarningArchiveReadback + 1]bool
 	for _, warning := range warnings {
-		if warning < WarningAuthenticatedDegraded || warning > WarningCleanupDurabilityUncertain ||
+		if warning < WarningAuthenticatedDegraded || warning > WarningArchiveReadback ||
 			seen[warning] {
 			return false
 		}
@@ -174,6 +179,7 @@ type ArchiveFollowUp struct {
 // Result is the closed native operation result. Semantic and publication
 // truth remain independent; completion is computed rather than stored.
 type Result struct {
+	archive                     fileops.ArchiveSummary
 	cancellationDeadline        bool
 	writeOutput                 bool
 	writeLifecycleComplete      bool
@@ -410,6 +416,35 @@ func (result *Result) Presentation() Presentation {
 	return presentationFromResult(result, result.hasActiveArchiveFollowUp())
 }
 
+// ArchiveSummary reports only aggregate counts, never member names or hashes.
+func (result *Result) ArchiveSummary() fileops.ArchiveSummary {
+	if result == nil {
+		return fileops.ArchiveSummary{}
+	}
+	return result.archive
+}
+
+// IsWriteOutput reports that the operation created an encrypted output.
+func (result *Result) IsWriteOutput() bool { return result != nil && result.writeOutput }
+
+func (presentation Presentation) ArchiveSummary() fileops.ArchiveSummary { return presentation.archive }
+
+// A pending archive is a one-shot capability. Keep its confirmation data
+// separate until an action consumes it. Presentation warnings cannot mint or
+// revoke a still-required handoff.
+func (result *Result) finishArchive(summary fileops.ArchiveSummary) {
+	result.archive = summary
+	if summary.Subset {
+		result.appendWarning(WarningArchiveSubset)
+	}
+	if summary.MetadataDifferences > 0 {
+		result.appendWarning(WarningArchiveMetadata)
+	}
+	if summary.Readback != fileops.ReadbackNotRequested && summary.Readback != fileops.ReadbackMatch {
+		result.appendWarning(WarningArchiveReadback)
+	}
+}
+
 // ArtifactInspection returns only immutable, path-free metadata minted by the
 // recovery core for a durably published Force artifact. It grants no file,
 // save, delete, or plaintext authority and is deliberately absent from
@@ -429,6 +464,7 @@ func presentationFromResult(result *Result, archivePending bool) Presentation {
 		return Presentation{}
 	}
 	return Presentation{
+		archive:               result.archive,
 		outcome:               result.outcome,
 		stage:                 result.stage,
 		code:                  result.code,
@@ -700,10 +736,10 @@ func validSemanticPresentation(outcome pcv3.Outcome, stage pcv3.Stage, code pcv3
 }
 
 func validPresentationWarnings(presentation Presentation) bool {
-	var seen [maxResultWarnings + 1]bool
+	var seen [WarningArchiveReadback + 1]bool
 	for index := range presentation.warningCount {
 		warning := presentation.warnings[index]
-		if warning < WarningAuthenticatedDegraded || warning > WarningCleanupDurabilityUncertain ||
+		if warning < WarningAuthenticatedDegraded || warning > WarningArchiveReadback ||
 			seen[warning] {
 			return false
 		}

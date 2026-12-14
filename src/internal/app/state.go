@@ -125,18 +125,19 @@ const (
 // state to the native operation boundary. Source and Password transfer exactly
 // once; Keyfiles preserves the user's selection order and duplicates.
 type PCV3OperationIntent struct {
-	Format       PCV3Format
-	Action       PCV3Action
-	FactorPolicy PCV3FactorPolicy
-	KeyfileOrder PCV3KeyfileOrder
-	D1SuiteHint  pcv3operation.Suite
-	Source       *os.File
-	SplitBase    string
-	Target       string
-	Password     []byte
-	Keyfiles     []string
-	AutoUnzip    bool
-	SameLevel    bool
+	VerifyRestored bool
+	Format         PCV3Format
+	Action         PCV3Action
+	FactorPolicy   PCV3FactorPolicy
+	KeyfileOrder   PCV3KeyfileOrder
+	D1SuiteHint    pcv3operation.Suite
+	Source         *os.File
+	SplitBase      string
+	Target         string
+	Password       []byte
+	Keyfiles       []string
+	AutoUnzip      bool
+	SameLevel      bool
 }
 
 type StatusKind int
@@ -178,6 +179,8 @@ const (
 	StatusRecursiveUnverified
 	StatusDropMissingSplitPart
 	StatusRecursiveInputChanged
+	StatusRecursiveGroupStopped
+	StatusRecursiveGroupKeyfileLimit
 )
 
 type StatusArgs struct {
@@ -313,11 +316,12 @@ type State struct {
 	Compress    bool
 
 	// Decryption options
-	Keep        bool // Force decrypt despite errors
-	Kept        bool // File was kept despite errors
-	VerifyFirst bool // Two-pass mode: verify MAC before decryption (slower, more secure)
-	AutoUnzip   bool
-	SameLevel   bool
+	Keep           bool // Force decrypt despite errors
+	Kept           bool // File was kept despite errors
+	VerifyFirst    bool // Two-pass mode: verify MAC before decryption (slower, more secure)
+	AutoUnzip      bool
+	SameLevel      bool
+	VerifyRestored bool
 
 	// Split options
 	Split         bool
@@ -328,6 +332,7 @@ type State struct {
 	// Processing options
 	Recursively          bool
 	RecursiveD1          bool
+	RecursiveGroup       bool
 	Delete               bool
 	Recombine            bool
 	encryptSelectionOnly bool
@@ -495,6 +500,7 @@ func (s *State) resetUILocked() {
 	s.VerifyFirst = false
 	s.AutoUnzip = false
 	s.SameLevel = false
+	s.VerifyRestored = false
 
 	s.Split = false
 	s.SplitSize = ""
@@ -511,6 +517,7 @@ func (s *State) resetUILocked() {
 
 	s.Recursively = false
 	s.RecursiveD1 = false
+	s.RecursiveGroup = false
 	s.encryptSelectionOnly = false
 	s.Delete = false
 	s.Recombine = false
@@ -784,6 +791,9 @@ func (s *State) SetPCV3Intent(action PCV3Action, factor PCV3FactorPolicy, order 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.PCV3Action = action
+	if action != PCV3ActionDecrypt {
+		s.VerifyRestored = false
+	}
 	if s.PCV3Format != PCV3FormatD1 || action != PCV3ActionForceUnverified {
 		s.PCV3D1SuiteHint = 0
 	}
@@ -814,7 +824,15 @@ func (s *State) SetAutoUnzip(enabled bool) {
 	s.AutoUnzip = enabled
 	if !enabled {
 		s.SameLevel = false
+		s.VerifyRestored = false
 	}
+}
+
+// SetVerifyRestored is opt-in and applies only to ordinary PCV3 extraction.
+func (s *State) SetVerifyRestored(enabled bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.VerifyRestored = enabled && s.AutoUnzip && ((s.PCV3Route == PCV3RouteReady && s.PCV3Action == PCV3ActionDecrypt) || (s.Recursively && s.RecursiveD1))
 }
 
 func (s *State) SetSameLevel(enabled bool) {
@@ -930,7 +948,7 @@ func (s *State) TakePCV3RecursiveOperationIntent() (PCV3OperationIntent, bool) {
 	if s.RecursiveD1 {
 		format = PCV3FormatD1
 	}
-	if !s.Working || !s.Recursively || s.Scanning ||
+	if !s.Working || !s.Recursively || s.RecursiveGroup || s.Scanning ||
 		s.PCV3Format != format || s.PCV3Action != PCV3ActionDecrypt ||
 		!pcv3IntentReadyLocked(s) {
 		return PCV3OperationIntent{}, false
@@ -951,26 +969,55 @@ func (s *State) SetEncryptSelectionOnly() {
 func (s *State) SetRecursiveD1(enabled bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.Working || s.Scanning || (enabled && (!s.Recursively || s.encryptSelectionOnly)) {
+	if s.Working || s.Scanning || (enabled && (!s.Recursively || s.encryptSelectionOnly || s.RecursiveGroup)) {
 		return false
+	}
+	if s.RecursiveD1 && !enabled && (s.PCV3Route != PCV3RouteReady || s.PCV3Action != PCV3ActionDecrypt) {
+		s.VerifyRestored = false
 	}
 	s.RecursiveD1 = enabled
 	return true
 }
 
+// SetRecursiveGroup grants explicit encryption intent for this selection only.
+// Incompatible choices are refused without changing any existing setting.
+func (s *State) SetRecursiveGroup(enabled bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Working || s.Scanning || (enabled && !s.canGroupLocked()) {
+		return false
+	}
+	s.RecursiveGroup = enabled
+	return true
+}
+
+func (s *State) canGroupLocked() bool {
+	if s.Working || s.Scanning || !s.Recursively || s.Mode != "encrypt" ||
+		s.PCV3Route != PCV3RouteNone || s.RecursiveD1 || s.Deniability || s.Delete || s.Split || s.Compress {
+		return false
+	}
+	for _, path := range s.AllFiles {
+		if !pcv3operation.NormalGroupInputPathEligible(path) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *State) takePCV3OperationIntentLocked() PCV3OperationIntent {
 	intent := PCV3OperationIntent{
-		Format:       s.PCV3Format,
-		Action:       s.PCV3Action,
-		FactorPolicy: s.PCV3Factor,
-		KeyfileOrder: s.PCV3Order,
-		D1SuiteHint:  s.PCV3D1SuiteHint,
-		Source:       s.pcv3Source,
-		Target:       s.OutputFile,
-		Password:     []byte(s.Password),
-		Keyfiles:     append([]string(nil), s.Keyfiles...),
-		AutoUnzip:    s.AutoUnzip,
-		SameLevel:    s.SameLevel,
+		Format:         s.PCV3Format,
+		Action:         s.PCV3Action,
+		FactorPolicy:   s.PCV3Factor,
+		KeyfileOrder:   s.PCV3Order,
+		D1SuiteHint:    s.PCV3D1SuiteHint,
+		Source:         s.pcv3Source,
+		Target:         s.OutputFile,
+		Password:       []byte(s.Password),
+		Keyfiles:       append([]string(nil), s.Keyfiles...),
+		AutoUnzip:      s.AutoUnzip,
+		SameLevel:      s.SameLevel,
+		VerifyRestored: s.VerifyRestored && s.AutoUnzip && s.PCV3Action == PCV3ActionDecrypt,
 	}
 	if s.Recombine {
 		intent.SplitBase = s.InputFile
@@ -1007,6 +1054,9 @@ func canStart(mode, password, cpassword string, keyfileCount int) bool {
 func (s *State) CanStart() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if s.RecursiveGroup && !s.canGroupLocked() {
+		return false
+	}
 	if s.Recursively && s.RecursiveD1 {
 		return !s.PCVUnavailable && !s.Working && !s.Scanning &&
 			canStart("decrypt", s.Password, s.CPassword, len(s.Keyfiles))
@@ -1021,6 +1071,9 @@ func (s *State) CanStart() bool {
 // render-path snapshot. UI code uses this so the start-gate boolean lives in
 // exactly one place (canStart) shared with State.CanStart.
 func (snap UISnapshot) CanStart() bool {
+	if snap.RecursiveGroup && !snap.GroupAvailable {
+		return false
+	}
 	if snap.Recursively && snap.RecursiveD1 {
 		return !snap.PCVUnavailable && !snap.Working && !snap.Scanning &&
 			canStart("decrypt", snap.Password, snap.CPassword, snap.KeyfileCount)
@@ -1227,11 +1280,12 @@ type Snapshot struct {
 	Compress    bool
 
 	// Decryption options
-	Keep        bool
-	VerifyFirst bool
-	AutoUnzip   bool
-	SameLevel   bool
-	Recombine   bool
+	Keep           bool
+	VerifyFirst    bool
+	AutoUnzip      bool
+	SameLevel      bool
+	VerifyRestored bool
+	Recombine      bool
 
 	// Split options
 	Split         bool
@@ -1268,6 +1322,8 @@ type UISnapshot struct {
 	PCV3NormalPreview     pcv3operation.NormalPreview
 	Recursively           bool
 	RecursiveD1           bool
+	RecursiveGroup        bool
+	GroupAvailable        bool
 	EncryptSelectionOnly  bool
 	OutputFile            string
 	InputFile             string
@@ -1279,6 +1335,7 @@ type UISnapshot struct {
 	Recombine             bool
 	AutoUnzip             bool
 	SameLevel             bool
+	VerifyRestored        bool
 	InputSummary          InputSummary
 	StartAction           StartAction
 	Status                StatusMessage
@@ -1304,7 +1361,11 @@ type UISnapshot struct {
 // progress/widget/display-label fields belong here.
 type RecursiveSnapshot struct {
 	RecursiveD1    bool
+	RecursiveGroup bool
 	EncryptOnly    bool
+	AutoUnzip      bool
+	SameLevel      bool
+	VerifyRestored bool
 	Password       string
 	Keyfile        bool
 	Keyfiles       []string
@@ -1346,6 +1407,7 @@ func (s *State) Snapshot() Snapshot {
 		VerifyFirst:     s.VerifyFirst,
 		AutoUnzip:       s.AutoUnzip,
 		SameLevel:       s.SameLevel,
+		VerifyRestored:  s.VerifyRestored,
 		Recombine:       s.Recombine,
 		Split:           s.Split,
 		SplitSize:       s.SplitSize,
@@ -1387,6 +1449,8 @@ func (s *State) UISnapshot() UISnapshot {
 		PCV3NormalPreview:     s.PCV3NormalPreview,
 		Recursively:           s.Recursively,
 		RecursiveD1:           s.RecursiveD1,
+		RecursiveGroup:        s.RecursiveGroup,
+		GroupAvailable:        s.canGroupLocked(),
 		EncryptSelectionOnly:  s.encryptSelectionOnly,
 		OutputFile:            s.OutputFile,
 		InputFile:             s.InputFile,
@@ -1398,6 +1462,7 @@ func (s *State) UISnapshot() UISnapshot {
 		Recombine:             s.Recombine,
 		AutoUnzip:             s.AutoUnzip,
 		SameLevel:             s.SameLevel,
+		VerifyRestored:        s.VerifyRestored,
 		InputSummary:          s.InputSummary,
 		StartAction:           s.StartAction,
 		Status:                s.Status,
@@ -1425,7 +1490,11 @@ func (s *State) RecursiveSnapshot() RecursiveSnapshot {
 	defer s.mu.RUnlock()
 	return RecursiveSnapshot{
 		RecursiveD1:    s.RecursiveD1,
+		RecursiveGroup: s.RecursiveGroup,
 		EncryptOnly:    s.encryptSelectionOnly,
+		AutoUnzip:      s.AutoUnzip,
+		SameLevel:      s.SameLevel,
+		VerifyRestored: s.VerifyRestored,
 		Password:       s.Password,
 		Keyfile:        s.Keyfile,
 		Keyfiles:       append([]string(nil), s.Keyfiles...),
@@ -1452,6 +1521,11 @@ func (s *State) ApplyRecursiveSelection(rs RecursiveSnapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.RecursiveD1 = rs.RecursiveD1
+	if rs.RecursiveD1 {
+		s.AutoUnzip = rs.AutoUnzip
+		s.SameLevel = rs.AutoUnzip && rs.SameLevel
+		s.VerifyRestored = rs.AutoUnzip && rs.VerifyRestored
+	}
 	s.Password = rs.Password
 	s.CPassword = rs.Password
 	s.Keyfile = rs.Keyfile

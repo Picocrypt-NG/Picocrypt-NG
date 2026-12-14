@@ -1,8 +1,6 @@
 package pcv3
 
 import (
-	pcv3crypto "Picocrypt-NG/internal/crypto"
-	pcencoding "Picocrypt-NG/internal/encoding"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"bytes"
 	"context"
@@ -10,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	pcv3crypto "Picocrypt-NG/internal/crypto"
+	pcencoding "Picocrypt-NG/internal/encoding"
 )
 
 var errMemoryOutputLimit = errors.New("pcv3: memory output limit exceeded")
@@ -360,6 +361,9 @@ func runMemoryNormalRead(ctx context.Context, source io.ReaderAt, sourceSize int
 	if ctx != nil && ctx.Err() != nil {
 		return memoryReadFailure(OutcomeOperationFailed, StageCancellation, ctx.Err())
 	}
+	if completion != nil && completion.payloadKind == PayloadKindManifest {
+		return memoryReadFailure(OutcomeOperationFailed, StageOutputWrite, ErrMemoryArchiveUnsupported)
+	}
 	result := &MemoryReadResult{outcome: semantic.Outcome(), stage: semantic.Stage(), code: semantic.Code()}
 	if completion != nil && (result.outcome == OutcomeSuccess || result.outcome == OutcomeAuthenticatedDegraded) {
 		result.comment = semantic.commentBytes()
@@ -397,6 +401,10 @@ func (sink *memoryNormalSink) abortUncommitted() {
 	sink.data = nil
 }
 
+// ErrMemoryArchiveUnsupported prevents the buffer-only bridge from disclosing
+// an internal payload in lieu of a verified archive.
+var ErrMemoryArchiveUnsupported = errors.New("pcv3: verified archive extraction unavailable in memory")
+
 func runMemoryRecovery(ctx context.Context, source io.ReaderAt, sourceSize int64, request MemoryReadRequest) (*MemoryReadResult, error) {
 	var data, comment []byte
 	complete := false
@@ -408,7 +416,13 @@ func runMemoryRecovery(ctx context.Context, source io.ReaderAt, sourceSize int64
 	}()
 	force := request.Mode >= MemoryForceNormal
 	var outputStage Stage
+	var archiveUnsupported bool
 	emit := func(result *RecoveryResult, plan RecoveryOutputPlan, emitter RecoveryEmitter) error {
+		if plan.RequiresManifest() {
+			outputStage = StageOutputWrite
+			archiveUnsupported = true
+			return ErrMemoryArchiveUnsupported
+		}
 		if result == nil || emitter == nil || data != nil ||
 			(!force && result.Outcome() != OutcomeSuccess && result.Outcome() != OutcomeAuthenticatedDegraded) {
 			outputStage = StageOutputWrite
@@ -473,6 +487,9 @@ func runMemoryRecovery(ctx context.Context, source io.ReaderAt, sourceSize int64
 	if outputStage != StageNone {
 		if semantic != nil {
 			semantic.Close()
+		}
+		if outputStage == StageOutputWrite && archiveUnsupported {
+			err = ErrMemoryArchiveUnsupported
 		}
 		return memoryReadFailure(OutcomeOperationFailed, outputStage, err)
 	}

@@ -277,6 +277,8 @@ internal interface Pcv3Transport {
     fun start(requestJson: String, password: ByteArray): Pcv3StartData
     fun startStaged(requestJson: String, password: ByteArray, releaseCopies: () -> Boolean): Pcv3StartData =
         start(requestJson, password)
+    fun startWithSelection(requestJson: String, password: ByteArray, selection: Pcv3ProviderSelection,
+        releaseCopies: (() -> Boolean)?): Pcv3StartData = throw Pcv3BridgeFailure("PCV3_BRIDGE_INPUT_UNAVAILABLE")
     fun restoreReceipt(receipt: String): Pcv3RestoredReceiptData
 }
 
@@ -286,7 +288,8 @@ internal interface Pcv3Transport {
  * [Pcv3Lifecycle] retains and drains that handle before surfacing the code.
  */
 internal class Pcv3Bridge(private val transport: Pcv3Transport) {
-    fun start(request: Pcv3StartRequest, password: CharArray, releaseCopies: (() -> Boolean)? = null): Result<Pcv3StartData> {
+    fun start(request: Pcv3StartRequest, password: CharArray, releaseCopies: (() -> Boolean)? = null,
+        selection: Pcv3ProviderSelection? = null): Result<Pcv3StartData> {
         val requestJson = when (request) {
             is Pcv3Request -> GoBridge.buildPcv3RequestJson(request)
             is Pcv3WriteRequest -> GoBridge.buildPcv3WriteRequestJson(request)
@@ -299,12 +302,17 @@ internal class Pcv3Bridge(private val transport: Pcv3Transport) {
         var passwordBytes: ByteArray? = null
         return try {
             passwordBytes = encodePcv3Password(password)
-            if (releaseCopies == null) Result.success(transport.start(requestJson, passwordBytes))
+            if (selection != null) Result.success(transport.startWithSelection(requestJson, passwordBytes, selection, releaseCopies))
+            else if (releaseCopies == null) Result.success(transport.start(requestJson, passwordBytes))
             else Result.success(transport.startStaged(requestJson, passwordBytes, releaseCopies))
         } catch (_: CharacterCodingException) {
             Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_INVALID_REQUEST"))
+        } catch (_: LinkageError) {
+            Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_FAILURE"))
         } catch (error: CancellationException) {
             throw error
+        } catch (error: Pcv3BridgeFailure) {
+            Result.failure(Pcv3BridgeFailure(pcv3BridgeCode(error.code)))
         } catch (_: Exception) {
             Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_FAILURE"))
         } finally {
@@ -707,6 +715,10 @@ object GoBridge {
 
         override fun startStaged(requestJson: String, password: ByteArray, releaseCopies: () -> Boolean): Pcv3StartData =
             with(GoBridge) { Mobile.startPCV3Staged(requestJson, password, PCV3StagedCopies(releaseCopies)).toStartData() }
+
+        override fun startWithSelection(requestJson: String, password: ByteArray, selection: Pcv3ProviderSelection,
+            releaseCopies: (() -> Boolean)?): Pcv3StartData =
+            with(GoBridge) { selection.start(requestJson, password, releaseCopies).toStartData() }
 
         override fun restoreReceipt(receipt: String): Pcv3RestoredReceiptData =
             with(GoBridge) { Mobile.restorePCV3Receipt(receipt).toRestoredData() }
@@ -1252,6 +1264,9 @@ object GoBridge {
 
         override fun writeFd(index: Long, descriptor: Long): Pcv3ArchiveStepData =
             native.writeFD(index, descriptor).toData()
+        override fun requiresReadback(): Boolean = native.requiresReadback()
+        override fun checkDestination(index: Long, descriptor: Long, observation: String): Boolean =
+            native.checkDestination(index, descriptor, observation)
 
         override fun cancel(): Pcv3ArchiveStepData = native.cancel().toData()
 

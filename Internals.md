@@ -109,6 +109,19 @@ Implementations use the Go standard library and dependencies pinned in
 # Key Schedule & Subkey Stream
 This section documents the exact key-derivation order so an independent decryptor can be written. Source: `internal/crypto/kdf.go` (`SubkeyReader`) and `internal/volume/decrypt.go` (`decryptVerifyAuth`).
 
+## PCV3 registry archives
+
+The 3.1 archive kind carries an authenticated registry around a ZIP payload.
+Each registry entry binds the name, kind, length and any recorded modification
+time. File records also bind the BLAKE3-256 digest of the complete member. The
+reader validates the registry and its correspondence to the ZIP after
+whole-volume authentication. Normal and the inner volume of ordinary D1
+use the same registry rules. Older payload kinds keep their existing meaning.
+
+Verification of the archive precedes export. Final destination readback, when
+performed, verifies the restored bytes independently. Publication and source
+removal use their respective rules in the [security contract](docs/SECURITY_CONTRACT.md#filesystem-ownership-and-limits).
+
 ## Master key
 1. `key = Argon2id(password, salt)`: salt is the 16-byte Argon2 salt from the header; parameters per mode (normal: 4 passes, 1 GiB, 4 threads; paranoid: 8 passes, 1 GiB, 8 threads), output 32 bytes.
 2. Keyfile key (if keyfiles are used) is XORed into the master key. The **timing** of this XOR differs between v1 and v2 (see below).

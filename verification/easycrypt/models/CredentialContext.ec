@@ -236,3 +236,94 @@ op role_omission d suite (role : int) label : bytes = schedule_without_role d su
 lemma omitted_role_alias d suite label :
   role_omission d suite 0 label = role_omission d suite 1 label.
 proof. by rewrite /role_omission. qed.
+
+(* Grouped Normal markers are separate from the fixed Argon2 cost IDs.
+   This additional predicate belongs to the decoded capsule, not logicalCore. *)
+op group_capsule (suite marker kind : int) (d1 : bool) : bool =
+  !d1 /\ kind = 1 /\
+  ((suite = 1 /\ marker = 4) \/ (suite = 2 /\ marker = 5)).
+
+lemma group_capsule_separation suite marker kind d1 :
+  group_capsule suite marker kind d1 =>
+  !d1 /\ kind = 1 /\ marker <> 1 /\ marker <> 2 /\ marker <> 3 /\
+  marker = suite + 3.
+proof. by rewrite /group_capsule; smt(). qed.
+
+(* group.go hashes the complete Normal digest under a distinct input domain.
+   No hash or KDF injectivity is assumed or inferred here. *)
+op group_hash_input (normal_digest : bytes) : bytes =
+  map byte_of_int [80;105;99;111;99;114;121;112;116;45;78;71;47;80;67;86;51;47;103;114;111;117;112;47;99;114;101;100;101;110;116;105;97;108;47;118;49;0] ++
+  normal_digest.
+
+lemma group_hash_domain_separate normal_digest is_d1 t :
+  group_hash_input normal_digest <> credential_hash_input is_d1 t.
+proof.
+  apply/negP=> he.
+  have h := congr1 (fun b : bytes => from_be [nth (byte_of_int 0) b 18]) _ _ he.
+  clear he.
+  by case: is_d1 h => h; move: h; rewrite /group_hash_input /credential_hash_input /credential_prefix /= !from_be_byte.
+qed.
+
+type group_member = {
+  g_suite : int; g_profile : int; g_mode : int; g_order : int;
+  g_count : int; g_salt : bytes; g_id : bytes
+}.
+
+op valid_group_member (m : group_member) : bool =
+  group_capsule m.`g_suite m.`g_profile 1 false /\
+  0 <= m.`g_mode < 256 /\ 0 <= m.`g_order < 256 /\
+  0 <= m.`g_count <= 64 /\ size m.`g_salt = 16 /\ size m.`g_id = 32.
+
+op group_member_prefix : bytes =
+  map byte_of_int [80;105;99;111;99;114;121;112;116;45;78;71;47;80;67;86;51;47;103;114;111;117;112;47;109;101;109;98;101;114;47;118;49;0] ++
+  (be 2 3 ++ be 2 1).
+
+op group_member_fields (m : group_member) : bytes =
+  [byte_of_int m.`g_profile; byte_of_int m.`g_mode; byte_of_int m.`g_order].
+
+op group_member_info (m : group_member) : bytes =
+  group_member_prefix ++ (be 2 m.`g_suite ++
+    (group_member_fields m ++ (be 2 m.`g_count ++ (m.`g_salt ++ m.`g_id)))).
+
+lemma group_member_info_injective (m n : group_member) :
+  valid_group_member m => valid_group_member n =>
+  group_member_info m = group_member_info n => m = n.
+proof.
+  rewrite /valid_group_member /group_capsule.
+  move=> [hm [mm [mo [mc [ms mi]]]]] [hn [nm [no [nc [ns ni]]]]] he.
+  have h0 : be 2 m.`g_suite ++
+      (group_member_fields m ++ (be 2 m.`g_count ++ (m.`g_salt ++ m.`g_id))) =
+    be 2 n.`g_suite ++
+      (group_member_fields n ++ (be 2 n.`g_count ++ (n.`g_salt ++ n.`g_id))).
+  + by move: he; rewrite /group_member_info eqseq_cat //; smt().
+  have [hs h1] : be 2 m.`g_suite = be 2 n.`g_suite /\
+      group_member_fields m ++ (be 2 m.`g_count ++ (m.`g_salt ++ m.`g_id)) =
+      group_member_fields n ++ (be 2 n.`g_count ++ (n.`g_salt ++ n.`g_id)).
+  + by move: h0; rewrite (eqseq_cat _ _ _ _) 1:!size_be //.
+  have hsu : m.`g_suite = n.`g_suite by apply be16_injective => //; smt().
+  have [hf h2] : group_member_fields m = group_member_fields n /\
+    be 2 m.`g_count ++ (m.`g_salt ++ m.`g_id) =
+    be 2 n.`g_count ++ (n.`g_salt ++ n.`g_id).
+  + by move: h1; rewrite (eqseq_cat _ _ _ _) 1:/group_member_fields //.
+  have hmo : m.`g_mode = n.`g_mode.
+  + apply byte_value_injective => //.
+    by move: hf; rewrite /group_member_fields /=; smt().
+  have hor : m.`g_order = n.`g_order.
+  + apply byte_value_injective => //.
+    by move: hf; rewrite /group_member_fields /=; smt().
+  have [hc h3] : be 2 m.`g_count = be 2 n.`g_count /\
+    m.`g_salt ++ m.`g_id = n.`g_salt ++ n.`g_id.
+  + by move: h2; rewrite (eqseq_cat _ _ _ _) 1:!size_be //.
+  have hco : m.`g_count = n.`g_count by apply be16_injective => //; smt().
+  have hsize : size m.`g_salt = size n.`g_salt by smt().
+  by move: h3; rewrite (eqseq_cat _ _ _ _ hsize); smt().
+qed.
+
+lemma group_member_domain_separate m d suite role label :
+  group_member_info m <> schedule_info d suite role label.
+proof.
+  apply/negP=> he.
+  have h := congr1 (fun b : bytes => from_be [nth (byte_of_int 0) b 18]) _ _ he.
+  clear he.
+  by case: d h => h; move: h; rewrite /group_member_info /group_member_prefix /schedule_info /schedule_prefix /= !from_be_byte.
+qed.

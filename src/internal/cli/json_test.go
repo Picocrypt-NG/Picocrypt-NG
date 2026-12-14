@@ -8,6 +8,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/spf13/cobra"
 )
 
 // Compare the entire object so adding raw diagnostics, paths or comments would
@@ -36,6 +39,8 @@ func TestCLIJSONRejectsRequestsBeforePromptOrOutput(t *testing.T) {
 		args                    []string
 	}{
 		{"unknown command", "unknown", "invalid-arguments", []string{"--json", "private-unknown"}},
+		{"unknown command with numeric Boolean", "unknown", "invalid-arguments", []string{"--json=1", "private-unknown"}},
+		{"unknown command with upper-case Boolean", "unknown", "invalid-arguments", []string{"--json=TRUE", "private-unknown"}},
 		{"missing command", "unknown", "invalid-arguments", []string{"--json"}},
 		{"missing command after flags", "unknown", "invalid-arguments", []string{"--json", "--temp-dir", dir}},
 		{"unknown command after flags", "unknown", "invalid-arguments", []string{"--temp-dir", dir, "--json", "private-unknown"}},
@@ -124,6 +129,10 @@ func TestCLIJSONLegacyWarningsPreserveExitAndTrust(t *testing.T) {
 	copyCLITestFile(t, filepath.Join(golden, "pico_test_v1.txt.pcv"), filepath.Join(dir, "legacy.pcv"))
 	got := runCLIInputContractCommand(t, binary, dir, "--json", "decrypt", "legacy.pcv", "-p", "test", "-o", "restored")
 	requireCLIJSON(t, got, 0, `{"command":"decrypt","exit_code":0,"outcome":"success","publication":"unreported","warnings":["legacy-unauthenticated-header"]}`)
+	copyCLITestFile(t, filepath.Join(golden, "pico_test_v2.txt.pcv"), filepath.Join(dir, "authenticated.pcv"))
+	got = runCLIInputContractCommand(t, binary, dir, "--json", "decrypt", "authenticated.pcv", "-p", "different", "-o", "refused")
+	requireCLIJSON(t, got, 1, `{"command":"decrypt","exit_code":1,"outcome":"operation-failed","publication":"unreported","warnings":[],"error":"authentication"}`)
+	assertCLIContractAbsent(t, filepath.Join(dir, "refused"))
 	copyCLITestFile(t, filepath.Join(golden, "pico_test_v2_keyfile_single.txt.pcv"), filepath.Join(dir, "keyed.pcv"))
 	copyCLITestFile(t, filepath.Join(golden, "keyfile_beta.bin"), filepath.Join(dir, "wrong.key"))
 	got = runCLIInputContractCommand(t, binary, dir, "decrypt", "--json", "keyed.pcv", "-p", "test", "-k", "wrong.key", "--force", "-o", "untrusted", "-q")
@@ -135,6 +144,16 @@ func TestCLIJSONLegacyWarningsPreserveExitAndTrust(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(dir, "untrusted")); err != nil || len(data) != len(clean) || bytes.Equal(data, clean) {
 		t.Fatal("legacy force must report the actual untrusted output")
 	}
+}
+
+func TestCLIJSONRetainsOutcomeWhenStreamCleanupFails(t *testing.T) {
+	staging := t.TempDir()
+	mustWriteCLIContractFile(t, filepath.Join(staging, "private"), []byte("fixture"))
+	result := cliJSONResult{Outcome: "success", Publication: "unreported"}
+	var output bytes.Buffer
+	code := result.write(&output, &cobra.Command{Use: "decrypt"}, cleanupTempFiles(staging))
+	requireCLIJSON(t, cliTestResult{exitCode: code, stdout: output.Bytes()}, 1,
+		`{"command":"decrypt","exit_code":1,"outcome":"success","publication":"unreported","warnings":["cleanup-incomplete"],"error":"io"}`)
 }
 
 func TestCLIJSONVerifyDistinguishesUncheckedFromVerified(t *testing.T) {
@@ -160,4 +179,116 @@ func TestCLIJSOND1KeyfilesOnlyNeedsNoPasswordPrompt(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(dir, "restored")); err != nil || string(data) != "private plaintext" {
 		t.Fatal("D1 JSON success did not restore the encrypted data")
 	}
+}
+
+// Exercise the executable, including the publication and post-read boundary.
+// No local names (including excluded ones), digests or comments may cross JSON.
+func TestCLIJSOND1ArchiveExtractionKeepsOccupiedDefaultOutput(t *testing.T) {
+	binary, dir := buildCLITestBinary(t), t.TempDir()
+	folder := filepath.Join(dir, "selected")
+	destination := filepath.Join(dir, "restored")
+	for _, path := range []string{folder, destination} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := []byte("selected bytes")
+	file := filepath.Join(folder, "item.txt")
+	mustWriteCLIContractFile(t, file, data)
+	stampCLIContractArchiveInputs(t, file, folder)
+	mustWriteCLIContractFile(t, filepath.Join(dir, "notes"), []byte("original output name"))
+	run := func(args ...string) cliTestResult {
+		t.Helper()
+		cmd := newCLIInputContractCommand(t, binary, dir, append([]string{"--json"}, args...)...)
+		cmd.Stdin = stdinFile(t, []byte("public fixture password\n"))
+		return captureCLIContractCommand(cmd)
+	}
+	if got := run("encrypt", folder, "-P", "-o", "notes.pcv", "--deniability", "--compress"); got.exitCode != nativePCV3FileExit(t) {
+		t.Fatalf("D1 archive fixture was not written: exit=%d", got.exitCode)
+	}
+	extracted := run("decrypt", "notes.pcv", "-P", "--pcv3-format=d1", "--pcv3-factors=password",
+		"--pcv3-archive=extract", "--pcv3-extract-to", destination, "--verify-restored")
+	var result struct {
+		Archive struct{ Readback string }
+	}
+	if extracted.exitCode != nativePCV3FileExit(t) || json.Unmarshal(extracted.stdout, &result) != nil || result.Archive.Readback != "match" {
+		t.Fatalf("D1 extraction fixture did not verify: exit=%d", extracted.exitCode)
+	}
+	if got, err := os.ReadFile(filepath.Join(destination, "selected", "item.txt")); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("D1 archive was not restored", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "notes")); err != nil || string(got) != "original output name" {
+		t.Fatal("D1 extraction changed the occupied default output", err)
+	}
+}
+
+func TestCLIJSONArchiveSummaryAndStrictReadback(t *testing.T) {
+	binary, dir := buildCLITestBinary(t), t.TempDir()
+	root := filepath.Join(dir, "private-folder")
+	empty := filepath.Join(root, "empty")
+	if err := os.MkdirAll(empty, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(root, "private-name")
+	mustWriteCLIContractFile(t, src, []byte("abc"))
+	for _, path := range []string{src, empty, root} {
+		stamp := time.Unix(981173107, 0)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) cliTestResult {
+		t.Helper()
+		cmd := newCLIInputContractCommand(t, binary, dir, append([]string{"--json"}, args...)...)
+		cmd.Stdin = stdinFile(t, []byte("synthetic archive credential\n"))
+		return captureCLIContractCommand(cmd)
+	}
+	volume := "archive.pcv"
+	created := run("encrypt", "private-folder", "-P", "-o", volume, "--comments=private-comment")
+	base := `{"registry":"verified","coverage":"no-declared-omissions","files":1,"directories":2,"empty_directories":1,"logical_bytes":3,"readback":"not-requested","metadata_differences":0}`
+	check := func(got cliTestResult, want string) {
+		t.Helper()
+		var parsed struct {
+			Archive json.RawMessage `json:"archive"`
+		}
+		if got.exitCode != nativePCV3FileExit(t) || got.stderr != "" || bytes.Count(got.stdout, []byte("\n")) != 1 || json.Unmarshal(got.stdout, &parsed) != nil || bytes.Contains(got.stdout, []byte("private-")) {
+			t.Fatalf("archive command exit=%d, stdout=%d stderr=%d", got.exitCode, len(got.stdout), len(got.stderr))
+		}
+		var actual, expected map[string]any
+		if json.Unmarshal(parsed.Archive, &actual) != nil || json.Unmarshal([]byte(want), &expected) != nil || !reflect.DeepEqual(actual, expected) {
+			t.Fatal("missing or inaccurate aggregate archive evidence")
+		}
+	}
+	check(created, base)
+	dest := filepath.Join(dir, "restored")
+	if err := os.Mkdir(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	opened := run("decrypt", volume, "--pcv3-archive=extract", "--pcv3-extract-to", dest, "--verify-restored", "--pcv3-factors=password", "-P", "-o", "unused")
+	check(opened, strings.Replace(base, `"readback":"not-requested"`, `"readback":"match","published_files":1`, 1))
+	value, err := os.ReadFile(filepath.Join(dest, "private-folder", "private-name"))
+	if err != nil || string(value) != "abc" {
+		t.Fatal("restored bytes", err)
+	}
+	if entries, e := os.ReadDir(filepath.Join(dest, "private-folder", "empty")); e != nil || len(entries) != 0 {
+		t.Fatal("lost empty leaf")
+	}
+	textDest := filepath.Join(dir, "text-restored")
+	if err := os.Mkdir(textDest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	textCmd := newCLIInputContractCommand(t, binary, dir, "decrypt", volume, "--pcv3-archive=extract",
+		"--pcv3-extract-to", textDest, "--pcv3-factors=password", "-P", "-o", "unused")
+	textCmd.Stdin = stdinFile(t, []byte("synthetic archive credential\n"))
+	textResult := captureCLIContractCommand(textCmd)
+	if textResult.exitCode != nativePCV3FileExit(t) ||
+		!strings.Contains(textResult.stderr, "Verified archive (files 1, directories 2, empty directories 1, bytes 3)") ||
+		!strings.Contains(textResult.stderr, "Restored 1 files, readback not-requested, metadata differences 0") {
+		t.Fatalf("archive extraction without readback lost verified counts: exit=%d, stderr=%q", textResult.exitCode, textResult.stderr)
+	}
+	refused := run("decrypt", volume, "-P", "--pcv3-factors=password", "--verify-restored", "-o", "invalid")
+	if refused.exitCode != 1 {
+		t.Fatal("strict readback without extraction")
+	}
+	assertCLIContractAbsent(t, filepath.Join(dir, "invalid"))
 }

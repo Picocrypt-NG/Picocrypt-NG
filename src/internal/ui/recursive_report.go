@@ -48,13 +48,15 @@ const (
 	recursiveUnverified
 	recursiveDeleteFailed
 	recursiveSaved
+	recursiveSavedWithWarning
 )
 
 func newRecursiveReport(selection app.Snapshot, saved app.RecursiveSnapshot) *recursiveReport {
 	report := &recursiveReport{
 		items: make([]recursiveFile, len(selection.InputFiles)),
 		settings: app.RecursiveSnapshot{
-			EncryptOnly: saved.EncryptOnly, RecursiveD1: saved.RecursiveD1,
+			EncryptOnly: saved.EncryptOnly, RecursiveD1: saved.RecursiveD1, RecursiveGroup: saved.RecursiveGroup,
+			AutoUnzip: saved.AutoUnzip, SameLevel: saved.SameLevel, VerifyRestored: saved.VerifyRestored,
 			Paranoid: saved.Paranoid, ReedSolomon: saved.ReedSolomon, Deniability: saved.Deniability,
 			Split: saved.Split, SplitSize: saved.SplitSize, SplitSelected: saved.SplitSelected,
 		},
@@ -115,6 +117,7 @@ func (report *recursiveReport) finish(result operationResult) {
 		return report.items[i].status != recursiveSaved && report.items[j].status == recursiveSaved
 	})
 	seen := make(map[string]bool, len(report.items))
+	eligible := false
 	for _, item := range report.items {
 		if seen[item.path] {
 			return // An overlapping selection may already have processed this file.
@@ -123,10 +126,14 @@ func (report *recursiveReport) finish(result operationResult) {
 		if item.status == recursiveSaved {
 			continue
 		}
-		if item.identity.ReadPath() == "" {
+		if item.identity.ReadPath() == "" || (report.settings.RecursiveGroup && item.status == recursiveInputFailed) {
 			return
 		}
-		if item.status == recursiveOutputExists {
+		if report.settings.RecursiveGroup && item.status == recursiveOutputExists {
+			continue
+		}
+		eligible = true
+		if item.status == recursiveOutputExists || (report.settings.RecursiveGroup && item.status == recursiveNotStarted) {
 			continue
 		}
 		// Never infer a safe retry from a generic error. In particular a
@@ -140,7 +147,7 @@ func (report *recursiveReport) finish(result operationResult) {
 			return
 		}
 	}
-	report.retry = true
+	report.retry = eligible
 }
 
 // Rebuild the warning and totals together when the user changes languages.
@@ -210,7 +217,7 @@ func (a *App) retryRecursiveFiles(report *recursiveReport) {
 	var paths []string
 	var identities []fileops.ZIPInputIdentity
 	for _, item := range report.items {
-		if item.status != recursiveSaved {
+		if item.status != recursiveSaved && (!report.settings.RecursiveGroup || item.status != recursiveOutputExists) {
 			paths = append(paths, item.path)
 			identities = append(identities, item.identity)
 		}
@@ -232,7 +239,11 @@ func (a *App) buildRecursiveReport(report *recursiveReport) fyne.CanvasObject {
 	const pageSize = 8
 	content := container.NewVBox()
 	if snap := a.State.UISnapshot(); report.retry && !snap.PCV3CleanupIncomplete && !snap.PCV3CleanupDurabilityUncertain {
-		content.Add(widget.NewButton(tr("batch.retry", "Retry failed files"), func() {
+		label := tr("batch.retry", "Retry failed files")
+		if report.settings.RecursiveGroup {
+			label = tr("batch.group_retry", "Select failed and unfinished files")
+		}
+		content.Add(widget.NewButton(label, func() {
 			a.retryRecursiveFiles(report)
 		}))
 	} else if report.failed != 0 {

@@ -120,16 +120,33 @@ func newVerifyCommand() *cobra.Command {
 				"front": d1CheckText(report.Front()), "tail": d1CheckText(report.Tail()),
 				"pair": d1CheckText(report.Pair()), "payload": d1CheckText(report.Payload()),
 			}
+			jsonResult.Archive = archiveSummaryJSON(report.ArchiveSummary())
+			if report.Registry() != pcv3operation.D1CheckUnchecked {
+				jsonResult.Checks["registry"] = d1CheckText(report.Registry())
+			}
+			if report.ArchiveSummary().Subset {
+				jsonResult.Warnings = append(jsonResult.Warnings, "confirmed-subset")
+			}
 			if report.CleanupIncomplete() {
 				jsonResult.Warnings = append(jsonResult.Warnings, "cleanup-incomplete")
 			}
 		} else {
 			fmt.Fprintf(cmd.ErrOrStderr(), "D1 verification: front=%s tail=%s pair=%s payload=%s\n", d1CheckText(report.Front()), d1CheckText(report.Tail()), d1CheckText(report.Pair()), d1CheckText(report.Payload()))
+			if report.Registry() != pcv3operation.D1CheckUnchecked {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Archive registry %s\n", d1CheckText(report.Registry()))
+			}
 		}
 		if report.CleanupIncomplete() {
 			return errors.New("D1 verification cleanup could not be confirmed")
 		}
 		if report.Verified() {
+			if report.ArchiveSummary().Subset {
+				const message = "Verified a confirmed subset of the original selection"
+				if !jsonMode {
+					fmt.Fprintln(cmd.ErrOrStderr(), message)
+				}
+				return newExitCodeError(ExitPCV3Warning, message)
+			}
 			if !jsonMode {
 				fmt.Fprintln(cmd.ErrOrStderr(), "D1 fully verified; no output created.")
 			}

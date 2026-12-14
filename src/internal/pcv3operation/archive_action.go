@@ -153,9 +153,9 @@ func (plan *archiveReadPlan) apply(ctx context.Context, read *Result) (result *R
 			return result
 		}
 		defer func() {
-			// Never remove published, uncertain, or warning-bearing output. Even
-			// on a clean failure, Remove only accepts the same empty directory.
-			if result != nil && result.warningCount == 0 &&
+			// A subset warning describes the input rather than a publication
+			// effect. Remove still requires the same empty directory.
+			if result != nil && (result.warningCount == 0 || result.warningCount == 1 && result.warnings[0] == WarningArchiveSubset) &&
 				(!result.publicationAttempted || result.publicationState == pcv3publication.StateNotPublished) {
 				if !plan.removeEmptyDirectory(expected) {
 					result.appendWarning(WarningCleanupIncomplete)

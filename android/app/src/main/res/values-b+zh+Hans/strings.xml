@@ -8,6 +8,7 @@
     <string name="choose_folder">文件夹</string>
     <string name="selection_review_title">检查归档内容</string>
     <string name="selection_counts">文件 %1$d，空文件夹 %2$d\n已重命名 %3$d，已跳过 %4$d</string>
+    <string name="selection_unknown_lengths">提供方未报告部分文件的大小（%1$d 个）。</string>
     <string name="selection_omissions">以下项目不会归档\n虚拟文档 %1$d\n无名称的项目 %2$d\n缺少 MIME 类型的项目 %3$d\n已跳过的文件夹中的内容也不会归档。</string>
     <string name="selection_accept_partial">跳过这些项目并继续</string>
     <string name="selection_accept_renamed">接受新名称</string>
@@ -180,6 +181,7 @@
     <string name="error_read_folder_failed">无法读取文件夹：%1$s</string>
     <string name="error_could_not_open_selected_file">无法打开所选文件。</string>
     <string name="error_no_files_selected">未选择文件。</string>
+    <string name="error_selected_files_unusable">所选内容中没有可用的文件。</string>
     <string name="error_copy_files_failed">无法复制文件：%1$s</string>
     <string name="error_detect_operation_type_failed">无法检测操作类型。</string>
     <!-- PCV3 读取和恢复界面 -->
@@ -287,6 +289,17 @@
     <string name="pcv3_create_staging_uncertain_body">应用无法确认临时加密卷在断电后能否保留。请保留源文件。重新加密前，请确认加密卷是否已保存。</string>
     <string name="pcv3_publication_indeterminate_title">输出状态未知</string>
     <string name="pcv3_publication_indeterminate_body">应用无法确定发布是否已提交。请将所有源和目标位置完全保持原样。请勿重试或清理此次操作。</string>
+    <string name="pcv3_warning_archive_subset_title">归档仅包含部分所选项目</string>
+    <string name="pcv3_warning_archive_subset_body">归档仅包含已确认的项目。请保留被排除项目的原件。</string>
+    <string name="pcv3_warning_archive_metadata_title">部分原始日期无法恢复</string>
+    <string name="pcv3_warning_archive_metadata_body">如果需要原始日期，请保留原件。</string>
+    <string name="info_pcv3_input_workspace_preserved">应用无法验证临时文件夹，已停止使用该文件夹。你可以重新选择文件。</string>
+    <string name="pcv3_warning_archive_readback_title">无法验证目标位置的文件</string>
+    <string name="pcv3_warning_archive_readback_body">目标位置的文件可能与归档内容不同。请保留原始归档，直至检查完目标位置的文件。</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">目标位置的文件验证已中断</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">已传输的文件仍保留在目标位置。请保留原始归档，直至检查完这些文件。</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">目标位置的文件与归档内容不同</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">请保留原始归档，直至检查完目标位置的文件。</string>
     <string name="pcv3_warning_cleanup_title">无法确认清理已完成</string>
     <string name="pcv3_warning_cleanup_body">应用无法确认此操作创建的全部临时文件均已移除。请保留源文件，不要根据此结果删除任何文件。</string>
     <string name="pcv3_warning_cleanup_durability_title">断电后删除结果可能无法保留</string>
@@ -360,6 +373,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">所选文件或备注超出允许范围。请选择更少的文件或缩短备注。</string>
+    <string name="pcv3_compress_name_unavailable">请关闭压缩，或选择文件名符合 ZIP 要求的文件。</string>
     <string name="pcv3_discard_retained_title">丢弃输出？</string>
     <string name="pcv3_discard_retained_body">这将删除应用暂存的输出，且无法撤销。原始文件将保留。</string>
     <string name="pcv3_retained_discarded_title">输出已丢弃</string>

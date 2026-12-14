@@ -10,7 +10,38 @@ import (
 	"path/filepath"
 	"syscall/js"
 	"testing"
+
+	"Picocrypt-NG/internal/pcv3operation"
 )
+
+func TestBridgeManifestArchivesRefusedWithoutDisclosure(t *testing.T) {
+	for _, test := range []struct {
+		name, file, checksum string
+		mode                 pcv3operation.Mode
+	}{
+		{"normal", "normal.pcv", "b297893dc9a888e079edfbb02594086ba53991df15df9dd36c05c35fdbee904f", pcv3operation.ModeReadNormal},
+		{"normal force", "normal.pcv", "b297893dc9a888e079edfbb02594086ba53991df15df9dd36c05c35fdbee904f", pcv3operation.ModeForceNormal},
+		{"d1", "d1.pcv", "abd723bd113922f4683826f755359a602d04dfb5d198a3e2f23ed3c14cc2fb6f", pcv3operation.ModeReadD1},
+		{"d1 force", "d1.pcv", "abd723bd113922f4683826f755359a602d04dfb5d198a3e2f23ed3c14cc2fb6f", pcv3operation.ModeForceD1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			volume, err := os.ReadFile(filepath.Join("testdata", "archive31", test.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := sha256.Sum256(volume)
+			if hex.EncodeToString(sum[:]) != test.checksum {
+				t.Fatal("manifest archive fixture checksum changed")
+			}
+			result := decrypt(js.Undefined(), []js.Value{newOpts(map[string]any{
+				"data": mkU8Den(volume), "password": "public manifest archive fixture", "pcv3Mode": int(test.mode),
+			})}).(js.Value)
+			if codeOf(result) != 1 || !result.Get("data").IsUndefined() || !result.Get("comments").IsUndefined() {
+				t.Fatalf("unsupported archive returned code %d or exposed data", codeOf(result))
+			}
+		})
+	}
+}
 
 func frozenBrowserFile(t *testing.T, name, checksum string) []byte {
 	t.Helper()

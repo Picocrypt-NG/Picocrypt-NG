@@ -194,22 +194,24 @@ type App struct {
 	mobileAppStorageHelp  *widget.Label
 
 	// Advanced options (encrypt mode)
-	paranoidCheck    *ttwidget.Check
-	compressCheck    *ttwidget.Check
-	reedSolomonCheck *ttwidget.Check
-	deleteCheck      *ttwidget.Check
-	deniabilityCheck *ttwidget.Check
-	recursivelyCheck *ttwidget.Check
-	recursiveD1Check *ttwidget.Check
-	splitCheck       *ttwidget.Check
-	splitSizeEntry   *widget.Entry
-	splitUnitSelect  *widget.Select
+	paranoidCheck       *ttwidget.Check
+	compressCheck       *ttwidget.Check
+	reedSolomonCheck    *ttwidget.Check
+	deleteCheck         *ttwidget.Check
+	deniabilityCheck    *ttwidget.Check
+	recursivelyCheck    *ttwidget.Check
+	recursiveD1Check    *ttwidget.Check
+	recursiveGroupCheck *ttwidget.Check
+	splitCheck          *ttwidget.Check
+	splitSizeEntry      *widget.Entry
+	splitUnitSelect     *widget.Select
 
 	// Advanced options (decrypt mode)
-	forceDecryptCheck *ttwidget.Check
-	verifyFirstCheck  *ttwidget.Check
-	autoUnzipCheck    *ttwidget.Check
-	sameLevelCheck    *ttwidget.Check
+	forceDecryptCheck   *ttwidget.Check
+	verifyFirstCheck    *ttwidget.Check
+	autoUnzipCheck      *ttwidget.Check
+	sameLevelCheck      *ttwidget.Check
+	verifyRestoredCheck *ttwidget.Check
 
 	// Modals
 	passgenModal           dialog.Dialog
@@ -395,6 +397,7 @@ func (a *App) refreshAdvancedLocalizedText() {
 	setCheckTooltip(a.deniabilityCheck, tr("advanced.deniability.pcv3_tooltip", "Hides the format header. Container name and size remain visible."))
 	setCheckText(a.recursivelyCheck, tr("advanced.recursively.label", "Recursively"))
 	setCheckText(a.recursiveD1Check, tr("advanced.recursive_d1.label", "All selected files are PCV3 D1"))
+	setCheckText(a.recursiveGroupCheck, tr("advanced.recursive_group.label", "Encrypt as a Normal group"))
 	setCheckTooltip(a.recursivelyCheck, tr("advanced.recursively.tooltip", "Process each file separately"))
 	setCheckText(a.splitCheck, tr("advanced.split.label", "Split:"))
 	setCheckTooltip(a.splitCheck, tr("advanced.split.tooltip", "Split output into parts"))
@@ -412,6 +415,8 @@ func (a *App) refreshAdvancedLocalizedText() {
 		"Extension": ".zip",
 	}))
 	setCheckText(a.sameLevelCheck, tr("advanced.same_level.label", "Same level"))
+	setCheckText(a.verifyRestoredCheck, tr("advanced.verify_restored.label", "Verify restored files"))
+	setCheckTooltip(a.verifyRestoredCheck, tr("advanced.verify_restored.tooltip", "Read back saved files and compare them with the archive manifest. Requires a 3.1 archive."))
 	setCheckTooltip(a.sameLevelCheck, tr("advanced.same_level.tooltip", "Extract {{.Extension}} beside the volume", map[string]any{
 		"Extension": ".zip",
 	}))
@@ -848,6 +853,9 @@ func renderStartActionForSnapshot(snap app.UISnapshot) string {
 	if recursiveD1Selected(snap) {
 		return tr("pcv3.action.decrypt", "Decrypt")
 	}
+	if snap.Recursively && snap.RecursiveGroup {
+		return tr("action.encrypt", "Encrypt")
+	}
 	if snap.PCV3Route == app.PCV3RouteReady {
 		switch snap.PCV3Action {
 		case app.PCV3ActionDecrypt:
@@ -963,6 +971,19 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 		return recursiveStatusFailedAll(msg.Args.Count)
 	case app.StatusRecursiveCompletedFailed:
 		return recursiveStatusCompletedFailed(msg.Args.OK, msg.Args.Failed)
+	case app.StatusRecursiveGroupStopped:
+		text := tr("batch.group_stopped", "Group stopped ({{.OK}} saved, {{.Failed}} failed, {{.Pending}} unfinished)", map[string]any{
+			"OK": msg.Args.OK, "Failed": msg.Args.Failed, "Pending": msg.Args.Count,
+		})
+		if msg.Args.Unverified > 0 {
+			text += "\n" + tr("batch.group_check_destination", "Check the destination ({{.Count}} unverified).", map[string]any{"Count": msg.Args.Unverified})
+		}
+		if msg.Args.Cancelled {
+			text += "\n" + tr("status.cancelled_by_user", "Operation cancelled by user")
+		}
+		return text
+	case app.StatusRecursiveGroupKeyfileLimit:
+		return tr("batch.group_keyfile_limit", "You can use up to {{.Count}} keyfiles.", map[string]any{"Count": msg.Args.Count})
 	case app.StatusRecursiveUnverified:
 		text := tr("status.recursive_unverified", "Results ({{.OK}} verified, {{.Unverified}} unverified, {{.Failed}} failed)", map[string]any{
 			"OK": msg.Args.OK, "Unverified": msg.Args.Unverified, "Failed": msg.Args.Failed,

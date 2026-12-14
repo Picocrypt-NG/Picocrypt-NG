@@ -827,6 +827,9 @@ func (a *App) startWork() {
 	uiSnap := a.State.UISnapshot()
 	mobile := isMobile()
 
+	if uiSnap.RecursiveGroup && (mobile || !uiSnap.CanStart()) {
+		return
+	}
 	if uiSnap.Recursively && !uiSnap.RecursiveD1 && snap.Mode == "encrypt" {
 		if _, err := parseSplitSize(snap.Split, snap.SplitSize); err != nil {
 			a.State.SetStatusMessage(app.StatusInvalidSplitSize, util.RED, app.StatusArgs{})
@@ -1126,6 +1129,7 @@ func (a *App) startPCV3Work() {
 		if intent.Action == app.PCV3ActionDecrypt {
 			options.ArchiveAction = pcv3operation.ArchiveSave
 			if intent.AutoUnzip {
+				options.VerifyRestored = intent.VerifyRestored
 				options.ArchiveAction = pcv3operation.ArchiveExtract
 				options.ArchiveReview = a.pcv3ArchiveReview(session)
 				if intent.SameLevel {
@@ -1484,11 +1488,11 @@ func (a *App) buildPCV3ResultView(
 		snap := a.State.UISnapshot()
 		if snap.PCV3Route == app.PCV3RouteNone || snap.Recursively {
 			switch snap.Status.Kind {
-			case app.StatusCancelledByUser, app.StatusCompletedSomeDeleteFailed:
+			case app.StatusCancelledByUser, app.StatusCompletedSomeDeleteFailed, app.StatusKeyfileReadAccessDenied, app.StatusRecursiveGroupKeyfileLimit:
 				outcome.Title = renderStatus(snap.Status, snap)
 				outcome.Body = ""
 				publication.Title = ""
-			case app.StatusRecursiveCompleted, app.StatusRecursiveCompletedFailed, app.StatusRecursiveFailedAll, app.StatusRecursiveUnverified:
+			case app.StatusRecursiveCompleted, app.StatusRecursiveCompletedFailed, app.StatusRecursiveFailedAll, app.StatusRecursiveUnverified, app.StatusRecursiveGroupStopped:
 				outcome.Title = renderStatus(snap.Status, snap)
 				outcome.Body = ""
 				publication.Title = ""
@@ -1516,6 +1520,22 @@ func (a *App) buildPCV3ResultView(
 		content.Add(wrappedPCV3Label(outcome.Body))
 	}
 	if a.recursiveReport == nil && result != nil && result == a.pcv3Result {
+		if summary := result.ArchiveSummary(); summary.Files+summary.Directories > 0 {
+			counts := map[string]any{
+				"Files": summary.Files, "Folders": summary.Directories, "Empty": summary.EmptyDirectories, "Size": util.Sizeify(summary.UnpackedBytes),
+			}
+			if result.IsWriteOutput() {
+				content.Add(wrappedPCV3Label(tr("pcv3.archive.created", "Archive created (files {{.Files}}, folders {{.Folders}}, empty {{.Empty}}, {{.Size}})", counts)))
+			} else {
+				content.Add(wrappedPCV3Label(tr("pcv3.archive.verified", "Archive checked (files {{.Files}}, folders {{.Folders}}, empty {{.Empty}}, {{.Size}})", counts)))
+			}
+			if summary.Extracted || summary.PublishedFiles > 0 {
+				content.Add(wrappedPCV3Label(tr("pcv3.archive.restored", "Files restored {{.Count}}, metadata differences {{.Differences}}", map[string]any{"Count": summary.PublishedFiles, "Differences": summary.MetadataDifferences})))
+			}
+			if summary.Readback == fileops.ReadbackMatch {
+				content.Add(wrappedPCV3Label(tr("pcv3.archive.matched", "All restored files were read back and matched the archive.")))
+			}
+		}
 		if comment := result.AuthenticatedComment(); comment != "" {
 			label := ttwidget.NewLabel(commentsLabelText("decrypt", app.CommentsPreviewAuthenticated))
 			label.TextStyle = fyne.TextStyle{Bold: true}
@@ -1838,27 +1858,28 @@ func executeVolumeOperation(
 ) operationResult {
 	if input.mode == "encrypt" {
 		req := &volume.EncryptRequest{
-			InputFile:       input.inputFile,
-			InputFiles:      input.inputFiles,
-			InputIdentities: input.inputIdentities,
-			ZIPBudget:       input.zipBudget,
-			OnlyFolders:     input.onlyFolders,
-			OnlyFiles:       input.onlyFiles,
-			OutputFile:      input.outputFile,
-			Password:        input.password,
-			Keyfiles:        input.keyfiles,
-			KeyfileOrdered:  input.keyfileOrdered,
-			Comments:        input.comments,
-			Paranoid:        input.paranoid,
-			ReedSolomon:     input.reedSolomon,
-			Deniability:     input.deniability,
-			Compress:        input.compress,
-			PCV3:            true,
-			Split:           input.split,
-			ChunkSize:       input.chunkSize,
-			ChunkUnit:       input.chunkUnit,
-			Reporter:        reporter,
-			RSCodecs:        input.rsCodecs,
+			VerifyBeforeRemoval: input.delete,
+			InputFile:           input.inputFile,
+			InputFiles:          input.inputFiles,
+			InputIdentities:     input.inputIdentities,
+			ZIPBudget:           input.zipBudget,
+			OnlyFolders:         input.onlyFolders,
+			OnlyFiles:           input.onlyFiles,
+			OutputFile:          input.outputFile,
+			Password:            input.password,
+			Keyfiles:            input.keyfiles,
+			KeyfileOrdered:      input.keyfileOrdered,
+			Comments:            input.comments,
+			Paranoid:            input.paranoid,
+			ReedSolomon:         input.reedSolomon,
+			Deniability:         input.deniability,
+			Compress:            input.compress,
+			PCV3:                true,
+			Split:               input.split,
+			ChunkSize:           input.chunkSize,
+			ChunkUnit:           input.chunkUnit,
+			Reporter:            reporter,
+			RSCodecs:            input.rsCodecs,
 		}
 		result, err := volume.EncryptWithResult(ctx, req, pcv3operation.ExecutionOptions{LinuxDesktopCleanup: true})
 		return operationResult{pcv3: result, err: err, completed: err == nil && result != nil && result.CompletionClass() == pcv3operation.CompletionClean, cancelled: errors.Is(err, context.Canceled)}
@@ -1958,6 +1979,9 @@ func (a *App) runRecursiveOperation(
 	saved app.RecursiveSnapshot,
 ) (operationInput, operationResult) {
 	report := newRecursiveReport(selection, saved)
+	if saved.RecursiveGroup {
+		return operationInput{mode: "encrypt"}, a.runRecursiveGroup(session, reporter, selection, saved, report)
+	}
 	aggregate := operationResult{report: report}
 	var lastInput operationInput
 
@@ -2074,6 +2098,7 @@ func (a *App) executeRecursivePCV3(ctx context.Context, session *operationSessio
 	}
 	options := pcv3operation.ExecutionOptions{ArchiveAction: pcv3operation.ArchiveSave, LinuxDesktopCleanup: true}
 	if intent.AutoUnzip {
+		options.VerifyRestored = intent.VerifyRestored
 		options.ArchiveAction = pcv3operation.ArchiveExtract
 		options.ArchiveReview = a.pcv3ArchiveReview(session)
 		if intent.SameLevel {
@@ -2237,6 +2262,20 @@ func (a *App) applyCompletedOperation(result operationResult) {
 
 func recursiveOperationStatus(result operationResult) app.StatusMessage {
 	switch {
+	case errors.Is(result.err, errGroupKeyfileLimit):
+		return app.StatusMessage{Kind: app.StatusRecursiveGroupKeyfileLimit, Color: util.RED, Args: app.StatusArgs{Count: pcv3operation.MaxKeyfiles}}
+	case errors.Is(result.err, errGroupKeyfile):
+		return app.StatusMessage{Kind: app.StatusKeyfileReadAccessDenied, Color: util.RED}
+	case result.report != nil && result.report.settings.RecursiveGroup && !result.completed:
+		pending := 0
+		for _, item := range result.report.items {
+			if item.status == recursiveNotStarted || item.status == recursiveCancelled {
+				pending++
+			}
+		}
+		return app.StatusMessage{Kind: app.StatusRecursiveGroupStopped, Color: util.YELLOW, Args: app.StatusArgs{
+			OK: result.succeeded, Failed: result.failed, Unverified: result.unverified, Count: pending, Cancelled: result.cancelled,
+		}}
 	case result.unverified > 0:
 		return app.StatusMessage{Kind: app.StatusRecursiveUnverified, Color: util.YELLOW, Args: app.StatusArgs{
 			OK: result.succeeded, Unverified: result.unverified, Failed: result.failed,
@@ -2286,9 +2325,16 @@ func (a *App) finalizeOperation(
 	if result.kept {
 		a.State.SetKept(true)
 	}
+	var publishedGroupMember bool
+	if recursive && result.report != nil && result.report.settings.RecursiveGroup && result.pcv3 != nil {
+		switch result.pcv3.PublicationState() {
+		case pcv3publication.StatePublishedDurable, pcv3publication.StatePublishedDurabilityUncertain, pcv3publication.StatePublicationIndeterminate:
+			publishedGroupMember = true
+		}
+	}
 	switch {
-	case result.cancelled:
-		if recursive && result.unverified > 0 {
+	case result.cancelled && !publishedGroupMember:
+		if recursive && (result.unverified > 0 || (result.report != nil && result.report.settings.RecursiveGroup)) {
 			status := recursiveOperationStatus(result)
 			a.State.SetStatusMessage(status.Kind, status.Color, status.Args)
 		} else if !recursive && result.completed && result.err == nil && result.kept {

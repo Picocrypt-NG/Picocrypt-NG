@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"time"
 )
 
 // ErrEncryptInputCleanupIncomplete marks failed cleanup of an owned preparation artifact.
@@ -20,6 +21,7 @@ type EncryptInputRequest struct {
 	// The host owns the disposable copies, never the originals. The handoff
 	// runs only after the encrypted ZIP is sealed and its reader is ready.
 	ReleaseStagedCopies                func() bool
+	ArchiveEvidence                    *fileops.ArchiveEvidence
 	ZIPBudget                          *fileops.ZIPResourceBudget
 	InputFile                          string
 	InputFiles, OnlyFiles, OnlyFolders []string
@@ -34,8 +36,8 @@ type EncryptInputRequest struct {
 	Reporter                                        ProgressReporter
 }
 
-// PreparedEncryptInput owns the authenticated encrypted temporary archive.
-// Reader decrypts that temporary file as it is read; File pins its identity.
+// PreparedEncryptInput owns either a direct Store producer, a file, or an
+// encrypted temporary archive. Direct producers have no synthetic File pin.
 // All accessors are borrowed and become invalid after Close.
 type PreparedEncryptInput struct {
 	operation   *OperationContext
@@ -49,6 +51,7 @@ type PreparedEncryptInput struct {
 func PrepareEncryptInput(ctx context.Context, input EncryptInputRequest) (*PreparedEncryptInput, error) {
 	req := &EncryptRequest{
 		releaseStagedCopies: input.ReleaseStagedCopies,
+		archiveEvidence:     input.ArchiveEvidence,
 		ZIPBudget:           input.ZIPBudget, BorrowedSpool: input.BorrowedSpool,
 		InputFile: input.InputFile, InputFiles: input.InputFiles,
 		InputIdentities: input.InputIdentities,
@@ -82,6 +85,16 @@ func prepareEncryptInput(ctx *OperationContext, req *EncryptRequest, borrowed *o
 
 	if err = encryptPreprocessWithBorrowed(ctx, req, borrowed); err != nil {
 		return prepared, err
+	}
+	if ctx.archivePlan != nil {
+		size, known, e := ctx.archivePlan.ExactLength()
+		if e != nil || !known {
+			return prepared, errors.Join(os.ErrInvalid, e)
+		}
+		r := newArchiveStream(ctx.Ctx, ctx.archivePlan)
+		prepared.length, prepared.reader, prepared.closeReader = size, r, r
+		transferred = true
+		return prepared, nil
 	}
 	if ctx.tempZip != nil || ctx.selectedEncryptFile != nil || (ctx.tempInput != nil && ctx.InputFile == ctx.tempInput.Path()) {
 		prepared.file, _, err = ctx.openInput()
@@ -118,6 +131,14 @@ func prepareEncryptInput(ctx *OperationContext, req *EncryptRequest, borrowed *o
 		return prepared, err
 	}
 
+	if evidence := req.archiveEvidence; evidence != nil && ctx.tempZip == nil {
+		want, ok := evidence.Files[ctx.InputFile]
+		if !ok || len(evidence.Files) != 1 || len(evidence.Directories) != 0 || want.Size != info.Size() || prepared.closeReader != nil {
+			return prepared, fileops.ErrArchiveSelectionChanged
+		}
+		checked := &checkedProviderInput{src: prepared.reader, hash: fileops.NewArchiveFingerprintWriter(want.Size), want: want}
+		prepared.reader, prepared.closeReader = checked, checked
+	}
 	if ctx.tempZip != nil && req.releaseStagedCopies != nil {
 		if err = ctx.Ctx.Err(); err != nil {
 			return prepared, err
@@ -134,15 +155,65 @@ func prepareEncryptInput(ctx *OperationContext, req *EncryptRequest, borrowed *o
 	return prepared, nil
 }
 
+// checkedProviderInput authenticates the binding to the first read without
+// changing the raw-file format. The serializer must observe a clean EOF.
+type checkedProviderInput struct {
+	src      io.Reader
+	hash     *fileops.ArchiveFingerprintWriter
+	want     fileops.ArchiveFingerprint
+	read     int64
+	terminal error
+}
+
+func (r *checkedProviderInput) Read(b []byte) (int, error) {
+	if r.terminal != nil {
+		return 0, r.terminal
+	}
+	n, err := r.src.Read(b)
+	if n < 0 || n > len(b) || n > 0 && !r.hash.Append(b[:n]) {
+		r.terminal = fileops.ErrArchiveSelectionChanged
+		return 0, r.terminal
+	}
+	r.read += int64(n)
+	if err != nil {
+		r.terminal = err
+		if err == io.EOF { //nolint:errorlint // Wrapped provider errors must not certify input.
+			actual, ok := r.hash.Finish(r.read, time.Time{})
+			if !ok || actual.Digest != r.want.Digest {
+				r.terminal = fileops.ErrArchiveSelectionChanged
+			}
+		}
+		if r.terminal != io.EOF { //nolint:errorlint // Only exact EOF is completion.
+			return 0, r.terminal
+		}
+	}
+	return n, err
+}
+
+func (r *checkedProviderInput) Close() error {
+	r.hash.Close()
+	clear(r.want.Digest[:])
+	r.src = nil
+	r.terminal = os.ErrClosed
+	return nil
+}
+
 func (input *PreparedEncryptInput) Reader() io.Reader { return input.reader }
 func (input *PreparedEncryptInput) File() *os.File    { return input.file }
 func (input *PreparedEncryptInput) Path() string      { return input.operation.InputFile }
 func (input *PreparedEncryptInput) Length() uint64    { return input.length }
 func (input *PreparedEncryptInput) PayloadKind() pcv3operation.PayloadKind {
+	if input.operation.archiveSummary.Files+input.operation.archiveSummary.Directories > 0 {
+		return pcv3operation.PayloadKindManifest
+	}
 	if input.operation.tempZip != nil {
 		return pcv3operation.PayloadKindArchive
 	}
 	return pcv3operation.PayloadKindRaw
+}
+
+func (input *PreparedEncryptInput) ArchiveSummary() fileops.ArchiveSummary {
+	return input.operation.archiveSummary
 }
 
 func (input *PreparedEncryptInput) Close() error {

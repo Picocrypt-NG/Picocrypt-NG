@@ -152,6 +152,16 @@ func TestValidateDecodedCapsule(t *testing.T) {
 			wantKDF: pcv3.KDFProfileNormal, wantCount: 64,
 		},
 		{
+			name: "mandatory archive registry", role: pcv3.CapsuleRolePrimary,
+			mutate: func(decoded []byte) {
+				decoded[48] = 3
+				binary.BigEndian.PutUint64(decoded[52:60], 828)
+				binary.BigEndian.PutUint64(decoded[60:68], 1)
+			},
+			wantMode: pcv3.CredentialModePassword, wantKey: pcv3.KeyfileModeNone,
+			wantKDF: pcv3.KDFProfileNormal,
+		},
+		{
 			name: "maximum comment and plaintext", role: pcv3.CapsuleRolePrimary,
 			mutate: func(decoded []byte) {
 				binary.BigEndian.PutUint32(decoded[12:16], 107_328)
@@ -212,7 +222,8 @@ func TestValidateDecodedCapsule(t *testing.T) {
 		{name: "front header misaligned", mutate: func(value []byte) { binary.BigEndian.PutUint32(value[12:16], 1113) }},
 		{name: "front header disagrees with comment", mutate: func(value []byte) { binary.BigEndian.PutUint32(value[12:16], 1248) }},
 		{name: "payload kind below allowlist", mutate: func(value []byte) { value[48] = 0 }},
-		{name: "payload kind above allowlist", mutate: func(value []byte) { value[48] = 3 }},
+		{name: "payload kind above allowlist", mutate: func(value []byte) { value[48] = 4 }},
+		{name: "mandatory archive missing framing", mutate: func(value []byte) { value[48] = 3 }},
 		{name: "unknown record profile", mutate: func(value []byte) { value[49] = 2 }},
 		{name: "unknown metadata profile", mutate: func(value []byte) { value[50] = 2 }},
 		{name: "core reserved byte", mutate: func(value []byte) { value[51] = 1 }},

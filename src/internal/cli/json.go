@@ -1,7 +1,6 @@
 package cli
 
 import (
-	perrors "Picocrypt-NG/internal/errors"
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
 	"Picocrypt-NG/internal/pcv3operation"
@@ -12,6 +11,8 @@ import (
 	"io"
 	"os"
 	"slices"
+
+	perrors "Picocrypt-NG/internal/errors"
 
 	"github.com/spf13/cobra"
 )
@@ -31,6 +32,48 @@ type cliJSONResult struct {
 	Warnings    []string          `json:"warnings"`
 	Error       string            `json:"error,omitempty"`
 	Checks      map[string]string `json:"checks,omitempty"`
+	Archive     *archiveJSON      `json:"archive,omitempty"`
+}
+
+// Archive counts never include local exclusions, provider identifiers, names,
+// paths, comments, hashes or diagnostics supplied by an input.
+type archiveJSON struct {
+	Registry            string `json:"registry"`
+	Coverage            string `json:"coverage"`
+	Files               int    `json:"files"`
+	Directories         int    `json:"directories"`
+	EmptyDirectories    int    `json:"empty_directories"`
+	LogicalBytes        int64  `json:"logical_bytes"`
+	PublishedFiles      *int   `json:"published_files,omitempty"`
+	Readback            string `json:"readback"`
+	MetadataDifferences int    `json:"metadata_differences"`
+}
+
+func archiveSummaryJSON(s fileops.ArchiveSummary) *archiveJSON {
+	if s.Files == 0 && s.Directories == 0 {
+		return nil
+	}
+	report := &archiveJSON{
+		Registry: "verified", Coverage: "no-declared-omissions", Files: s.Files, Directories: s.Directories,
+		EmptyDirectories: s.EmptyDirectories, LogicalBytes: s.UnpackedBytes, MetadataDifferences: s.MetadataDifferences, Readback: "not-requested",
+	}
+	if s.Subset {
+		report.Coverage = "confirmed-subset"
+	}
+	if s.Extracted || s.PublishedFiles > 0 {
+		report.PublishedFiles = &s.PublishedFiles
+	}
+	switch s.Readback {
+	case fileops.ReadbackMatch:
+		report.Readback = "match"
+	case fileops.ReadbackMismatch:
+		report.Readback = "mismatch"
+	case fileops.ReadbackUnavailable:
+		report.Readback = "unavailable"
+	case fileops.ReadbackCancelled:
+		report.Readback = "cancelled"
+	}
+	return report
 }
 
 func (r *cliJSONResult) refuse(category string) error {
@@ -132,6 +175,12 @@ func jsonWarning(warning pcv3operation.Warning) string {
 		return "cleanup-durability-uncertain"
 	case pcv3operation.WarningCallbackFailure:
 		return "callback-failure"
+	case pcv3operation.WarningArchiveSubset:
+		return "confirmed-subset"
+	case pcv3operation.WarningArchiveMetadata:
+		return "archive-metadata"
+	case pcv3operation.WarningArchiveReadback:
+		return "archive-readback"
 	default:
 		return "unknown-warning"
 	}

@@ -78,6 +78,17 @@ func PinDesktopCleanupInputs(paths []string, originals []*os.File) (owned []*os.
 	return owned, nil
 }
 
+func duplicateDesktopCleanupInput(file *os.File) (*os.File, error) {
+	if file == nil {
+		return nil, pcv3publication.ErrCleanupIncomplete
+	}
+	fd, err := unix.FcntlInt(file.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, pcv3publication.ErrCleanupIncomplete
+	}
+	return os.NewFile(uintptr(fd), file.Name()), nil
+}
+
 func prepareDesktopOperationCleanup(target string, source *os.File, factors *pcv3credential.FactorRequest, protected []string, borrowed []*os.File) ([]*os.File, error) {
 	files := append([]*os.File(nil), borrowed...)
 	if source != nil {
@@ -93,14 +104,11 @@ func prepareDesktopOperationCleanup(target string, source *os.File, factors *pcv
 	}
 	owned := make([]*os.File, 0, len(files))
 	for _, file := range files {
-		if file == nil {
-			return owned, pcv3publication.ErrCleanupIncomplete
-		}
-		fd, err := unix.FcntlInt(file.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+		duplicate, err := duplicateDesktopCleanupInput(file)
 		if err != nil {
-			return owned, pcv3publication.ErrCleanupIncomplete
+			return owned, err
 		}
-		owned = append(owned, os.NewFile(uintptr(fd), file.Name()))
+		owned = append(owned, duplicate)
 	}
 	additional, err := PinDesktopCleanupInputs(protected, files)
 	owned = append(owned, additional...)

@@ -64,9 +64,7 @@ class MainActivityStateTest {
         // Let the actual process-start cleanup finish before placing a selection.
         // A forged Intent must remain powerless even when it guesses a valid slot.
         ActivityScenario.launch(MainActivity::class.java).use { }
-        val owned = File(application.filesDir, "picocrypt_files/input_file.pcv")
-        assertTrue("Test must own an unused input slot", owned.createNewFile())
-        owned.writeText("owned copied ciphertext")
+        val owned = createOwnedInputFixture(application)
         try {
             val intent = Intent(application, MainActivity::class.java)
                 .putExtra("selected_filename", "forged.pcv")
@@ -88,10 +86,7 @@ class MainActivityStateTest {
     @Test
     fun registryRestoresLegitimateOwnedSelectionIntoANewViewModelWithoutCredentials() {
         val application = ApplicationProvider.getApplicationContext<Application>()
-        val source = File(application.filesDir, "picocrypt_files/input_file.pcv")
-        source.parentFile!!.mkdirs()
-        assertTrue("Test must own an unused input slot", source.createNewFile())
-        source.writeText("owned copied ciphertext")
+        val source = createOwnedInputFixture(application)
         try {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 val first = RegistryOwner(application, null)
@@ -114,6 +109,16 @@ class MainActivityStateTest {
                 second.viewModelStore.clear()
             }
         } finally { source.delete() }
+    }
+
+    private fun createOwnedInputFixture(application: Application): File {
+        val workspace = FileCopyService.inputDirectory(application)
+        assertTrue(workspace.isDirectory || workspace.mkdirs())
+        FileCopyService.armInputCustody(application, workspace)
+        return File(workspace, "input_file.pcv").apply {
+            assertTrue("Test must own an unused input slot", createNewFile())
+            writeText("owned copied ciphertext")
+        }
     }
 
     private class RegistryOwner(private val application: Application, saved: Bundle?) :

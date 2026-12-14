@@ -36,6 +36,11 @@ func pcv3ExitCode(result pcv3CLIResult) int {
 	case pcv3operation.CompletionClean:
 		return 0
 	case pcv3operation.CompletionWarning:
+		for _, warning := range result.Warnings() {
+			if warning == pcv3operation.WarningArchiveReadback {
+				return ExitGeneralError
+			}
+		}
 		return ExitPCV3Warning
 	case pcv3operation.CompletionDurabilityUncertain:
 		return ExitPCV3DurabilityUncertain

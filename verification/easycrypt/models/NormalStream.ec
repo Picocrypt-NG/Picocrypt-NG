@@ -408,3 +408,20 @@ proof.
   by rewrite /accepted_without_order /accepted_without_shape /sign_stream
     /= partial_profile_valid /partial_profile /=; smt().
 qed.
+
+(* Even if two files share public group settings, a single transcript cannot
+   match two distinct authenticated per-volume slot profiles. Binding the core
+   commitment to VolumeID and authenticating the profiles remain premises. *)
+lemma one_transcript_one_member_profile (k k' : key) (p q : profile) (t : transcript) :
+  accepted k p t => accepted k' q t => p = q.
+proof. by rewrite /accepted /fits; smt(). qed.
+
+lemma joined_members_rejected (k k' : key) (p q : profile) (t u : transcript) :
+  accepted k p t => accepted k' q u => !accepted k p (t ++ u).
+proof.
+  move=> ht hu; apply/negP=> htu.
+  have htcount := accepted_exact_count k p t ht.
+  have hucount := accepted_exact_count k' q u hu.
+  have hjoined := accepted_exact_count k p (t ++ u) htu.
+  by move: hu hjoined; rewrite /accepted /valid_profile size_cat; smt().
+qed.

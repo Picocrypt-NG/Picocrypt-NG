@@ -2,6 +2,7 @@ package pcv3recovery
 
 import (
 	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"errors"
@@ -12,10 +13,18 @@ import (
 // ArchiveResult preserves extraction publication truth separately from cleanup.
 // It never exposes stage paths, file descriptors, or platform errors.
 type ArchiveResult struct {
+	archiveSummary             fileops.ArchiveSummary
 	state                      fileops.UnpackState
 	cleanupIncomplete          bool
 	cleanupDurabilityUncertain bool
 	resourceLimited            bool
+}
+
+func (result *ArchiveResult) ArchiveSummary() fileops.ArchiveSummary {
+	if result == nil {
+		return fileops.ArchiveSummary{}
+	}
+	return result.archiveSummary
 }
 
 func (result *ArchiveResult) State() fileops.UnpackState {
@@ -52,8 +61,11 @@ type ArchiveHandoff struct {
 }
 
 type archiveHandoffState struct {
-	mu    sync.Mutex
-	stage *pcv3publication.Stage
+	verifyRestored bool
+	mu             sync.Mutex
+	stage          *pcv3publication.Stage
+	manifest       *fileops.VerifiedArchive
+	plan           pcv3.RecoveryOutputPlan
 }
 
 func newArchiveHandoff(stage *pcv3publication.Stage) *ArchiveHandoff {
@@ -77,7 +89,7 @@ func (handoff *ArchiveHandoff) Publish(ctx context.Context) (publication pcv3pub
 		return nil, nil
 	}
 	defer func() {
-		cleanupErr = stage.Cleanup()
+		cleanupErr = errors.Join(handoff.state.manifest.Close(), stage.Cleanup())
 		if recovered := recover(); recovered != nil {
 			if cleanupErr != nil {
 				panic(pcv3publication.ErrCleanupIncomplete)
@@ -85,6 +97,9 @@ func (handoff *ArchiveHandoff) Publish(ctx context.Context) (publication pcv3pub
 			panic(recovered)
 		}
 	}()
+	if handoff.state.verifyRestored {
+		return nil, nil
+	}
 	return stage.Publish(ctx), nil
 }
 
@@ -101,6 +116,10 @@ func (handoff *ArchiveHandoff) ExtractWithReview(ctx context.Context, root *os.R
 	result := &ArchiveResult{state: fileops.UnpackStateNotPublished}
 	defer func() {
 		if stage != nil {
+			if handoff.state.manifest != nil {
+				result.archiveSummary = handoff.state.manifest.Summary()
+				result.resourceLimited = handoff.state.manifest.Close() != nil || result.resourceLimited
+			}
 			result.retainCleanupError(stage.Cleanup())
 		}
 		if root != nil && root.Close() != nil {
@@ -125,6 +144,7 @@ func (handoff *ArchiveHandoff) ExtractWithReview(ctx context.Context, root *os.R
 		return result
 	}
 	unpack := fileops.UnpackWithResult(fileops.UnpackOptions{
+		Manifest: handoff.state.manifest, VerifyRestored: handoff.state.verifyRestored,
 		ZipFile:             file,
 		ExtractDir:          root.Name(),
 		ExtractRoot:         root,
@@ -147,7 +167,17 @@ func (handoff *ArchiveHandoff) Close() error {
 	if stage == nil {
 		return nil
 	}
-	return stage.Cleanup()
+	return errors.Join(handoff.state.manifest.Close(), stage.Cleanup())
+}
+
+// BeginSAFWithContext consumes authenticated D1 custody. Only a D1 volume
+// carrying the mandatory registry can grant a SAF session here.
+func (handoff *ArchiveHandoff) BeginSAFWithContext(ctx context.Context) *pcv3.NativeArchiveSAFBegin {
+	stage := handoff.consume()
+	if stage == nil {
+		return nil
+	}
+	return handoff.state.plan.BeginManifestArchiveSAF(ctx, stage, handoff.state.manifest)
 }
 
 func (handoff *ArchiveHandoff) consume() *pcv3publication.Stage {

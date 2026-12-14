@@ -78,6 +78,8 @@ func TestRecursiveExplicitD1ReadsNestedFilesAndWrongPasswordLeavesNoOutput(t *te
 				a.State.Password = "D1 batch password"
 				if wrong {
 					a.State.Password = "wrong D1 batch password"
+					a.State.SetAutoUnzip(true)
+					a.State.SetVerifyRestored(true)
 				}
 				a.State.CPassword = "" // decryption must not ask for encryption confirmation.
 				a.State.Split = true
@@ -137,8 +139,9 @@ func TestRecursiveExplicitD1ReadsNestedFilesAndWrongPasswordLeavesNoOutput(t *te
 					}
 					test.Tap(retry)
 					fresh := a.State.UISnapshot()
-					if !fresh.Recursively || !fresh.RecursiveD1 || fresh.CanStart() || fresh.AllFileCount != 2 || a.confirmRow.Visible() {
-						t.Error("retry lost explicit D1 or retained credential authority")
+					if !fresh.Recursively || !fresh.RecursiveD1 || !fresh.AutoUnzip || !fresh.VerifyRestored ||
+						fresh.CanStart() || fresh.AllFileCount != 2 || a.confirmRow.Visible() {
+						t.Error("retry lost the D1 extraction policy or retained credential authority")
 					}
 				})
 			}

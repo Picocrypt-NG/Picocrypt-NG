@@ -31,6 +31,7 @@ var (
 // deletion, and frontend state deliberately do not cross this boundary.
 type normalWriteRequest struct {
 	derivedRoot     bool
+	grouped         bool
 	suite           Suite
 	payloadKind     PayloadKind
 	payloadBodyRS   bool
@@ -210,6 +211,12 @@ func (material ownerNormalWriteMaterial) credentialMetadata() (
 		argonSalt:      metadata.ArgonSalt,
 		volumeID:       metadata.VolumeID,
 	}
+	if metadata.Grouped {
+		result.kdfProfile = KDFProfileGroupStandard
+		if suite == SuiteParanoid {
+			result.kdfProfile = KDFProfileGroupParanoid
+		}
+	}
 	if !validNormalWriteCredentialMetadata(result) {
 		return normalWriteCredentialMetadata{}, errInvalidNormalWriteRequest
 	}
@@ -361,6 +368,7 @@ func serializeNormalVolume(
 	}
 	metadata, err := material.credentialMetadata()
 	if err != nil || !validNormalWriteCredentialMetadata(metadata) || metadata.suite != request.suite ||
+		request.grouped != isGroupProfile(metadata.suite, metadata.kdfProfile) ||
 		request.derivedRoot != (metadata.kdfProfile == KDFProfileD1DerivedRoot) {
 		return nil, newNormalWriteFailure(StageCredentialPolicy, errInvalidNormalWriteRequest)
 	}
@@ -414,8 +422,12 @@ func serializeNormalVolume(
 }
 
 func validNormalWriteRequest(request normalWriteRequest) bool {
+	if request.grouped && (request.derivedRoot || request.payloadKind != PayloadKindRaw) {
+		return false
+	}
 	if !isSupportedSuite(request.suite) ||
-		(request.payloadKind != PayloadKindRaw && request.payloadKind != PayloadKindArchive) ||
+		(request.payloadKind != PayloadKindRaw && request.payloadKind != PayloadKindArchive && request.payloadKind != PayloadKindManifest) ||
+		(request.payloadKind == PayloadKindManifest && request.plaintextLength < minimumManifestPayload) ||
 		len(request.comment) > maximumCommentLength || !utf8.Valid(request.comment) {
 		return false
 	}
@@ -473,7 +485,8 @@ func planNormalWrite(request normalWriteRequest) (normalWritePlan, error) {
 
 func validNormalWriteCredentialMetadata(metadata normalWriteCredentialMetadata) bool {
 	return isSupportedSuite(metadata.suite) &&
-		(metadata.kdfProfile == kdfProfileForSuite(metadata.suite) || metadata.kdfProfile == KDFProfileD1DerivedRoot) &&
+		(metadata.kdfProfile == kdfProfileForSuite(metadata.suite) || metadata.kdfProfile == KDFProfileD1DerivedRoot ||
+			isGroupProfile(metadata.suite, metadata.kdfProfile)) &&
 		validCredentialTuple(metadata.credentialMode, metadata.keyfileMode, metadata.keyfileCount)
 }
 

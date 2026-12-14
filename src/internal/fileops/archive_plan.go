@@ -105,11 +105,30 @@ func ReconcileArchiveInputs(ctx context.Context, budget *ZIPResourceBudget, inpu
 				return err
 			}
 			mode := c.Info.Mode()
-			eligible := mode.IsRegular() || c.IsEmptyDirectory() || followSymlinks && mode&os.ModeSymlink != 0
-			if !eligible {
+			if mode.IsRegular() || c.IsEmptyDirectory() {
+				return match(c.Path, c.Info)
+			}
+			if !followSymlinks || mode&os.ModeSymlink == 0 {
 				return nil
 			}
-			return match(c.Path, c.Info)
+			key, err := filepath.Abs(c.Path)
+			if err != nil {
+				return err
+			}
+			if _, selected := index[key]; selected {
+				return match(c.Path, c.Info)
+			}
+			// Use discovery's regular-file resolution for links absent from the
+			// selection. A dangling or directory link still does not qualify.
+			var probe ZIPInputMetadataReservation
+			defer probe.Release()
+			if _, err := probe.Capture(budget, c, true); err != nil {
+				if errors.Is(err, ErrZIPMetadataLimit) {
+					return err
+				}
+				return nil //nolint:nilerr // Match discovery's exclusion of unresolvable links.
+			}
+			return ErrArchiveSelectionChanged
 		})
 		if err != nil {
 			return err

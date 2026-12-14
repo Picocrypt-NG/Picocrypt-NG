@@ -84,10 +84,10 @@ func TestArchiveMemberReadbackOwnsExpectationAfterArchiveClose(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if got := check(ctx, destination, buf); got != ReadbackUnavailable {
+	if got := check(ctx, destination, buf); got.Content != ReadbackUnavailable {
 		t.Fatalf("cancelled readback = %v", got)
 	}
-	if got := check(t.Context(), destination, buf); got != ReadbackMatch {
+	if got := check(t.Context(), destination, buf); got.Content != ReadbackMatch {
 		t.Fatalf("readback after closing the archive = %v", got)
 	}
 	if _, err := destination.WriteAt([]byte("XYZ"), 0); err != nil {
@@ -96,7 +96,7 @@ func TestArchiveMemberReadbackOwnsExpectationAfterArchiveClose(t *testing.T) {
 	if _, err := destination.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
-	if got := check(t.Context(), destination, buf); got != ReadbackMismatch {
+	if got := check(t.Context(), destination, buf); got.Content != ReadbackMismatch {
 		t.Fatalf("same-length changed file = %v", got)
 	}
 }

@@ -29,6 +29,11 @@ const (
 // ExecutionOptions selects internal output custody and crash cleanup without
 // adding authority to Request. The zero value preserves terminal publication.
 type ExecutionOptions struct {
+	VerifyRestored bool
+	// OrdinaryD1Read distinguishes normal opening from explicit recovery.
+	// Only ordinary opening can grant fully authenticated archive follow-ups.
+	OrdinaryD1Read      bool
+	SaveRecoveredZIP    bool
 	RetainDurableOutput bool
 	JournalPrivateStage bool
 	LeasedPrivateStage  bool
@@ -63,6 +68,8 @@ type operationRange struct {
 }
 
 type operationSemantic struct {
+	manifest          bool
+	archivePlan       pcv3.RecoveryOutputPlan
 	d1ProfileRequired bool
 	outcome           pcv3.Outcome
 	provenance        pcv3.ForceProvenance
@@ -240,6 +247,7 @@ func RunD1UnverifiedWithOptions(
 // Result keeps semantic recovery and transport publication as orthogonal
 // dimensions. Its formatting never contains a path or wrapped error.
 type Result struct {
+	archiveSummary             fileops.ArchiveSummary
 	semantic                   operationSemantic
 	authenticatedComment       string
 	publicationAttempted       bool
@@ -253,6 +261,9 @@ type Result struct {
 	archiveHandoff             *ArchiveHandoff
 	encryptedStream            *fileops.EncryptedSpool
 }
+
+// ArchiveSummary carries no publication or extraction authority.
+func (result *Result) ArchiveSummary() fileops.ArchiveSummary { return result.archiveSummary }
 
 // D1ProfileRequired reports the closed no-output refusal for selected raw D1
 // input whose hidden profile has no surviving authenticated evidence.
@@ -468,6 +479,8 @@ func runWithCoreOptions(
 	}
 
 	outputCalls := 0
+	var prefix fileops.ManifestPrefix
+	defer prefix.Close()
 	var pendingStage *pcv3publication.Stage
 	var pendingStream *fileops.EncryptedSpool
 	defer func() {
@@ -479,6 +492,12 @@ func runWithCoreOptions(
 		}
 	}()
 	var encodedArtifactDescriptor *pcv3artifact.Descriptor
+	recoverZIP := options.SaveRecoveredZIP && request.Mode == pcv3.RecoveryModeNormalV3 &&
+		!options.PrepareArchive && !options.VerifyRestored && !options.RetainDurableOutput && !options.EncryptedStream
+	canSaveRecoveredZIP := func(semantic operationSemantic) bool {
+		return recoverZIP && semantic.manifest && semantic.archivePlan.RecoveredManifestZIP() &&
+			semantic.provenance == pcv3.ForceProvenanceNone && validOperationSemantic(semantic)
+	}
 	output := func(
 		semantic operationSemantic,
 		role operationPhysicalRole,
@@ -494,7 +513,9 @@ func runWithCoreOptions(
 					semantic.outcome == pcv3.OutcomeAuthenticatedDegraded))
 		if outputCalls != 1 || !semantic.outputCapable() || !validOperationSemantic(semantic) ||
 			!validOperationRole(semantic, role) ||
-			!commentValid || emit == nil {
+			!commentValid || emit == nil || (options.VerifyRestored && (!semantic.manifest || !options.PrepareArchive)) ||
+			(semantic.manifest && !canSaveRecoveredZIP(semantic) &&
+				(!options.OrdinaryD1Read || request.Mode != pcv3.RecoveryModeNormalV3 || !archiveSemanticAllowed(semantic))) {
 			return errors.New("pcv3 recovery operation: invalid core output")
 		}
 		semantic = cloneOperationSemantic(semantic)
@@ -507,15 +528,17 @@ func runWithCoreOptions(
 		}
 		result.publicationAttempted = true
 
-		createStage := request.createStage
-		if createStage == nil {
-			createStage = pcv3publication.Create
+		protected := append([]string(nil), request.Protected...)
+		var stage *pcv3publication.Stage
+		var err error
+		switch {
+		case request.createStage != nil:
+			stage, err = request.createStage(request.Target, protected, pcv3publication.PolicyNoReplace)
+		case semantic.manifest && options.PrepareArchive:
+			stage, err = pcv3publication.CreateWithDeferredVacancy(request.Target, protected)
+		default:
+			stage, err = pcv3publication.Create(request.Target, protected, pcv3publication.PolicyNoReplace)
 		}
-		stage, err := createStage(
-			request.Target,
-			append([]string(nil), request.Protected...),
-			pcv3publication.PolicyNoReplace,
-		)
 		if err != nil {
 			result.retainPublicationError(err)
 			return err
@@ -583,13 +606,18 @@ func runWithCoreOptions(
 				encodedArtifactDescriptor = &descriptor
 			}
 		} else {
-			err = emit(func(_ operationRange, plaintext []byte) error { return writeAll(destination, plaintext) })
+			err = emit(func(_ operationRange, plaintext []byte) error {
+				if semantic.manifest {
+					plaintext = prefix.Body(plaintext)
+				}
+				return writeAll(destination, plaintext)
+			})
 		}
 		if err != nil {
 			result.retainNotPublished(pcv3.StageOutputWrite)
 			return pcv3.NewOutputWriteError(err)
 		}
-		if options.PrepareArchive && archiveSemanticAllowed(semantic) {
+		if semantic.manifest || (options.PrepareArchive && archiveSemanticAllowed(semantic)) {
 			pendingStage = stage
 			stage = nil
 			return nil
@@ -620,6 +648,19 @@ func runWithCoreOptions(
 			}
 			return result
 		}
+		if semantic.manifest {
+			budget := fileops.NewZIPResourceBudget()
+			if err := pcv3resource.AdmitZIPWorkingMemory(ctx, budget); err != nil {
+				result.rejectManifest(ctx, fileops.ErrZIPMetadataLimit)
+				return result
+			}
+			summary, err := pendingStream.VerifyArchive(ctx, budget)
+			if err != nil {
+				result.rejectManifest(ctx, err)
+				return result
+			}
+			result.archiveSummary = summary
+		}
 		result.encryptedStream = pendingStream
 		pendingStream = nil
 		return result
@@ -629,8 +670,9 @@ func runWithCoreOptions(
 		// final-record verification. Non-Force results intentionally carry no
 		// range/final descriptors; retain that existing closed evidence contract.
 		if outputCalls != 1 || coreErr != nil || ctx.Err() != nil || result.cleanupIncomplete || result.cleanupDurabilityUncertain ||
-			!archiveSemanticAllowed(semantic) || !archiveSemanticAllowed(result.semantic) ||
-			semantic.d1Provenance != result.semantic.d1Provenance {
+			(!archiveSemanticAllowed(semantic) && !canSaveRecoveredZIP(semantic)) ||
+			(!archiveSemanticAllowed(result.semantic) && !canSaveRecoveredZIP(result.semantic)) ||
+			!sameOperationSemantic(semantic, result.semantic) {
 			result.semantic = operationSemantic{
 				outcome: pcv3.OutcomeOperationFailed,
 				stage:   pcv3.StageOutputWrite,
@@ -657,13 +699,48 @@ func runWithCoreOptions(
 		budget := fileops.NewZIPResourceBudget()
 		pcv3resource.TraceZIPPhase("recovery-prepare")
 		archiveErr := pcv3resource.AdmitZIPWorkingMemory(ctx, budget)
-		if archiveErr != nil && ctx.Err() == nil {
+		if archiveErr != nil && ctx.Err() == nil && !semantic.manifest {
 			result.semantic = operationSemantic{
 				outcome: pcv3.OutcomeOperationFailed, stage: pcv3.StageResourceBudget,
 				code: pcv3.CodeOperationFailed,
 			}
 			result.publicationAttempted = false
 			result.publicationState, result.publicationStage, result.publicationCode = 0, pcv3.StageNone, 0
+			return result
+		}
+		if semantic.manifest {
+			if archiveErr != nil {
+				result.rejectManifest(ctx, errors.Join(fileops.ErrZIPMetadataLimit, archiveErr))
+				return result
+			}
+			verified, verifyErr := prefix.Verify(ctx, file, budget)
+			if verifyErr != nil {
+				result.rejectManifest(ctx, verifyErr)
+				return result
+			}
+			result.archiveSummary = verified.Summary()
+			// A mobile read retains ordinary output for a later save. A declared
+			// manifest archive instead needs the same private follow-up as Normal.
+			if options.PrepareArchive || options.RetainDurableOutput && options.JournalPrivateStage {
+				result.archiveHandoff = newArchiveHandoff(pendingStage)
+				result.archiveHandoff.state.manifest = verified
+				result.archiveHandoff.state.plan = result.semantic.archivePlan
+				result.archiveHandoff.state.verifyRestored = options.VerifyRestored
+				pendingStage = nil
+				result.publicationAttempted = false
+				return result
+			}
+			if closeErr := verified.Close(); closeErr != nil {
+				result.rejectManifest(ctx, closeErr)
+				return result
+			}
+			var publication pcv3publication.Result
+			if options.RetainDurableOutput {
+				publication, result.retainedOutput = pendingStage.PublishRetained(ctx)
+			} else {
+				publication = pendingStage.Publish(ctx)
+			}
+			result.retainPublication(publication)
 			return result
 		}
 		var archiveReader *fileops.ZIPReader
@@ -871,6 +948,26 @@ func (result *Result) retainCleanupError(err error) {
 	}
 	if errors.Is(err, pcv3publication.ErrCleanupDurabilityUncertain) {
 		result.cleanupDurabilityUncertain = true
+	}
+}
+
+func (result *Result) rejectManifest(ctx context.Context, err error) {
+	stage := pcv3.StageOutputWrite
+	if ctx.Err() != nil {
+		stage = pcv3.StageCancellation
+	} else if errors.Is(err, fileops.ErrZIPMetadataLimit) {
+		stage = pcv3.StageResourceBudget
+	}
+	result.semantic = operationSemantic{outcome: pcv3.OutcomeOperationFailed, stage: stage, code: pcv3.CodeOperationFailed}
+	result.authenticatedComment = ""
+	result.archiveSummary = fileops.ArchiveSummary{}
+	if stage == pcv3.StageResourceBudget {
+		result.publicationAttempted = false
+		result.publicationState = 0
+		result.publicationStage = pcv3.StageNone
+		result.publicationCode = 0
+	} else if result.publicationAttempted {
+		result.retainNotPublished(stage)
 	}
 }
 
@@ -1116,6 +1213,7 @@ func runProductionCore(
 		}
 		return operationSemantic{outcome: pcv3.OutcomeOperationFailed, stage: pcv3.StageCredentialPolicy, code: pcv3.CodeOperationFailed}, errors.New("pcv3 recovery operation: D1 suite choice requires selected raw D1 recovery")
 	}
+	var archivePlan pcv3.RecoveryOutputPlan
 	coreOutput := func(
 		result *pcv3.RecoveryResult,
 		role pcv3.CapsuleRole,
@@ -1124,6 +1222,14 @@ func runProductionCore(
 	) error {
 		semantic := semanticFromCore(result)
 		physicalRole, ok := operationRoleForCapsule(role)
+		if plan.RequiresManifest() && semantic.outcome != pcv3.OutcomeForcePartial && semantic.outcome != pcv3.OutcomeForceUnverified {
+			if !plan.RecoveredManifestZIP() {
+				return pcv3.NewOutputWriteError(fileops.ErrInvalidArchiveManifest)
+			}
+			archivePlan = plan
+			semantic.manifest = true
+			semantic.archivePlan = plan
+		}
 		if !ok {
 			return errors.New("pcv3 recovery operation: invalid capsule role")
 		}
@@ -1163,6 +1269,8 @@ func runProductionCore(
 		)
 	}
 	semantic := semanticFromCore(result)
+	semantic.manifest = archivePlan.RecoveredManifestZIP()
+	semantic.archivePlan = archivePlan
 	if result != nil {
 		result.Close()
 	}
@@ -1203,6 +1311,8 @@ func runD1ProductionCoreWithRole(
 			code:    pcv3.CodeOperationFailed,
 		}, errors.New("pcv3 recovery operation: invalid D1 mode")
 	}
+	var manifest bool
+	var archivePlan pcv3.RecoveryOutputPlan
 	coreOutput := func(
 		result *pcv3.RecoveryResult,
 		role pcv3.D1BootstrapRole,
@@ -1212,6 +1322,12 @@ func runD1ProductionCoreWithRole(
 	) error {
 		semantic := semanticFromCore(result)
 		physicalRole, ok := operationRoleForD1(role)
+		manifest = plan.RequiresManifest() && semantic.outcome != pcv3.OutcomeForcePartial && semantic.outcome != pcv3.OutcomeForceUnverified
+		semantic.manifest = manifest
+		if manifest {
+			archivePlan = plan
+			semantic.archivePlan = plan
+		}
 		if !ok {
 			return errors.New("pcv3 recovery operation: invalid D1 role")
 		}
@@ -1252,6 +1368,8 @@ func runD1ProductionCoreWithRole(
 		)
 	}
 	semantic := semanticFromCore(result)
+	semantic.manifest = manifest
+	semantic.archivePlan = archivePlan
 	semantic.d1ProfileRequired = errors.Is(err, pcv3.ErrD1ProfileRequired)
 	if result != nil {
 		result.Close()

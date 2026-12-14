@@ -13,6 +13,9 @@
 - Folder archives preserve empty subdirectories. The CLI accepts mixed relative and absolute inputs and saves a folder's encrypted volume beside it with or without a trailing slash.
 - Android keeps names such as `report..2026.txt` and asks before skipping unsupported documents or renaming items. Folder and multi-file archives release private input copies before writing the final volume.
 - Authenticated PCV3 extraction restores file modification times when the archive and destination support them. Android storage providers may assign their own dates.
+- New Normal and D1 archives require a verified BLAKE3-256 registry. Extraction can verify restored files separately from publication. Desktop and Android report when the destination cannot preserve a recorded time.
+- Desktop recursive encryption offers an optional Normal group. Each member can be opened separately. Independent volumes remain the default.
+- Read support for 3.0 volumes remains available. The browser declines 3.1 registry archives without exposing their contents.
 - Desktop recursive batches show individual file results and let you select failed files again when the previous operation safely ruled out publication.
 - The CLI can emit a single non-interactive JSON result with `--json` for `encrypt`, `decrypt` and `verify`.
 - Split-by-count creates the requested number of nonempty parts. The CLI can reassemble a volume from its base name when only numbered parts remain.

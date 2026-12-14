@@ -1,12 +1,14 @@
 package pcv3
 
 import (
-	pcv3crypto "Picocrypt-NG/internal/crypto"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3ranges"
 	"context"
 	"errors"
 	"io"
+	"sync/atomic"
+
+	pcv3crypto "Picocrypt-NG/internal/crypto"
 )
 
 // D1RecoveryOutput receives D1 semantic provenance, authenticated public
@@ -827,8 +829,16 @@ func recoverD1Inner(
 	}
 	defer owner.Close()
 	authenticatedComment := ""
+	plan := RecoveryOutputPlan{
+		plaintextLength:  innerSelection.candidate.PlaintextLength(),
+		requiresManifest: innerSelection.candidate.PayloadKind() == PayloadKindManifest,
+	}
 	if request.mode == RecoveryModeNormalV3 {
 		authenticatedComment = innerSelection.authenticatedComment
+		plan.recoveredManifestZIP = plan.requiresManifest && selection.outerHealthy && innerResult.Outcome() == OutcomeSuccess
+		if plan.requiresManifest && mapped.Outcome() == OutcomeSuccess {
+			plan.d1ManifestSAF = new(atomic.Bool)
+		}
 	}
 	returned, emitErr := emitRecoverySelection(
 		ctx,
@@ -842,11 +852,14 @@ func recoverD1Inner(
 				result,
 				selection.analysis.candidate.role,
 				authenticatedComment,
-				RecoveryOutputPlan{plaintextLength: innerSelection.candidate.PlaintextLength()},
+				plan,
 				emitter,
 			)
 		},
 	)
+	if plan.d1ManifestSAF != nil && returned == mapped && emitErr == nil && ctx.Err() == nil {
+		plan.d1ManifestSAF.Store(true)
+	}
 	if returned != mapped {
 		mapped.Close()
 	}

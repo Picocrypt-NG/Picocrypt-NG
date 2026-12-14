@@ -57,6 +57,7 @@ const (
 	OutcomeSuccess                      = pcv3.OutcomeSuccess
 	OutcomeUnsupportedRoutingPreKDF     = pcv3.OutcomeUnsupportedRoutingPreKDF
 	PayloadKindArchive                  = pcv3.PayloadKindArchive
+	PayloadKindManifest                 = pcv3.PayloadKindManifest
 	PayloadKindRaw                      = pcv3.PayloadKindRaw
 	RouteLegacyEligible                 = pcv3.RouteLegacyEligible
 	RouteNormalPCV                      = pcv3.RouteNormalPCV

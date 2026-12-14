@@ -1,10 +1,12 @@
 package pcv3
 
 import (
-	pcv3crypto "Picocrypt-NG/internal/crypto"
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"context"
 	"fmt"
+
+	pcv3crypto "Picocrypt-NG/internal/crypto"
 )
 
 // normalVolumeSink is operation-owned staging. The reader can only complete
@@ -23,14 +25,17 @@ var authenticatedNormalCompletionSeal = &normalCompletionSeal{}
 // retain a completion object for existing plaintext-staging semantics, but it
 // deliberately carries no seal and cannot authorize archive extraction.
 type normalCompletion struct {
-	seal        *normalCompletionSeal
-	payloadKind PayloadKind
+	seal           *normalCompletionSeal
+	payloadKind    PayloadKind
+	recoveredZIP   bool
+	manifest       *fileops.VerifiedArchive
+	verifyRestored bool
 }
 
 func newNormalCompletion(payloadKind PayloadKind, wholeVolumeAuthenticated bool) *normalCompletion {
 	completion := &normalCompletion{payloadKind: payloadKind}
 	if wholeVolumeAuthenticated &&
-		(payloadKind == PayloadKindRaw || payloadKind == PayloadKindArchive) {
+		(payloadKind == PayloadKindRaw || payloadKind == PayloadKindArchive || payloadKind == PayloadKindManifest) {
 		completion.seal = authenticatedNormalCompletionSeal
 	}
 	return completion
@@ -38,10 +43,19 @@ func newNormalCompletion(payloadKind PayloadKind, wholeVolumeAuthenticated bool)
 
 func (completion *normalCompletion) authenticatedPayloadKind() (PayloadKind, bool) {
 	if completion == nil || completion.seal != authenticatedNormalCompletionSeal ||
-		(completion.payloadKind != PayloadKindRaw && completion.payloadKind != PayloadKindArchive) {
+		(completion.payloadKind != PayloadKindRaw && completion.payloadKind != PayloadKindArchive && completion.payloadKind != PayloadKindManifest) {
 		return 0, false
 	}
 	return completion.payloadKind, true
+}
+
+func archiveRecoveryStage(stage Stage) bool {
+	switch stage {
+	case StagePreamble, StageCapsuleRS, StageCapsuleStructure, StageWrapAuth, StageReplicaAuth, StageTailGeometry:
+		return true
+	default:
+		return false
+	}
 }
 
 // normalReadResult exposes only coarse conformance state and an authenticated

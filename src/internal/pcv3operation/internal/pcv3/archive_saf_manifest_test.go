@@ -5,7 +5,10 @@ import (
 	"Picocrypt-NG/internal/pcv3publication"
 	"archive/zip"
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -74,6 +77,311 @@ func TestArchiveSAFManifestFromAuthenticatedArchiveIsCanonicalAndOneShot(t *test
 		t.Fatalf("unattempted abort = %#v; want exact not-published cleanup", terminal)
 	}
 	assertNativeArchiveStage(t, stageParent, rawTarget, 0)
+}
+
+func TestArchiveSAFVerifiedPlaintextCannotAuthorizeD1Handoff(t *testing.T) {
+	fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
+	payload, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := t.TempDir()
+	target := filepath.Join(parent, "export.zip")
+	stage, err := pcv3publication.Create(target, nil, pcv3publication.PolicyNoReplace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stage.Cleanup() })
+	var prefix fileops.ManifestPrefix
+	if _, err := stage.File().Write(prefix.Body(payload)); err != nil {
+		t.Fatal(err)
+	}
+	budget := fileops.NewZIPResourceBudget()
+	manifest, err := prefix.Verify(t.Context(), stage.File(), budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = manifest.Close() })
+
+	// A declared archive and valid registry alone carry no D1 authentication.
+	plan := RecoveryOutputPlan{requiresManifest: true}
+	begin := plan.BeginManifestArchiveSAF(t.Context(), stage, manifest)
+	if begin.Kind() != NativeArchiveSAFBeginTerminal || begin.Session() != nil ||
+		begin.Result().AttemptedEver() || budget.CurrentBytes() != 0 {
+		t.Fatalf("plain registry granted a provider session or retained custody: %#v", begin)
+	}
+	assertNativeArchiveStage(t, parent, target, 0)
+}
+
+func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *testing.T) {
+	for _, scenario := range []struct {
+		name                string
+		cancelFirst         bool
+		mismatch            bool
+		fullyRead           bool
+		stalled             bool
+		finish              bool
+		staleWrite          bool
+		closeFailed         bool
+		partialClose        bool
+		cancelBeforeAck     bool
+		cancelBeforeClose   bool
+		mismatchAfterCancel bool
+		timedOut            bool
+		rewriteTime         bool
+	}{
+		{name: "cancel before reopening", cancelFirst: true},
+		{name: "abort before reopening"},
+		{name: "cancel after mismatch", cancelFirst: true, mismatch: true},
+		{name: "abort after mismatch", mismatch: true},
+		{name: "cancel after every descriptor verified", cancelFirst: true, fullyRead: true},
+		{name: "cancel during provider read", cancelFirst: true, stalled: true},
+		{name: "abort during provider read", stalled: true},
+		{name: "finish during provider read", stalled: true, finish: true},
+		{name: "abort during provider read after a stale write attempt", stalled: true, staleWrite: true},
+		{name: "abort before host confirms its descriptor close", closeFailed: true},
+		{name: "partial export counts only the host-confirmed file", closeFailed: true, partialClose: true},
+		{name: "cancellation does not discard an acknowledged partial close", closeFailed: true, partialClose: true, cancelBeforeAck: true},
+		{name: "cancel before host confirms a successful close", cancelBeforeClose: true},
+		{name: "record observed identity mismatch after cancellation", mismatchAfterCancel: true},
+		{name: "deadline while provider is still reading", stalled: true, timedOut: true, finish: true},
+		{name: "provider rewrites timestamp after closing", fullyRead: true, finish: true, rewriteTime: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
+			payload, err := os.ReadFile(fixture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parent := t.TempDir()
+			target := filepath.Join(parent, "export.zip")
+			stage, err := pcv3publication.Create(target, nil, pcv3publication.PolicyNoReplace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = stage.Cleanup() })
+			var prefix fileops.ManifestPrefix
+			defer prefix.Close()
+			if _, err := stage.File().Write(prefix.Body(payload)); err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := prefix.Verify(t.Context(), stage.File(), fileops.NewZIPResourceBudget())
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The input is already verified. Exercise the provider custody
+			// transitions independently from the authenticated-volume reader.
+			begin := beginNativeArchiveSAF(t.Context(), stage, manifest, nil)
+			session := begin.Session()
+			if session == nil || !session.RequiresReadback() || session.ConfirmReceiptPersisted(begin.ReceiptArm()).Kind() != NativeArchiveSAFStepReady {
+				t.Fatal("could not arm a verified archive export")
+			}
+			t.Cleanup(func() { _ = session.Abort() })
+			paths := make([]string, session.EntryCount())
+			var rewrittenPath string
+			confirmedFiles := 0
+			for index := range session.EntryCount() {
+				if session.Attempt(index).Kind() != NativeArchiveSAFStepAttempted {
+					t.Fatalf("provider entry %d was refused", index)
+				}
+				if session.Entry(index).IsDirectory() {
+					if session.AckDirectory(index).Kind() != NativeArchiveSAFStepReady {
+						t.Fatalf("provider directory %d was not acknowledged", index)
+					}
+					continue
+				}
+				file, err := os.CreateTemp(parent, "provider-")
+				if err != nil {
+					t.Fatal(err)
+				}
+				paths[index] = file.Name()
+				var writer io.WriteCloser = file
+				if scenario.rewriteTime && session.Entry(index).Name() == "β.txt" {
+					writer = nativeArchiveSAFTimestampWriter{File: file}
+					rewrittenPath = file.Name()
+				}
+				if session.Write(index, writer).Kind() != NativeArchiveSAFStepReady {
+					t.Fatalf("provider file %d did not finish writing", index)
+				}
+				if (scenario.partialClose && confirmedFiles == 0) || scenario.fullyRead {
+					if scenario.cancelBeforeAck {
+						session.Cancel()
+					}
+					if !session.ConfirmWriteClosed(index) || session.ConfirmWriteClosed(index) {
+						t.Fatalf("provider close %d did not acknowledge exactly once", index)
+					}
+					confirmedFiles++
+					if scenario.cancelBeforeAck {
+						break
+					}
+				}
+			}
+			want := fileops.ReadbackCancelled
+			if scenario.cancelBeforeClose {
+				session.Cancel()
+			}
+			if scenario.closeFailed {
+				want = fileops.ReadbackNotRequested
+			} else if !session.ConfirmWritesClosed() {
+				t.Fatal("completed writes could not be acknowledged by the host")
+			}
+			wantMetadataDifferences := session.state.archiveSummary.MetadataDifferences
+			if scenario.rewriteTime {
+				changed := time.Unix(1, 0)
+				if err := os.Chtimes(rewrittenPath, changed, changed); err != nil {
+					t.Fatal(err)
+				}
+				wantMetadataDifferences++
+			}
+			if scenario.mismatch {
+				if !session.CheckDestination(0, nil, fileops.ReadbackMismatch) {
+					t.Fatal("provider mismatch observation was rejected")
+				}
+				want = fileops.ReadbackMismatch
+			}
+			if scenario.mismatchAfterCancel {
+				session.Cancel()
+				if session.CheckDestination(0, nil, fileops.ReadbackMatch) ||
+					!session.CheckDestination(0, nil, fileops.ReadbackMismatch) {
+					t.Fatal("cancelled session must retain only the known mismatch")
+				}
+				want = fileops.ReadbackMismatch
+			}
+			var check <-chan bool
+			if scenario.fullyRead || scenario.stalled {
+				for index, path := range paths {
+					if path == "" {
+						if !session.CheckDestination(index, nil, fileops.ReadbackMatch) {
+							t.Fatalf("destination directory %d was refused", index)
+						}
+						continue
+					}
+					file, err := os.Open(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if scenario.stalled {
+						timeout := nativeArchiveSAFReadbackTimeout
+						if scenario.timedOut {
+							timeout = 100 * time.Millisecond
+						}
+						check = startStalledArchiveReadback(t, session, index, file, timeout)
+						break
+					}
+					if !session.CheckDestination(index, file, fileops.ReadbackNotRequested) {
+						t.Fatalf("destination file %d was refused", index)
+					}
+				}
+				if scenario.fullyRead {
+					want = fileops.ReadbackMatch
+				}
+			}
+			if scenario.timedOut {
+				select {
+				case recorded := <-check:
+					if !recorded {
+						t.Fatal("readback deadline did not record an unavailable observation")
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("readback deadline waited for the stalled provider")
+				}
+				check = nil
+				want = fileops.ReadbackUnavailable
+			}
+			terminal := make(chan *NativeArchiveSAFResult, 1)
+			wantState := fileops.UnpackStatePublishedDurabilityUncertain
+			if scenario.staleWrite {
+				if got := session.Attempt(0).Kind(); got != NativeArchiveSAFStepPoisoned {
+					t.Fatalf("stale write attempt did not poison the session: %v", got)
+				}
+				wantState = fileops.UnpackStatePublicationIndeterminate
+			}
+			if scenario.closeFailed {
+				wantState = fileops.UnpackStatePublicationIndeterminate
+			}
+			go func() {
+				if scenario.finish {
+					terminal <- session.Finish()
+					return
+				}
+				if scenario.cancelFirst {
+					session.Cancel()
+				}
+				terminal <- session.Abort()
+			}()
+			var result *NativeArchiveSAFResult
+			select {
+			case result = <-terminal:
+			case <-time.After(5 * time.Second):
+				t.Fatal("terminal result waited for the destination read")
+			}
+			if check != nil {
+				select {
+				case accepted := <-check:
+					if accepted {
+						t.Fatal("cancelled provider observation was accepted")
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("cancelled readback call did not return")
+				}
+			}
+			summary := result.ArchiveSummary()
+			wantExtracted := !scenario.staleWrite && !scenario.closeFailed
+			wantPublishedFiles := 2
+			if scenario.closeFailed {
+				wantPublishedFiles = confirmedFiles
+			}
+			if result.State() != wantState || summary.Extracted != wantExtracted ||
+				summary.PublishedFiles != wantPublishedFiles || summary.Readback != want {
+				t.Fatalf("cancelling readback lost publication or readback evidence: state=%v summary=%+v", result.State(), summary)
+			}
+			if summary.MetadataDifferences != wantMetadataDifferences {
+				t.Fatalf("destination timestamp differences = %d, want %d", summary.MetadataDifferences, wantMetadataDifferences)
+			}
+		})
+	}
+}
+
+type nativeArchiveSAFTimestampWriter struct{ *os.File }
+
+func (writer nativeArchiveSAFTimestampWriter) SetArchiveModTime(modified time.Time) error {
+	return os.Chtimes(writer.Name(), modified, modified)
+}
+
+func startStalledArchiveReadback(t *testing.T, session *NativeArchiveSAFSession, index int, file *os.File, timeout time.Duration) <-chan bool {
+	t.Helper()
+	started, release := make(chan struct{}), make(chan struct{})
+	check := make(chan bool, 1)
+	t.Cleanup(func() {
+		close(release)
+		deadline := time.After(5 * time.Second)
+		ticker := time.NewTicker(time.Millisecond)
+		defer ticker.Stop()
+		for len(nativeArchiveSAFReadbackSlot) != 0 {
+			select {
+			case <-ticker.C:
+			case <-deadline:
+				t.Fatal("detached destination read did not settle")
+			}
+		}
+		if err := file.Close(); !errors.Is(err, os.ErrClosed) {
+			t.Fatalf("worker did not close its descriptor: %v", err)
+		}
+	})
+	go func() {
+		check <- session.checkDestination(index, file, fileops.ReadbackNotRequested, timeout,
+			func(context.Context, *os.File, []byte) fileops.ArchiveMemberReadback {
+				close(started)
+				<-release
+				return fileops.ArchiveMemberReadback{Content: fileops.ReadbackMismatch}
+			})
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("provider read did not start")
+	}
+	return check
 }
 
 func TestArchiveSAFManifestKeepsExplicitEmptyEntriesAndSynthesizesParents(t *testing.T) {

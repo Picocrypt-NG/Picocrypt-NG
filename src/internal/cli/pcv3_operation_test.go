@@ -297,7 +297,7 @@ func TestPCV3CLIArchiveUnavailableRootIsAttemptedNotPublished(t *testing.T) {
 		},
 	}
 
-	result := finishPCV3CLIArchive(context.Background(), pending, "extract", destination)
+	result := finishPCV3CLIArchive(context.Background(), pending, "extract", nil)
 	if result == nil {
 		t.Fatal("unavailable-root terminal is nil; want attempted not-published result")
 	}
@@ -361,8 +361,12 @@ func TestPCV3CLIArchiveExtractionObservesSignalCancellation(t *testing.T) {
 	})
 
 	resultReady := make(chan pcv3CLIResult, 1)
+	root, err := os.OpenRoot(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
 	go func() {
-		resultReady <- finishPCV3CLIArchive(ctx, pending, "extract", destination)
+		resultReady <- finishPCV3CLIArchive(ctx, pending, "extract", root)
 	}()
 	<-entered
 	handleSignal()
@@ -463,13 +467,9 @@ func TestPCV3CLITerminalContract(t *testing.T) {
 			}
 			extractRoot := ""
 			if test.extract {
-				if test.id == "archive-expired" {
-					extractRoot = filepath.Join(dir, "must-not-exist")
-				} else {
-					extractRoot = filepath.Join(dir, "extract")
-					if err := os.Mkdir(extractRoot, 0o700); err != nil {
-						t.Fatalf("create extraction root: %v", err)
-					}
+				extractRoot = filepath.Join(dir, "extract")
+				if err := os.Mkdir(extractRoot, 0o700); err != nil {
+					t.Fatalf("create extraction root: %v", err)
 				}
 				args = append(args, "--pcv3-archive=extract", "--pcv3-extract-to="+extractRoot)
 			} else if test.archive != "" {
@@ -495,8 +495,9 @@ func TestPCV3CLITerminalContract(t *testing.T) {
 				}
 			}
 			if test.id == "archive-expired" {
-				if _, err := os.Stat(extractRoot); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("expired follow-up changed filesystem: %v", err)
+				entries, err := os.ReadDir(extractRoot)
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("expired follow-up changed the extraction root: entries=%v err=%v", entries, err)
 				}
 			}
 		})

@@ -13,7 +13,7 @@ Features:
 - Normal and legacy comments are plaintext; never put secrets in them. D1 encrypts its metadata, but the Android app disables D1 comment entry
 - Long operations continue in a foreground service when the app is backgrounded
 
-PCV3 volumes work with the desktop and CLI apps (Windows, macOS, Linux). New PCV3 volumes require Picocrypt-NG 3.0 or newer. PCV3 multi-file and compressed payloads can be saved as ZIP or extracted to a selected folder. A failed ciphertext save keeps the encrypted result available for retry.
+PCV3 volumes work with the desktop and CLI apps (Windows, macOS, Linux). New archives with an integrity registry require Picocrypt NG 3.1 or newer. The app can verify restored files on supported storage providers. A failed ciphertext save keeps the encrypted result available for retry.
 
 Requires Android 8.0 or newer. APKs support ARMv7, ARM64, x86 and x86-64. PCV3 operations require enough available memory for the fixed 1 GiB KDF and may be refused when resources are insufficient. D1 uses eight passes and eight lanes with either cipher suite.
 

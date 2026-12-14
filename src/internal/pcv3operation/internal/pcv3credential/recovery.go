@@ -519,17 +519,20 @@ func withRecoveryCredentialReadersFromInput(
 			)
 		}
 
+		metadata := OwnerMetadata{
+			Suite:          tuple.suite,
+			Grouped:        tuple.profileID == groupProfileID(tuple.suite),
+			ExpectedPolicy: validated.expectedPolicy,
+			CredentialMode: validated.mode,
+			KeyfileMode:    validated.keyfileMode,
+			KeyfileCount:   uint16(len(validated.descriptors)), //nolint:gosec // Validated to at most maxKeyfiles.
+			ArgonSalt:      tuple.argonSalt,
+			VolumeID:       tuple.volumeID,
+		}
 		var root *credentialRoot
 		var deriveErr error
 		if err := input.withInput(func(normalInput []byte) error {
-			root, deriveErr = runCredentialKDFBorrowed(
-				ctx,
-				normalInput,
-				tuple.argonSalt[:],
-				tuple.suite,
-				admitter,
-				seams.derive,
-			)
+			root, deriveErr = readCredentialRoot(ctx, normalInput, metadata, admitter, seams.derive)
 			return nil
 		}); err != nil {
 			return newPipelineError(
@@ -540,16 +543,6 @@ func withRecoveryCredentialReadersFromInput(
 		}
 		if deriveErr != nil {
 			return pipelineErrorFromKDF(deriveErr, tuple.suite)
-		}
-
-		metadata := OwnerMetadata{
-			Suite:          tuple.suite,
-			ExpectedPolicy: validated.expectedPolicy,
-			CredentialMode: validated.mode,
-			KeyfileMode:    validated.keyfileMode,
-			KeyfileCount:   uint16(len(validated.descriptors)), //nolint:gosec // Validated to at most maxKeyfiles.
-			ArgonSalt:      tuple.argonSalt,
-			VolumeID:       tuple.volumeID,
 		}
 		reader, err := newReaderCredentialRoot(
 			ctx,
@@ -745,7 +738,7 @@ func snapshotRecoveryCredentialTuples(
 	snapshots := make([]recoveryCredentialTupleSnapshot, len(tuples))
 	for index, tuple := range tuples {
 		profile, err := fixedProfileForSuite(tuple.Suite)
-		if err != nil || tuple.ProfileID != profile.ID ||
+		if err != nil || (tuple.ProfileID != profile.ID && tuple.ProfileID != groupProfileID(tuple.Suite)) ||
 			!validCredentialTuple(
 				tuple.CredentialMode,
 				tuple.KeyfileMode,

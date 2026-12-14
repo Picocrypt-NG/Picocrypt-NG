@@ -148,8 +148,13 @@ UI (`ui/components/`):
    the shared `OperationStatus` renderer, so the UI and foreground notification show the same
    localized status and progress
 6. Operation completes → The app shows the result and stops the service. Retained PCV3 output
-   remains available for Save or confirmed Discard. Clearing the operation deletes owned staging;
-   failed cleanup remains an error with retained cleanup custody.
+   remains available for Save or confirmed Discard. Clearing the operation deletes owned staging.
+   If the app cannot confirm the identity of a temporary input, it records a protection marker
+   before allocating a fresh workspace. Once the marker is saved, the older copy stays in place,
+   including after restart or if allocating the next workspace fails. Before staging primary
+   inputs from a provider, the app also records custody. If the process stops with primary
+   copies outstanding, the next process keeps their workspace in place and uses a new one.
+   Provider keyfiles use separate temporary copies that startup cleanup can remove.
 
 ### Folder contents and free space
 
@@ -251,6 +256,16 @@ KDF. Decrypted temporary plaintext remains subject to its one-shot cleanup polic
 Successful descriptor transfer confirms only the local transfer; it does not prove
 that a remote provider durably stored or synchronized the document. Archive SAF
 publication likewise reports durability uncertainty rather than durable storage.
+
+For 3.1 registry archives from Normal and ordinary D1, the app verifies the full
+archive before preparing a SAF export. It checks the destination identities
+after transfer and reopens readable regular-file documents to compare their
+bytes with the registry. A provider that cannot supply these observations,
+or a mismatch, yields a warning. Cancelling during readback preserves the
+acknowledged exports. Android reports interrupted verification if it has no
+known mismatch to report. Keep the original encrypted archive until you have
+checked the destination files. A separate warning reports original dates the
+provider could not restore.
 
 ### PCV3 request and retained-output limits
 

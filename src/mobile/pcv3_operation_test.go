@@ -669,7 +669,12 @@ func TestPCV3OperationABI(t *testing.T) {
 	if !ok || release.Type != reflect.TypeOf((func() bool)(nil)) {
 		t.Fatal("staging handoff must be a path-free acknowledgement")
 	}
+	finish, ok := reflect.TypeOf((*PCV3Selection)(nil)).MethodByName("Finish")
+	if !ok || finish.Type != reflect.TypeOf((func(*PCV3Selection, int64, int64, int64, string) bool)(nil)) {
+		t.Fatal("staged completion must bind the local identity captured by Android")
+	}
 	wantMethods := map[reflect.Type][]string{
+		reflect.TypeOf((*PCV3Selection)(nil)):   {"Approve", "CanCompress", "Close", "Finish", "Record", "Seal", "Skip", "Write"},
 		staging:                                 {"ReleaseCopies"},
 		reflect.TypeOf((*PCV3StartResult)(nil)): {"Code", "Operation"},
 		reflect.TypeOf((*PCV3Operation)(nil)): {
@@ -689,11 +694,14 @@ func TestPCV3OperationABI(t *testing.T) {
 			"PublicationState", "RestoredReceipt", "Stage", "StatusArgAt",
 			"StatusArgCount", "StatusCode", "WarningAt", "WarningCount",
 		},
-		reflect.TypeOf((*PCV3Consent)(nil)):         {"Choose", "Mode", "Refuse", "RoleAt", "RoleCount"},
-		reflect.TypeOf((*PCV3Archive)(nil)):         {"BeginSAF", "CancelPreparation", "Close"},
-		reflect.TypeOf((*PCV3ArchiveBegin)(nil)):    {"Code", "Kind", "Session", "Snapshot"},
-		reflect.TypeOf((*PCV3ArchiveEntry)(nil)):    {"IsDirectory", "Name", "ParentIndex", "Size"},
-		reflect.TypeOf((*PCV3ArchiveSession)(nil)):  {"Abort", "AckDirectory", "Attempt", "Cancel", "ConfirmCrashReceiptPersisted", "Entry", "EntryCount", "Finish", "HostMemoryBudgetBytes", "WriteFD"},
+		reflect.TypeOf((*PCV3Consent)(nil)):      {"Choose", "Mode", "Refuse", "RoleAt", "RoleCount"},
+		reflect.TypeOf((*PCV3Archive)(nil)):      {"BeginSAF", "CancelPreparation", "Close"},
+		reflect.TypeOf((*PCV3ArchiveBegin)(nil)): {"Code", "Kind", "Session", "Snapshot"},
+		reflect.TypeOf((*PCV3ArchiveEntry)(nil)): {"IsDirectory", "Name", "ParentIndex", "Size"},
+		reflect.TypeOf((*PCV3ArchiveSession)(nil)): {
+			"Abort", "AckDirectory", "Attempt", "Cancel", "CheckDestination", "ConfirmCrashReceiptPersisted",
+			"Entry", "EntryCount", "Finish", "HostMemoryBudgetBytes", "RequiresReadback", "WriteFD",
+		},
 		reflect.TypeOf((*PCV3ArchiveStep)(nil)):     {"Kind", "NextIndex"},
 		reflect.TypeOf((*PCV3RestoredReceipt)(nil)): {"Code", "OperationID", "ReceiptID", "Snapshot"},
 	}

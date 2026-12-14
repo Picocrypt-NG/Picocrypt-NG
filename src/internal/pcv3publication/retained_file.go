@@ -89,6 +89,44 @@ func (file *RetainedFile) liveLocked() bool {
 		file.syncDirectory != nil
 }
 
+// ConfirmsPublished checks that a separately authenticated read used the same
+// published object and that its bytes still match the pre-publication digest.
+// It neither exposes the private descriptor nor consumes removal authority.
+func (file *RetainedFile) ConfirmsPublished(ctx context.Context, opened os.FileInfo) bool {
+	if file == nil || opened == nil || ctx == nil {
+		return false
+	}
+	file.mu.Lock()
+	defer file.mu.Unlock()
+	if !file.liveLocked() || !opened.Mode().IsRegular() || !os.SameFile(opened, file.identity) || opened.Size() != file.identity.Size() {
+		return false
+	}
+	current := func() bool {
+		info, err := file.file.Stat()
+		return err == nil && os.SameFile(opened, info) && info.Size() == opened.Size() && info.ModTime().Equal(opened.ModTime()) &&
+			probeIdentity(file.root, file.targetName, file.identity) == identityExpected
+	}
+	if !current() {
+		return false
+	}
+	buf := make([]byte, retainedCopyBufferSize)
+	defer secret.SecureZero(buf)
+	h := sha256.New()
+	for offset := int64(0); offset < opened.Size(); {
+		if ctx.Err() != nil {
+			return false
+		}
+		b := buf[:min(int64(len(buf)), opened.Size()-offset)]
+		n, err := file.file.ReadAt(b, offset)
+		if err != nil || n != len(b) {
+			return false
+		}
+		_, _ = h.Write(b)
+		offset += int64(n)
+	}
+	return bytes.Equal(h.Sum(nil), file.sha256[:]) && current() && ctx.Err() == nil
+}
+
 // CopyTo takes ownership of destination. A successful copy does not remove or
 // consume the retained source; the owner must separately call RemoveExact.
 // Failure attempts to truncate any bytes written to destination and leaves the

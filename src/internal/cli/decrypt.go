@@ -109,6 +109,12 @@ type pcv3CLIResultAdapter struct {
 	result *pcv3operation.Result
 }
 
+func (adapter pcv3CLIResultAdapter) ArchiveSummary() fileops.ArchiveSummary {
+	return adapter.result.ArchiveSummary()
+}
+
+func (adapter pcv3CLIResultAdapter) IsWriteOutput() bool { return adapter.result.IsWriteOutput() }
+
 func (adapter pcv3CLIResultAdapter) Outcome() pcv3operation.Outcome { return adapter.result.Outcome() }
 
 func (adapter pcv3CLIResultAdapter) Stage() pcv3operation.Stage { return adapter.result.Stage() }
@@ -232,29 +238,30 @@ func translatePCV3PreflightError(err error) error {
 
 // Decrypt flags
 var (
-	decLegacyInputs  []string
-	decOutput        string
-	decPassword      string
-	decPasswordStdin bool
-	decPasswordFD    int
-	decKeyfiles      []string
-	decForce         bool
-	decVerifyFirst   bool
-	decNoComments    bool
-	decAutoUnzip     bool
-	decSameLevel     bool
-	decRecombine     bool
-	decDeniability   bool
-	decQuiet         bool
-	decYes           bool
-	decPCV3Format    string
-	decPCV3Action    string
-	decPCV3Factors   string
-	decPCV3Order     string
-	decPCV3Role      string
-	decPCV3D1Suite   string
-	decPCV3Archive   string
-	decPCV3ExtractTo string
+	decLegacyInputs   []string
+	decOutput         string
+	decPassword       string
+	decPasswordStdin  bool
+	decPasswordFD     int
+	decKeyfiles       []string
+	decForce          bool
+	decVerifyFirst    bool
+	decNoComments     bool
+	decAutoUnzip      bool
+	decSameLevel      bool
+	decRecombine      bool
+	decDeniability    bool
+	decQuiet          bool
+	decYes            bool
+	decPCV3Format     string
+	decPCV3Action     string
+	decPCV3Factors    string
+	decPCV3Order      string
+	decPCV3Role       string
+	decPCV3D1Suite    string
+	decPCV3Archive    string
+	decPCV3ExtractTo  string
+	decVerifyRestored bool
 )
 
 func init() {
@@ -292,8 +299,9 @@ func init() {
 	decryptCmd.Flags().StringVar(&decPCV3Order, "pcv3-keyfile-order", "", "PCV3 keyfile order: ordered or unordered")
 	decryptCmd.Flags().StringVar(&decPCV3Role, "pcv3-role", "", "PCV3 unverified physical role")
 	decryptCmd.Flags().StringVar(&decPCV3D1Suite, "pcv3-d1-suite", "", "Unverified D1 cipher hint: standard or paranoid (only with an explicit --pcv3-role)")
-	decryptCmd.Flags().StringVar(&decPCV3Archive, "pcv3-archive", "", "PCV3 archive action: extract or close")
+	decryptCmd.Flags().StringVar(&decPCV3Archive, "pcv3-archive", "", "PCV3 archive action: save, extract or close")
 	decryptCmd.Flags().StringVar(&decPCV3ExtractTo, "pcv3-extract-to", "", "Existing directory for PCV3 archive extraction")
+	decryptCmd.Flags().BoolVar(&decVerifyRestored, "verify-restored", false, "Reopen and verify the restored files of a 3.1 archive after extraction")
 }
 
 func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
@@ -304,6 +312,9 @@ func runDecrypt(cmd *cobra.Command, args []string) (retErr error) {
 		return err
 	}
 	inputPath := args[0]
+	if decVerifyRestored && (decPCV3Archive != "extract" || decPCV3ExtractTo == "" || decPCV3Action != "" || decPCV3Role != "") {
+		return errors.New("--verify-restored requires ordinary --pcv3-archive=extract and --pcv3-extract-to")
+	}
 	pcv3Explicit := decPCV3Format != "" || decPCV3Action != "" || decPCV3Factors != "" ||
 		decPCV3Order != "" || decPCV3Role != "" || decPCV3D1Suite != "" || decPCV3Archive != "" || decPCV3ExtractTo != ""
 	if cmd.Flags().Changed("pcv3-d1-suite") && decPCV3D1Suite == "" {
@@ -927,11 +938,11 @@ func runPCV3CLI(
 	if stdoutPath != "" && (decPCV3Archive != "" || decPCV3ExtractTo != "") {
 		return errors.New("stdout output cannot perform an archive follow-up")
 	}
-	if !normal && (decPCV3Archive != "" || decPCV3ExtractTo != "") {
+	if !normal && !decVerifyRestored && (decPCV3Archive != "" && decPCV3Archive != "save" || decPCV3ExtractTo != "") {
 		return errors.New("D1 archive payload is returned as a .zip file; D1 automatic extraction is not available")
 	}
 	switch decPCV3Archive {
-	case "", "close":
+	case "", "close", "save":
 		if decPCV3ExtractTo != "" {
 			return errors.New("--pcv3-extract-to requires --pcv3-archive=extract")
 		}
@@ -940,18 +951,39 @@ func runPCV3CLI(
 			return errors.New("--pcv3-archive=extract requires --pcv3-extract-to")
 		}
 	default:
-		return errors.New("invalid --pcv3-archive; use extract or close")
+		return errors.New("invalid --pcv3-archive; use save, extract or close")
 	}
 	mode, needsConsent, err := pcv3CLIMode(normal, decPCV3Action, decPCV3Role)
 	if err != nil {
 		return err
 	}
+	if decPCV3Archive == "save" && mode != pcv3operation.ModeReadNormal && mode != pcv3operation.ModeReadD1 {
+		return errors.New("--pcv3-archive=save requires ordinary decryption")
+	}
+	var archiveRoot *os.Root
+	if decPCV3Archive == "extract" {
+		archiveRoot, err = fileops.OpenRootNoSymlink(decPCV3ExtractTo)
+		if err != nil {
+			return cliFileError("PCV3 extraction directory could not be opened safely")
+		}
+		defer func() {
+			if archiveRoot != nil {
+				retErr = errors.Join(retErr, archiveRoot.Close())
+			}
+		}()
+	}
 	stream := stdoutPath != ""
 	options := pcv3operation.ExecutionOptions{
+		VerifyRestored:  decVerifyRestored,
 		EncryptedStream: stream, LinuxDesktopCleanup: !stream,
 		DeferOutputVacancy: !stream && mode == pcv3operation.ModeReadNormal && (decPCV3Archive == "extract" || decPCV3Archive == "close"),
 	}
-	if !options.DeferOutputVacancy {
+	if decPCV3Archive == "save" {
+		options.ArchiveAction = pcv3operation.ArchiveSave
+	} else if decVerifyRestored && !normal {
+		options.ArchiveAction = pcv3operation.ArchivePrepare
+	}
+	if !options.DeferOutputVacancy && options.ArchiveAction != pcv3operation.ArchivePrepare {
 		if err := requireVacantPCV3Output(decOutput); err != nil {
 			return err
 		}
@@ -1056,7 +1088,9 @@ func runPCV3CLI(
 	defer globalReporter.CompareAndSwap(reporter, nil)
 	transferred = true
 	result := pcv3CLIRunOperation(operationCtx, request, options)
-	result = finishPCV3CLIArchive(operationCtx, result, decPCV3Archive, decPCV3ExtractTo)
+	root := archiveRoot
+	archiveRoot = nil // The follow-up owns the root even when extraction is refused.
+	result = finishPCV3CLIArchive(operationCtx, result, decPCV3Archive, root)
 	transportErr := finishPCV3CLIStdout(operationCtx, result, stdoutPath != "")
 	exitCode := renderPCV3CLIResult(os.Stderr, result, decNoComments, transportErr)
 	if transportErr != nil {
@@ -1210,8 +1244,14 @@ func pcv3CLIConsent(ctx context.Context, selected pcv3operation.PhysicalRole) pc
 func finishPCV3CLIArchive(
 	ctx context.Context,
 	result pcv3CLIResult,
-	action, destination string,
-) pcv3CLIResult {
+	action string,
+	root *os.Root,
+) (terminal pcv3CLIResult) {
+	defer func() {
+		if root != nil && root.Close() != nil && terminal != nil {
+			terminal.WithCleanupWarning()
+		}
+	}()
 	if result == nil || result.CompletionClass() != pcv3operation.CompletionArchivePending {
 		return result
 	}
@@ -1219,12 +1259,10 @@ func finishPCV3CLIArchive(
 	if followUp == nil {
 		return nil
 	}
-	if action == "extract" && destination != "" {
-		root, err := fileops.OpenRootNoSymlink(destination)
-		if err != nil {
-			return followUp.Extract(ctx, nil)
-		}
-		return followUp.Extract(ctx, root)
+	if action == "extract" {
+		destination := root
+		root = nil
+		return followUp.Extract(ctx, destination)
 	}
 	closed := followUp.Close()
 	if jsonMode {
@@ -1235,4 +1273,4 @@ func finishPCV3CLIArchive(
 	return closed
 }
 
-const authenticatedArchiveHint = "Authenticated archive closed without extraction. Use --pcv3-archive=extract --pcv3-extract-to=DIR with an existing directory, or -o - to stream the ZIP."
+const authenticatedArchiveHint = "Authenticated archive closed without extraction. Use --pcv3-archive=save to save the ZIP, --pcv3-archive=extract --pcv3-extract-to=DIR to extract into an existing directory, or -o - to stream the ZIP."

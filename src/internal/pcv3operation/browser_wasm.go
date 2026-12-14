@@ -3,10 +3,6 @@
 package pcv3operation
 
 import (
-	"Picocrypt-NG/internal/kdfgate"
-	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
-	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
-	"Picocrypt-NG/internal/secret"
 	"bytes"
 	"context"
 	"errors"
@@ -14,6 +10,11 @@ import (
 	"io"
 	"runtime"
 	"runtime/debug"
+
+	"Picocrypt-NG/internal/kdfgate"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
+	"Picocrypt-NG/internal/secret"
 )
 
 const (
@@ -301,6 +302,12 @@ func BrowserRead(ctx context.Context, request *BrowserReadRequest) *BrowserResul
 	admitter := &browserAddressAdmitter{pending: BrowserMaxPlaintextBytes}
 	core.Admitter, core.Factors = admitter, browserFactors(owned.Password, owned.Keyfiles, owned.KeyfileOrdered)
 	result, err := pcv3.RunMemoryRead(ctx, core)
+	if errors.Is(err, pcv3.ErrMemoryArchiveUnsupported) {
+		if result != nil {
+			result.Close()
+		}
+		return &BrowserResult{code: 1}
+	}
 	if result == nil {
 		return &BrowserResult{code: 6}
 	}

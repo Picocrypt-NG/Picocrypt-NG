@@ -40,6 +40,7 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
 
     private File root;
     private boolean loading;
+    private String sourceMode;
     private int creations;
     private int failAfter = Integer.MAX_VALUE;
     private long foreignDevice;
@@ -80,6 +81,7 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
                     metadataBlocked = false;
                     sourceOpens.set(0);
                     loading = false;
+                    sourceMode = null;
                     failAfter = extras == null ? Integer.MAX_VALUE : extras.getInt("failAfter", Integer.MAX_VALUE);
                     int padding = extras == null ? 0 : extras.getInt("idPaddingBytes");
                     require(padding >= 0 && padding <= 40_000, "Invalid padding");
@@ -149,6 +151,7 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
                     return new Bundle();
                 }
                 case "bounded-test-seed-source": {
+                    sourceMode = arg;
                     require(new File(root, "untouched").delete(), "Source sentinel cleanup failed");
                     int count = extras == null ? 0 : extras.getInt("count");
                     require(count >= 0 && count <= 4097, "Invalid source count");
@@ -171,6 +174,7 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
                     Bundle result = new Bundle();
                     result.putBoolean("blocked", sourceBlocked);
                     result.putInt("opens", sourceOpens.get());
+                    result.putInt("creations", creations);
                     result.putBoolean("metadataBlocked", metadataBlocked);
                     return result;
                 }
@@ -261,7 +265,9 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
     @Override public ParcelFileDescriptor openDocument(String documentId, String mode, CancellationSignal signal) throws FileNotFoundException {
         if (signal != null) signal.throwIfCanceled();
         if (mode.equals("r")) {
-            sourceOpens.incrementAndGet();
+            if (sourceOpens.incrementAndGet() > 1 && "once".equals(sourceMode)) {
+                throw new FileNotFoundException("Second source open refused");
+            }
             if (unpadded(documentId).equals(blockedSource)) {
                 sourceBlocked = true;
                 try {
@@ -305,6 +311,13 @@ public final class BoundedSafDocumentsProvider extends DocumentsProvider {
             }
             if (column.equals(DocumentsContract.Document.COLUMN_FLAGS) && file.getName().equals("virtual-document")) {
                 value = DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT;
+            }
+            if (!file.isDirectory() && column.equals(DocumentsContract.Document.COLUMN_FLAGS) && "partial".equals(sourceMode)) {
+                value = DocumentsContract.Document.FLAG_PARTIAL;
+            }
+            if (!file.isDirectory() && column.equals(DocumentsContract.Document.COLUMN_SIZE)) {
+                if ("once".equals(sourceMode)) value = null;
+                if ("short".equals(sourceMode)) value = file.length() + 1;
             }
             if (column.equals(DocumentsContract.Document.COLUMN_DISPLAY_NAME) && file.getName().equals("no-name")) value = null;
             if (column.equals(DocumentsContract.Document.COLUMN_MIME_TYPE) && file.getName().equals("no-type")) value = null;

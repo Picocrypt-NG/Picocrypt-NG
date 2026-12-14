@@ -8,6 +8,7 @@
     <string name="choose_folder">Kaust</string>
     <string name="selection_review_title">Kontrolli arhiivi sisu</string>
     <string name="selection_counts">Faile %1$d, tühje kaustu %2$d\nÜmber nimetatud %3$d, vahele jäetud %4$d</string>
+    <string name="selection_unknown_lengths">Teenusepakkuja ei teatanud mõne faili suurust (%1$d).</string>
     <string name="selection_omissions">Arhiivist jäävad välja\nVirtuaalsed dokumendid (%1$d)\nNimeta kirjed (%2$d)\nMIME-tüübita kirjed (%3$d)\nVälja jääb ka vahele jäetud kaustade sisu.</string>
     <string name="selection_accept_partial">Jätka ilma nendeta</string>
     <string name="selection_accept_renamed">Kinnita uued nimed</string>
@@ -198,6 +199,7 @@
     <string name="error_read_folder_failed">Kausta lugemine ebaõnnestus: %1$s</string>
     <string name="error_could_not_open_selected_file">Üht valitud faili ei saanud avada.</string>
     <string name="error_no_files_selected">Faile pole valitud.</string>
+    <string name="error_selected_files_unusable">Valikus pole ühtegi kasutatavat faili.</string>
     <string name="error_copy_files_failed">Failide kopeerimine ebaõnnestus: %1$s</string>
     <string name="error_detect_operation_type_failed">Toimingu tüüpi ei saanud tuvastada.</string>
 
@@ -306,6 +308,17 @@
     <string name="pcv3_create_staging_uncertain_body">Rakendus ei saanud kinnitada, et ajutine krüptitud köide säilib pärast voolukatkestust. Hoia lähtefailid alles. Enne uuesti krüptimist kontrolli, kas köide salvestati.</string>
     <string name="pcv3_publication_indeterminate_title">Väljundi olek on teadmata</string>
     <string name="pcv3_publication_indeterminate_body">Rakendus ei saa kindlaks teha, kas väljund jõudis lõplikult sihtkohta. Jäta kõik lähtefailid ja sihtkoht täpselt nii, nagu need on. Ära korda toimingut ega kustuta selle ajutisi faile.</string>
+    <string name="pcv3_warning_archive_subset_title">Arhiiv sisaldab osa valitud andmetest</string>
+    <string name="pcv3_warning_archive_subset_body">Arhiivis on ainult kinnitatud üksused. Hoidke väljajäetud üksuste originaalid alles.</string>
+    <string name="pcv3_warning_archive_metadata_title">Mõnda algset kuupäeva ei saanud taastada</string>
+    <string name="pcv3_warning_archive_metadata_body">Kui vajad algseid kuupäevi, säilita originaalid.</string>
+    <string name="info_pcv3_input_workspace_preserved">Rakendus lõpetas ajutise kausta kasutamise, sest ei saanud seda kontrollida. Saad failid uuesti valida.</string>
+    <string name="pcv3_warning_archive_readback_title">Salvestatud faile ei saanud kontrollida</string>
+    <string name="pcv3_warning_archive_readback_body">Sihtkohas olevad failid võivad arhiivis olevatest erineda. Säilita algne arhiiv, kuni oled sihtkohas olevad failid üle kontrollinud.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Sihtkohas olevate failide kontroll katkestati</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Juba edastatud failid jäävad sihtkohta. Säilita algne arhiiv, kuni oled failid üle kontrollinud.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Sihtkohas olevad failid erinevad arhiivi failidest</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Säilita algne arhiiv, kuni oled sihtkohas olevad failid üle kontrollinud.</string>
     <string name="pcv3_warning_cleanup_title">Ajutiste failide kustutamist ei saanud kinnitada</string>
     <string name="pcv3_warning_cleanup_body">Rakendus ei saanud kinnitada, et kõik selle toimingu ajutised failid kustutati. Hoia lähtefailid alles ja ära kustuta selle tulemuse põhjal faile.</string>
     <string name="pcv3_warning_cleanup_durability_title">Ajutised failid võivad pärast voolukatkestust uuesti ilmuda</string>
@@ -379,6 +392,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">Valik või kommentaar ületab lubatud piiri. Vali vähem üksusi või kirjuta lühem kommentaar.</string>
+    <string name="pcv3_compress_name_unavailable">Lülita pakkimine välja või vali fail, mille nimi sobib ZIP-vormingusse.</string>
     <string name="pcv3_discard_retained_title">Kas kustutada väljund?</string>
     <string name="pcv3_discard_retained_body">Rakenduse hallatava väljundi kustutamist ei saa tagasi võtta. Algsed failid jäävad alles.</string>
     <string name="pcv3_retained_discarded_title">Väljund kustutatud</string>

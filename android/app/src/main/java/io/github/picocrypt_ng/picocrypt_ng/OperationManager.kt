@@ -288,6 +288,9 @@ internal class Pcv3Lifecycle(
         override fun ackDirectory(index: Long): Pcv3ArchiveStepData = session.ackDirectory(index)
         override fun writeFd(index: Long, descriptor: Long): Pcv3ArchiveStepData =
             session.writeFd(index, descriptor)
+        override fun requiresReadback(): Boolean = session.requiresReadback()
+        override fun checkDestination(index: Long, descriptor: Long, observation: String): Boolean =
+            session.checkDestination(index, descriptor, observation)
     }
 
     private data class OutputAction(
@@ -350,7 +353,8 @@ internal class Pcv3Lifecycle(
         val callerContext = currentCoroutineContext()
         val started = try {
             callerContext.ensureActive()
-            bridge.start(request, password, inputCustody?.archiveRelease())
+            bridge.start(request, password, inputCustody?.archiveRelease(),
+                inputCustody?.providerSelection?.takeIf { creation })
         } catch (error: CancellationException) {
             finishStarting(generation)
             throw error
@@ -1215,12 +1219,7 @@ internal class Pcv3Lifecycle(
             publicationStage == "directory-sync" &&
             publicationCode == "PCV3_PUBLICATION_DURABILITY_UNCERTAIN" &&
             completionClass == "durability-uncertain" && diagnostic == "none" &&
-            warnings in setOf(
-                listOf("durability-uncertain"),
-                listOf("durability-uncertain", "cleanup-incomplete"),
-                listOf("durability-uncertain", "cleanup-durability-uncertain"),
-                listOf("durability-uncertain", "cleanup-incomplete", "cleanup-durability-uncertain"),
-            ) && restoredReceipt.isNotEmpty()
+            hasExactSafPublicationWarnings("durability-uncertain") && restoredReceipt.isNotEmpty()
 
     private fun Pcv3SnapshotData.isExactSafPublicationIndeterminate(): Boolean =
         hasExactSafSuccessSemantic() && publicationAttempted &&
@@ -1229,12 +1228,14 @@ internal class Pcv3Lifecycle(
             publicationCode == "PCV3_PUBLICATION_INDETERMINATE" &&
             completionClass == "publication-indeterminate" &&
             diagnostic in setOf("none", "core-failure") &&
-            warnings in setOf(
-                listOf("publication-indeterminate"),
-                listOf("publication-indeterminate", "cleanup-incomplete"),
-                listOf("publication-indeterminate", "cleanup-durability-uncertain"),
-                listOf("publication-indeterminate", "cleanup-incomplete", "cleanup-durability-uncertain"),
-            ) && restoredReceipt.isNotEmpty()
+            hasExactSafPublicationWarnings("publication-indeterminate") && restoredReceipt.isNotEmpty()
+
+    private fun Pcv3SnapshotData.hasExactSafPublicationWarnings(required: String): Boolean {
+        val archive = listOf("archive-subset", "archive-metadata", "archive-readback")
+        val cleanup = listOf("cleanup-incomplete", "cleanup-durability-uncertain")
+        val expected = listOf(required) + archive.filter(warnings::contains) + cleanup.filter(warnings::contains)
+        return warnings == expected
+    }
 
     private fun Pcv3SnapshotData.hasExactSafSuccessSemantic(): Boolean =
         outcome == "success" && stage == "none" && code == "PCV3_SUCCESS"
@@ -2357,33 +2358,44 @@ object OperationManager {
     val currentPcv3Busy: StateFlow<Boolean> = pcv3Lifecycle.busy
 
     /** Host-owned input paths stay occupied across native Final and ViewModel destruction. */
-    internal fun claimPcv3InputCustody(request: Pcv3StartRequest): Pcv3InputCustody? = synchronized(pcv3InputCustodyLock) {
+    internal fun claimPcv3InputCustody(request: Pcv3StartRequest, providerSelection: Pcv3ProviderSelection? = null): Pcv3InputCustody? = synchronized(pcv3InputCustodyLock) {
         if (pcv3InputCustody != null || currentPcv3Busy.value || _currentOperation.value != null) return@synchronized null
-        Pcv3InputCustody(request).also {
+        Pcv3InputCustody(request, providerSelection).also {
             pcv3InputCustody = it
             _pcv3InputCleanupPending.value = true
         }
     }
 
-    internal fun finishPcv3InputCleanup(owner: Pcv3InputCustody, complete: Boolean) = synchronized(pcv3InputCustodyLock) {
+    internal fun finishPcv3InputCleanup(owner: Pcv3InputCustody, result: Pcv3InputCleanupResult) = synchronized(pcv3InputCustodyLock) {
         if (pcv3InputCustody === owner) {
-            if (complete) {
-                pcv3InputCustody = null
-                _pcv3InputCleanupFailure.value = null
-                _pcv3InputCleanupPending.value = false
-            } else {
-                _pcv3InputCleanupFailure.value = Pcv3InputCleanupFailure(owner, AppError.FileError.DeleteFailed(
+            if (result != Pcv3InputCleanupResult.INCOMPLETE) pcv3InputCustody = null
+            _pcv3InputCleanupFailure.value = when (result) {
+                Pcv3InputCleanupResult.CLEANED -> null
+                Pcv3InputCleanupResult.PRESERVED -> Pcv3InputCleanupFailure(owner, AppError.FileError.DeleteFailed(
+                    userMessage = "",
+                    technicalMessage = "Preserved an unverified input workspace",
+                    messageResId = R.string.info_pcv3_input_workspace_preserved,
+                ))
+                Pcv3InputCleanupResult.INCOMPLETE -> Pcv3InputCleanupFailure(owner, AppError.FileError.DeleteFailed(
                     userMessage = "",
                     technicalMessage = "Failed to clear transferred PCV3 input resources",
                     messageResId = R.string.error_delete_failed,
                 ))
+            }
+            if (result != Pcv3InputCleanupResult.INCOMPLETE) {
+                _pcv3InputCleanupPending.value = false
             }
         }
     }
 
     internal fun retryPcv3InputCleanup(failure: Pcv3InputCleanupFailure) {
         val owner = synchronized(pcv3InputCustodyLock) {
-            failure.owner.takeIf { pcv3InputCustody === it && _pcv3InputCleanupFailure.value === failure }
+            if (_pcv3InputCleanupFailure.value !== failure) return@synchronized null
+            if (pcv3InputCustody !== failure.owner) {
+                _pcv3InputCleanupFailure.value = null
+                return@synchronized null
+            }
+            failure.owner
         }
         owner?.retryCleanup()
     }
@@ -2422,7 +2434,13 @@ object OperationManager {
         if (!ownsPcv3Inputs(inputCustody, request) || !StartupCleanup.allowsPcv3Dispatch()) {
             Result.failure(Pcv3BridgeFailure("PCV3_OPERATION_UNAVAILABLE"))
         } else {
-            withContext(Dispatchers.IO) { pcv3Lifecycle.start(request, password, receiptFile, inputCustody) }
+            withContext(Dispatchers.IO) {
+                if (requireNotNull(inputCustody).hasRetiredInputs()) {
+                    Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_INPUT_UNAVAILABLE"))
+                } else {
+                    pcv3Lifecycle.start(request, password, receiptFile, inputCustody)
+                }
+            }
         }
     } finally {
         password.fill('\u0000')

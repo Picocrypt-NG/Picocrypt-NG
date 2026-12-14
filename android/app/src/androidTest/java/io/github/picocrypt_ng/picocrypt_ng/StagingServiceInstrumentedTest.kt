@@ -1,5 +1,6 @@
 package io.github.picocrypt_ng.picocrypt_ng
 
+import android.content.ContextWrapper
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
@@ -14,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.file.Files
 
 @RunWith(AndroidJUnit4::class)
 class StagingServiceInstrumentedTest {
@@ -64,29 +66,21 @@ class StagingServiceInstrumentedTest {
 
     @Test
     fun wipeStaging_nativeCleanupRejectsIntermediateSymlink() {
-        val internalLink = File(ctx.filesDir, "picocrypt_files")
-        val outsideDir = File(ctx.cacheDir, "staging-intermediate-outside").apply {
-            deleteRecursively()
-            mkdirs()
+        val files = Files.createTempDirectory(ctx.cacheDir.toPath(), "staging-cleanup-").toFile()
+        val sandbox = object : ContextWrapper(ctx) {
+            override fun getFilesDir(): File = files
         }
+        val internalLink = FileCopyService.inputDirectory(sandbox)
+        val outsideDir = Files.createTempDirectory(ctx.cacheDir.toPath(), "staging-outside-").toFile()
         val outsideStaging = File(outsideDir, "staging").apply { mkdirs() }
         val outsideFile = File(outsideStaging, "foreign.txt")
         val outsideBytes = "native cleanup must preserve this".toByteArray()
 
-        assertTrue(
-            runBlocking {
-                FileCopyService.cleanupAllFiles(ctx)
-            },
-        )
-        if (!internalLink.exists()) {
-            assertTrue(internalLink.mkdirs())
-        }
-        assertTrue(internalLink.delete())
         outsideFile.writeBytes(outsideBytes)
         Os.symlink(outsideDir.absolutePath, internalLink.absolutePath)
 
         try {
-            assertFalse(StagingService.wipeStaging(ctx))
+            assertFalse(StagingService.wipeStaging(sandbox))
             assertArrayEquals(outsideBytes, outsideFile.readBytes())
         } finally {
             try {
@@ -95,6 +89,7 @@ class StagingServiceInstrumentedTest {
                 if (e.errno != OsConstants.ENOENT) throw e
             }
             outsideDir.deleteRecursively()
+            files.deleteRecursively()
         }
     }
 }

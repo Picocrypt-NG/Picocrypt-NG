@@ -8,6 +8,7 @@
     <string name="choose_folder">Carpeta</string>
     <string name="selection_review_title">Revisar el contenido del archivo</string>
     <string name="selection_counts">Archivos %1$d, carpetas vacías %2$d\nRenombrados %3$d, omitidos %4$d</string>
+    <string name="selection_unknown_lengths">El proveedor no indicó el tamaño de algunos archivos (%1$d).</string>
     <string name="selection_omissions">Se excluirán del archivo\nDocumentos virtuales %1$d\nSin nombre %2$d\nSin tipo MIME %3$d\nTambién se excluirá el contenido de las carpetas omitidas.</string>
     <string name="selection_accept_partial">Continuar con omisiones</string>
     <string name="selection_accept_renamed">Aceptar los nuevos nombres</string>
@@ -188,6 +189,7 @@
     <string name="error_read_folder_failed">No se pudo leer la carpeta: %1$s</string>
     <string name="error_could_not_open_selected_file">No se pudo abrir uno de los archivos seleccionados.</string>
     <string name="error_no_files_selected">No se ha seleccionado ningún archivo.</string>
+    <string name="error_selected_files_unusable">La selección no contiene archivos que se puedan utilizar.</string>
     <string name="error_copy_files_failed">No se pudieron copiar los archivos: %1$s</string>
     <string name="error_detect_operation_type_failed">No se pudo detectar el tipo de operación.</string>
     <!-- Interfaz de lectura y recuperación de PCV3 -->
@@ -295,6 +297,17 @@
     <string name="pcv3_create_staging_uncertain_body">La aplicación no pudo confirmar que el volumen cifrado temporal se conserve tras un corte de corriente. Conserva los archivos de origen. Antes de volver a cifrar, comprueba si se guardó el volumen.</string>
     <string name="pcv3_publication_indeterminate_title">Se desconoce el estado de la salida</string>
     <string name="pcv3_publication_indeterminate_body">La aplicación no puede determinar si la publicación se confirmó. Conserva todas las fuentes y el destino exactamente como están. No repitas ni limpies esta operación.</string>
+    <string name="pcv3_warning_archive_subset_title">El archivo contiene una selección parcial</string>
+    <string name="pcv3_warning_archive_subset_body">El archivo solo contiene los elementos aprobados. Conserve los originales de los elementos omitidos.</string>
+    <string name="pcv3_warning_archive_metadata_title">No se pudieron restaurar algunas fechas originales</string>
+    <string name="pcv3_warning_archive_metadata_body">Guarda los originales si necesitas sus fechas originales.</string>
+    <string name="info_pcv3_input_workspace_preserved">La aplicación ha dejado de usar una carpeta temporal porque no ha podido verificarla. Puedes volver a seleccionar archivos.</string>
+    <string name="pcv3_warning_archive_readback_title">No se pudieron verificar los archivos guardados</string>
+    <string name="pcv3_warning_archive_readback_body">Los archivos del destino pueden diferir de los del archivo original. Conserva el archivo original hasta que hayas comprobado los archivos en el destino.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Se interrumpió la verificación en el destino</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Los archivos ya transferidos siguen en el destino. Conserva el archivo original hasta que los hayas comprobado.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Los archivos del destino difieren de los del archivo original</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Conserva el archivo original hasta que hayas comprobado los archivos en el destino.</string>
     <string name="pcv3_warning_cleanup_title">No se ha podido confirmar la limpieza</string>
     <string name="pcv3_warning_cleanup_body">La aplicación no ha podido confirmar que se hayan eliminado todos los archivos temporales creados por esta operación. Conserva los archivos de origen y no elimines archivos basándote en este resultado.</string>
     <string name="pcv3_warning_cleanup_durability_title">El borrado podría no persistir tras un corte de energía</string>
@@ -368,6 +381,7 @@
 
     <!-- Retained output and bounded creation request feedback. -->
     <string name="pcv3_request_too_large">La selección o el comentario supera los límites admitidos. Seleccione menos elementos o acorte el comentario.</string>
+    <string name="pcv3_compress_name_unavailable">Desactiva la compresión o elige un archivo con un nombre compatible con ZIP.</string>
     <string name="pcv3_discard_retained_title">¿Descartar el resultado?</string>
     <string name="pcv3_discard_retained_body">Se eliminará definitivamente el resultado guardado por la aplicación. Se conservarán los archivos originales.</string>
     <string name="pcv3_retained_discarded_title">Resultado descartado</string>

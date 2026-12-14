@@ -2,7 +2,9 @@ package ui
 
 import (
 	"Picocrypt-NG/internal/app"
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
+	"Picocrypt-NG/internal/volume"
 	"archive/zip"
 	"bytes"
 	"context"
@@ -140,6 +142,10 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 					if tc.sameLevel {
 						test.Tap(a.sameLevelCheck)
 					}
+					if a.verifyRestoredCheck == nil || a.verifyRestoredCheck.Disabled() {
+						t.Fatal("verified readback unavailable on archive extraction")
+					}
+					test.Tap(a.verifyRestoredCheck)
 				}
 				if a.startButton.Disabled() {
 					t.Fatal("GUI did not enable decryption after entering both factors")
@@ -176,8 +182,12 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 				}
 				if tc.autoUnzip {
 					summary := a.pcv3ArchiveSummary
-					if summary == nil || summary.Files != 2 || summary.Directories != 1 || summary.UnpackedBytes != wantUnpackedBytes {
+					// The registry includes every directory, not just empty leaves.
+					if summary == nil || summary.Files != 2 || summary.Directories != 3 || summary.UnpackedBytes != wantUnpackedBytes {
 						t.Errorf("real decryption did not review the authenticated archive's exact contents: %+v", summary)
+					}
+					if status := read.ArchiveSummary(); status.Readback != fileops.ReadbackMatch || status.EmptyDirectories != 1 || status.PublishedFiles != 2 {
+						t.Fatal("restored verification evidence missing", status)
 					}
 				} else if a.pcv3ArchiveSummary != nil {
 					t.Fatalf("keeping ZIP unexpectedly requested archive extraction review: %+v", a.pcv3ArchiveSummary)
@@ -297,12 +307,14 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 func TestArchiveDeletionOnlyConsumesDirectoriesRepresentedByTheSelection(t *testing.T) {
 	requireNativePCV3DeletionSupport(t)
 	for _, tc := range []struct {
-		name         string
-		addAfterScan bool
-		emptyRoot    bool
+		name                string
+		addAfterScan        bool
+		addAfterPublication bool
+		emptyRoot           bool
 	}{
 		{name: "captured empty leaf"},
 		{name: "additional empty directory after selection", addAfterScan: true},
+		{name: "additional empty directory between publication and cleanup", addAfterPublication: true},
 		{name: "empty selected root", emptyRoot: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -340,12 +352,35 @@ func TestArchiveDeletionOnlyConsumesDirectoriesRepresentedByTheSelection(t *test
 			if captureErr != nil {
 				t.Fatal(captureErr)
 			}
-			result := a.runCapturedOperation(t.Context(), executeVolumeOperation, nil, in)
+			execute := func(ctx context.Context, input operationInput, reporter volume.ProgressReporter) operationResult {
+				result := executeVolumeOperation(ctx, input, reporter)
+				if tc.addAfterPublication {
+					if err := os.Mkdir(late, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return result
+			}
+			result := a.runCapturedOperation(t.Context(), execute, nil, in)
+			if tc.addAfterScan {
+				if result.err == nil || result.completed || result.pcv3.SourceDeletionAllowed() {
+					t.Fatal("changed selection authorized removal")
+				}
+				if _, err := os.Lstat(in.outputFile); !os.IsNotExist(err) {
+					t.Fatal("published incomplete selection")
+				}
+				for _, name := range []string{"encoded", "note.txt", "not-in-archive"} {
+					if _, err := os.Lstat(filepath.Join(root, name)); err != nil {
+						t.Fatal("deleted source after selection changed", err)
+					}
+				}
+				return
+			}
 			requireNativePCV3Operation(t, result)
-			if !result.pcv3.SourceDeletionAllowed() || result.deleteFailed != tc.addAfterScan {
+			if !result.pcv3.SourceDeletionAllowed() || result.deleteFailed != tc.addAfterPublication {
 				t.Fatalf("durable publication deletion authority=%t cleanup warning=%t", result.pcv3.SourceDeletionAllowed(), result.deleteFailed)
 			}
-			if tc.addAfterScan {
+			if tc.addAfterPublication {
 				info, err := os.Lstat(late)
 				if err != nil || !info.IsDir() {
 					t.Fatal("cleanup removed a directory missing from the archived selection")

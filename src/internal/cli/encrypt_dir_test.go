@@ -112,6 +112,7 @@ func resetDecryptFlagsForDirTest() {
 	decPCV3Role = ""
 	decPCV3Archive = ""
 	decPCV3ExtractTo = ""
+	decVerifyRestored = false
 	decLegacyInputs = nil
 	decOutput = ""
 	decPassword = ""

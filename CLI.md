@@ -123,9 +123,15 @@ stdin/stdout. `--deniability` creates random-looking PCV3 D1; add `--paranoid` f
 Serpent cascade. The [fixed D1C KDF](Internals.md#pcv3-d1c) is independent of
 that cipher choice. D1 accepts files,
 folders/multiple inputs, compression, splitting, raw stdin/stdout, and the same password-only,
-keyfile-only, or combined credential policies as Normal PCV3. Normal archive payloads use the explicit `--pcv3-archive=extract` action.
-D1 archive payloads decrypt to a durable `.zip` in the CLI. Optional automatic extraction
-for Normal and D1 is available in the desktop GUI.
+keyfile-only, or combined credential policies as Normal PCV3.
+New 3.1 archives include a mandatory BLAKE3-256 registry. Choose an output
+outside the selected folders, including when compressing or splitting.
+Picocrypt NG 3.1 can still read existing volumes.
+
+Use `--pcv3-archive=save` to save a Normal archive as a ZIP or
+`--pcv3-archive=extract` to extract it. D1 archives are
+saved as ZIP files by default. To extract and verify a 3.1 D1 archive, use
+`--pcv3-format=d1 --pcv3-archive=extract --pcv3-extract-to=DIR --verify-restored`.
 
 #### Split Output Flags
 
@@ -235,8 +241,9 @@ PCV3 uses the [frozen Unicode-18 password profile](Internals.md#pcv3-password-pr
 | `--pcv3-action=recovery\|force` | Select authenticated recovery or Force recovery |
 | `--pcv3-role=primary\|backup\|front\|tail` | Select an explicit physical role for unverified Force |
 | `--pcv3-d1-suite=standard\|paranoid` | Hint the cipher suite only for explicitly selected unverified D1 Force |
-| `--pcv3-archive=extract\|close` | Extract or discard an authenticated archive payload |
+| `--pcv3-archive=save\|extract\|close` | Save the ZIP to `-o`, extract the archive, or discard it |
 | `--pcv3-extract-to=DIR` | Existing extraction directory used with `extract` |
+| `--verify-restored` | Reopen restored files and verify them against the 3.1 archive registry |
 
 `--yes` never authorizes an output path that is the same file as an input,
 encrypted volume, split chunk, or keyfile. Picocrypt NG rejects those conflicts
@@ -247,14 +254,24 @@ PCV3 creation, decryption, and recovery use no-replace publication. An occupied
 PCV3 destination is normally rejected before KDF work. On an ordinary Normal
 PCV3 read with `--pcv3-archive=extract` or `close`, the command authenticates the payload before
 deciding whether it needs the file named by `-o`. An archive can be extracted
-elsewhere even when that file exists. Raw file output, recovery, and Force still require a vacant path.
+elsewhere even when that file exists. Ordinary D1 archive extraction with
+`--verify-restored` likewise permits an occupied unused output. Raw file output,
+recovery, and Force still require a vacant path.
 
-When extracting an authenticated PCV3 archive, Picocrypt NG restores each file's
-modification time from the ZIP, subject to the destination filesystem's precision.
-Files keep their extraction time if the timestamp is missing, invalid or outside
-the supported range (1970 through 2107, narrower on some systems). The same
-applies when setting timestamps through an open file handle is unsupported.
-Extraction does not restore directory timestamps or archived permissions.
+When extracting a 3.1 archive, Picocrypt NG checks the full registry before
+publishing any files. It attempts to restore recorded file and directory
+modification times. If the destination cannot preserve a time, the files are
+kept and the command reports a warning. With `--verify-restored`, a mismatch or
+failed read is reported separately from the publication result. Keep the
+originals if the operation reports a warning or an unsuccessful readback.
+Older ZIP payloads use the ZIP file timestamps and destination precision.
+
+A direct save to `-o archive.zip` can recover a 3.1 archive from a damaged
+Normal header replica or a D1 volume missing its redundant bootstrap. Use
+`--pcv3-archive=save` for ordinary Normal decryption, or `--pcv3-action=recovery`
+for explicit recovery. Picocrypt NG authenticates the complete payload and
+checks the registry before saving the ZIP. The saved result carries a
+degraded-recovery warning and exit code 2. Open the saved ZIP to extract it.
 
 D1 encrypts comments inside the volume. Passing text with `--comments` also puts it in the command line.
 Use `--comment-file` to keep it out of shell history and process listings. Use `--no-comments` when decrypting if stderr is logged. Quiet mode suppresses progress and can still print comments.
@@ -724,7 +741,7 @@ aws s3 cp "$backup" "s3://my-bucket/backups/$(basename "$backup")"
 | Code | Description |
 |------|-------------|
 | 0 | Success |
-| 1 | General error (invalid arguments, file not found, encryption/decryption failure) |
+| 1 | General error (invalid arguments, file not found, encryption/decryption failure), or archive readback failed after durable publication. Published output can remain. |
 | 2 | PCV3 completed with a warning (including degraded recovery or incomplete cleanup), or legacy force-decrypt kept unverified output |
 | 3 | PCV3 output was published, but durability could not be confirmed |
 | 4 | PCV3 publication state is indeterminate |

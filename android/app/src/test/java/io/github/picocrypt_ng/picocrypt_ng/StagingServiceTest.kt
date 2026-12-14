@@ -15,6 +15,34 @@ import kotlin.io.path.createTempDirectory
 
 class StagingServiceTest {
     @Test
+    fun `a staging handoff cannot remove a new inode under the same name`() {
+        val root = createTempDirectory(prefix = "staging_replaced").toFile()
+        val context = mockk<Context>()
+        every { context.filesDir } returns root
+        try {
+            val staging = File(root, "picocrypt_files/staging").apply { check(mkdirs()) }
+            val original = File(staging, "a").apply { writeText("first") }
+            val inputs = listOf(original.path)
+            val request = Pcv3WriteRequest(
+                "write-normal", "password", "none", original.path, FileCopyService.getPcv3RetainedOutputPath(context),
+                emptyList(), "", "standard", false, inputFiles = inputs, onlyFiles = inputs, compress = true,
+            )
+            assertTrue(requireNotNull(StagingService.archiveRelease(context, request))())
+            assertFalse(original.exists())
+            original.writeText("first")
+            val release = requireNotNull(StagingService.archiveRelease(context, request))
+            val relocated = File(staging, "relocated")
+            check(original.renameTo(relocated))
+            original.writeText("other")
+            assertFalse(release())
+            assertEquals("other", original.readText())
+            assertEquals("first", relocated.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `wipeStaging removes a real staged plaintext tree`() {
         val filesDir = createTempDirectory(prefix = "staging_wipe_success").toFile()
         val context = mockk<Context>()

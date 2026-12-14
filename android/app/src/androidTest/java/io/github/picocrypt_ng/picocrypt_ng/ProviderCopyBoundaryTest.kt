@@ -4,15 +4,23 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.system.Os
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +28,318 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ProviderCopyBoundaryTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun singleLateCompressionRejectsChangedCopyOfOneShotUnknownLengthPipe() = runBlocking {
+        verifySingleLateCompression(changed = true)
+    }
+
+    @Test
+    fun singleLateCompressionKeepsIntactCopyOfOneShotUnknownLengthPipe() = runBlocking {
+        verifySingleLateCompression(changed = false)
+    }
+
+    @Test
+    fun singleLateCompressionSettlesNativeOnTimeout() = runBlocking {
+        var timedOut: Pcv3OperationCapability? = null
+        val failure = runCatching {
+            verifySingleLateCompression(changed = false) { operation -> timedOut = operation }
+        }.exceptionOrNull()
+        assertTrue("expected the test timeout, got $failure", failure is TimeoutCancellationException)
+        assertTrue("native settlement must succeed after timeout", requireNotNull(failure).suppressed.isEmpty())
+        val operation = requireNotNull(timedOut)
+        assertNull("timed-out operation retained an admission challenge", operation.resourceChallenge())
+        assertEquals("released operations have no live snapshot", "unknown", operation.snapshot().completionClass)
+    }
+
+    private suspend fun verifySingleLateCompression(
+        changed: Boolean,
+        onTimeoutAdmission: ((Pcv3OperationCapability) -> Unit)? = null,
+    ) {
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-unknown-").toFile()
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        var selection: Pcv3ProviderSelection? = null
+        var active: Pcv3OperationCapability? = null
+        var primaryFailure: Throwable? = null
+        try {
+            provider("reset", Bundle().apply {
+                putBoolean("finitePipe", true)
+                putString("metadata", "one-shot")
+            })
+            val selected = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { false }.getOrThrow()
+            selection = selected.providerSelection
+            val copy = File(selected.inputFiles.single())
+            assertEquals(1, selected.summary.unknownLengths)
+            assertArrayEquals(CopyBoundaryProvider.body(), copy.readBytes())
+            assertEquals(1, provider("state").getInt("opens"))
+            if (changed) {
+                val previousTime = copy.lastModified()
+                copy.writeBytes(CopyBoundaryProvider.body().apply { this[lastIndex] = 0 })
+                assertTrue(copy.setLastModified(previousTime))
+            }
+            val target = File(root, "compressed.pcv")
+            val request = Pcv3WriteRequest(
+                "write-normal", "password", "none", copy.path, target.path, emptyList(), "", "standard", false,
+                compress = true,
+            )
+            val password = "public fixture".toCharArray()
+            val started = GoBridge.pcv3Bridge.start(request, password, selection = selected.providerSelection).getOrThrow()
+            val operation = requireNotNull(started.operation)
+            active = operation
+            assertTrue(password.all { it == '\u0000' })
+            if (onTimeoutAdmission != null) {
+                val reachedAdmission = withTimeoutOrNull(20_000L) {
+                    while (operation.resourceChallenge() == null) delay(25)
+                    true
+                }
+                assertEquals("operation must be waiting for real resource admission", true, reachedAdmission)
+                onTimeoutAdmission(operation)
+                withTimeout(10L) { awaitCancellation() }
+            }
+            val memory = Pcv3AndroidResourceObservationReader(context)
+            val result = withTimeout(if (changed) 20_000L else 120_000L) {
+                var state = operation.snapshot()
+                while (state.completionClass == "unknown") {
+                    operation.resourceChallenge()?.let { challenge ->
+                        memory.read()?.let(challenge::submit)
+                    }
+                    delay(25)
+                    state = operation.snapshot()
+                }
+                state
+            }
+            if (changed) {
+                assertEquals("operation-failed", result.outcome)
+                assertEquals("input-io", result.stage)
+                assertFalse(result.publicationAttempted)
+                assertFalse(target.exists())
+                assertNull(operation.output())
+            } else {
+                assertEquals("stage=${result.stage}, diagnostic=${result.diagnostic}", "success", result.outcome)
+                assertEquals("published-durable", result.publicationState)
+                assertTrue(target.isFile)
+                verifyCreatedArchive(root, target)
+                assertEquals("discarded", requireNotNull(operation.output()).discard().code)
+            }
+            assertEquals(1, provider("state").getInt("opens"))
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+            assertTrue(GoBridge.pcv3Bridge.start(request, "again".toCharArray(),
+                selection = selected.providerSelection).isFailure)
+        } catch (failure: Throwable) {
+            primaryFailure = failure
+            throw failure
+        } finally {
+            withContext(NonCancellable) {
+                var teardownFailure = primaryFailure
+                fun retain(failure: Throwable) {
+                    val prior = teardownFailure
+                    if (prior == null) teardownFailure = failure else prior.addSuppressed(failure)
+                }
+                val settled = runCatching { settleLateCompression(active) }.onFailure(::retain).isSuccess
+                runCatching { selection?.close() }.onFailure(::retain)
+                runCatching { provider("cleanup") }.onFailure(::retain)
+                if (settled) runCatching {
+                    assertTrue("test-owned workspace cleanup", root.deleteRecursively())
+                }.onFailure(::retain)
+                if (primaryFailure == null) teardownFailure?.let { throw it }
+            }
+        }
+    }
+
+    private suspend fun verifyCreatedArchive(root: File, target: File) {
+        val tree = BoundedSafDocumentsProvider.tree
+        BoundedSafDocumentsProvider.grantAccessForTest(context)
+        val resolver = context.contentResolver
+        resolver.call(tree, "bounded-test-reset", null, null)
+        val lifecycle = Pcv3Lifecycle(GoBridge.pcv3Bridge)
+        try {
+            lifecycle.start(
+                Pcv3Request("read-normal", "password", "none", target.path, File(root, "decoded").path, emptyList()),
+                "public fixture".toCharArray(), File(root, "receipt"),
+            ).getOrThrow()
+            assertTrue(lifecycle.installResourceObservationReader(Pcv3AndroidResourceObservationReader(context)))
+            val archive = withTimeout(120_000L) {
+                var state = lifecycle.refreshPcv3().getOrThrow()
+                while (state.snapshot.completionClass == "unknown") {
+                    delay(25)
+                    state = lifecycle.refreshPcv3().getOrThrow()
+                }
+                state
+            }
+            assertTrue("the intact compressed selection must decrypt as an archive", archive.snapshot.archivePending)
+            lifecycle.exportPcv3Archive(archive.operationId, archive.generation, tree,
+                Pcv3SafArchiveProvider(AndroidPcv3SafPlatform(resolver))).getOrThrow()
+            val member = DocumentsContract.buildDocumentUriUsingTree(tree, "root/provider-key")
+            assertArrayEquals(CopyBoundaryProvider.body(), requireNotNull(resolver.openInputStream(member)).use { it.readBytes() })
+        } finally {
+            withContext(NonCancellable) {
+                try {
+                    lifecycle.cancelCurrentPcv3ForHost()
+                    lifecycle.presentation.value?.let { lifecycle.dismissPcv3(it.operationId, it.generation) }
+                    assertFalse("readback retained a native owner", lifecycle.busy.value)
+                } finally {
+                    resolver.call(tree, "bounded-test-cleanup", null, null)
+                }
+            }
+        }
+    }
+
+    private suspend fun settleLateCompression(operation: Pcv3OperationCapability?) {
+        if (operation == null) return
+        if (operation.snapshot().completionClass == "unknown") {
+            operation.cancel()
+            withTimeout(15_000L) {
+                while (operation.snapshot().completionClass == "unknown") delay(25)
+            }
+        }
+        operation.output()?.let { assertEquals("discarded", it.discard().code) }
+        assertEquals("", operation.release())
+    }
+
+    @Test
+    fun cleanupReceiptDoesNotAdoptAReplacementInodeAfterPublication() = runBlocking {
+        provider("reset", Bundle().apply {
+            putBoolean("finitePipe", true)
+            putString("metadata", "one-shot")
+        })
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-published-identity-").toFile()
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        val source = AndroidStagingSource(isolated)
+        val selection = source.beginSelection(1, true)
+        var replaced: File? = null
+        val replacement = "replacement of the staged copy"
+        val publisher = object : FileCopyService.AtomicFilePublisher {
+            override fun identity(file: File): FileCopyService.FileIdentity? {
+                if (!file.exists()) return null
+                val stat = Os.lstat(file.path)
+                if (file.name == "input_file.txt" && replaced == null) {
+                    Files.move(file.toPath(), File(root, "first-copy").toPath())
+                    file.writeText(replacement)
+                    replaced = file
+                }
+                return FileCopyService.FileIdentity(stat.st_dev, stat.st_ino)
+            }
+
+            override fun publishNoReplace(source: File, target: File, expected: FileCopyService.FileIdentity): InputCopyPublication =
+                GoBridge.publishInputCopy(requireNotNull(source.parentFile).path, source.name, target.name,
+                    expected.device, expected.inode)
+        }
+        try {
+            val metadata = source.describe(CopyBoundaryProvider.URI)
+            val result = FileCopyService.copyFileToInternalStorage(
+                isolated, CopyBoundaryProvider.URI, "input_file.txt", publisher, {}, {},
+                source, metadata, selection,
+            )
+            assertTrue("the replacement must have occurred after publication: ${result.exceptionOrNull()}", replaced != null)
+            assertTrue("replacement must refuse the input receipt", result.isFailure)
+            assertEquals(replacement, requireNotNull(replaced).readText())
+            assertFalse(selection.isReady())
+        } finally {
+            selection.close()
+            root.deleteRecursively()
+            provider("cleanup")
+        }
+    }
+
+    @Test
+    fun unnamedOpenableContentCopiesWithoutUsingItsFallbackAsAnArchiveName() = runBlocking {
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-unnamed-").toFile()
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            for (metadata in listOf("unnamed", "no-cursor", "empty")) {
+                provider("reset", Bundle().apply { putString("metadata", metadata) })
+                val copied = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) {
+                    error("opaque input should be copied for byte-based routing")
+                }.getOrThrow()
+                try {
+                    assertEquals("input_file", copied.displayName)
+                    assertArrayEquals(CopyBoundaryProvider.body(), File(copied.inputFiles.single()).readBytes())
+                    assertFalse(copied.providerSelection.canCompress())
+                    assertTrue(provider("state").getBoolean("sourcePreserved"))
+                } finally { assertTrue(StagingService.discardSelection(isolated, copied.providerSelection)) }
+            }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
+    fun genericArchiveInputPreservesTheProvidersOptionalModificationTime() = runBlocking {
+        provider("reset", Bundle().apply { putString("metadata", "timestamp") })
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-modified-time-").toFile()
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val copied = StagingService.copyFilesToStaging(isolated, listOf(CopyBoundaryProvider.URI), 0).getOrThrow()
+            try {
+                assertEquals(1700000000000L, File(copied.inputFiles.single()).lastModified())
+                assertArrayEquals(CopyBoundaryProvider.body(), File(copied.inputFiles.single()).readBytes())
+            } finally { assertTrue(StagingService.discardSelection(isolated, copied.providerSelection)) }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
+    fun declaredCursorAndAssetLengthsMustAgreeBeforePublication() = runBlocking {
+        provider("reset", Bundle().apply { putBoolean("slice", true) })
+        val root = File(context.filesDir, "copy-length").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val result = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }
+            assertEquals("Conflicting provider sizes", (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+            assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+
+            provider("reset", Bundle().apply {
+                putBoolean("slice", true)
+                putString("metadata", "matching-slice")
+            })
+            val copied = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }.getOrThrow()
+            try {
+                assertArrayEquals(CopyBoundaryProvider.body().copyOfRange(13, 100016), File(copied.inputFiles.single()).readBytes())
+                assertTrue(provider("state").getBoolean("sourcePreserved"))
+            } finally { copied.providerSelection.close() }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
+    fun boundedReceiptRefusesAnAlreadyReportedProviderError() = runBlocking {
+        provider("reset", Bundle().apply {
+            putBoolean("boundedPipe", true)
+            putString("metadata", "bounded-failure")
+            putLong("assetLength", 37)
+        })
+        val root = File(context.filesDir, "copy-reliable-error").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            val result = withTimeout(5_000) { StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true } }
+            assertEquals("Provider reported an unsuccessful transfer", (result.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+            assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
+    fun singleDocumentSelectionAcceptsOnlyAnAccurateNewSizeWithoutArchiveMemoryObservation() = runBlocking {
+        val root = File(context.filesDir, "copy-discovered-size").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir(): File = root
+            override fun getApplicationContext(): Context = this
+            override fun getSystemService(name: String): Any? =
+                if (name == Context.ACTIVITY_SERVICE) null else super.getSystemService(name)
+        }
+        try {
+            assertNull(Pcv3AndroidResourceObservationReader(isolated).read())
+            provider("reset", Bundle().apply { putString("metadata", "discovered-size-mismatch") })
+            val rejected = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }
+            assertEquals("Source metadata changed", (rejected.exceptionOrNull() as? AppError.FileError.CopyFailed)?.technicalMessage)
+            assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+
+            provider("reset", Bundle().apply { putString("metadata", "discovered-size") })
+            val copied = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { true }.getOrThrow()
+            try {
+                assertArrayEquals(CopyBoundaryProvider.body(), File(copied.inputFiles.single()).readBytes())
+                assertTrue(provider("state").getBoolean("sourcePreserved"))
+            } finally { copied.providerSelection.close() }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
 
     @Test
     fun inputRefusesActualBytesBeyondFreshDiskBudget() = diskBudgetRefusal(false)

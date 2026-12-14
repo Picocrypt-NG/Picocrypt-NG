@@ -39,6 +39,29 @@ awk '
 jq -n --arg source "$snapshot" --arg target "$diagnostics/snapshot_darwin.go" \
   '{Replace: {($source): $target}}' > "$diagnostics/overlay.json"
 
+# These 3.1 registry tests are excluded from default parent discovery by
+# their production-KDF build tag. Require actual passes for every route.
+if (( shard_index == 0 )); then
+  for mode in Normal D1; do
+    parent="TestProductionKDFManifestMandatory/$mode"
+    echo "::group::3.1 manifest archives on macOS: $mode"
+    sudo -n /usr/sbin/purge
+    go test -v -count=1 -p 1 -tags pcv3_production_kdf -timeout 15m \
+      -run "^TestProductionKDFManifestMandatory$/^$mode$" ./internal/pcv3operation |
+      awk -v parent="$parent" '
+        { print }
+        $1 == "---" && $2 == "PASS:" { passed[$3] = 1 }
+        END {
+          if (!passed[parent "/save"] || !passed[parent "/stream"] ||
+              !passed[parent "/extract"] || !passed[parent "/wrong-body"]) {
+            print "Required 3.1 manifest routes did not all pass for " parent
+            exit 1
+          }
+        }'
+    echo "::endgroup::"
+  done
+fi
+
 # Discover from this checkout so new packages and parents join the required lane.
 packages=$(go list ./internal/pcv3operation/... ./internal/app/... ./internal/volume/... | LC_ALL=C sort -u)
 parent_index=0
@@ -94,5 +117,6 @@ if (( selected == 0 )); then
   echo "No heavy test parents assigned to shard $shard_index/$shard_count" >&2
   exit 1
 fi
+
 echo "Shard $shard_index/$shard_count passed $selected of $parent_index heavy test parents"
 printf 'Native test preparation: compilation %ds, cache purge %ds\n' "$compile_seconds" "$purge_seconds"
