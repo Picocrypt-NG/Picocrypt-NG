@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
 )
 
 func TestRecursiveExplicitD1ReadsNestedFilesAndWrongPasswordLeavesNoOutput(t *testing.T) {
@@ -126,6 +127,20 @@ func TestRecursiveExplicitD1ReadsNestedFilesAndWrongPasswordLeavesNoOutput(t *te
 			}
 			if snap.Working || snap.Status.Kind != want {
 				t.Fatalf("D1 batch terminal=%+v", snap.Status)
+			}
+			if wrong && !snap.PCV3CleanupIncomplete && !snap.PCV3CleanupDurabilityUncertain {
+				fyne.DoAndWait(func() {
+					retry := findPCV3Button(a.pcv3Container, "Retry failed files")
+					if retry == nil {
+						t.Error("D1 credential refusal should permit reselecting failed inputs")
+						return
+					}
+					test.Tap(retry)
+					fresh := a.State.UISnapshot()
+					if !fresh.Recursively || !fresh.RecursiveD1 || fresh.CanStart() || fresh.AllFileCount != 2 || a.confirmRow.Visible() {
+						t.Error("retry lost explicit D1 or retained credential authority")
+					}
+				})
 			}
 		})
 	}

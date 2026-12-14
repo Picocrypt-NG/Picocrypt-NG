@@ -78,7 +78,7 @@ func TestLegacyRetainedForceOutputSurvivesLateCancellation(t *testing.T) {
 				input := operationInput{mode: "decrypt", inputFile: source, outputFile: output, password: []byte("test"), keyfiles: keyfiles, forceDecrypt: true, delete: true, rsCodecs: a.State.RSCodecs}
 				var result operationResult
 				if mode == "recursive" {
-					input, result = a.runRecursiveOperation(session, executor, nil, []string{source}, saved)
+					input, result = a.runRecursiveOperation(session, executor, nil, app.Snapshot{InputFiles: []string{source}}, saved)
 				} else {
 					result = a.runCapturedOperation(session.ctx, executor, nil, input)
 				}

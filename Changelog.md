@@ -11,6 +11,10 @@
 - Legacy auto-unzip can recover an authenticated, malformed ZIP in a shared output directory and report its recovery path.
 - Legacy split decryption uses a protected temporary file when the chunk directory cannot support safe cleanup.
 - Folder archives preserve empty subdirectories. The CLI accepts mixed relative and absolute inputs and saves a folder's encrypted volume beside it with or without a trailing slash.
+- Android keeps names such as `report..2026.txt` and asks before skipping unsupported documents or renaming items. Folder and multi-file archives release private input copies before writing the final volume.
+- Authenticated PCV3 extraction restores file modification times when the archive and destination support them. Android storage providers may assign their own dates.
+- Desktop recursive batches show individual file results and let you select failed files again when the previous operation safely ruled out publication.
+- The CLI can emit a single non-interactive JSON result with `--json` for `encrypt`, `decrypt` and `verify`.
 - Split-by-count creates the requested number of nonempty parts. The CLI can reassemble a volume from its base name when only numbered parts remain.
 - The CLI reports failed stdout delivery and invalid commands as errors. D1 comments can be read from a file and suppressed when decrypting.
 - The desktop app masks both password fields after a new selection and keeps the selected output name when toggling compression. Android recognizes uppercase `.PCV` files and resets compression when the input changes.

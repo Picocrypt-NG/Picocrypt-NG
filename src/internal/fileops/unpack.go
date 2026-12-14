@@ -27,6 +27,8 @@ type UnpackOptions struct {
 	ZipPath             string   // Path to .zip file
 	ZipFile             *os.File
 	Prepared            *PreparedZIPUnpack // Optional pre-publication metadata/workspace owner
+	Manifest            *VerifiedArchive   // Borrowed from an authenticated archive handoff.
+	VerifyRestored      bool               // Reopen final files after publication.
 	ExtractDir          string             // Directory to extract to (empty = same as zip, minus .zip)
 	ExtractRoot         *os.Root
 	ExpectedExtractRoot os.FileInfo
@@ -121,6 +123,28 @@ type stagedUnpackEntry struct {
 	outPath       string
 	info          os.FileInfo
 	publishedInfo os.FileInfo
+	manifest      *archiveEntry
+	metadataIssue bool
+	modified      *time.Time // Borrowed from the admitted ZIP reader through publication.
+}
+
+// ZIPModTime borrows a usable modification time from an admitted ZIP entry.
+// The returned pointer is read-only and expires with the ZIP reader.
+func ZIPModTime(header *zip.FileHeader) *time.Time {
+	// Bound conversions to the years supported by Unix ZIP seconds and DOS dates.
+	if year := header.Modified.UTC().Year(); year < 1970 || year > 2107 {
+		return nil
+	}
+	// Round-trip only the DOS fallback, preserving extended timestamps.
+	//nolint:staticcheck // SA1019: Modified alone hides missing or invalid DOS fields after archive/zip normalizes them.
+	if header.Modified.Equal(header.ModTime()) {
+		var normalized zip.FileHeader
+		normalized.SetModTime(header.Modified)
+		if normalized.ModifiedDate != header.ModifiedDate || normalized.ModifiedTime != header.ModifiedTime {
+			return nil
+		}
+	}
+	return &header.Modified
 }
 
 func (entry *stagedUnpackEntry) cleanup(root *os.Root) (bool, error) {
@@ -334,8 +358,8 @@ func UnpackWithWorkspaceWarning(opts UnpackOptions) (err, warning error) {
 	return err, warning
 }
 
-// UnpackWithResult extracts through the same engine as Unpack and additionally
-// classifies publication and directory durability for the PCV3 operation path.
+// UnpackWithResult restores archived file modification times where supported
+// and classifies publication and directory durability for the PCV3 operation path.
 // Its extraction root must already exist: creating the root here would also
 // require proving durability of the root's entry in its parent directory.
 func UnpackWithResult(opts UnpackOptions) UnpackResult {
@@ -348,8 +372,21 @@ func UnpackWithResult(opts UnpackOptions) UnpackResult {
 	return &unpackResult{state: state, err: err}
 }
 
-func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, workspaceWarning *error) (retErr error) {
+func unpack(opts UnpackOptions, pcv3 bool, state *UnpackState, workspaceWarning *error) (retErr error) {
 	*state = UnpackStateNotPublished
+	if opts.VerifyRestored && opts.Manifest == nil {
+		return ErrInvalidArchiveManifest
+	}
+	if m := opts.Manifest; m != nil {
+		if !pcv3 || opts.ZipFile == nil || m.budget == nil || m.summary.Extracted || opts.Budget != nil && opts.Budget != m.budget {
+			return ErrInvalidArchiveManifest
+		}
+		opts.Budget = m.budget
+		// A failed attempt can leave published files behind. This report
+		// describes only the current extraction, including when it stops early.
+		m.summary.PublishedFiles = 0
+		m.summary.MetadataDifferences = 0
+	}
 	var closeReader func() error
 	file := opts.ZipFile
 	if file == nil {
@@ -401,13 +438,22 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 	// Calculate total uncompressed size with overflow protection
 	var totalSize int64
 	var summary ZIPSummary
-	for _, f := range reader.File {
+	if opts.Manifest != nil && len(opts.Manifest.entries) != len(reader.File) {
+		return ErrInvalidArchiveManifest
+	}
+	for i, f := range reader.File {
 		if opts.Cancel != nil && opts.Cancel() {
 			return errors.New("operation cancelled")
 		}
 		size, ok := util.SafeUint64ToInt64(f.UncompressedSize64)
 		if !ok {
 			return fmt.Errorf("file %s: uncompressed size exceeds int64 max", f.Name)
+		}
+		if m := opts.Manifest; m != nil {
+			e := &m.entries[i]
+			if e.zipName() != f.Name || e.size != size || e.directory != f.Mode().IsDir() || !e.directory && !f.Mode().IsRegular() {
+				return ErrInvalidArchiveManifest
+			}
 		}
 		if totalSize > math.MaxInt64-size {
 			return errors.New("total uncompressed size exceeds int64 max")
@@ -451,7 +497,7 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 		}
 		extractRoot = opts.ExtractRoot
 	} else {
-		createExtractRoot := !classifyPublication && !opts.SameLevel && opts.ExpectedExtractRoot == nil
+		createExtractRoot := !pcv3 && !opts.SameLevel && opts.ExpectedExtractRoot == nil
 		extractDir, err = prepareExtractionRoot(extractDir, createExtractRoot)
 		if err != nil {
 			return err
@@ -591,6 +637,8 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 	// Using defer here would accumulate all file handles until function exit.
 	buf := make([]byte, util.MiB)
 	defer secret.SecureZero(buf)
+	checker := newRestoreChecker(opts)
+	defer checker.close()
 	var done int64
 	startTime := time.Now()
 	nextStage := 0
@@ -606,6 +654,10 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 
 		stagedEntry := &stagedEntries[nextStage]
 		nextStage++
+		if checker != nil {
+			stagedEntry.manifest = &opts.Manifest.entries[i]
+			checker.digest.Reset()
+		}
 		outPath := stagedEntry.outPath
 
 		if err := workspace.verifyPrivate(); err != nil {
@@ -675,6 +727,9 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 					_ = fileInArchive.Close()
 					return fmt.Errorf("write %s: %w", outPath, err)
 				}
+				if checker != nil {
+					_, _ = checker.digest.Write(buf[:n])
+				}
 				if checkCRC {
 					checksum = crc32.Update(checksum, crc32.IEEETable, buf[:n])
 				}
@@ -695,9 +750,26 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 			}
 		}
 
-		_ = fileInArchive.Close()
+		if err := fileInArchive.Close(); err != nil {
+			return err
+		}
+		if checker != nil && !checker.matches(stagedEntry.manifest, written) {
+			return ErrInvalidArchiveManifest
+		}
 		if checkCRC && checksum != f.CRC32 {
 			return fmt.Errorf("read %s: %w", f.Name, zip.ErrChecksum)
+		}
+		if pcv3 {
+			stagedEntry.modified = ZIPModTime(&f.FileHeader)
+			if e := stagedEntry.manifest; e != nil {
+				stagedEntry.modified = nil
+				if e.hasTime {
+					stagedEntry.modified = &e.modified
+				}
+			}
+			if err := stagedEntry.restoreModTime(stageFile); err != nil {
+				return err
+			}
 		}
 		if err := unpackStageSyncFn(stageFile); err != nil {
 			return fmt.Errorf("sync %s: %w", outPath, err)
@@ -762,6 +834,9 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 		published, durabilityErr, err := publishStagedUnpackEntry(workspace, &dirs, &stagedEntries[i], opts.Cancel)
 		publicEffect = publicEffect || published
 		durabilityErrors.add(durabilityErr)
+		if checker != nil && published {
+			opts.Manifest.summary.PublishedFiles++
+		}
 		if err != nil {
 			return errors.Join(err, durabilityErrors.err())
 		}
@@ -770,7 +845,12 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 	if opts.Cancel != nil && opts.Cancel() {
 		return errors.Join(errZIPCancelled, durabilityErrors.err())
 	}
-	if classifyPublication {
+	if pcv3 {
+		if checker != nil {
+			if err := checker.directoryTimes(&dirs); err != nil {
+				return errors.Join(err, durabilityErrors.err())
+			}
+		}
 		bindingErr, durabilityErr, cleanupErr := dirs.sync(stagedEntries)
 		durabilityErrors.add(durabilityErr)
 		if cleanupErr != nil {
@@ -801,6 +881,9 @@ func unpack(opts UnpackOptions, classifyPublication bool, state *UnpackState, wo
 		retErr = errors.Join(retErr, durabilityErr)
 	} else {
 		*state = UnpackStatePublishedDurable
+	}
+	if checker != nil {
+		checker.finish(&dirs, stagedEntries, buf)
 	}
 	return retErr
 }

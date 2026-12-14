@@ -22,6 +22,10 @@ func TestZIPReaderRetainsChargeForDeclaredDirectoryCapacity(t *testing.T) {
 	binary.LittleEndian.PutUint32(padded[len(padded)-22+16:], uint32(start+padding))
 	data := zip64FromClassic(t, padded, declared)
 	budget := NewZIPResourceBudget()
+	// The deliberately inflated declared count alone costs over 224 MiB.
+	if budget.LimitBytes() < 256<<20 {
+		budget = desktopZIP64FixtureBudget(t, data)
+	}
 	reader, err := OpenZIPReader(bytes.NewReader(data), int64(len(data)), ZIPReadOptions{Budget: budget})
 	if err != nil {
 		t.Fatal(err)

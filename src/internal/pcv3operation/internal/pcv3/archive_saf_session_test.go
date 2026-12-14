@@ -19,6 +19,128 @@ import (
 	"time"
 )
 
+type archiveSAFTimedWriter struct {
+	*os.File
+	setTime func(time.Time) error
+}
+
+func (w *archiveSAFTimedWriter) SetArchiveModTime(when time.Time) error { return w.setTime(when) }
+
+func TestArchiveSAFTimeRestorationNeedsVerifiedDataAndCannotLoseIt(t *testing.T) {
+	body := []byte("verified provider bytes")
+	modified := time.Date(2001, 2, 3, 4, 5, 7, 0, time.UTC)
+	for _, mode := range []string{"provider refuses", "provider panics", "invalid CRC"} {
+		t.Run(mode, func(t *testing.T) {
+			archive := buildArchiveSAFZIP(t, []archiveSAFZIPEntry{{name: "file", data: body, modified: modified}})
+			if mode == "invalid CRC" {
+				corruptArchiveSAFStoredBody(t, archive)
+			}
+			handoff, parent, target := newArchiveSAFHandoffFromZIP(t, archive, false)
+			session := armNativeArchiveSAFSession(t, handoff)
+			defer session.Abort()
+			file, err := os.CreateTemp(t.TempDir(), "provider-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadataAttempted := false
+			writer := &archiveSAFTimedWriter{File: file, setTime: func(when time.Time) error {
+				metadataAttempted = true
+				if mode == "invalid CRC" || !when.Equal(modified) {
+					t.Errorf("unexpected modification time %v on %s", when, mode)
+				}
+				if mode == "provider panics" {
+					panic("provider metadata unavailable")
+				}
+				return os.ErrPermission
+			}}
+			if session.Attempt(0).Kind() != NativeArchiveSAFStepAttempted {
+				t.Fatal("attempt refused")
+			}
+			step := session.Write(0, writer)
+			if _, err := file.Stat(); err == nil {
+				t.Fatal("provider descriptor remained open")
+			}
+			if mode == "invalid CRC" {
+				if step.Kind() != NativeArchiveSAFStepPoisoned || session.Abort().State() != fileops.UnpackStatePublicationIndeterminate {
+					t.Fatalf("corrupt entry accepted: %#v", step)
+				}
+			} else {
+				if !metadataAttempted {
+					t.Fatal("provider failure case never reached the timestamp operation")
+				}
+				if step.Kind() != NativeArchiveSAFStepReady || session.Finish().State() != fileops.UnpackStatePublishedDurabilityUncertain {
+					t.Fatalf("metadata failure changed transfer: %#v", step)
+				}
+				if got, err := os.ReadFile(file.Name()); err != nil || !bytes.Equal(got, body) {
+					t.Fatalf("provider bytes = %q, %v", got, err)
+				}
+			}
+			assertNativeArchiveStage(t, parent, target, 0)
+		})
+	}
+}
+
+func TestArchiveSAFCancelCannotCloseDescriptorDuringTimeRestoration(t *testing.T) {
+	archive := buildArchiveSAFZIP(t, []archiveSAFZIPEntry{{name: "empty", modified: time.Unix(1_000_000_000, 0)}})
+	handoff, parent, target := newArchiveSAFHandoffFromZIP(t, archive, false)
+	session := armNativeArchiveSAFSession(t, handoff)
+	file, err := os.CreateTemp(t.TempDir(), "provider-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, proceed := make(chan struct{}), make(chan struct{})
+	writer := &archiveSAFTimedWriter{File: file, setTime: func(time.Time) error {
+		close(entered)
+		<-proceed
+		return nil
+	}}
+	if session.Attempt(0).Kind() != NativeArchiveSAFStepAttempted {
+		t.Fatal("attempt refused")
+	}
+	written := make(chan *NativeArchiveSAFStep, 1)
+	go func() { written <- session.Write(0, writer) }()
+	select {
+	case <-entered:
+	case step := <-written:
+		_ = session.Abort()
+		t.Fatalf("write skipped timestamp restoration: %#v", step)
+	case <-time.After(2 * time.Second):
+		close(proceed)
+		t.Fatal("timestamp operation never started")
+	}
+	cancelled := make(chan *NativeArchiveSAFStep, 1)
+	go func() { cancelled <- session.Cancel() }()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if session.state.mu.TryLock() {
+			poisoned := session.state.status == nativeArchiveSAFPoisoned
+			session.state.mu.Unlock()
+			if poisoned {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			close(proceed)
+			t.Fatal("cancel could not poison the active write")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := file.Stat(); err != nil {
+		t.Errorf("descriptor closed before time restoration settled: %v", err)
+	}
+	close(proceed)
+	if (<-written).Kind() != NativeArchiveSAFStepPoisoned || (<-cancelled).Kind() != NativeArchiveSAFStepPoisoned {
+		t.Error("cancellation lost during metadata restoration")
+	}
+	if _, err := file.Stat(); err == nil {
+		t.Fatal("cancelled descriptor remained open")
+	}
+	if result := session.Abort(); result.State() != fileops.UnpackStatePublicationIndeterminate || !nativeCleanupMatches(t, result) {
+		t.Fatalf("cancel result = %#v", result)
+	}
+	assertNativeArchiveStage(t, parent, target, 0)
+}
+
 func TestArchiveSAFSessionStreamsExactFilesAndFinishesDurabilityUncertain(t *testing.T) {
 	archive := buildArchiveSAFZIP(t, []archiveSAFZIPEntry{
 		{name: "empty/", directory: true},

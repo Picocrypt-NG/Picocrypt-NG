@@ -6,6 +6,15 @@
     <string name="choose_single_file">Einzelne Datei</string>
     <string name="choose_multiple_files">Mehrere Dateien</string>
     <string name="choose_folder">Ordner</string>
+    <string name="selection_review_title">Archivinhalt prüfen</string>
+    <string name="selection_counts">Dateien %1$d, leere Ordner %2$d\nUmbenannt %3$d, übersprungen %4$d</string>
+    <string name="selection_omissions">Nicht im Archiv enthalten\nVirtuelle Dokumente %1$d\nOhne Namen %2$d\nOhne MIME-Typ %3$d\nAuch der Inhalt übersprungener Ordner fehlt.</string>
+    <string name="selection_accept_partial">Mit Auslassungen fortfahren</string>
+    <string name="selection_accept_renamed">Neue Namen übernehmen</string>
+    <string name="selection_virtual">Virtuelles Dokument %1$s</string>
+    <string name="selection_missing_name">Fehlender Name in %1$s</string>
+    <string name="selection_missing_type">Fehlender MIME-Typ für %1$s</string>
+    <string name="selection_rename">%1$s umbenennen in %2$s</string>
     <plurals name="selected_files_count">
         <item quantity="one">%1$d Datei ausgewählt</item>
         <item quantity="other">%1$d Dateien ausgewählt</item>
@@ -171,7 +180,7 @@
     <string name="error_delete_failed">Datei konnte nicht gelöscht werden.</string>
     <string name="error_insufficient_storage">Nicht genügend freier Platz im internen Speicher. Es werden %1$.2f GiB benötigt, %2$.2f GiB sind verfügbar.</string>
     <string name="error_could_not_open_folder">Ordner konnte nicht geöffnet werden.</string>
-    <string name="error_selected_folder_empty">Der ausgewählte Ordner ist leer.</string>
+    <string name="error_selected_folder_empty">Der Ordner enthält nur virtuelle Dokumente oder Einträge ohne Namen oder MIME-Typ. Daraus kann kein Archiv erstellt werden.</string>
     <string name="error_read_folder_failed">Ordner konnte nicht gelesen werden: %1$s</string>
     <string name="error_could_not_open_selected_file">Eine ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="error_no_files_selected">Keine Dateien ausgewählt.</string>
@@ -247,7 +256,7 @@
     <string name="pcv3_create_outcome_body">Das verschlüsselte Volume ist fertig. Wählen Sie einen Speicherort.</string>
     <string name="pcv3_create_outcome_complete_body">Die Verschlüsselung ist abgeschlossen.</string>
     <string name="pcv3_outcome_archive_pending_title">Authentifiziertes Archiv kann entpackt werden</string>
-    <string name="pcv3_outcome_archive_pending_body">Der Archivinhalt ist vollständig authentifiziert. Wählen Sie einen neuen Ordner zum Entpacken. Die verschlüsselte Quelle bleibt erhalten.</string>
+    <string name="pcv3_outcome_archive_pending_body">Der Archivinhalt ist vollständig authentifiziert. Wählen Sie einen neuen Ordner zum Entpacken. Die verschlüsselte Quelle bleibt erhalten. Der Speicheranbieter kann die Änderungszeiten der Dateien beim Entpacken ändern.</string>
     <string name="pcv3_outcome_degraded_title">Authentifizierte Daten wiederhergestellt</string>
     <string name="pcv3_outcome_degraded_body">Die Ausgabe ist authentifiziert, aber die Wiederherstellungsredundanz ist beschädigt. Bewahren Sie das ursprüngliche Volume auf.</string>
     <string name="pcv3_outcome_force_partial_title">Teilweise Wiederherstellung</string>

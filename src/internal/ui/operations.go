@@ -71,6 +71,7 @@ type operationInput struct {
 
 type operationResult struct {
 	pcv3                       *pcv3operation.Result
+	report                     *recursiveReport
 	err                        error
 	cancelled                  bool
 	completed                  bool
@@ -892,10 +893,10 @@ func (a *App) startWork() {
 
 	launched = true
 	if uiSnap.Recursively {
-		files := append([]string(nil), snap.InputFiles...)
 		saved := a.State.RecursiveSnapshot()
+		selection := app.Snapshot{InputFiles: snap.InputFiles, InputIdentities: snap.InputIdentities}
 		reservation.launch(func(context.Context) {
-			lastInput, result := a.runRecursiveOperation(session, executor, reporter, files, saved)
+			lastInput, result := a.runRecursiveOperation(session, executor, reporter, selection, saved)
 			if mobile {
 				a.CleanupMobileTempFiles()
 			}
@@ -1449,7 +1450,7 @@ func (a *App) refreshPCV3Surface(snap app.UISnapshot) bool {
 		}
 		return false
 	}
-	if a.pcv3Result != nil && snap.PCV3Result.CompletionClass() != pcv3operation.CompletionUnknown {
+	if a.recursiveReport != nil || (a.pcv3Result != nil && snap.PCV3Result.CompletionClass() != pcv3operation.CompletionUnknown) {
 		a.pcv3Container.Show()
 		a.pcv3Container.Add(a.buildPCV3ResultView(snap.PCV3Result, a.pcv3Result))
 		return true
@@ -1479,7 +1480,7 @@ func (a *App) buildPCV3ResultView(
 	publication := pcv3PublicationCopy(presentation)
 	// Cancellation and batch totals are finalized after the core result.
 	// They describe the whole operation, not just its last published file.
-	if a.State != nil && result != nil && result == a.pcv3Result {
+	if a.State != nil && (a.recursiveReport != nil || (result != nil && result == a.pcv3Result)) {
 		snap := a.State.UISnapshot()
 		if snap.PCV3Route == app.PCV3RouteNone || snap.Recursively {
 			switch snap.Status.Kind {
@@ -1493,7 +1494,10 @@ func (a *App) buildPCV3ResultView(
 				publication.Title = ""
 				publication.Body = ""
 			case app.StatusCustom:
-				if snap.Recursively && presentation.CompletionClass() != pcv3operation.CompletionClean {
+				if (snap.Recursively || a.recursiveReport != nil) && presentation.CompletionClass() != pcv3operation.CompletionClean {
+					if a.recursiveReport != nil {
+						snap.Status.Text = recursiveWarningTitle(outcome.Title, presentation, a.recursiveReport.summary, snap)
+					}
 					outcome.Title = renderStatus(snap.Status, snap)
 					outcome.Body = ""
 					publication.Title = ""
@@ -1511,7 +1515,7 @@ func (a *App) buildPCV3ResultView(
 	if outcome.Body != "" {
 		content.Add(wrappedPCV3Label(outcome.Body))
 	}
-	if result != nil && result == a.pcv3Result {
+	if a.recursiveReport == nil && result != nil && result == a.pcv3Result {
 		if comment := result.AuthenticatedComment(); comment != "" {
 			label := ttwidget.NewLabel(commentsLabelText("decrypt", app.CommentsPreviewAuthenticated))
 			label.TextStyle = fyne.TextStyle{Bold: true}
@@ -1577,6 +1581,9 @@ func (a *App) buildPCV3ResultView(
 			})
 			content.Add(inspect)
 		}
+	}
+	if a.recursiveReport != nil {
+		content.Add(a.buildRecursiveReport(a.recursiveReport))
 	}
 	closeText := publication.Action
 	if closeText == "" {
@@ -1947,21 +1954,24 @@ func (a *App) runRecursiveOperation(
 	session *operationSession,
 	executor operationExecutor,
 	reporter volume.ProgressReporter,
-	files []string,
+	selection app.Snapshot,
 	saved app.RecursiveSnapshot,
 ) (operationInput, operationResult) {
-	var aggregate operationResult
+	report := newRecursiveReport(selection, saved)
+	aggregate := operationResult{report: report}
 	var lastInput operationInput
 
-	for i, file := range files {
-		input, selection := a.captureRecursiveOperationInput(session, file, saved, i+1, len(files))
-		if selection == recursiveSelectionFailed {
+	for i := range report.items {
+		item := &report.items[i]
+		input, outcome := a.captureRecursiveOperationInput(session, item, saved, i+1, len(report.items))
+		if outcome == recursiveSelectionFailed {
+			item.status = recursiveInputFailed
 			aggregate.err = errors.Join(aggregate.err, errors.New("recursive selection failed"))
 			aggregate.completed = false
 			aggregate.failed++
 			continue
 		}
-		if selection != recursiveSelectionApplied || session.ctx.Err() != nil || a.operationGeneration.Load() != session.generation {
+		if outcome != recursiveSelectionApplied || session.ctx.Err() != nil || a.operationGeneration.Load() != session.generation {
 			secret.SecureZero(input.password)
 			closePCV3Intent(input.pcv3Intent)
 			aggregate.cancelled = session.ctx.Err() != nil
@@ -1976,6 +1986,7 @@ func (a *App) runRecursiveOperation(
 		}
 		result := a.runCapturedOperation(session.ctx, selectedExecutor, reporter, input)
 		lastInput = input
+		item.record(result)
 		if result.pcv3 != nil {
 			class := result.pcv3.CompletionClass()
 			// A plain per-file refusal contributes to batch failure totals. It
@@ -2051,7 +2062,16 @@ func recursivePCV3ResultPriority(result *pcv3operation.Result) int {
 	return 0
 }
 
+var errRecursiveOutputExists = errors.New("recursive output already exists")
+
 func (a *App) executeRecursivePCV3(ctx context.Context, session *operationSession, intent *app.PCV3OperationIntent) operationResult {
+	// As for a single-file read, refuse an occupied destination before the
+	// KDF. Publication still enforces no-replace if the target appears later.
+	if !intent.AutoUnzip && ctx.Err() == nil {
+		if _, err := os.Lstat(intent.Target); err == nil {
+			return operationResult{err: errRecursiveOutputExists}
+		}
+	}
 	options := pcv3operation.ExecutionOptions{ArchiveAction: pcv3operation.ArchiveSave, LinuxDesktopCleanup: true}
 	if intent.AutoUnzip {
 		options.ArchiveAction = pcv3operation.ArchiveExtract
@@ -2087,7 +2107,7 @@ func (a *App) executeRecursivePCV3(ctx context.Context, session *operationSessio
 
 func (a *App) captureRecursiveOperationInput(
 	session *operationSession,
-	file string,
+	item *recursiveFile,
 	saved app.RecursiveSnapshot,
 	index, total int,
 ) (operationInput, recursiveSelectionOutcome) {
@@ -2097,6 +2117,7 @@ func (a *App) captureRecursiveOperationInput(
 	if !a.operationCanApply(session) {
 		return input, recursiveSelectionUnapplied
 	}
+	file := item.path
 	isSplit := !saved.EncryptOnly && fileops.IsSplitChunkPath(file)
 	var result droppedRouteResult
 	if saved.RecursiveD1 && !saved.EncryptOnly {
@@ -2104,6 +2125,12 @@ func (a *App) captureRecursiveOperationInput(
 		result = routeRecursiveD1File(file)
 	} else {
 		result = routeDroppedFile(session.ctx, file, isSplit, saved.EncryptOnly)
+	}
+	// A split selection opens the first part, which may not be the selected
+	// leaf. Standalone files must still match the descriptor selected earlier.
+	if !isSplit && result.err == nil && item.identity.ReadPath() != "" {
+		result.err = item.identity.CheckFile(result.source)
+		result.inputIdentity = item.identity
 	}
 	resultConsumed := false
 	fyne.DoAndWait(func() {
@@ -2237,6 +2264,14 @@ func (a *App) finalizeOperation(
 	}
 	a.clearOperationSession(session)
 
+	clearCredentials := false
+	if recursive && result.report != nil && !isMobile() {
+		// The last routed member is never an implicit retry selection.
+		a.State.ResetUI()
+		clearCredentials = true
+		a.recursiveReport = result.report
+		a.recursiveReport.finish(result)
+	}
 	if result.pcv3 != nil {
 		a.retirePCV3ResultView()
 		a.releasePCV3Result()
@@ -2244,9 +2279,10 @@ func (a *App) finalizeOperation(
 		a.pcv3ResultFromEncryption = lastInput.mode == "encrypt"
 		a.pcv3ResultGeneration = session.generation
 		a.State.SetPCV3Result(result.pcv3.Presentation())
-		a.State.SetPCV3ResultComment(result.pcv3)
+		if a.recursiveReport == nil {
+			a.State.SetPCV3ResultComment(result.pcv3)
+		}
 	}
-	clearCredentials := false
 	if result.kept {
 		a.State.SetKept(true)
 	}
@@ -2271,16 +2307,11 @@ func (a *App) finalizeOperation(
 			color = util.RED
 		}
 		if recursive {
-			if presentation.CompletionClass() == pcv3operation.CompletionWarning && pcv3CleanupIncomplete(presentation) {
-				title = tr("pcv3.warning.cleanup_title", "Cleanup could not be confirmed")
-			} else if presentation.CompletionClass() == pcv3operation.CompletionWarning && pcv3CleanupFromPresentation(presentation).durabilityUncertain {
-				title = tr("pcv3.warning.cleanup_durability_title", "Cleanup may not persist after a power loss")
-			}
-			title += "\n" + renderStatus(recursiveOperationStatus(result), a.State.UISnapshot())
+			title = recursiveWarningTitle(title, presentation, recursiveOperationStatus(result), a.State.UISnapshot())
 		}
 		a.State.SetStatus(title, color)
 	case recursive:
-		if result.completed && result.err == nil {
+		if !clearCredentials && result.completed && result.err == nil {
 			a.applyCompletedOperation(result)
 			clearCredentials = true
 		}

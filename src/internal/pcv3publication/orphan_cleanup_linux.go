@@ -111,12 +111,8 @@ func cleanupOrphanedStagesWithOperations(parentPath string, protectedFiles []*os
 				if int64(stat.Uid) != int64(os.Geteuid()) {
 					continue
 				}
-				if protectedParent {
-					incomplete = true
-					continue
-				}
 				if strings.HasPrefix(name, privateRetirementPrefix) {
-					if pass != 0 || cleanup.finishAbsentPrivateRetirement(name, named) != nil {
+					if protectedParent || pass != 0 || cleanup.finishAbsentPrivateRetirement(name, named) != nil {
 						incomplete = true
 					} else {
 						state = CleanupJournalCleaned
@@ -127,7 +123,9 @@ func cleanupOrphanedStagesWithOperations(parentPath string, protectedFiles []*os
 					incomplete = true
 					continue
 				}
-				candidateState, err := cleanup.directory(name, pass == 0)
+				// Validate live leases even under a protected parent. The scan
+				// may recognize an active stage there, but may not retire one.
+				candidateState, err := cleanup.directory(name, pass == 0 && !protectedParent)
 				if err != nil {
 					incomplete = true
 					continue

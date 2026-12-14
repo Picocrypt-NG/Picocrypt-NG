@@ -77,7 +77,7 @@ func newVerifyCommand() *cobra.Command {
 		}()
 		request.Source, err = fileops.OpenRegularReadNoSymlink(args[0])
 		if err != nil {
-			return errors.New("D1 source could not be opened safely")
+			return cliFileError("D1 source could not be opened safely")
 		}
 		passwordBytes := []byte(password)
 		password = ""
@@ -88,6 +88,9 @@ func newVerifyCommand() *cobra.Command {
 		case passwordStdin:
 			passwordBytes, err = ReadPasswordFromStdin()
 		case policy != pcv3operation.FactorPolicyKeyfilesOnly && len(passwordBytes) == 0:
+			if jsonMode {
+				return jsonResult.refuse("non-interactive")
+			}
 			passwordBytes, err = ReadPasswordInteractive(false, false)
 		}
 		if err != nil {
@@ -98,25 +101,38 @@ func newVerifyCommand() *cobra.Command {
 		for _, path := range keyfiles {
 			file, err := fileops.OpenRegularReadNoSymlink(path)
 			if err != nil {
-				return errors.New("PCV3 keyfile could not be opened safely")
+				return cliFileError("PCV3 keyfile could not be opened safely")
 			}
 			request.Factors.Keyfiles = append(request.Factors.Keyfiles, pcv3operation.OwnKeyfileReader(file))
 		}
 		ctx, cancel := context.WithCancel(cmd.Context())
 		defer cancel()
-		reporter := NewReporter(quiet)
+		reporter := NewReporter(quiet || jsonMode)
 		reporter.setCancel(cancel)
 		defer reporter.setCancel(nil)
 		globalReporter.Store(reporter)
 		defer globalReporter.CompareAndSwap(reporter, nil)
 		request.Reporter = reporter.PrintPCV3Status
 		report := pcv3operation.VerifyD1(ctx, request)
-		fmt.Fprintf(cmd.ErrOrStderr(), "D1 verification: front=%s tail=%s pair=%s payload=%s\n", d1CheckText(report.Front()), d1CheckText(report.Tail()), d1CheckText(report.Pair()), d1CheckText(report.Payload()))
+		if jsonMode {
+			jsonResult.operation(report.Outcome(), report.Stage(), report.Diagnostic())
+			jsonResult.Checks = map[string]string{
+				"front": d1CheckText(report.Front()), "tail": d1CheckText(report.Tail()),
+				"pair": d1CheckText(report.Pair()), "payload": d1CheckText(report.Payload()),
+			}
+			if report.CleanupIncomplete() {
+				jsonResult.Warnings = append(jsonResult.Warnings, "cleanup-incomplete")
+			}
+		} else {
+			fmt.Fprintf(cmd.ErrOrStderr(), "D1 verification: front=%s tail=%s pair=%s payload=%s\n", d1CheckText(report.Front()), d1CheckText(report.Tail()), d1CheckText(report.Pair()), d1CheckText(report.Payload()))
+		}
 		if report.CleanupIncomplete() {
 			return errors.New("D1 verification cleanup could not be confirmed")
 		}
 		if report.Verified() {
-			fmt.Fprintln(cmd.ErrOrStderr(), "D1 fully verified; no output created.")
+			if !jsonMode {
+				fmt.Fprintln(cmd.ErrOrStderr(), "D1 fully verified; no output created.")
+			}
 			return nil
 		}
 		if report.Outcome() == pcv3operation.OutcomeOperationFailed {

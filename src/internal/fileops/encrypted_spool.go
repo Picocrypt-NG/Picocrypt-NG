@@ -40,6 +40,7 @@ type EncryptedSpool struct {
 	writer         *tempStreamWriter
 	reader         *spoolReadCloser
 	length, extent uint64
+	archiveBytes   uint64 // A verified P31 export exposes only its ZIP section.
 	info           os.FileInfo
 	cancel         CancelFunc
 	syncFile       func(*os.File) error
@@ -196,7 +197,16 @@ func (s *EncryptedSpool) OpenReader() (io.ReadCloser, error) {
 	}
 	reader := newTempStreamReader(s.stage.File(), s.a, s.length, s.cancel)
 	reader.checkExtent = s.checkExtent
-	s.reader = &spoolReadCloser{tempStreamReader: reader, owner: s}
+	if s.archiveBytes != 0 {
+		var header [archiveFrame]byte
+		n, err := reader.Read(header[:])
+		secret.SecureZero(header[:])
+		if err != nil || n != archiveFrame {
+			reader.close()
+			return nil, errors.Join(errTempStream, err)
+		}
+	}
+	s.reader = &spoolReadCloser{tempStreamReader: reader, owner: s, visible: s.archiveBytes}
 	return s.reader, nil
 }
 
@@ -208,6 +218,9 @@ func (s *EncryptedSpool) Length() uint64 {
 	defer s.mu.Unlock()
 	if s.closed || !s.sealed {
 		return 0
+	}
+	if s.archiveBytes != 0 {
+		return s.archiveBytes
 	}
 	return s.length
 }
@@ -270,7 +283,8 @@ func (s *EncryptedSpool) Close() error {
 
 type spoolReadCloser struct {
 	*tempStreamReader
-	owner *EncryptedSpool
+	owner   *EncryptedSpool
+	visible uint64
 }
 
 func (r *spoolReadCloser) Read(p []byte) (int, error) {
@@ -280,7 +294,25 @@ func (r *spoolReadCloser) Read(p []byte) (int, error) {
 	if s.closed || s.reader != r {
 		return 0, errTempStreamClosed
 	}
-	return r.tempStreamReader.Read(p)
+	if s.archiveBytes == 0 || len(p) == 0 {
+		return r.tempStreamReader.Read(p)
+	}
+	if r.visible == 0 {
+		// Still authenticate every byte in the hidden registry before EOF.
+		var discard [tempStreamBlock]byte
+		defer secret.SecureZero(discard[:])
+		for {
+			if _, err := r.tempStreamReader.Read(discard[:]); err != nil {
+				return 0, err
+			}
+		}
+	}
+	n, err := r.tempStreamReader.Read(p[:min(uint64(len(p)), r.visible)])
+	r.visible -= uint64(n)
+	if r.visible > 0 && errors.Is(err, io.EOF) {
+		return n, io.ErrUnexpectedEOF
+	}
+	return n, err
 }
 
 func (r *spoolReadCloser) Close() error {

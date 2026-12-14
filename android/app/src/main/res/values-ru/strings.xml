@@ -6,6 +6,15 @@
     <string name="choose_single_file">Один файл</string>
     <string name="choose_multiple_files">Несколько файлов</string>
     <string name="choose_folder">Папка</string>
+    <string name="selection_review_title">Проверьте состав архива</string>
+    <string name="selection_counts">Файлов %1$d, пустых папок %2$d\nПереименовано %3$d, пропущено %4$d</string>
+    <string name="selection_omissions">В архив не попадут\nВиртуальные документы (%1$d)\nОбъекты без имени (%2$d)\nОбъекты без MIME-типа (%3$d)\nСодержимое пропущенных папок также не войдёт в архив.</string>
+    <string name="selection_accept_partial">Продолжить с пропусками</string>
+    <string name="selection_accept_renamed">Принять новые имена</string>
+    <string name="selection_virtual">Виртуальный документ %1$s</string>
+    <string name="selection_missing_name">Объект без имени в папке %1$s</string>
+    <string name="selection_missing_type">Нет MIME-типа у %1$s</string>
+    <string name="selection_rename">Новое имя для %1$s — %2$s</string>
     <plurals name="selected_files_count">
         <item quantity="one">Выбран %1$d файл</item>
         <item quantity="few">Выбрано %1$d файла</item>
@@ -193,7 +202,7 @@
     <string name="error_delete_failed">Не удалось удалить файл.</string>
     <string name="error_insufficient_storage">Во внутреннем хранилище мало места. Нужно %1$.2f ГиБ, доступно %2$.2f ГиБ.</string>
     <string name="error_could_not_open_folder">Не удалось открыть папку.</string>
-    <string name="error_selected_folder_empty">Выбранная папка пуста.</string>
+    <string name="error_selected_folder_empty">В папке только виртуальные документы или объекты без имени или MIME-типа. Создать архив из них нельзя.</string>
     <string name="error_read_folder_failed">Не удалось прочитать папку: %1$s</string>
     <string name="error_could_not_open_selected_file">Не удалось открыть выбранный файл.</string>
     <string name="error_no_files_selected">Файлы не выбраны.</string>
@@ -269,7 +278,7 @@
     <string name="pcv3_create_outcome_body">Зашифрованный том готов. Выберите, куда его сохранить.</string>
     <string name="pcv3_create_outcome_complete_body">Шифрование завершено.</string>
     <string name="pcv3_outcome_archive_pending_title">Аутентифицированный архив готов к извлечению</string>
-    <string name="pcv3_outcome_archive_pending_body">Содержимое архива полностью аутентифицировано. Выберите новую папку для извлечения. Зашифрованный источник сохранён.</string>
+    <string name="pcv3_outcome_archive_pending_body">Содержимое архива полностью аутентифицировано. Выберите новую папку для извлечения. Зашифрованный источник сохранён. Хранилище может изменить даты файлов при извлечении.</string>
     <string name="pcv3_outcome_degraded_title">Восстановленные данные аутентифицированы</string>
     <string name="pcv3_outcome_degraded_body">Выходные данные аутентифицированы, но избыточность восстановления повреждена. Сохраните исходный том.</string>
     <string name="pcv3_outcome_force_partial_title">Частичное восстановление</string>

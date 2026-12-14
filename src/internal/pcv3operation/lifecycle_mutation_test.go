@@ -656,7 +656,9 @@ func TestPCV3TypedExtractionMissingRoot(t *testing.T) {
 		for index := range optionsType.NumField() {
 			field := optionsType.Field(index)
 			lower := strings.ToLower(field.Name)
-			if field.Type.Kind() == reflect.Bool && field.Name != "SameLevel" {
+			// VerifyRestored adds post-publication verification. It cannot
+			// suppress any durability barrier or change publication evidence.
+			if field.Type.Kind() == reflect.Bool && field.Name != "SameLevel" && field.Name != "VerifyRestored" {
 				t.Fatalf("UnpackOptions exposes unexpected boolean field %s", field.Name)
 			}
 			if strings.Contains(lower, "durab") || strings.Contains(lower, "persist") ||

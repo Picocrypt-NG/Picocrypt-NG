@@ -166,6 +166,7 @@ data class FormData(
     val onlyFolders: List<String> = emptyList(),
     val onlyFiles: List<String> = emptyList(),
     val selectionKind: SelectionKind = SelectionKind.SINGLE_FILE,
+    val stagingSummary: StagingSummary? = null,
     val suggestedOutputName: String = "",
     val decryptionInfo: DecryptionInfo? = null,
     val pcvUnavailable: Boolean = false,
@@ -327,6 +328,7 @@ data class FormData(
         if (onlyFolders != other.onlyFolders) return false
         if (onlyFiles != other.onlyFiles) return false
         if (selectionKind != other.selectionKind) return false
+        if (stagingSummary != other.stagingSummary) return false
         if (suggestedOutputName != other.suggestedOutputName) return false
         if (decryptionInfo != other.decryptionInfo) return false
         if (pcvUnavailable != other.pcvUnavailable) return false
@@ -357,6 +359,7 @@ data class FormData(
         result = 31 * result + onlyFolders.hashCode()
         result = 31 * result + onlyFiles.hashCode()
         result = 31 * result + selectionKind.hashCode()
+        result = 31 * result + (stagingSummary?.hashCode() ?: 0)
         result = 31 * result + suggestedOutputName.hashCode()
         result = 31 * result + (decryptionInfo?.hashCode() ?: 0)
         result = 31 * result + pcvUnavailable.hashCode()

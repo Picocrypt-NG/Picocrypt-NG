@@ -1,6 +1,8 @@
 package io.github.picocrypt_ng.picocrypt_ng
 
 import android.content.Context
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +21,83 @@ import java.io.File
 /** Real JNI + ViewModel teardown smoke; controlled late-ack timing belongs to the JVM lane. */
 @RunWith(AndroidJUnit4::class)
 class Pcv3InputCustodyDeviceTest {
+    @Test
+    fun approvedFolderSurvivesNativeCreationCleanupAndProviderExport() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(StartupCleanup.runBeforeUi(context))
+        val tree = BoundedSafDocumentsProvider.tree
+        BoundedSafDocumentsProvider.grantAccessForTest(context)
+        val resolver = context.contentResolver
+        resolver.call(tree, "bounded-test-reset", null, null)
+        val directory = File(context.cacheDir, "folder-${System.nanoTime()}").apply { check(mkdir()) }
+        val saved = File(directory, "saved.pcv")
+        val model = withContext(Dispatchers.Main) { OperationViewModel() }
+        val lifecycle = Pcv3Lifecycle(GoBridge.pcv3Bridge)
+        try {
+            resolver.call(tree, "bounded-test-seed-partial", null, null)
+            val selection = StagingService.copyTreeToStaging(context, tree) { it.skipped == 3 }.getOrThrow()
+            val target = FileCopyService.getPcv3RetainedOutputPath(context)
+            val request = Pcv3WriteRequest(
+                "write-normal", "password", "none", selection.inputFiles.first(), target, emptyList(), "", "standard", false,
+                inputFiles = selection.inputFiles, onlyFolders = selection.onlyFolders, onlyFiles = selection.onlyFiles,
+            )
+            withContext(Dispatchers.Main) {
+                model.startPcv3(context, Pcv3OperationTransfer(
+                    Pcv3OperationIntent(Pcv3FormatIntent.NORMAL, action = Pcv3ActionIntent.CREATE),
+                    request, "public folder fixture".toCharArray(),
+                ))
+            }
+            val result = withTimeout(120_000) {
+                OperationManager.currentPcv3Presentation.first {
+                    it != null && it.snapshot.completionClass !in listOf("", "unknown")
+                }
+            } as Pcv3Presentation.Live
+            assertEquals("clean", result.snapshot.completionClass)
+            withTimeout(30_000) { OperationManager.currentPcv3InputCleanupPending.first { !it } }
+            assertNull(OperationManager.currentPcv3InputCleanupFailure.value)
+            assertFalse(File(selection.onlyFolders.single()).exists())
+            OperationManager.savePcv3Output(result.operationId, result.generation,
+                ParcelFileDescriptor.open(saved, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE),
+            ).getOrThrow()
+            assertTrue(OperationManager.dismissPcv3(result.operationId, result.generation))
+            val started = lifecycle.start(
+                Pcv3Request("read-normal", "password", "none", saved.path, File(directory, "decoded").path, emptyList()),
+                "public folder fixture".toCharArray(), File(directory, "receipt"),
+            ).getOrThrow()
+            assertTrue(started is Pcv3Presentation.Live)
+            assertTrue(lifecycle.installResourceObservationReader(Pcv3AndroidResourceObservationReader(context)))
+            val archive = withTimeout(120_000) {
+                var current = lifecycle.refreshPcv3().getOrThrow()
+                while (current.snapshot.completionClass == "unknown") {
+                    kotlinx.coroutines.delay(50)
+                    current = lifecycle.refreshPcv3().getOrThrow()
+                }
+                current
+            }
+            assertTrue(archive.snapshot.archivePending)
+            val provider = Pcv3SafArchiveProvider(AndroidPcv3SafPlatform(resolver))
+            lifecycle.exportPcv3Archive(archive.operationId, archive.generation, tree, provider).getOrThrow()
+            val restored = "root/bounded-saf-provider"
+            fun read(id: String) = requireNotNull(resolver.openInputStream(
+                DocumentsContract.buildDocumentUriUsingTree(tree, id)
+            )).bufferedReader().use { it.readText() }
+            assertEquals("contract", read("root/contract..2026.txt"))
+            assertEquals("contract", read("$restored/contract..2026.txt"))
+            val children = mutableMapOf<String?, Boolean>()
+            AndroidStagingSource(context).forEachChild(tree, restored) { children[it.name] = it.directory }
+            assertEquals(mapOf("contract..2026.txt" to false, "empty" to true), children)
+        } finally {
+            withContext(Dispatchers.Main) { model.viewModelScope.coroutineContext[Job]!!.cancelAndJoin() }
+            OperationManager.cancelCurrentPcv3ForHost()
+            OperationManager.currentPcv3Presentation.value?.let { OperationManager.dismissPcv3(it.operationId, it.generation) }
+            lifecycle.cancelCurrentPcv3ForHost()
+            assertTrue(requireNotNull(resolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
+            lifecycle.presentation.value?.let { lifecycle.dismissPcv3(it.operationId, it.generation) }
+            assertFalse(lifecycle.busy.value)
+            assertTrue(directory.deleteRecursively())
+        }
+    }
+
     @Test
     fun destroyedViewModelLeavesProcessOwnerToSettleStagedInput() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()

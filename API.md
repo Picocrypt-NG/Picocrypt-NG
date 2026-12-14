@@ -468,6 +468,20 @@ PCV3 through its bounded memory facade. The Android gomobile bridge accepts `wri
 alongside the read, recovery, and force modes; `write-d1` preserves the selected standard or paranoid payload suite, and
 creation uses the same runtime resource admission as reads.
 
+For an Android folder selection, `onlyFolders` contains the selected root.
+`inputFiles` lists regular files and empty directory leaves, including a
+completely empty root. The first entry is also `source`. A directory is admitted
+only after an identity-bound walk confirms it is empty. The writer never
+expands an unexpected directory into additional input.
+
+`StartPCV3Staged` accepts the same creation envelope plus a one-shot Android
+callback for app-owned ZIP inputs. No path is passed to the callback. Once the
+encrypted ZIP is sealed and readable, Go closes its borrowed input pin and
+asks the owner to release the staging copies. Failed cleanup stops the write.
+Free space on the output filesystem is measured again against the actual ZIP
+length, comment and PCV3 mode, including Reed-Solomon overhead. Ordinary
+`StartPCV3` retains its existing input ownership and simultaneous disk budget.
+
 ---
 
 ## header *(AUDIT-CRITICAL)*
@@ -806,6 +820,13 @@ cannot occupy that root name or its descendants, including case-folded and
 canonically equivalent spellings.
 Extraction refuses before opening entry payloads if the free-space probe fails
 or the declared total exceeds available space.
+
+Authenticated PCV3 extraction applies valid ZIP file modification times to
+open output handles after checking file contents, including when publication
+requires an exclusive copy. Legacy extraction keeps its existing timestamps.
+Android SAF attempts this only for regular file descriptors. Providers may
+reject or override metadata changes. Neither permissions nor directory times
+are restored.
 
 Both `Unpack` and `UnpackWithResult` retain cleanup obligations for created
 stages and directories even when their post-creation metadata cannot be read.

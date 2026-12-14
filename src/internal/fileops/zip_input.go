@@ -16,6 +16,7 @@ type ZIPInputIdentity struct {
 	info         os.FileInfo
 	parent       *zipDirectoryIdentity
 	explicitLeaf bool
+	followedLink bool
 }
 
 // ReadPath is the fixed source path, which can differ from the archive name

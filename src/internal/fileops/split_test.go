@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -959,7 +960,7 @@ func TestSplitRejectsNonPositiveChunkSize(t *testing.T) {
 func TestSplitRejectsOverflowingChunkSize(t *testing.T) {
 	cases := []struct {
 		name      string
-		chunkSize int
+		chunkSize int64
 		unit      SplitUnit
 	}{
 		{"TiB_boundary", 1 << 23, SplitUnitTiB},    // 2^23 * 2^40 = 2^63, wraps to negative
@@ -969,6 +970,9 @@ func TestSplitRejectsOverflowingChunkSize(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.chunkSize > math.MaxInt {
+				t.Skip("GiB overflow boundary is not representable by a 32-bit chunk count")
+			}
 			tmpDir := t.TempDir()
 			inputPath := filepath.Join(tmpDir, "overflow.pcv")
 			content := bytes.Repeat([]byte("Z"), 4096)
@@ -978,7 +982,7 @@ func TestSplitRejectsOverflowingChunkSize(t *testing.T) {
 
 			chunks, err := Split(SplitOptions{
 				InputPath: inputPath,
-				ChunkSize: tc.chunkSize,
+				ChunkSize: int(tc.chunkSize),
 				Unit:      tc.unit,
 			})
 			if err == nil {
@@ -1003,7 +1007,7 @@ func TestSplitRejectsOverflowingChunkSize(t *testing.T) {
 func TestChunkSizeToBytes(t *testing.T) {
 	cases := []struct {
 		name      string
-		chunkSize int
+		chunkSize int64
 		unit      SplitUnit
 		want      int64
 		wantErr   bool
@@ -1011,6 +1015,7 @@ func TestChunkSizeToBytes(t *testing.T) {
 		{"KiB", 4, SplitUnitKiB, 4 << 10, false},
 		{"MiB", 2, SplitUnitMiB, 2 << 20, false},
 		{"GiB", 1, SplitUnitGiB, 1 << 30, false},
+		{"GiB_max_int32", math.MaxInt32, SplitUnitGiB, math.MaxInt32 << 30, false},
 		{"TiB", 1, SplitUnitTiB, 1 << 40, false},
 		{"Total_passthrough", 7, SplitUnitTotal, 7, false}, // size-relative: unscaled, cannot overflow
 		{"TiB_overflow", 1 << 23, SplitUnitTiB, 0, true},   // 2^23 * 2^40 = 2^63 > MaxInt64
@@ -1019,7 +1024,10 @@ func TestChunkSizeToBytes(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := ChunkSizeToBytes(tc.chunkSize, tc.unit)
+			if tc.chunkSize > math.MaxInt {
+				t.Skip("GiB overflow boundary is not representable by a 32-bit chunk count")
+			}
+			got, err := ChunkSizeToBytes(int(tc.chunkSize), tc.unit)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("ChunkSizeToBytes(%d, %v) = %d, nil; want error", tc.chunkSize, tc.unit, got)

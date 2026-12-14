@@ -6,6 +6,15 @@
     <string name="choose_single_file">单个文件</string>
     <string name="choose_multiple_files">多个文件</string>
     <string name="choose_folder">文件夹</string>
+    <string name="selection_review_title">检查归档内容</string>
+    <string name="selection_counts">文件 %1$d，空文件夹 %2$d\n已重命名 %3$d，已跳过 %4$d</string>
+    <string name="selection_omissions">以下项目不会归档\n虚拟文档 %1$d\n无名称的项目 %2$d\n缺少 MIME 类型的项目 %3$d\n已跳过的文件夹中的内容也不会归档。</string>
+    <string name="selection_accept_partial">跳过这些项目并继续</string>
+    <string name="selection_accept_renamed">接受新名称</string>
+    <string name="selection_virtual">虚拟文档 %1$s</string>
+    <string name="selection_missing_name">%1$s 中有未命名的项目</string>
+    <string name="selection_missing_type">%1$s 缺少 MIME 类型</string>
+    <string name="selection_rename">将 %1$s 重命名为 %2$s</string>
     <plurals name="selected_files_count">
         <item quantity="other">已选择 %1$d 个文件</item>
     </plurals>
@@ -167,7 +176,7 @@
     <string name="error_delete_failed">无法删除文件。</string>
     <string name="error_insufficient_storage">内部存储空间不足。需要 %1$.2f GiB，可用 %2$.2f GiB。</string>
     <string name="error_could_not_open_folder">无法打开文件夹。</string>
-    <string name="error_selected_folder_empty">所选文件夹为空。</string>
+    <string name="error_selected_folder_empty">文件夹中只有虚拟文档或缺少名称或 MIME 类型的项目，无法归档。</string>
     <string name="error_read_folder_failed">无法读取文件夹：%1$s</string>
     <string name="error_could_not_open_selected_file">无法打开所选文件。</string>
     <string name="error_no_files_selected">未选择文件。</string>
@@ -243,7 +252,7 @@
     <string name="pcv3_create_outcome_body">加密卷已就绪。请选择保存位置。</string>
     <string name="pcv3_create_outcome_complete_body">加密已完成。</string>
     <string name="pcv3_outcome_archive_pending_title">已通过身份验证的归档可供提取</string>
-    <string name="pcv3_outcome_archive_pending_body">归档载荷已通过完整的身份验证。请选择新的提取文件夹。加密源将保留。</string>
+    <string name="pcv3_outcome_archive_pending_body">归档载荷已通过完整的身份验证。请选择新的提取文件夹。加密源将保留。存储服务可能会在解压时更改文件的修改时间。</string>
     <string name="pcv3_outcome_degraded_title">已恢复通过认证的数据</string>
     <string name="pcv3_outcome_degraded_body">输出已通过身份验证，但恢复冗余数据已损坏。请保留原始卷。</string>
     <string name="pcv3_outcome_force_partial_title">部分恢复</string>

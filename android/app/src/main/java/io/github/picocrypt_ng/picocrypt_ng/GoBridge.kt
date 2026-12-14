@@ -19,6 +19,7 @@ import mobile.PCV3OutputResult
 import mobile.PCV3ResourceChallenge
 import mobile.PCV3RestoredReceipt
 import mobile.PCV3Snapshot
+import mobile.PCV3StagedCopies
 import mobile.PCV3StartResult
 import mobile.ProgressResult as GoProgressResult
 import org.json.JSONArray
@@ -274,6 +275,8 @@ internal class Pcv3BridgeFailure(val code: String) : IllegalStateException(code)
 /** Native-only transport; tests inject a stateful contract fake at this seam. */
 internal interface Pcv3Transport {
     fun start(requestJson: String, password: ByteArray): Pcv3StartData
+    fun startStaged(requestJson: String, password: ByteArray, releaseCopies: () -> Boolean): Pcv3StartData =
+        start(requestJson, password)
     fun restoreReceipt(receipt: String): Pcv3RestoredReceiptData
 }
 
@@ -283,7 +286,7 @@ internal interface Pcv3Transport {
  * [Pcv3Lifecycle] retains and drains that handle before surfacing the code.
  */
 internal class Pcv3Bridge(private val transport: Pcv3Transport) {
-    fun start(request: Pcv3StartRequest, password: CharArray): Result<Pcv3StartData> {
+    fun start(request: Pcv3StartRequest, password: CharArray, releaseCopies: (() -> Boolean)? = null): Result<Pcv3StartData> {
         val requestJson = when (request) {
             is Pcv3Request -> GoBridge.buildPcv3RequestJson(request)
             is Pcv3WriteRequest -> GoBridge.buildPcv3WriteRequestJson(request)
@@ -296,7 +299,8 @@ internal class Pcv3Bridge(private val transport: Pcv3Transport) {
         var passwordBytes: ByteArray? = null
         return try {
             passwordBytes = encodePcv3Password(password)
-            Result.success(transport.start(requestJson, passwordBytes))
+            if (releaseCopies == null) Result.success(transport.start(requestJson, passwordBytes))
+            else Result.success(transport.startStaged(requestJson, passwordBytes, releaseCopies))
         } catch (_: CharacterCodingException) {
             Result.failure(Pcv3BridgeFailure("PCV3_BRIDGE_INVALID_REQUEST"))
         } catch (error: CancellationException) {
@@ -700,6 +704,9 @@ object GoBridge {
     private object NativePcv3Transport : Pcv3Transport {
         override fun start(requestJson: String, password: ByteArray): Pcv3StartData =
             with(GoBridge) { Mobile.startPCV3(requestJson, password).toStartData() }
+
+        override fun startStaged(requestJson: String, password: ByteArray, releaseCopies: () -> Boolean): Pcv3StartData =
+            with(GoBridge) { Mobile.startPCV3Staged(requestJson, password, PCV3StagedCopies(releaseCopies)).toStartData() }
 
         override fun restoreReceipt(receipt: String): Pcv3RestoredReceiptData =
             with(GoBridge) { Mobile.restorePCV3Receipt(receipt).toRestoredData() }

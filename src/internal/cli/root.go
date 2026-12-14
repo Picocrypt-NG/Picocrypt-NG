@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -179,6 +180,15 @@ func executeCLICommand() int {
 }
 
 func executeCLICommandWithStartupError(startupErr error) int {
+	// Cobra rejects unknown commands before parsing flags, and normally
+	// prints help for a missing command. Honor a global JSON request in both
+	// cases without scanning flag values or literal operands for "--json".
+	_, jsonMode = detectCLICommand(os.Args[1:])
+	defer func() { jsonMode, jsonResult = false, cliJSONResult{} }()
+	if jsonMode {
+		rootCmd.RunE = func(*cobra.Command, []string) error { return errors.New("missing command") }
+		defer func() { rootCmd.RunE = nil }()
+	}
 	if startupErr != nil {
 		previous := rootCmd.PersistentPreRunE
 		rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
@@ -187,6 +197,9 @@ func executeCLICommandWithStartupError(startupErr error) int {
 					return previous(cmd, args)
 				}
 				return nil
+			}
+			if jsonMode {
+				jsonResult.Error = "startup"
 			}
 			return startupErr
 		}
@@ -220,7 +233,14 @@ func executeCLICommandWithStartupError(startupErr error) int {
 		close(stop)
 		<-stopped
 	}()
-	err := rootCmd.Execute()
+	cmd, err := rootCmd.ExecuteC()
+	if jsonMode {
+		if err == nil && jsonResult.Outcome == "" {
+			// Help and version are informational and have already printed.
+			return 0
+		}
+		return jsonResult.write(os.Stdout, cmd, err)
+	}
 	if interrupted.Load() {
 		fmt.Fprintln(os.Stderr, "\nCancelling operation...")
 	}
@@ -240,7 +260,11 @@ func detectCLIMode(args []string) bool {
 			return true
 		}
 	}
+	cli, _ := detectCLICommand(args)
+	return cli
+}
 
+func detectCLICommand(args []string) (cli, json bool) {
 	index := 0
 	for index < len(args) {
 		arg := args[index]
@@ -252,25 +276,24 @@ func detectCLIMode(args []string) bool {
 			break
 		}
 
-		flagToken := arg
-		hasInlineValue := false
-		if before, _, ok := strings.Cut(arg, "="); ok {
-			flagToken = before
-			hasInlineValue = true
-		}
+		flagToken, value, hasInlineValue := strings.Cut(arg, "=")
 
 		flag := lookupRootPersistentFlag(flagToken)
 		if flag == nil {
-			return hasKnownRootCommand(args[index+1:])
+			return hasKnownRootCommand(args[index+1:]), false
+		}
+		if flag.Name == "json" {
+			enabled, _ := strconv.ParseBool(value)
+			return true, !hasInlineValue || enabled
 		}
 
 		if flag.NoOptDefVal == "" && !hasInlineValue {
 			remaining := args[index:]
 			if len(remaining) < 2 {
-				return true
+				return true, false
 			}
 			if isKnownRootCommand(remaining[1]) {
-				return true
+				return true, false
 			}
 			index++
 		}
@@ -279,10 +302,10 @@ func detectCLIMode(args []string) bool {
 	}
 
 	if index >= len(args) {
-		return false
+		return false, false
 	}
 
-	return isKnownRootCommand(args[index])
+	return isKnownRootCommand(args[index]), false
 }
 
 func lookupRootPersistentFlag(token string) *pflag.Flag {
@@ -322,5 +345,6 @@ func init() {
 	rootCmd.CompletionOptions.DisableDefaultCmd = true
 
 	// Global flags
+	rootCmd.PersistentFlags().BoolVar(&jsonMode, "json", false, "Write one non-interactive JSON result to stdout (incompatible with --output=-)")
 	rootCmd.PersistentFlags().StringVar(&TempDirOverride, "temp-dir", "", "Directory for temp files (overrides automatic selection)")
 }

@@ -161,6 +161,18 @@ func zip64FromClassic(t *testing.T, archive []byte, count uint64) []byte {
 	return append(result, footer...)
 }
 
+// Exercise the real low-memory refusal before testing the same ZIP64 bytes
+// with the 64-bit desktop allowance. Never change a production budget.
+func desktopZIP64FixtureBudget(t *testing.T, data []byte) *ZIPResourceBudget {
+	t.Helper()
+	budget := NewZIPResourceBudget()
+	r, err := OpenZIPReader(bytes.NewReader(data), int64(len(data)), ZIPReadOptions{Budget: budget})
+	if r != nil || !errors.Is(err, ErrZIPMetadataLimit) || budget.CurrentBytes() != 0 {
+		t.Fatalf("oversized ZIP64 fixture: reader=%t err=%v retained=%d", r != nil, err, budget.CurrentBytes())
+	}
+	return &ZIPResourceBudget{limit: 256 << 20}
+}
+
 func TestZIPPreflightPreservesClassicZIP64AndPrependedArchives(t *testing.T) {
 	var data bytes.Buffer
 	w := zip.NewWriter(&data)
@@ -183,7 +195,13 @@ func TestZIPPreflightPreservesClassicZIP64AndPrependedArchives(t *testing.T) {
 		"zip64 count boundary":           zip64FromClassic(t, repeatedEmptyZIP(t, 65_536), 65_536),
 	} {
 		t.Run(name, func(t *testing.T) {
-			r, err := OpenZIPReader(bytes.NewReader(archive), int64(len(archive)), ZIPReadOptions{})
+			var opts ZIPReadOptions
+			// The declared and actual 65536 entries together exhaust the
+			// 32-bit budget before accounting for the parser workspace.
+			if name == "zip64 count boundary" && NewZIPResourceBudget().LimitBytes() == 64<<20 {
+				opts.Budget = desktopZIP64FixtureBudget(t, archive)
+			}
+			r, err := OpenZIPReader(bytes.NewReader(archive), int64(len(archive)), opts)
 			if r != nil {
 				defer r.Close()
 			}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -148,6 +149,7 @@ func TestRecursivePCV3DecryptsNestedMixedFolderAndRetainsDamagedInput(t *testing
 }
 
 func TestRecursivePCV3CancellationConsumesCurrentSourceAndDoesNotOpenNext(t *testing.T) {
+	resetLocalizationForTest(t)
 	fyneApp := newTestFyneApp(t)
 	a := createUIReadyDropTestApp(t, fyneApp)
 	fixture := filepath.Join("..", "pcv3operation", "internal", "pcv3", "testdata", "schema1-minimal.pcv")
@@ -191,8 +193,7 @@ func TestRecursivePCV3CancellationConsumesCurrentSourceAndDoesNotOpenNext(t *tes
 		return operationResult{}
 	}
 	fyne.DoAndWait(func() {
-		a.State.Mode = "encrypt"
-		a.State.AllFiles = []string{first, second}
+		a.onDrop([]string{first, second})
 		a.State.Password = "cancelled batch secret"
 		a.State.CPassword = a.State.Password
 		a.State.Recursively = true
@@ -218,9 +219,18 @@ func TestRecursivePCV3CancellationConsumesCurrentSourceAndDoesNotOpenNext(t *tes
 	if snap := a.State.UISnapshot(); snap.Working || snap.Status.Kind != app.StatusCancelledByUser {
 		t.Fatalf("cancelled batch terminal=%+v", snap.Status)
 	}
+	fyne.DoAndWait(func() {
+		text := pcv3RenderedText(a.pcv3Container)
+		if !strings.Contains(text, "Operation cancelled by user") || !strings.Contains(text, "first.pcv") ||
+			!strings.Contains(text, "second.pcv") || strings.Count(text, "Not processed") != 1 ||
+			findPCV3Button(a.pcv3Container, "Retry failed files") != nil {
+			t.Errorf("cancelled item and untouched next file must stay distinct: %q", text)
+		}
+	})
 }
 
 func TestRecursivePCV3EarlyRefusalCannotHideLaterPublishedCleanupWarning(t *testing.T) {
+	resetLocalizationForTest(t)
 	fyneApp := newTestFyneApp(t)
 	a := createUIReadyDropTestApp(t, fyneApp)
 	fixtureRoot := filepath.Join("..", "pcv3operation", "internal", "pcv3", "testdata", "normal")
@@ -264,8 +274,7 @@ func TestRecursivePCV3EarlyRefusalCannotHideLaterPublishedCleanupWarning(t *test
 		return published
 	}
 	fyne.DoAndWait(func() {
-		a.State.Mode = "encrypt"
-		a.State.AllFiles = []string{first, second}
+		a.onDrop([]string{first, second})
 		a.State.Password = "mix"
 		a.State.CPassword = "mix"
 		a.State.Keyfiles = keys
@@ -285,6 +294,14 @@ func TestRecursivePCV3EarlyRefusalCannotHideLaterPublishedCleanupWarning(t *test
 	if !a.State.UISnapshot().PCV3CleanupIncomplete {
 		t.Fatal("batch lost cleanup uncertainty")
 	}
+	fyne.DoAndWait(func() {
+		text := pcv3RenderedText(a.pcv3Container)
+		if !strings.Contains(text, nativePCV3CleanupWarningTitle) || !strings.Contains(text, "refused.pcv") ||
+			!strings.Contains(text, "published.pcv") || !strings.Contains(text, "Retry unavailable") ||
+			findPCV3Button(a.pcv3Container, "Retry failed files") != nil {
+			t.Errorf("unsafe cleanup must remain visible and block retry: %q", text)
+		}
+	})
 	got, err := os.ReadFile(defaultPCV3Output(second))
 	if err != nil || !bytes.Equal(got, plain) {
 		t.Fatalf("published exact plaintext missing: %x %v", got, err)

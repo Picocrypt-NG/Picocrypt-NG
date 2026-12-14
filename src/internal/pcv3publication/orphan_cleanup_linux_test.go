@@ -200,6 +200,32 @@ func TestDesktopRecoveryMixedOwnersPreservesActiveState(t *testing.T) {
 	requireNoStageEntries(t, parent)
 }
 
+func TestDesktopRecoveryRecognizesActiveStageInProtectedParent(t *testing.T) {
+	parent := t.TempDir()
+	protected, err := os.Open(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer protected.Close()
+	owner, kill := startDesktopCleanupChild(t, parent, "private stage", false)
+	state, err := CleanupOrphanedStages(parent, []*os.File{protected})
+	if err != nil || state != CleanupJournalActive {
+		t.Fatalf("protected parent with an unrelated live lease = %v, %v", state, err)
+	}
+	requireFileBytes(t, owner.Stage, []byte("complete owned output"))
+	kill()
+	state, err = CleanupOrphanedStages(parent, []*os.File{protected})
+	if state != CleanupJournalIncomplete || !errors.Is(err, ErrCleanupIncomplete) {
+		t.Fatalf("protected parent with a retired owner = %v, %v", state, err)
+	}
+	requireFileBytes(t, owner.Stage, []byte("complete owned output"))
+	state, err = CleanupOrphanedStages(parent, nil)
+	if err != nil || state != CleanupJournalCleaned {
+		t.Fatalf("unprotected orphan recovery = %v, %v", state, err)
+	}
+	requireNoStageEntries(t, parent)
+}
+
 func TestDesktopRecoveryPreservesLeaseTransferredToRetainedOutput(t *testing.T) {
 	parent := t.TempDir()
 	child, kill := startDesktopCleanupChild(t, parent, "retained output", true)

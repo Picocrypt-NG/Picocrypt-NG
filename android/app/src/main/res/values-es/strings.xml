@@ -6,6 +6,15 @@
     <string name="choose_single_file">Un archivo</string>
     <string name="choose_multiple_files">Varios archivos</string>
     <string name="choose_folder">Carpeta</string>
+    <string name="selection_review_title">Revisar el contenido del archivo</string>
+    <string name="selection_counts">Archivos %1$d, carpetas vacías %2$d\nRenombrados %3$d, omitidos %4$d</string>
+    <string name="selection_omissions">Se excluirán del archivo\nDocumentos virtuales %1$d\nSin nombre %2$d\nSin tipo MIME %3$d\nTambién se excluirá el contenido de las carpetas omitidas.</string>
+    <string name="selection_accept_partial">Continuar con omisiones</string>
+    <string name="selection_accept_renamed">Aceptar los nuevos nombres</string>
+    <string name="selection_virtual">Documento virtual %1$s</string>
+    <string name="selection_missing_name">Elemento sin nombre en %1$s</string>
+    <string name="selection_missing_type">Falta el tipo MIME de %1$s</string>
+    <string name="selection_rename">Cambiar el nombre de %1$s a %2$s</string>
     <plurals name="selected_files_count">
         <item quantity="one">%1$d archivo seleccionado</item>
         <item quantity="many">%1$d archivos seleccionados</item>
@@ -175,7 +184,7 @@
     <string name="error_delete_failed">No se pudo eliminar el archivo.</string>
     <string name="error_insufficient_storage">No hay suficiente espacio libre en el almacenamiento interno. Se necesitan %1$.2f GiB y hay %2$.2f GiB disponibles.</string>
     <string name="error_could_not_open_folder">No se pudo abrir la carpeta.</string>
-    <string name="error_selected_folder_empty">La carpeta seleccionada está vacía.</string>
+    <string name="error_selected_folder_empty">La carpeta solo contiene documentos virtuales o elementos sin nombre o tipo MIME. No se pueden archivar.</string>
     <string name="error_read_folder_failed">No se pudo leer la carpeta: %1$s</string>
     <string name="error_could_not_open_selected_file">No se pudo abrir uno de los archivos seleccionados.</string>
     <string name="error_no_files_selected">No se ha seleccionado ningún archivo.</string>
@@ -251,7 +260,7 @@
     <string name="pcv3_create_outcome_body">El volumen cifrado está listo. Elige dónde guardarlo.</string>
     <string name="pcv3_create_outcome_complete_body">El cifrado ha terminado.</string>
     <string name="pcv3_outcome_archive_pending_title">Archivo autenticado listo para extraer</string>
-    <string name="pcv3_outcome_archive_pending_body">El contenido del archivo está totalmente autenticado. Elige una carpeta nueva para extraerlo. Se conservará la fuente cifrada.</string>
+    <string name="pcv3_outcome_archive_pending_body">El contenido del archivo está totalmente autenticado. Elige una carpeta nueva para extraerlo. Se conservará la fuente cifrada. El proveedor de almacenamiento puede cambiar las fechas de modificación al extraer los archivos.</string>
     <string name="pcv3_outcome_degraded_title">Datos autenticados recuperados</string>
     <string name="pcv3_outcome_degraded_body">La salida está autenticada, pero la redundancia de recuperación está dañada. Conserva el volumen original.</string>
     <string name="pcv3_outcome_force_partial_title">Recuperación parcial</string>

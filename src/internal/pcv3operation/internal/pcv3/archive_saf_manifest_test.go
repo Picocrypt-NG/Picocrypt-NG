@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestArchiveSAFManifestFromAuthenticatedArchiveIsCanonicalAndOneShot(t *testing.T) {
@@ -245,6 +246,7 @@ type archiveSAFZIPEntry struct {
 	directory bool
 	mode      os.FileMode
 	method    uint16
+	modified  time.Time
 }
 
 func buildArchiveSAFZIP(t testing.TB, entries []archiveSAFZIPEntry) []byte {
@@ -252,7 +254,7 @@ func buildArchiveSAFZIP(t testing.TB, entries []archiveSAFZIPEntry) []byte {
 	var buffer bytes.Buffer
 	writer := zip.NewWriter(&buffer)
 	for _, entry := range entries {
-		header := &zip.FileHeader{Name: entry.name, Method: entry.method}
+		header := &zip.FileHeader{Name: entry.name, Method: entry.method, Modified: entry.modified}
 		if header.Method == 0 {
 			header.Method = zip.Store
 		}

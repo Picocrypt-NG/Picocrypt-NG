@@ -137,9 +137,9 @@ func resolveEncryptInputsWithBudget(ctx context.Context, literals, patterns []st
 			looksLikeGlob := looksLikeGlobPath(path)
 			if errors.Is(err, os.ErrNotExist) || isInvalidWindowsWildcardPath(path, err) {
 				if looksLikeGlob {
-					return fmt.Errorf("input path %q does not exist; use --glob %q to select by pattern", path, path)
+					return cliFileError("input path %q does not exist; use --glob %q to select by pattern", path, path)
 				}
-				return fmt.Errorf("input path %q does not exist", path)
+				return cliFileError("input path %q does not exist", path)
 			}
 			return fmt.Errorf("cannot access input path %q: %w", path, err)
 		}

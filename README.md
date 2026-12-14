@@ -65,6 +65,11 @@ sudo apt install -y libc6 libgcc-s1 libgl1 libgtk-3-0 libstdc++6 libwayland-clie
 ## Android
 The native Android app requires Android 8.0 or newer and supports <code>armeabi-v7a</code>, <code>arm64-v8a</code>, <code>x86</code>, and <code>x86_64</code>. Download the signed universal APK <a href="https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest/download/Picocrypt-NG-android-universal.apk">here</a>, or choose the smaller matching per-ABI APK from the latest GitHub release. PCV3 operations require sufficient available memory for the fixed 1 GiB KDF, including on 32-bit devices. PR artifacts remain debug/testing-only.
 
+When you select a folder, the Android app shows the file and empty folder counts.
+Review any proposed omissions and name changes before copying. A virtual document
+may need to be exported from its original app first. If you accept omissions,
+keep the originals. Your storage provider may change modification times on extraction.
+
 **APK verification:**
 
 - Application ID: `io.github.picocrypt_ng.picocrypt_ng`
@@ -81,6 +86,8 @@ For local Android builds and architecture details, see <a href="android/README.m
 
 ## CLI
 Picocrypt NG includes a command-line interface in this repository; see <a href="CLI.md">CLI.md</a> for usage. It encrypts literal file and folder operands; use quoted explicit glob patterns when pattern matching is intended. It also supports paranoid mode and Reed-Solomon encoding. You can use it on systems that don't have a GUI or can't run the GUI app.
+
+Use <a href="CLI.md#json-results"><code>--json</code></a> for non-interactive results from <code>encrypt</code>, <code>decrypt</code> and <code>verify</code>.
 
 ## Web
 Picocrypt NG provides a browser app <a href="https://picocrypt-ng.github.io/">here</a> for in-memory single-file operations. This repository's WASM bridge creates PCV3 with a password, keyfiles, or both, and reads supported PCV1/PCV2/PCV3 volumes. It supports Paranoid mode, Reed-Solomon payload protection, comments and explicit D1 selection. Force output is marked unverified. Browser size limits are exposed by `picocryptCapabilities()`; sufficient browser memory is also required. Folder workflows, split volumes and large streaming jobs remain desktop/CLI/native-app features. Owned buffers are wiped best-effort; JavaScript and runtime copies cannot be guaranteed wiped. The hosted page is deployed separately and may use an older core.
@@ -131,9 +138,9 @@ Available options depend on the interface:
 	<li><strong>Reed-Solomon</strong>: Reed-Solomon adds error-correction redundancy so Picocrypt NG can detect and repair limited corruption. It cannot prevent corruption and cannot recover data after corruption exceeds the redundancy budget.</li>
 	<li><strong>Recovery and Force</strong>: Ordinary PCV3 decryption publishes plaintext only after authentication. Native PCV3 recovery stores partial or unverified results as separate forensic artifacts with range and final-record verification details. It keeps the source and does not automatically extract these artifacts. Unverified recovery requires separate consent. Legacy Force decrypt and browser Force can retain unverified bytes; do not treat them as authentic. Native legacy Force skips automatic extraction when an authentication check was bypassed. Reed-Solomon can help recover limited corruption when present.</li>
 	<li><strong>Split into chunks</strong>: Large legacy and PCV3 outputs can be split into custom-sized chunks and recombined during decryption. PCV3 removes the complete container only after every chunk is durably published.</li>
-	<li><strong>Compress files</strong>: Picocrypt NG combines multiple files in a ZIP archive without compression by default. Select compression to use Deflate.</li>
+	<li><strong>Compress files</strong>: Picocrypt NG combines multiple files in a ZIP archive without compression by default. Select compression to use Deflate. For many small files, keeping them in one archive avoids a separate key derivation for each file.</li>
 	<li><strong>Deniability</strong>: PCV3 D1 creates a random-looking container with optional Paranoid mode. Its Argon2id profile always uses 1 GiB, eight passes and eight lanes. It supports files, folders, multiple inputs, compression, and raw CLI stdin/stdout. D1 archive payloads can be saved as ZIP files or extracted with the desktop Auto unzip option. Deniability concerns the container's appearance; filenames, file sizes and other storage metadata remain visible.</li>
-	<li><strong>Recursively</strong>: Picocrypt NG processes files in the selected folders and subfolders individually. A batch can decrypt standalone Normal PCV3 files alongside supported legacy volumes using the selected password and keyfiles. For a batch of D1 volumes, enable <strong>All selected files are PCV3 D1</strong>: every file is then opened as D1, without trying other formats. A failed file is kept and the batch continues; cancellation stops processing further files. PCV3 outputs never replace existing files, and PCV3 encrypted originals are retained. Recovery and PCV3 split volumes remain single-file operations.</li>
+	<li><strong>Recursively</strong>: Picocrypt NG processes files in the selected folders and subfolders individually. A batch can decrypt standalone Normal PCV3 files alongside supported legacy volumes using the selected password and keyfiles. For a batch of D1 volumes, enable <strong>All selected files are PCV3 D1</strong>: every file is then opened as D1, without trying other formats. A failed file is kept and the batch continues; cancellation stops processing further files. PCV3 outputs never replace existing files, and PCV3 encrypted originals are retained. Recovery and PCV3 split volumes remain single-file operations. The desktop app shows a per-file report until you close it or select new inputs. When safe, <strong>Retry failed files</strong> selects only failed inputs. Enter your credentials again, review the settings and start the new batch. Source deletion starts off disabled.</li>
 	<li><strong>File associations</strong>: Double-click <code>.pcv</code> files to open Picocrypt NG in decrypt mode. Setup.exe (Windows), <code>.deb</code> (Linux), and <code>.app</code> (macOS) register the association automatically.</li>
 </ul>
 

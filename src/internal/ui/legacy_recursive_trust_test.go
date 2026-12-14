@@ -69,7 +69,7 @@ func TestRecursiveLegacyUnverifiedResultsSurviveLaterItemsAndFinalization(t *tes
 				index++
 				return result
 			}
-			lastInput, result := a.runRecursiveOperation(session, executor, nil, files, saved)
+			lastInput, result := a.runRecursiveOperation(session, executor, nil, app.Snapshot{InputFiles: files}, saved)
 			unverified := 0
 			for _, item := range tc.items {
 				if item.completed && item.kept && item.err == nil && !item.cancelled {

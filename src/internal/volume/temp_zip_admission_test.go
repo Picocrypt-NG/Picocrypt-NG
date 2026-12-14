@@ -1,6 +1,47 @@
 package volume
 
-import "testing"
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestStagedZIPAdmissionRequiresFreshOutputSpace(t *testing.T) {
+	dir := t.TempDir()
+	spool, err := os.CreateTemp(dir, "owned-zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer spool.Close()
+	req := &EncryptRequest{
+		PCV3: true, Deniability: true, ReedSolomon: true,
+		OutputFile: filepath.Join(dir, "target.pcv"),
+		releaseStagedCopies: func() bool {
+			t.Fatal("disk admission cannot release input copies")
+			return false
+		},
+	}
+	// No final ciphertext exists during this phase. Even a very small
+	// workspace is a hard limit on the bytes the encrypted ZIP can consume.
+	if budget, err := admittedTemporaryZIPExtent(req, 1024); err != nil || budget != 1024 {
+		t.Fatalf("unexpected spool budget: %d, %v", budget, err)
+	}
+	prepared := &PreparedEncryptInput{file: spool, length: 1}
+	if err := admitStagedArchiveOutput(req, prepared); err != nil {
+		t.Fatalf("small final output refused: %v", err)
+	}
+	if err := spool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := admitStagedArchiveOutput(req, prepared); err == nil {
+		t.Fatal("unavailable post-release measurement admitted the final output")
+	}
+	req.Split = true
+	if _, err := admittedTemporaryZIPExtent(req, 1024); !errors.Is(err, errTemporaryZIPDiskAdmission) {
+		t.Fatalf("a split must never reuse the two-phase mobile budget: %v", err)
+	}
+}
 
 // Literal one-byte geometry catches omitted simultaneous temporary/final space,
 // missing split overlap, and the legacy inner+deniability wrapper overlap.

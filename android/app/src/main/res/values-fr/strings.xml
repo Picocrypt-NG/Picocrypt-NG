@@ -6,6 +6,15 @@
     <string name="choose_single_file">Fichier unique</string>
     <string name="choose_multiple_files">Plusieurs fichiers</string>
     <string name="choose_folder">Dossier</string>
+    <string name="selection_review_title">Vérifier le contenu de l’archive</string>
+    <string name="selection_counts">Fichiers %1$d, dossiers vides %2$d\nRenommés %3$d, ignorés %4$d</string>
+    <string name="selection_omissions">Éléments exclus de l’archive\nDocuments virtuels %1$d\nSans nom %2$d\nSans type MIME %3$d\nLe contenu des dossiers ignorés sera également exclu.</string>
+    <string name="selection_accept_partial">Continuer sans ces éléments</string>
+    <string name="selection_accept_renamed">Accepter les nouveaux noms</string>
+    <string name="selection_virtual">Document virtuel %1$s</string>
+    <string name="selection_missing_name">Élément sans nom dans %1$s</string>
+    <string name="selection_missing_type">Type MIME manquant pour %1$s</string>
+    <string name="selection_rename">Renommer %1$s en %2$s</string>
     <plurals name="selected_files_count">
         <item quantity="one">%1$d fichier sélectionné</item>
         <item quantity="many">%1$d fichiers sélectionnés</item>
@@ -175,7 +184,7 @@
     <string name="error_delete_failed">Impossible de supprimer le fichier.</string>
     <string name="error_insufficient_storage">Espace libre insuffisant dans le stockage interne. Il faut %1$.2f Gio et %2$.2f Gio sont disponibles.</string>
     <string name="error_could_not_open_folder">Impossible d’ouvrir le dossier.</string>
-    <string name="error_selected_folder_empty">Le dossier sélectionné est vide.</string>
+    <string name="error_selected_folder_empty">Le dossier ne contient que des documents virtuels ou des éléments sans nom ou sans type MIME. Ils ne peuvent pas être archivés.</string>
     <string name="error_read_folder_failed">Impossible de lire le dossier : %1$s</string>
     <string name="error_could_not_open_selected_file">Impossible d’ouvrir l’un des fichiers sélectionnés.</string>
     <string name="error_no_files_selected">Aucun fichier sélectionné.</string>
@@ -251,7 +260,7 @@
     <string name="pcv3_create_outcome_body">Le volume chiffré est prêt. Choisissez où l’enregistrer.</string>
     <string name="pcv3_create_outcome_complete_body">Le chiffrement est terminé.</string>
     <string name="pcv3_outcome_archive_pending_title">Archive authentifiée prête à être extraite</string>
-    <string name="pcv3_outcome_archive_pending_body">Le contenu de l’archive est entièrement authentifié. Choisissez un nouveau dossier d’extraction. La source chiffrée est conservée.</string>
+    <string name="pcv3_outcome_archive_pending_body">Le contenu de l’archive est entièrement authentifié. Choisissez un nouveau dossier d’extraction. La source chiffrée est conservée. Le service de stockage peut modifier les dates des fichiers lors de l’extraction.</string>
     <string name="pcv3_outcome_degraded_title">Données authentifiées récupérées</string>
     <string name="pcv3_outcome_degraded_body">La sortie est authentifiée, mais la redondance de récupération est endommagée. Conservez le volume d’origine.</string>
     <string name="pcv3_outcome_force_partial_title">Récupération partielle</string>

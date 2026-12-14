@@ -98,6 +98,7 @@ type App struct {
 	pcv3OperationExecutor      pcv3OperationExecutor
 	pcv3ResultDisposer         func(*pcv3operation.Result) bool
 	pcv3Result                 *pcv3operation.Result
+	recursiveReport            *recursiveReport
 	pcv3ResultFromEncryption   bool
 	pcv3ResultGeneration       uint64
 	passwordStrengthMu         sync.Mutex
@@ -1001,6 +1002,8 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 		return tr("drop.failed_stat_items", "Failed to stat dropped items")
 	case app.StatusDropReadAccessDenied:
 		return tr("drop.read_access_denied", "Read access denied")
+	case app.StatusRecursiveInputChanged:
+		return tr("batch.input_changed", "A selected file changed. Select the files again.")
 	case app.StatusDropHeaderMayBeDeniable:
 		return tr("drop.header_may_be_deniable", "Cannot read header, volume may be deniable")
 	case app.StatusDropHeaderDamaged:
@@ -1296,6 +1299,7 @@ func (a *App) updateUIState() {
 
 // resetUI clears UI state but preserves progress flags.
 func (a *App) resetUI() {
+	a.recursiveReport = nil
 	a.stopCurrentOperation()
 	a.operationGeneration.Add(1)
 	a.hideOpenedPathSelectionChoice()

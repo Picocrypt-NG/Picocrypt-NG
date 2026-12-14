@@ -34,6 +34,8 @@ internal class Pcv3InputCustody internal constructor(internal val request: Pcv3S
     private lateinit var operations: Pcv3Operations
     private var cleanupRunning = false
     private var inputsReleased = false
+    private var archiveReleaseStarted = false
+    @Volatile private var copiesReleased = false
     private lateinit var context: Context
     private lateinit var cleaner: Pcv3TransferredResourceCleaner
     private val write = request as? Pcv3WriteRequest
@@ -42,6 +44,23 @@ internal class Pcv3InputCustody internal constructor(internal val request: Pcv3S
         (write?.onlyFiles ?: emptyList()) + (write?.onlyFolders ?: emptyList())).distinct()
     val started = CompletableDeferred<Result<Pcv3Presentation>>()
     val cleanupAttempt = CompletableDeferred<Boolean>()
+
+    /** A native ZIP worker may release only the copies in this owner's fixed
+     * selection. Keep the claim and all keyfiles until terminal settlement. */
+    internal fun archiveRelease(): (() -> Boolean)? {
+        val selection = write ?: return null
+        val release = StagingService.archiveRelease(context, selection) ?: return null
+        return {
+            val first = synchronized(lock) {
+                if (archiveReleaseStarted || inputsReleased || nativeStopped.isCompleted) false
+                else {
+                    archiveReleaseStarted = true
+                    true
+                }
+            }
+            first && release().also { copiesReleased = it }
+        }
+    }
 
     /** Called at native acceptance, before IO dispatch can lose the return value to cancellation. */
     internal fun bind(operationId: String, generation: Long) = synchronized(lock) {
@@ -140,7 +159,7 @@ internal class Pcv3InputCustody internal constructor(internal val request: Pcv3S
                 if (!inputsReleased || cleanupRunning) false else { cleanupRunning = true; true }
             }) return false
         val complete = try {
-            cleaner.delete(context, paths)
+            cleaner.delete(context, if (copiesReleased) request.keyfiles else paths)
         } catch (_: Exception) {
             false
         } catch (_: LinkageError) {

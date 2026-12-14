@@ -6,6 +6,15 @@
     <string name="choose_single_file">एक फ़ाइल</string>
     <string name="choose_multiple_files">कई फ़ाइलें</string>
     <string name="choose_folder">फ़ोल्डर</string>
+    <string name="selection_review_title">संग्रह की सामग्री जाँचें</string>
+    <string name="selection_counts">फ़ाइलें %1$d, खाली फ़ोल्डर %2$d\nबदले गए नाम %3$d, छोड़े गए आइटम %4$d</string>
+    <string name="selection_omissions">संग्रह में शामिल नहीं होंगे\nवर्चुअल दस्तावेज़ %1$d\nबिना नाम वाले आइटम %2$d\nबिना MIME प्रकार वाले आइटम %3$d\nछोड़े गए फ़ोल्डरों की सामग्री भी शामिल नहीं होगी।</string>
+    <string name="selection_accept_partial">इन्हें छोड़कर जारी रखें</string>
+    <string name="selection_accept_renamed">नए नाम स्वीकार करें</string>
+    <string name="selection_virtual">वर्चुअल दस्तावेज़ %1$s</string>
+    <string name="selection_missing_name">%1$s में बिना नाम का आइटम</string>
+    <string name="selection_missing_type">%1$s का MIME प्रकार नहीं है</string>
+    <string name="selection_rename">%1$s का नया नाम %2$s होगा</string>
     <plurals name="selected_files_count">
         <item quantity="one">%1$d फ़ाइल चुनी गई</item>
         <item quantity="other">%1$d फ़ाइलें चुनी गईं</item>
@@ -171,7 +180,7 @@
     <string name="error_delete_failed">फ़ाइल हटाई नहीं जा सकी।</string>
     <string name="error_insufficient_storage">आंतरिक स्टोरेज में पर्याप्त खाली जगह नहीं है। %1$.2f GiB चाहिए, %2$.2f GiB उपलब्ध हैं।</string>
     <string name="error_could_not_open_folder">फ़ोल्डर नहीं खोला जा सका।</string>
-    <string name="error_selected_folder_empty">चुना गया फ़ोल्डर खाली है।</string>
+    <string name="error_selected_folder_empty">फ़ोल्डर में केवल वर्चुअल दस्तावेज़ या बिना नाम या MIME प्रकार वाले आइटम हैं। इनका संग्रह नहीं बनाया जा सकता।</string>
     <string name="error_read_folder_failed">फ़ोल्डर नहीं पढ़ा जा सका: %1$s</string>
     <string name="error_could_not_open_selected_file">चुनी गई फ़ाइल नहीं खोली जा सकी।</string>
     <string name="error_no_files_selected">कोई फ़ाइल नहीं चुनी गई।</string>
@@ -247,7 +256,7 @@
     <string name="pcv3_create_outcome_body">एन्क्रिप्टेड वॉल्यूम तैयार है। इसे सहेजने का स्थान चुनें।</string>
     <string name="pcv3_create_outcome_complete_body">एन्क्रिप्शन पूरा हो गया।</string>
     <string name="pcv3_outcome_archive_pending_title">प्रमाणित आर्काइव निकालने के लिए तैयार है</string>
-    <string name="pcv3_outcome_archive_pending_body">आर्काइव का पेलोड पूरी तरह प्रमाणित है। निकालने के लिए नया फ़ोल्डर चुनें। एन्क्रिप्टेड स्रोत रखा गया है।</string>
+    <string name="pcv3_outcome_archive_pending_body">आर्काइव का पेलोड पूरी तरह प्रमाणित है। निकालने के लिए नया फ़ोल्डर चुनें। एन्क्रिप्टेड स्रोत रखा गया है। फ़ाइलें निकालते समय स्टोरेज सेवा उनके संशोधन की तारीखें बदल सकती है।</string>
     <string name="pcv3_outcome_degraded_title">प्रमाणित डेटा पुनर्प्राप्त हुआ</string>
     <string name="pcv3_outcome_degraded_body">आउटपुट प्रमाणित है, लेकिन पुनर्प्राप्ति के लिए रखा गया अतिरिक्त डेटा क्षतिग्रस्त है। मूल वॉल्यूम रखें।</string>
     <string name="pcv3_outcome_force_partial_title">आंशिक पुनर्प्राप्ति</string>

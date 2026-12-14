@@ -1,12 +1,14 @@
 package mobile
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"io"
 	"os"
 	"sync"
+	"time"
 )
 
 const (
@@ -792,6 +794,10 @@ func (destination *pcv3ArchiveSAFDestination) Write(data []byte) (int, error) {
 		return 0, os.ErrInvalid
 	}
 	return destination.file.Write(data)
+}
+
+func (destination *pcv3ArchiveSAFDestination) SetArchiveModTime(modified time.Time) error {
+	return fileops.SetProviderZIPModTime(destination.file, modified)
 }
 
 func (destination *pcv3ArchiveSAFDestination) Close() error {

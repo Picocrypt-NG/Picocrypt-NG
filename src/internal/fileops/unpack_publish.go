@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 var (
@@ -15,6 +16,38 @@ var (
 	unpackProbeCopySpace     = diskspace.AvailableFile
 	unpackRemoveCopyTargetFn = removeUnpackCopyTarget
 )
+
+// SetProviderZIPModTime only changes an open regular file. The caller must
+// retain the descriptor through the call and serialize it against Close.
+func SetProviderZIPModTime(file *os.File, modified time.Time) error {
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.ErrUnsupported
+	}
+	if !restoreHandleTime(file, modified) {
+		return errors.ErrUnsupported
+	}
+	return nil
+}
+
+// Use only the still-open output handle, even for an exclusive copy whose
+// public name might already have been replaced.
+func (entry *stagedUnpackEntry) restoreModTime(file *os.File) error {
+	if entry.modified == nil {
+		return nil
+	}
+	if entry.manifest != nil {
+		entry.metadataIssue = !restoreHandleTime(file, *entry.modified)
+		return nil
+	}
+	if err := setUnpackModTime(file, *entry.modified); err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		return fmt.Errorf("set modification time for %s: %w", entry.outPath, err)
+	}
+	return nil
+}
 
 func (entry *stagedUnpackEntry) checkStage(root *os.Root) error {
 	info, err := root.Lstat(entry.stageName)
@@ -185,6 +218,9 @@ func copyStagedUnpackEntry(
 	}
 	if _, err := unpackCopyFn(dst, stage); err != nil {
 		return nil, true, nil, fmt.Errorf("copy staged output %s: %w", entry.outPath, err)
+	}
+	if err := entry.restoreModTime(target); err != nil {
+		return nil, true, nil, err
 	}
 	if err := target.Sync(); err != nil {
 		durabilityErr = fmt.Errorf("sync extraction destination %s: %w", entry.outPath, err)
