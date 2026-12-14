@@ -172,6 +172,26 @@ class StagingResourceBoundsTest {
     }
 
     @Test
+    fun `undelivered staging preserves a root whose identity could not be recorded`() = runBlocking {
+        val root = createTempDirectory(prefix = "staging_unconfirmed_root").toFile()
+        val original = File(root, "original").apply { writeText("abc") }
+        val fixture = fixture(root, original)
+        mockkConstructor(StagedFileIdentities::class)
+        try {
+            every { anyConstructed<StagedFileIdentities>().remember(any()) } throws IOException("root inspection failed")
+
+            val failure = StagingService.copyFilesToStaging(fixture.context, listOf(fixture.uri), 1).exceptionOrNull()
+            assertTrue(failure is AppError.FileError.DeleteFailed)
+            assertTrue(File(root, "picocrypt_files/staging").isDirectory)
+            assertEquals("abc", original.readText())
+        } finally {
+            unmockkConstructor(StagedFileIdentities::class)
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `reconciliation uses retained rows when a second staging plan would exceed the budget`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_reconcile_budget").toFile()
         val original = File(root, "original").apply { writeText("abc") }

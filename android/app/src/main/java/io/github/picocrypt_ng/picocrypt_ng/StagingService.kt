@@ -210,6 +210,7 @@ object StagingService {
         stagingMutex.lock()
         try {
             var ownsStaging = false
+            var stagingIdentityRecorded = false
             var receipt: Pcv3ProviderSelection? = null
             val owned = StagedFileIdentities()
             var delivered = false
@@ -251,6 +252,7 @@ object StagingService {
                             }
                             ownsStaging = true
                             owned.remember(plan.directory)
+                            stagingIdentityRecorded = true
                             copyPlan(context, plan, source, (available - SPACE_MARGIN_BYTES) / 2, receiver, owned)
                             // Reconcile against a fresh listing, without reopening document streams
                             // or silently replacing the accepted plan or its consent.
@@ -279,7 +281,7 @@ object StagingService {
                     withContext(NonCancellable) {
                         withContext(Dispatchers.IO) {
                             val cleanup = try {
-                                if (owned.unchanged() && wipeStagingUnlocked(context)) null
+                                if (stagingIdentityRecorded && owned.unchanged() && wipeStagingUnlocked(context)) null
                                 else cleanupError("after undelivered staging")
                             } catch (inspection: Exception) {
                                 cleanupError("after undelivered staging").also { it.addSuppressed(inspection) }
