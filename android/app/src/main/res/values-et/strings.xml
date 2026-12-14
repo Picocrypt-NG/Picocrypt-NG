@@ -411,5 +411,5 @@
     <string name="comment_authenticity_unverified">Köite kommentaar on kontrollimata.</string>
     <string name="legacy_v1_security_warning">Vanas v1-vormingus ei autendita päist ega kommentaari. Kommentaari võidi muuta. Krüpteeri andmed uuesti PCV3-vormingus.</string>
     <string name="legacy_v2_security_warning">Vanas v2-vormingus autenditakse päist ainult parooliga. Võtmefaile päise autentimiseks ei kasutata. Krüpteeri andmed uuesti PCV3-vormingus.</string>
-    <string name="selection_direct_archive">Salvestusruumi on vähe. Selle kausta otsetöötlemiseks kasuta tavarežiimi ilma tihenduseta.</string>
+    <string name="selection_direct_archive">Salvestusruumi on vähe. Selle kausta otsetöötlemiseks lülita „Eitatavus“ ja „Tihenda“ välja.</string>
 </resources>

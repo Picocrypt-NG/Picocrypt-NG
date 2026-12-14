@@ -418,5 +418,5 @@
     <string name="comment_authenticity_unverified">Подлинность комментария тома не проверена.</string>
     <string name="legacy_v1_security_warning">В формате v1 подлинность заголовка и комментария не проверяется. Комментарий могли изменить. Зашифруйте данные заново в формате PCV3.</string>
     <string name="legacy_v2_security_warning">В формате v2 подлинность заголовка проверяется только по паролю; ключевые файлы в этой проверке не участвуют. Зашифруйте данные заново в формате PCV3.</string>
-    <string name="selection_direct_archive">Мало места. Для этой папки отключите сжатие и режим скрытого тома.</string>
+    <string name="selection_direct_archive">Мало места. Для прямой обработки этой папки отключите «Правдоподобное отрицание» и «Сжатие».</string>
 </resources>
