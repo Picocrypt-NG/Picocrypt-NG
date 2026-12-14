@@ -3,14 +3,17 @@
 package pcv3operation
 
 import (
+	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
-
-	"Picocrypt-NG/internal/fileops"
 )
 
 func manifestFactors() *FactorRequest {
@@ -52,6 +55,112 @@ func openManifestVector(t *testing.T, volume, target string, mode Mode, opts Exe
 		t.Fatal(err)
 	}
 	return RunWithOptions(t.Context(), &Request{Mode: mode, Source: in, Target: target, Factors: manifestFactors()}, opts)
+}
+
+type archiveReadbackAdmitter func() pcv3credential.KDFAdmission
+
+func (admit archiveReadbackAdmitter) AdmitKDF(context.Context, pcv3credential.KDFProfile) (pcv3credential.KDFAdmission, error) {
+	return admit(), nil
+}
+
+func TestProductionKDFArchiveSplitsWhenReadbackLacksKDFResources(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "fileops", "testdata", "manifest", "platform-store.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := fileops.ArchiveSummary{
+		ZIPSummary: fileops.ZIPSummary{Files: 2, Directories: 2, UnpackedBytes: 3}, EmptyDirectories: 1,
+	}
+	for _, test := range []struct {
+		name              string
+		write             WriteMode
+		read              Mode
+		verificationLimit int
+		verificationCalls int
+		wantSplit         bool
+	}{
+		{"Normal/resources unavailable", WriteModeNormal, ModeReadNormal, 0, 1, true},
+		{"Normal/authentication failed", WriteModeNormal, ModeReadNormal, -1, 1, false},
+		{"D1/resources unavailable", WriteModeD1, ModeReadD1, 0, 1, true},
+		{"D1/authentication failed", WriteModeD1, ModeReadD1, -1, 2, false},
+		{"D1/front authentication failed before resource refusal", WriteModeD1, ModeReadD1, 1, 2, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sourcePath := filepath.Join(dir, "source")
+			if err := os.WriteFile(sourcePath, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			source, err := os.Open(sourcePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer source.Close()
+			removalFactors := manifestFactors
+			if !test.wantSplit {
+				removalFactors = func() *FactorRequest {
+					return NewSelectedFactorRequest([]byte("different public test credential"), false, false)
+				}
+			}
+			verifying := false
+			verificationCalls := 0
+			admit := archiveReadbackAdmitter(func() pcv3credential.KDFAdmission {
+				if verifying {
+					verificationCalls++
+					if test.verificationLimit >= 0 && verificationCalls > test.verificationLimit {
+						return pcv3credential.KDFAdmissionDeniedUnknown
+					}
+				}
+				return pcv3credential.KDFAdmissionGranted
+			})
+			target := filepath.Join(dir, "volume.pcv")
+			result := runWriteWithSeams(t.Context(), &WriteRequest{
+				Mode: test.write, Suite: SuiteStandard, PayloadKind: PayloadKindManifest, ArchiveSummary: summary,
+				Source: source, SourceFile: source, SourcePath: sourcePath, PlaintextLength: uint64(len(data)),
+				Target: target, Factors: manifestFactors(), RemovalFactors: removalFactors(),
+				Split: &WriteSplitOptions{ChunkSize: 1, Unit: fileops.SplitUnitKiB},
+				Reporter: func(status Status) error {
+					if status.Code() == StatusAuthenticating {
+						verifying = true
+					}
+					return nil
+				},
+			}, ExecutionOptions{}, operationSeams{admitter: admit})
+			if verificationCalls != test.verificationCalls || result.SourceDeletionAllowed() || !slices.Contains(result.Warnings(), WarningArchiveReadback) {
+				t.Fatalf("readback did not settle with source deletion forbidden: admissions=%d result=%v", verificationCalls, result)
+			}
+			requireOperationFileBytes(t, sourcePath, data)
+			if !test.wantSplit {
+				if _, err := os.Stat(target); err != nil {
+					t.Fatalf("authentication refusal lost the complete ciphertext: %v", err)
+				}
+				if _, err := os.Stat(target + ".0"); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("authentication refusal changed the split destination: %v", err)
+				}
+				return
+			}
+			parts, _, err := fileops.CountChunks(target)
+			if err != nil || parts < 2 {
+				t.Fatalf("unavailable readback suppressed the requested split: %d parts, %v", parts, err)
+			}
+			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("durable split did not replace the complete ciphertext: %v", err)
+			}
+			recombined := filepath.Join(dir, "recombined.pcv")
+			if err := fileops.Recombine(fileops.RecombineOptions{InputBase: target, OutputPath: recombined}); err != nil {
+				t.Fatal(err)
+			}
+			zipPath := filepath.Join(dir, "archive.zip")
+			options := ExecutionOptions{}
+			if test.read == ModeReadNormal {
+				options.ArchiveAction = ArchiveSave
+			}
+			if read := openManifestVector(t, recombined, zipPath, test.read, options); read.CompletionClass() != CompletionClean {
+				t.Fatalf("recombined ciphertext did not authenticate: %v", read)
+			}
+			requireOperationFileBytes(t, zipPath, data[56:len(data)-309])
+		})
+	}
 }
 
 func TestProductionKDFManifestMandatory(t *testing.T) {

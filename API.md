@@ -461,6 +461,9 @@ durability, PCV3 retains both the chunks and the complete ciphertext.
 `StatePublishedDurabilityUncertain`, and source deletion is forbidden.
 `Result.SourceDeletionAllowed()` accounts for complete durable publication, follow-ups
 and cleanup. A nil Go error or a presentation snapshot does not grant that permission.
+If the post-write archive check cannot obtain KDF resources, a requested split
+can still verify and split the retained ciphertext. The archive-check warning
+stays visible and source deletion remains forbidden.
 `ExecutionOptions.EncryptedStream` selects decrypted stdout without filesystem
 publication or archive follow-ups. `Result.StreamFollowUp()` exposes one live
 transport capability after the required volume checks and spool sealing. It

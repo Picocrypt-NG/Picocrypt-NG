@@ -106,7 +106,11 @@ func TestNormalGroupRefusesBeforeKDFOrOutput(t *testing.T) {
 			}
 			assertOperationPasswordZero(t, password)
 			assertOperationPasswordZero(t, comment)
-			assertGroupDirectory(t, dir, "first", second)
+			wantNames := []string{"first", second}
+			if test.name == "changed source" {
+				wantNames = append(wantNames, second+".old")
+			}
+			assertGroupDirectory(t, dir, wantNames...)
 		})
 	}
 }
@@ -139,7 +143,7 @@ func assertGroupDirectory(t *testing.T, dir string, names ...string) {
 	for _, entry := range entries {
 		found := false
 		for _, name := range names {
-			if entry.Name() == name || entry.Name() == name+".old" {
+			if entry.Name() == name {
 				found = true
 			}
 		}

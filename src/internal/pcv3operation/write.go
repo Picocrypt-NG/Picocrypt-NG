@@ -306,12 +306,19 @@ func runWriteMember(ctx context.Context, request *WriteRequest, options Executio
 		}
 	}
 	if owned.RemovalFactors != nil && result.publicationState == pcv3publication.StatePublishedDurable {
-		if retained == nil || !owner.report(StatusAuthenticating) || !verifyCreatedArchive(ctx, &owned, retained, result) {
+		var diagnostic Diagnostic
+		if retained != nil && owner.report(StatusAuthenticating) {
+			archiveReadback, diagnostic = verifyCreatedArchive(ctx, &owned, retained, result, seams)
+		}
+		if !archiveReadback {
 			result.writeOutput = true
 			result.appendWarning(WarningArchiveReadback)
-			return result
+			// With the KDF unavailable, the split can still verify the exact
+			// retained ciphertext. Source deletion still requires readback.
+			if owned.Split == nil || (diagnostic != DiagnosticResourceBusy && diagnostic != DiagnosticResourceInsufficient && diagnostic != DiagnosticResourceUnknown) {
+				return result
+			}
 		}
-		archiveReadback = true
 	}
 	output := retained
 	retained = nil
