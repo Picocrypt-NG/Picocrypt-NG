@@ -7,12 +7,18 @@ import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,15 +37,35 @@ class ProviderCopyBoundaryTest {
         verifySingleLateCompression(changed = false)
     }
 
-    private suspend fun verifySingleLateCompression(changed: Boolean) {
-        provider("reset", Bundle().apply {
-            putBoolean("finitePipe", true)
-            putString("metadata", "one-shot")
-        })
-        val root = File(context.filesDir, "copy-unknown").apply { check(mkdir()) }
+    @Test
+    fun singleLateCompressionSettlesNativeOnTimeout() = runBlocking {
+        var timedOut: Pcv3OperationCapability? = null
+        val failure = runCatching {
+            verifySingleLateCompression(changed = false) { operation -> timedOut = operation }
+        }.exceptionOrNull()
+        assertTrue("expected the test timeout, got $failure", failure is TimeoutCancellationException)
+        assertTrue("native settlement must succeed after timeout", requireNotNull(failure).suppressed.isEmpty())
+        val operation = requireNotNull(timedOut)
+        assertNull("timed-out operation retained an admission challenge", operation.resourceChallenge())
+        assertEquals("released operations have no live snapshot", "unknown", operation.snapshot().completionClass)
+    }
+
+    private suspend fun verifySingleLateCompression(
+        changed: Boolean,
+        onTimeoutAdmission: ((Pcv3OperationCapability) -> Unit)? = null,
+    ) {
+        val root = Files.createTempDirectory(context.filesDir.toPath(), "copy-unknown-").toFile()
         val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        var selection: Pcv3ProviderSelection? = null
+        var active: Pcv3OperationCapability? = null
+        var primaryFailure: Throwable? = null
         try {
+            provider("reset", Bundle().apply {
+                putBoolean("finitePipe", true)
+                putString("metadata", "one-shot")
+            })
             val selected = StagingService.copySingleToStaging(isolated, CopyBoundaryProvider.URI) { false }.getOrThrow()
+            selection = selected.providerSelection
             val copy = File(selected.inputFiles.single())
             assertEquals(1, selected.summary.unknownLengths)
             assertArrayEquals(CopyBoundaryProvider.body(), copy.readBytes())
@@ -56,45 +82,74 @@ class ProviderCopyBoundaryTest {
             )
             val password = "public fixture".toCharArray()
             val started = GoBridge.pcv3Bridge.start(request, password, selection = selected.providerSelection).getOrThrow()
-            assertTrue(password.all { it == '\u0000' })
             val operation = requireNotNull(started.operation)
-            try {
-                val memory = Pcv3AndroidResourceObservationReader(context)
-                val result = withTimeout(if (changed) 20_000L else 120_000L) {
-                    var state = operation.snapshot()
-                    while (state.completionClass == "unknown") {
-                        operation.resourceChallenge()?.let { challenge ->
-                            memory.read()?.let(challenge::submit)
-                        }
-                        kotlinx.coroutines.delay(25)
-                        state = operation.snapshot()
-                    }
-                    state
+            active = operation
+            assertTrue(password.all { it == '\u0000' })
+            if (onTimeoutAdmission != null) {
+                val reachedAdmission = withTimeoutOrNull(20_000L) {
+                    while (operation.resourceChallenge() == null) delay(25)
+                    true
                 }
-                if (changed) {
-                    assertEquals("operation-failed", result.outcome)
-                    assertEquals("input-io", result.stage)
-                    assertFalse(result.publicationAttempted)
-                    assertFalse(target.exists())
-                    assertNull(operation.output())
-                } else {
-                    assertEquals("stage=${result.stage}, diagnostic=${result.diagnostic}", "success", result.outcome)
-                    assertEquals("published-durable", result.publicationState)
-                    assertTrue(target.isFile)
-                    assertEquals("discarded", requireNotNull(operation.output()).discard().code)
-                }
-                assertEquals(1, provider("state").getInt("opens"))
-                assertTrue(provider("state").getBoolean("sourcePreserved"))
-                assertTrue(GoBridge.pcv3Bridge.start(request, "again".toCharArray(),
-                    selection = selected.providerSelection).isFailure)
-            } finally {
-                selected.providerSelection.close()
-                assertEquals("", operation.release())
+                assertEquals("operation must be waiting for real resource admission", true, reachedAdmission)
+                onTimeoutAdmission(operation)
+                withTimeout(10L) { awaitCancellation() }
             }
+            val memory = Pcv3AndroidResourceObservationReader(context)
+            val result = withTimeout(if (changed) 20_000L else 120_000L) {
+                var state = operation.snapshot()
+                while (state.completionClass == "unknown") {
+                    operation.resourceChallenge()?.let { challenge ->
+                        memory.read()?.let(challenge::submit)
+                    }
+                    delay(25)
+                    state = operation.snapshot()
+                }
+                state
+            }
+            if (changed) {
+                assertEquals("operation-failed", result.outcome)
+                assertEquals("input-io", result.stage)
+                assertFalse(result.publicationAttempted)
+                assertFalse(target.exists())
+                assertNull(operation.output())
+            } else {
+                assertEquals("stage=${result.stage}, diagnostic=${result.diagnostic}", "success", result.outcome)
+                assertEquals("published-durable", result.publicationState)
+                assertTrue(target.isFile)
+                assertEquals("discarded", requireNotNull(operation.output()).discard().code)
+            }
+            assertEquals(1, provider("state").getInt("opens"))
+            assertTrue(provider("state").getBoolean("sourcePreserved"))
+            assertTrue(GoBridge.pcv3Bridge.start(request, "again".toCharArray(),
+                selection = selected.providerSelection).isFailure)
+        } catch (failure: Throwable) {
+            primaryFailure = failure
+            throw failure
         } finally {
-            root.deleteRecursively()
-            provider("cleanup")
+            try {
+                withContext(NonCancellable) {
+                    settleLateCompression(active)
+                    selection?.close()
+                    assertTrue("test-owned workspace cleanup", root.deleteRecursively())
+                    provider("cleanup")
+                }
+            } catch (cleanupFailure: Throwable) {
+                val original = primaryFailure ?: throw cleanupFailure
+                original.addSuppressed(cleanupFailure)
+            }
         }
+    }
+
+    private suspend fun settleLateCompression(operation: Pcv3OperationCapability?) {
+        if (operation == null) return
+        if (operation.snapshot().completionClass == "unknown") {
+            operation.cancel()
+            withTimeout(15_000L) {
+                while (operation.snapshot().completionClass == "unknown") delay(25)
+            }
+        }
+        operation.output()?.let { assertEquals("discarded", it.discard().code) }
+        assertEquals("", operation.release())
     }
 
     @Test
