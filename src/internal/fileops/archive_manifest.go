@@ -427,49 +427,60 @@ func (a *VerifiedArchive) StreamStageMember(index int, f *zip.File, target io.Wr
 
 // CheckStageMemberReadback checks a freshly opened, regular destination file.
 func (a *VerifiedArchive) CheckStageMemberReadback(index int, f *os.File, buf []byte) ArchiveReadback {
-	return checkStageMemberReadback(context.Background(), f, buf, a.entries[index].size, a.entries[index].digest)
+	return a.StageMemberReadback(index)(context.Background(), f, buf).Content
 }
 
-// StageMemberReadback captures the expected length and digest. The check can
+// ArchiveMemberReadback reports the content verdict and a stable timestamp difference independently.
+type ArchiveMemberReadback struct {
+	Content          ArchiveReadback
+	TimestampDiffers bool
+}
+
+// StageMemberReadback captures the expected length, digest and timestamp. The check can
 // outlive the verified archive if a provider stalls while reading its file.
-func (a *VerifiedArchive) StageMemberReadback(index int) func(context.Context, *os.File, []byte) ArchiveReadback {
-	size, digest := a.entries[index].size, a.entries[index].digest
-	return func(ctx context.Context, f *os.File, buf []byte) ArchiveReadback {
-		return checkStageMemberReadback(ctx, f, buf, size, digest)
+func (a *VerifiedArchive) StageMemberReadback(index int) func(context.Context, *os.File, []byte) ArchiveMemberReadback {
+	entry := a.entries[index]
+	size, digest, modified, hasTime := entry.size, entry.digest, entry.modified, entry.hasTime
+	return func(ctx context.Context, f *os.File, buf []byte) ArchiveMemberReadback {
+		return checkStageMemberReadback(ctx, f, buf, size, digest, modified, hasTime)
 	}
 }
 
-func checkStageMemberReadback(ctx context.Context, f *os.File, buf []byte, size int64, digest [32]byte) ArchiveReadback {
+func checkStageMemberReadback(ctx context.Context, f *os.File, buf []byte, size int64, digest [32]byte, modified time.Time, hasTime bool) ArchiveMemberReadback {
 	if ctx.Err() != nil {
-		return ReadbackUnavailable
+		return ArchiveMemberReadback{Content: ReadbackUnavailable}
 	}
 	before, err := f.Stat()
 	if err != nil || !before.Mode().IsRegular() {
-		return ReadbackUnavailable
+		return ArchiveMemberReadback{Content: ReadbackUnavailable}
 	}
 	if before.Size() != size {
-		return ReadbackMismatch
+		return ArchiveMemberReadback{Content: ReadbackMismatch}
 	}
 	h := blake3.New()
 	defer clearArchiveHash(h)
 	sum, err := digestArchiveFile(ctx, h, archiveReadbackReader{f}, size, buf, nil, nil)
 	if errors.Is(err, ErrInvalidArchiveManifest) {
-		return ReadbackMismatch
+		return ArchiveMemberReadback{Content: ReadbackMismatch}
 	}
 	if err != nil {
-		return ReadbackUnavailable
+		return ArchiveMemberReadback{Content: ReadbackUnavailable}
 	}
 	if ctx.Err() != nil {
-		return ReadbackUnavailable
+		return ArchiveMemberReadback{Content: ReadbackUnavailable}
 	}
 	after, err := f.Stat()
 	if err != nil {
-		return ReadbackUnavailable
+		return ArchiveMemberReadback{Content: ReadbackUnavailable}
 	}
-	if !os.SameFile(before, after) || after.Size() != size || !after.ModTime().Equal(before.ModTime()) || sum != digest {
-		return ReadbackMismatch
+	if !os.SameFile(before, after) || after.Size() != size || !after.ModTime().Equal(before.ModTime()) {
+		return ArchiveMemberReadback{Content: ReadbackMismatch}
 	}
-	return ReadbackMatch
+	result := ArchiveMemberReadback{Content: ReadbackMatch, TimestampDiffers: hasTime && !after.ModTime().Equal(modified)}
+	if sum != digest {
+		result.Content = ReadbackMismatch
+	}
+	return result
 }
 
 type archiveReadbackReader struct{ file *os.File }

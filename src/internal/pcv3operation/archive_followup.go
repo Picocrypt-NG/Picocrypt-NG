@@ -58,6 +58,7 @@ func (state *nativeArchiveFollowUpState) extract(ctx context.Context, root *os.R
 			cleanupErr := handoff.Close()
 			result := archiveWorkingMemoryRefusal(ctx, closeExtractionRoot(root))
 			result.appendCleanupError(cleanupErr)
+			result.finishArchive(state.summary)
 			return result
 		}
 	}

@@ -144,9 +144,10 @@ func (entry *NativeArchiveSAFEntry) Size() int64 {
 
 type nativeArchiveSAFManifestEntry struct {
 	NativeArchiveSAFEntry
-	explicit bool
-	file     *zip.File
-	zipIndex int
+	explicit      bool
+	metadataIssue bool
+	file          *zip.File
+	zipIndex      int
 }
 
 type NativeArchiveSAFReceiptArm struct {
@@ -792,6 +793,7 @@ func (session *NativeArchiveSAFSession) Write(
 		if state.verified != nil {
 			state.providerWrites++
 			if owned.metadataIssue {
+				state.manifest[index].metadataIssue = true
 				state.writeMetadataDiff++
 			}
 		}
@@ -928,7 +930,7 @@ func (session *NativeArchiveSAFSession) CheckDestination(index int, source *os.F
 	return session.checkDestination(index, source, observed, nativeArchiveSAFReadbackTimeout, nil)
 }
 
-func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.File, observed fileops.ArchiveReadback, timeout time.Duration, verify func(context.Context, *os.File, []byte) fileops.ArchiveReadback) bool {
+func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.File, observed fileops.ArchiveReadback, timeout time.Duration, verify func(context.Context, *os.File, []byte) fileops.ArchiveMemberReadback) bool {
 	transferred := false
 	if source != nil {
 		defer func() {
@@ -944,10 +946,17 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 	state.mu.Lock()
 	if state.verified == nil || !state.writesClosed || state.status != nativeArchiveSAFReady ||
 		state.current != len(state.manifest) || state.activeReadback != nil ||
-		state.readbackCancelled ||
 		index < 0 || index >= len(state.manifest) || index != state.readbackIndex {
 		state.mu.Unlock()
 		return false
+	}
+	if state.readbackCancelled {
+		knownMismatch := source == nil && observed == fileops.ReadbackMismatch
+		if knownMismatch {
+			state.recordReadback(observed)
+		}
+		state.mu.Unlock()
+		return knownMismatch
 	}
 	entry := state.manifest[index]
 	if source == nil {
@@ -988,6 +997,7 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 	// completion. It has no reference to the session or private ZIP stage.
 	settled := make(chan fileops.ArchiveReadback, 1)
 	var mismatch atomic.Bool
+	var timestampDiffers atomic.Bool
 	go func() {
 		readback := fileops.ReadbackUnavailable
 		defer func() {
@@ -999,8 +1009,10 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 			<-nativeArchiveSAFReadbackSlot
 			settled <- readback
 		}()
-		readback = verify(ctx, source, buffer)
+		verification := verify(ctx, source, buffer)
+		readback = verification.Content
 		mismatch.Store(readback == fileops.ReadbackMismatch)
+		timestampDiffers.Store(verification.TimestampDiffers)
 	}()
 	readback := fileops.ReadbackUnavailable
 	workerSettled := false
@@ -1016,6 +1028,9 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 	defer state.mu.Unlock()
 	state.activeReadback = nil
 	state.cond.Broadcast()
+	if !entry.metadataIssue && timestampDiffers.Load() {
+		state.archiveSummary.MetadataDifferences++
+	}
 	if state.readbackCancelled {
 		if mismatch.Load() {
 			state.archiveSummary.Readback = fileops.ReadbackMismatch

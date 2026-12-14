@@ -97,6 +97,9 @@ func (handoff *ArchiveHandoff) Publish(ctx context.Context) (publication pcv3pub
 			panic(recovered)
 		}
 	}()
+	if handoff.state.verifyRestored {
+		return nil, nil
+	}
 	return stage.Publish(ctx), nil
 }
 

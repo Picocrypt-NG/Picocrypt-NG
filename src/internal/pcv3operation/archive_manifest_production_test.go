@@ -263,6 +263,33 @@ func TestProductionKDFSaveRecoveredManifestZIP(t *testing.T) {
 	}
 }
 
+func TestProductionKDFPreparedVerifyRestoredRequiresExtraction(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		write WriteMode
+		read  Mode
+	}{{"Normal", WriteModeNormal, ModeReadNormal}, {"D1", WriteModeD1, ModeReadD1}} {
+		t.Run(test.name, func(t *testing.T) {
+			volume, _ := writeManifestVector(t, test.write, "platform-store", PayloadKindManifest)
+			dir := t.TempDir()
+			target := filepath.Join(dir, "archive.zip")
+			result := openManifestVector(t, volume, target, test.read, ExecutionOptions{ArchiveAction: ArchivePrepare, VerifyRestored: true})
+			followUp := result.ArchiveFollowUp()
+			if followUp == nil {
+				t.Fatalf("verified extraction was not prepared: %v", result)
+			}
+			refused := followUp.Publish(t.Context())
+			if refused.PublicationAttempted() || refused.SourceDeletionAllowed() {
+				t.Fatalf("ZIP save overrode required tree verification: %v", refused)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("refused ZIP save left an output or stage: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
 func TestProductionKDFManifestMandatory(t *testing.T) {
 	for _, v := range []struct {
 		name  string

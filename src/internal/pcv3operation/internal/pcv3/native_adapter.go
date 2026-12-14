@@ -505,6 +505,9 @@ func (handoff *NativeArchiveHandoff) Publish(ctx context.Context) (publication p
 			fileops.RepanicWithCleanup(recovered, cleanupErr)
 		}
 	}()
+	if completion.verifyRestored {
+		return nil, nil
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -114,16 +115,18 @@ func TestArchiveSAFVerifiedPlaintextCannotAuthorizeD1Handoff(t *testing.T) {
 
 func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *testing.T) {
 	for _, scenario := range []struct {
-		name              string
-		cancelFirst       bool
-		mismatch          bool
-		fullyRead         bool
-		stalled           bool
-		finish            bool
-		staleWrite        bool
-		closeFailed       bool
-		cancelBeforeClose bool
-		timedOut          bool
+		name                string
+		cancelFirst         bool
+		mismatch            bool
+		fullyRead           bool
+		stalled             bool
+		finish              bool
+		staleWrite          bool
+		closeFailed         bool
+		cancelBeforeClose   bool
+		mismatchAfterCancel bool
+		timedOut            bool
+		rewriteTime         bool
 	}{
 		{name: "cancel before reopening", cancelFirst: true},
 		{name: "abort before reopening"},
@@ -136,7 +139,9 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		{name: "abort during provider read after a stale write attempt", stalled: true, staleWrite: true},
 		{name: "abort before host confirms its descriptor close", closeFailed: true},
 		{name: "cancel before host confirms a successful close", cancelBeforeClose: true},
+		{name: "record observed identity mismatch after cancellation", mismatchAfterCancel: true},
 		{name: "deadline while provider is still reading", stalled: true, timedOut: true, finish: true},
+		{name: "provider rewrites timestamp after closing", fullyRead: true, finish: true, rewriteTime: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
@@ -169,6 +174,7 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 			}
 			t.Cleanup(func() { _ = session.Abort() })
 			paths := make([]string, session.EntryCount())
+			var rewrittenPath string
 			for index := range session.EntryCount() {
 				if session.Attempt(index).Kind() != NativeArchiveSAFStepAttempted {
 					t.Fatalf("provider entry %d was refused", index)
@@ -184,7 +190,12 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 					t.Fatal(err)
 				}
 				paths[index] = file.Name()
-				if session.Write(index, file).Kind() != NativeArchiveSAFStepReady {
+				var writer io.WriteCloser = file
+				if scenario.rewriteTime && session.Entry(index).Name() == "β.txt" {
+					writer = nativeArchiveSAFTimestampWriter{File: file}
+					rewrittenPath = file.Name()
+				}
+				if session.Write(index, writer).Kind() != NativeArchiveSAFStepReady {
 					t.Fatalf("provider file %d did not finish writing", index)
 				}
 			}
@@ -197,9 +208,25 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 			} else if !session.ConfirmWritesClosed() {
 				t.Fatal("completed writes could not be acknowledged by the host")
 			}
+			wantMetadataDifferences := session.state.archiveSummary.MetadataDifferences
+			if scenario.rewriteTime {
+				changed := time.Unix(1, 0)
+				if err := os.Chtimes(rewrittenPath, changed, changed); err != nil {
+					t.Fatal(err)
+				}
+				wantMetadataDifferences++
+			}
 			if scenario.mismatch {
 				if !session.CheckDestination(0, nil, fileops.ReadbackMismatch) {
 					t.Fatal("provider mismatch observation was rejected")
+				}
+				want = fileops.ReadbackMismatch
+			}
+			if scenario.mismatchAfterCancel {
+				session.Cancel()
+				if session.CheckDestination(0, nil, fileops.ReadbackMatch) ||
+					!session.CheckDestination(0, nil, fileops.ReadbackMismatch) {
+					t.Fatal("cancelled session must retain only the known mismatch")
 				}
 				want = fileops.ReadbackMismatch
 			}
@@ -271,8 +298,15 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 			case <-time.After(5 * time.Second):
 				t.Fatal("terminal result waited for the destination read")
 			}
-			if check != nil && <-check {
-				t.Fatal("cancelled provider observation was accepted")
+			if check != nil {
+				select {
+				case accepted := <-check:
+					if accepted {
+						t.Fatal("cancelled provider observation was accepted")
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("cancelled readback call did not return")
+				}
 			}
 			summary := result.ArchiveSummary()
 			wantExtracted := !scenario.staleWrite && !scenario.closeFailed
@@ -284,8 +318,17 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				summary.PublishedFiles != wantPublishedFiles || summary.Readback != want {
 				t.Fatalf("cancelling readback lost publication or readback evidence: state=%v summary=%+v", result.State(), summary)
 			}
+			if summary.MetadataDifferences != wantMetadataDifferences {
+				t.Fatalf("destination timestamp differences = %d, want %d", summary.MetadataDifferences, wantMetadataDifferences)
+			}
 		})
 	}
+}
+
+type nativeArchiveSAFTimestampWriter struct{ *os.File }
+
+func (writer nativeArchiveSAFTimestampWriter) SetArchiveModTime(modified time.Time) error {
+	return os.Chtimes(writer.Name(), modified, modified)
 }
 
 func startStalledArchiveReadback(t *testing.T, session *NativeArchiveSAFSession, index int, file *os.File, timeout time.Duration) <-chan bool {
@@ -310,10 +353,10 @@ func startStalledArchiveReadback(t *testing.T, session *NativeArchiveSAFSession,
 	})
 	go func() {
 		check <- session.checkDestination(index, file, fileops.ReadbackNotRequested, timeout,
-			func(context.Context, *os.File, []byte) fileops.ArchiveReadback {
+			func(context.Context, *os.File, []byte) fileops.ArchiveMemberReadback {
 				close(started)
 				<-release
-				return fileops.ReadbackMismatch
+				return fileops.ArchiveMemberReadback{Content: fileops.ReadbackMismatch}
 			})
 	}()
 	select {
