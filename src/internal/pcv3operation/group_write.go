@@ -54,6 +54,7 @@ func RunNormalGroup(ctx context.Context, request *NormalGroupRequest) NormalGrou
 func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, seams operationSeams) (out NormalGroupResult) {
 	out.FailedAt = -1
 	var owned NormalGroupRequest
+	var keyfilePins []*os.File
 	if request != nil {
 		owned = *request
 		*request = NormalGroupRequest{}
@@ -68,6 +69,11 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 		clear(owned.Comment)
 		if safeCloseFactors(owned.Factors) {
 			out.Result.WithCleanupWarning()
+		}
+		for _, pin := range keyfilePins {
+			if safeCloseSource(pin) {
+				out.Result.WithCleanupWarning()
+			}
 		}
 		if out.Result.diagnostic == DiagnosticCancellation && ctx != nil {
 			out.Result.cancellationDeadline = errors.Is(ctx.Err(), context.DeadlineExceeded)
@@ -100,16 +106,33 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 	clear(owned.Comment)
 	owned.Comment = comment
 	var protected []string
+	linuxCleanup := linuxDesktopCleanupSupported()
 	for _, keyfile := range owned.Factors.Keyfiles {
 		file := keyfile.BorrowFile()
 		if file == nil {
-			if linuxDesktopCleanupSupported() {
+			if linuxCleanup {
 				out.Result = writeFailure(pcv3.StageCredentialPolicy, DiagnosticInvalidRequest)
 				return out
 			}
 			continue
 		}
 		protected = append(protected, file.Name())
+		if linuxCleanup {
+			// Credential validation closes the reader before Argon2id. Keep
+			// an identity-only handle for the subsequent stage cleanup.
+			pins, err := PinDesktopCleanupInputs([]string{file.Name()}, nil)
+			keyfilePins = append(keyfilePins, pins...)
+			if err != nil || len(pins) != 1 {
+				out.Result = desktopCleanupFailure()
+				return out
+			}
+			original, originalErr := file.Stat()
+			pinned, pinnedErr := pins[0].Stat()
+			if originalErr != nil || pinnedErr != nil || !os.SameFile(original, pinned) {
+				out.Result = desktopCleanupFailure()
+				return out
+			}
+		}
 	}
 	owner := &operationOwner{reporter: owned.Reporter}
 	if !owner.report(StatusCheckingRequest) {
@@ -156,7 +179,7 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 			out.Result = owner.reportFailure()
 			return false
 		}
-		out.Result = owned.writeGroupFile(ctx, i, protected, member, seams)
+		out.Result = owned.writeGroupFile(ctx, i, protected, keyfilePins, member, seams)
 		if out.Result.CompletionClass() != CompletionClean {
 			return false
 		}
@@ -218,7 +241,7 @@ func (request *NormalGroupRequest) openGroupInput(index int) (*os.File, uint64, 
 	return nil, 0, failure
 }
 
-func (request *NormalGroupRequest) writeGroupFile(ctx context.Context, i int, protected []string, member *pcv3credential.Owner, seams operationSeams) (result *Result) {
+func (request *NormalGroupRequest) writeGroupFile(ctx context.Context, i int, protected []string, keyfilePins []*os.File, member *pcv3credential.Owner, seams operationSeams) (result *Result) {
 	source, length, failure := request.openGroupInput(i)
 	if failure != nil {
 		return failure
@@ -238,5 +261,5 @@ func (request *NormalGroupRequest) writeGroupFile(ctx context.Context, i int, pr
 		Source: source, SourceFile: source, SourcePath: path, Target: path + ".pcv",
 		Protected: paths, Comment: slices.Clone(request.Comment), Reporter: request.Reporter,
 	}
-	return runWriteMember(ctx, write, ExecutionOptions{LinuxDesktopCleanup: true}, seams, member)
+	return runWriteMember(ctx, write, ExecutionOptions{LinuxDesktopCleanup: true, DesktopProtectedFiles: keyfilePins}, seams, member)
 }

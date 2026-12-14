@@ -223,3 +223,39 @@ func TestNormalGroupProductionLateConflictPreservesPublishedAndExistingOutputs(t
 	requireOperationFileBytes(t, filepath.Join(dir, "two.pcv"), []byte("existing"))
 	assertGroupDirectory(t, dir, "one", "two", "three", "one.pcv", "two.pcv")
 }
+
+func TestNormalGroupProductionRetainsKeyfileIdentityAfterRename(t *testing.T) {
+	if !linuxDesktopCleanupSupported() {
+		t.Skip("requires Linux desktop stage recovery")
+	}
+	dir := t.TempDir()
+	request := groupWriteRequest(t, dir, SuiteStandard, "one", "two")
+	keyfile := filepath.Join(dir, "factor")
+	renamed := filepath.Join(dir, "moved-factor")
+	content := []byte("public keyfile fixture")
+	if err := os.WriteFile(keyfile, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(keyfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = request.Factors.Close()
+	request.Factors = NewSelectedFactorRequest([]byte("Café"), true, false)
+	request.Factors.Keyfiles = []*KeyfileReader{OwnKeyfileReader(file)}
+	request.Reporter = func(status Status) error {
+		if status.Code() == StatusDerivingKey {
+			return os.Rename(keyfile, renamed)
+		}
+		return nil
+	}
+	admit := &operationTestAdmitter{grant: true}
+	out := runNormalGroupWithSeams(t.Context(), request, operationSeams{admitter: admit})
+	if out.Saved != 2 || out.FailedAt != -1 || out.Result.CompletionClass() != CompletionClean ||
+		out.Result.SourceDeletionAllowed() || admit.calls != 1 {
+		t.Fatalf("group lost the renamed keyfile identity: stage=%v saved=%d failedAt=%d admissions=%d warnings=%v",
+			out.Result.Stage(), out.Saved, out.FailedAt, admit.calls, out.Result.Warnings())
+	}
+	requireOperationFileBytes(t, renamed, content)
+	assertGroupDirectory(t, dir, "one", "two", "one.pcv", "two.pcv", "moved-factor")
+}
