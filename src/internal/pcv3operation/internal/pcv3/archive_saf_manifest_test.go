@@ -251,7 +251,7 @@ func startStalledArchiveReadback(t *testing.T, session *NativeArchiveSAFSession,
 				t.Fatal("detached destination read did not settle")
 			}
 		}
-		if _, err := file.Stat(); !errors.Is(err, os.ErrClosed) {
+		if err := file.Close(); !errors.Is(err, os.ErrClosed) {
 			t.Fatalf("worker did not close its descriptor: %v", err)
 		}
 	})
