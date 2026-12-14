@@ -688,7 +688,7 @@ func (session *NativeArchiveSAFSession) AckDirectory(index int) *NativeArchiveSA
 		return &NativeArchiveSAFStep{kind: NativeArchiveSAFStepPoisoned, nextIndex: state.current}
 	}
 	if entry := state.manifest[index]; state.verified != nil && entry.explicit &&
-		!state.verified.StageMemberTime(entry.zipIndex).IsZero() {
+		state.verified.StageMemberHasTime(entry.zipIndex) {
 		// SAF has no provider operation to set a directory's modification time.
 		state.archiveSummary.MetadataDifferences++
 	}
@@ -766,8 +766,8 @@ func (session *NativeArchiveSAFSession) Write(
 		state.mu.Lock()
 		if state.status == nativeArchiveSAFWriting {
 			if state.verified != nil {
-				exact := state.verified.StageMemberTime(entry.zipIndex)
-				if !exact.IsZero() {
+				if state.verified.StageMemberHasTime(entry.zipIndex) {
+					exact := state.verified.StageMemberTime(entry.zipIndex)
 					modified = &exact
 				}
 			} else {

@@ -110,6 +110,43 @@ func TestProviderSelectionChecksNamesInTheirArchivePath(t *testing.T) {
 	}
 }
 
+func TestProviderSelectionKeepsPresentYearOneTime(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "tree")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	known := writePCV3MobileFile(t, root, "known", "abc")
+	absent := writePCV3MobileFile(t, root, "absent", "abc")
+	selection := BeginPCV3Selection(1, 3, false)
+	defer selection.Close()
+	const earliestMillis = -62_135_596_800_000
+	if !selection.Record(1, 1, 0, root, "tree", true, false, -1, true, earliestMillis) ||
+		!selection.Record(1, 2, 1, known, "known", false, false, 3, true, earliestMillis) ||
+		!selection.Record(1, 3, 1, absent, "absent", false, false, 3, false, 0) ||
+		!selection.Approve(1, false) || !selection.Finish(1, 1, 0) {
+		t.Fatal("provider selection rejected the lower timestamp bound")
+	}
+	for _, row := range []int64{2, 3} {
+		if !selection.Write(1, row, []byte("abc")) || !selection.Finish(1, row, 3) {
+			t.Fatal("provider file did not settle")
+		}
+	}
+	if !selection.Seal(1) {
+		t.Fatal("selection could not be sealed")
+	}
+	transfer := selection.take(1)
+	if transfer == nil {
+		t.Fatal("sealed transfer is unavailable")
+	}
+	defer transfer.close()
+	directoryTime, ok := transfer.evidence.Directories[root]
+	file := transfer.evidence.Files[known]
+	if !ok || directoryTime.UnixMilli() != earliestMillis || !file.HasTime ||
+		file.Modified.UnixMilli() != earliestMillis || transfer.evidence.Files[absent].HasTime {
+		t.Fatal("provider evidence conflated the earliest timestamp with no timestamp")
+	}
+}
+
 // Keyfile opening happens after selection capture and before the asynchronous
 // input preparation. This boundary mutation tests the actual mobile start and
 // preparation paths without a timing race or a synthetic archive reader.

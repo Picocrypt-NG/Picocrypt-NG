@@ -24,6 +24,7 @@ type providerEntry struct {
 	row, declared             int64
 	path                      string
 	modified                  time.Time
+	hasTime                   bool
 	directory, parent, listed bool
 	info                      os.FileInfo
 }
@@ -145,7 +146,7 @@ func (s *PCV3Selection) Record(revision, row, parent int64, path, name string, d
 			return false
 		}
 		d.charge += charge
-		entry := &providerEntry{row: row, declared: declared, path: path, directory: directory}
+		entry := &providerEntry{row: row, declared: declared, path: path, directory: directory, hasTime: hasTime}
 		if hasTime {
 			entry.modified = time.UnixMilli(millis).UTC()
 		}
@@ -217,7 +218,9 @@ func (s *PCV3Selection) Finish(revision, row, actual int64) bool {
 			if !info.IsDir() || actual != 0 {
 				return false
 			}
-			d.evidence.Directories[e.path] = e.modified
+			if e.hasTime {
+				d.evidence.Directories[e.path] = e.modified
+			}
 		} else {
 			if !info.Mode().IsRegular() || info.Size() != actual {
 				return false
@@ -226,6 +229,7 @@ func (s *PCV3Selection) Finish(revision, row, actual int64) bool {
 			if !ok {
 				return false
 			}
+			fp.HasTime = e.hasTime
 			d.current = nil
 			d.evidence.Files[e.path] = fp
 			clear(fp.Digest[:])
