@@ -3,6 +3,7 @@
 package mobile
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/pcv3publication"
 	"bytes"
@@ -500,6 +501,70 @@ func TestPCV3MobileArchiveSAFCompletionDrainsAdmittedWriteBeforeCoreTerminal(t *
 				t.Fatalf("Release after settled completion = %q", code)
 			}
 		})
+	}
+}
+
+type mobileSAFReadbackProbe struct {
+	*mobileArchiveSAFSessionProbe
+	started, cancelled chan struct{}
+	stop               sync.Once
+}
+
+func (probe *mobileSAFReadbackProbe) CheckDestination(_ int, file *os.File, _ fileops.ArchiveReadback) bool {
+	if file != nil {
+		defer func() { _ = file.Close() }()
+	}
+	close(probe.started)
+	<-probe.cancelled
+	return false
+}
+
+func (probe *mobileSAFReadbackProbe) cancelReadback() {
+	probe.stop.Do(func() { close(probe.cancelled) })
+}
+
+func (probe *mobileSAFReadbackProbe) Finish() pcv3operation.Presentation {
+	probe.cancelReadback()
+	return probe.mobileArchiveSAFSessionProbe.Finish()
+}
+
+func TestPCV3MobileArchiveSAFFinishReachesCoreWhileDestinationReadbackIsWaiting(t *testing.T) {
+	probe := &mobileSAFReadbackProbe{
+		mobileArchiveSAFSessionProbe: newMobileArchiveSAFSessionProbe(t, nil),
+		started:                      make(chan struct{}),
+		cancelled:                    make(chan struct{}),
+	}
+	t.Cleanup(probe.cancelReadback)
+	action := &mobileArchiveSAFActionProbe{
+		begin: func() pcv3ArchiveSAFCoreBegin {
+			return pcv3ArchiveSAFCoreBegin{kind: "session", session: probe}
+		},
+		closeResult: probe.abortResult,
+	}
+	operation, archive := newMobileArchiveSAFOperation(t, action)
+	session := armMobileArchiveSAFSession(t, archive.BeginSAF())
+	checked := make(chan bool, 1)
+	go func() { checked <- session.CheckDestination(0, -1, "unavailable") }()
+	select {
+	case <-probe.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("readback did not reach core")
+	}
+	finished := make(chan *PCV3Snapshot, 1)
+	go func() { finished <- session.Finish() }()
+	select {
+	case result := <-finished:
+		if result == nil || result.ArchivePending() || result.CompletionClass() == "unknown" {
+			t.Fatalf("unexpected terminal after readback cancellation: %#v", result)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("mobile Finish waited instead of letting core cancel readback")
+	}
+	if <-checked {
+		t.Fatal("cancelled destination observation was accepted")
+	}
+	if code := operation.Release(); code != "" {
+		t.Fatalf("Release after Finish = %q", code)
 	}
 }
 

@@ -462,6 +462,16 @@ func (session *nativePCV3ArchiveSAFSession) HostMemoryBudgetBytes() int64 {
 	return session.session.HostMemoryBudgetBytes()
 }
 
+func (session *nativePCV3ArchiveSAFSession) CheckDestination(index int, file *os.File, observed fileops.ArchiveReadback) bool {
+	if session == nil {
+		if file != nil {
+			_ = file.Close()
+		}
+		return false
+	}
+	return session.session.CheckDestination(index, file, observed)
+}
+
 // RequiresReadback is set only for a verified manifest archive.
 func (session *PCV3ArchiveSession) RequiresReadback() bool {
 	native, ok := session.core().(*nativePCV3ArchiveSAFSession)
@@ -483,10 +493,14 @@ func (session *PCV3ArchiveSession) CheckDestination(index int, descriptor int64,
 		}
 	}
 	core, done := session.beginCoreCall()
+	// Native custody drains readback itself. Keeping this call pending here
+	// would stop Finish or Abort from reaching the cancellation callback.
 	if done != nil {
-		defer done()
+		done()
 	}
-	native, ok := core.(*nativePCV3ArchiveSAFSession)
+	readback, ok := core.(interface {
+		CheckDestination(int, *os.File, fileops.ArchiveReadback) bool
+	})
 	if !ok {
 		return false
 	}
@@ -507,7 +521,7 @@ func (session *PCV3ArchiveSession) CheckDestination(index int, descriptor int64,
 	}
 	owned := file
 	file = nil
-	return native.session.CheckDestination(index, owned, observed)
+	return readback.CheckDestination(index, owned, observed)
 }
 
 func (session *PCV3ArchiveSession) EntryCount() int {

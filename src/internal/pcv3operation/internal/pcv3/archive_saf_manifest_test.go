@@ -119,6 +119,8 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		mismatch    bool
 		fullyRead   bool
 		stalled     bool
+		finish      bool
+		staleWrite  bool
 	}{
 		{name: "cancel before reopening", cancelFirst: true},
 		{name: "abort before reopening"},
@@ -127,6 +129,8 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 		{name: "cancel after every descriptor verified", cancelFirst: true, fullyRead: true},
 		{name: "cancel during provider read", cancelFirst: true, stalled: true},
 		{name: "abort during provider read", stalled: true},
+		{name: "finish during provider read", stalled: true, finish: true},
+		{name: "abort during provider read after a stale write attempt", stalled: true, staleWrite: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "store.bin")
@@ -211,7 +215,18 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				}
 			}
 			terminal := make(chan *NativeArchiveSAFResult, 1)
+			wantState := fileops.UnpackStatePublishedDurabilityUncertain
+			if scenario.staleWrite {
+				if got := session.Attempt(0).Kind(); got != NativeArchiveSAFStepPoisoned {
+					t.Fatalf("stale write attempt did not poison the session: %v", got)
+				}
+				wantState = fileops.UnpackStatePublicationIndeterminate
+			}
 			go func() {
+				if scenario.finish {
+					terminal <- session.Finish()
+					return
+				}
 				if scenario.cancelFirst {
 					session.Cancel()
 				}
@@ -227,7 +242,7 @@ func TestArchiveSAFReadbackCancellationKeepsPublishedFilesAndKnownMismatch(t *te
 				t.Fatal("cancelled provider observation was accepted")
 			}
 			summary := result.ArchiveSummary()
-			if result.State() != fileops.UnpackStatePublishedDurabilityUncertain || !summary.Extracted ||
+			if result.State() != wantState || summary.Extracted == scenario.staleWrite ||
 				summary.PublishedFiles != 2 || summary.Readback != want {
 				t.Fatalf("cancelling readback lost publication or readback evidence: state=%v summary=%+v", result.State(), summary)
 			}

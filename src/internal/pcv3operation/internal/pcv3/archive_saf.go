@@ -981,13 +981,13 @@ func (session *NativeArchiveSAFSession) checkDestination(index int, source *os.F
 	defer state.mu.Unlock()
 	state.activeReadback = nil
 	state.cond.Broadcast()
-	if state.status != nativeArchiveSAFReady {
-		return false
-	}
 	if state.readbackCancelled {
 		if mismatch.Load() {
 			state.archiveSummary.Readback = fileops.ReadbackMismatch
 		}
+		return false
+	}
+	if state.status != nativeArchiveSAFReady {
 		return false
 	}
 	state.copyBuffer = buffer
@@ -1007,11 +1007,9 @@ func (state *nativeArchiveSAFSessionState) recordReadback(readback fileops.Archi
 // Completed writes remain published even if the provider has yet to reopen
 // the first file. Cancellation stops new checks without erasing a mismatch.
 func (state *nativeArchiveSAFSessionState) cancelReadbackAfterWrites() bool {
-	if state.verified == nil || state.status != nativeArchiveSAFReady ||
-		state.current != len(state.manifest) || state.activeWriter != nil {
-		return false
-	}
-	if state.readbackIndex < len(state.manifest) {
+	complete := state.verified != nil && state.status == nativeArchiveSAFReady &&
+		state.current == len(state.manifest) && state.activeWriter == nil
+	if state.activeReadback != nil || complete && state.readbackIndex < len(state.manifest) {
 		state.readbackCancelled = true
 		if state.archiveSummary.Readback != fileops.ReadbackMismatch {
 			state.archiveSummary.Readback = fileops.ReadbackCancelled
@@ -1020,7 +1018,7 @@ func (state *nativeArchiveSAFSessionState) cancelReadbackAfterWrites() bool {
 			state.activeReadback()
 		}
 	}
-	return true
+	return complete
 }
 
 // Cancel interrupts a pending readback without waiting on the provider. A
@@ -1141,8 +1139,12 @@ func (session *NativeArchiveSAFSession) Finish() *NativeArchiveSAFResult {
 		return result
 	}
 	if state.status != nativeArchiveSAFReady || state.current != len(state.manifest) ||
-		state.activeWriter != nil || state.activeReadback != nil {
+		state.activeWriter != nil {
 		state.status = nativeArchiveSAFPoisoned
+		state.mu.Unlock()
+		return session.Abort()
+	}
+	if state.activeReadback != nil {
 		state.mu.Unlock()
 		return session.Abort()
 	}
