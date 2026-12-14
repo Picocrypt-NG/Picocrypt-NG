@@ -128,7 +128,8 @@ New 3.1 archives include a mandatory BLAKE3-256 registry. Choose an output
 outside the selected folders, including when compressing or splitting.
 Picocrypt NG 3.1 can still read existing volumes.
 
-Use `--pcv3-archive=extract` to extract a Normal archive. D1 archives are
+Use `--pcv3-archive=save` to save a Normal archive as a ZIP or
+`--pcv3-archive=extract` to extract it. D1 archives are
 saved as ZIP files by default. To extract and verify a 3.1 D1 archive, use
 `--pcv3-format=d1 --pcv3-archive=extract --pcv3-extract-to=DIR --verify-restored`.
 
@@ -240,7 +241,7 @@ PCV3 uses the [frozen Unicode-18 password profile](Internals.md#pcv3-password-pr
 | `--pcv3-action=recovery\|force` | Select authenticated recovery or Force recovery |
 | `--pcv3-role=primary\|backup\|front\|tail` | Select an explicit physical role for unverified Force |
 | `--pcv3-d1-suite=standard\|paranoid` | Hint the cipher suite only for explicitly selected unverified D1 Force |
-| `--pcv3-archive=extract\|close` | Extract or discard an authenticated archive payload |
+| `--pcv3-archive=save\|extract\|close` | Save the ZIP to `-o`, extract the archive, or discard it |
 | `--pcv3-extract-to=DIR` | Existing extraction directory used with `extract` |
 | `--verify-restored` | Reopen restored files and verify them against the 3.1 archive registry |
 
@@ -262,6 +263,13 @@ kept and the command reports a warning. With `--verify-restored`, a mismatch or
 failed read is reported separately from the publication result. Keep the
 originals if the operation reports a warning or an unsuccessful readback.
 Older ZIP payloads use the ZIP file timestamps and destination precision.
+
+A direct save to `-o archive.zip` can recover a 3.1 archive from a damaged
+Normal header replica or a D1 volume missing its redundant bootstrap. Use
+`--pcv3-archive=save` for ordinary Normal decryption, or `--pcv3-action=recovery`
+for explicit recovery. Picocrypt NG authenticates the complete payload and
+checks the registry before saving the ZIP. The saved result carries a
+degraded-recovery warning and exit code 2. Open the saved ZIP to extract it.
 
 D1 encrypts comments inside the volume. Passing text with `--comments` also puts it in the command line.
 Use `--comment-file` to keep it out of shell history and process listings. Use `--no-comments` when decrypting if stderr is logged. Quiet mode suppresses progress and can still print comments.

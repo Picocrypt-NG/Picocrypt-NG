@@ -249,6 +249,7 @@ func normalCredentialSuite(suite Suite) (pcv3credential.Suite, bool) {
 // No frontend imports this package-level bridge directly.
 type NativeReadRequest struct {
 	VerifyRestored      bool
+	SaveRecoveredZIP    bool
 	Source              io.ReaderAt
 	SourceSize          int64
 	Factors             *pcv3credential.FactorRequest
@@ -262,15 +263,14 @@ type NativeReadRequest struct {
 	EncryptedStream     bool
 }
 
-// NativePayloadDisposition tells the operation whether the completed stage is
-// ordinary publishable plaintext or an exact-success archive awaiting the
-// separate sealed follow-up.
+// NativePayloadDisposition selects the action proven by the completed read.
 type NativePayloadDisposition uint8
 
 const (
 	NativePayloadPublish NativePayloadDisposition = iota + 1
 	NativePayloadArchive
 	NativePayloadStream
+	NativePayloadRecoveredZIP
 )
 
 // NativeReadCallback receives only a callback-scoped, opaque output action.
@@ -318,6 +318,28 @@ func (output *NativeReadOutput) Publish(ctx context.Context) pcv3publication.Res
 	}
 	output.state.consumed = true
 	return output.state.sink.publish(ctx)
+}
+
+// PublishRecoveredZIP saves only the verified ZIP from a degraded read. It
+// carries no extraction, stream, or retained-output authority.
+func (output *NativeReadOutput) PublishRecoveredZIP(ctx context.Context) pcv3publication.Result {
+	if output == nil || output.state == nil {
+		return nil
+	}
+	output.state.mu.Lock()
+	defer output.state.mu.Unlock()
+	sink := output.state.sink
+	if !output.state.active || output.state.consumed ||
+		output.state.disposition != NativePayloadRecoveredZIP || sink == nil || sink.manifest == nil {
+		return nil
+	}
+	output.state.consumed = true
+	if err := sink.manifest.Close(); err != nil {
+		sink.cleanupIncomplete = true
+		return nil
+	}
+	sink.manifest = nil
+	return sink.publish(ctx)
 }
 
 // PublishRetained consumes the callback-scoped ordinary-output action and
@@ -719,6 +741,7 @@ func RunNativeRead(
 	deferOutputVacancy := request.DeferOutputVacancy
 	prepareArchive := request.PrepareArchive
 	verifyRestored := request.VerifyRestored
+	saveRecoveredZIP := request.SaveRecoveredZIP
 	encryptedStream := request.EncryptedStream
 	request.Source = nil
 	request.SourceSize = 0
@@ -729,6 +752,7 @@ func RunNativeRead(
 	request.LeasedPrivateStage = false
 	request.PrepareArchive = false
 	request.VerifyRestored = false
+	request.SaveRecoveredZIP = false
 	request.DeferOutputVacancy = false
 	request.EncryptedStream = false
 	for index := range request.Protected {
@@ -740,7 +764,8 @@ func RunNativeRead(
 	}()
 
 	if ctx == nil || source == nil || sourceSize < 0 || factors == nil ||
-		target == "" || callback == nil || (encryptedStream && prepareArchive) {
+		target == "" || callback == nil || (encryptedStream && prepareArchive) ||
+		saveRecoveredZIP && (prepareArchive || verifyRestored || deferOutputVacancy || encryptedStream) {
 		closeNativeReadFactors(factors)
 		factors = nil
 		return nativeReadFailure(OutcomeOperationFailed, StageCredentialPolicy, CodeOperationFailed)
@@ -775,6 +800,7 @@ func RunNativeRead(
 		leasedPrivateStage:  leasedPrivateStage,
 		prepareArchive:      prepareArchive,
 		verifyRestored:      verifyRestored,
+		saveRecoveredZIP:    saveRecoveredZIP,
 		deferOutputVacancy:  deferOutputVacancy,
 		encryptedStream:     encryptedStream,
 	}
@@ -888,8 +914,9 @@ func runNativeReadSession(
 		result.authenticatedComment = ""
 		return result
 	}
+	recoveredZIP := sink.saveRecoveredZIP && completion.recoveredZIP && result.outcome == OutcomeAuthenticatedDegraded
 	if completion.payloadKind == PayloadKindManifest {
-		if err := sink.verifyManifest(ctx, completion, result); err != nil {
+		if err := sink.verifyManifest(ctx, completion, result, recoveredZIP); err != nil {
 			result.outcome, result.stage, result.code = OutcomeOperationFailed, StageOutputWrite, CodeOperationFailed
 			result.authenticatedComment = ""
 			if ctx.Err() != nil {
@@ -901,7 +928,9 @@ func runNativeReadSession(
 		}
 	}
 	disposition := NativePayloadPublish
-	if sink.encryptedStream {
+	if recoveredZIP {
+		disposition = NativePayloadRecoveredZIP
+	} else if sink.encryptedStream {
 		disposition = NativePayloadStream
 	} else if kind, authenticated := completion.authenticatedPayloadKind(); authenticated && result.outcome == OutcomeSuccess {
 		if kind == PayloadKindArchive || kind == PayloadKindManifest {
@@ -1003,6 +1032,7 @@ func nativeReadResultFromSemantic(semantic *normalReadResult) *NativeReadResult 
 
 type nativeReadSink struct {
 	verifyRestored      bool
+	saveRecoveredZIP    bool
 	manifestStage       bool
 	prefix              fileops.ManifestPrefix
 	manifest            *fileops.VerifiedArchive
@@ -1032,9 +1062,9 @@ type nativeReadSink struct {
 
 const nativeStreamReserveBytes uint64 = 64 << 20
 
-func (sink *nativeReadSink) verifyManifest(ctx context.Context, completion *normalCompletion, result *NativeReadResult) error {
+func (sink *nativeReadSink) verifyManifest(ctx context.Context, completion *normalCompletion, result *NativeReadResult, recoveredZIP bool) error {
 	kind, ok := completion.authenticatedPayloadKind()
-	if !ok || kind != PayloadKindManifest || result.outcome != OutcomeSuccess {
+	if !recoveredZIP && (!ok || kind != PayloadKindManifest || result.outcome != OutcomeSuccess) {
 		return fileops.ErrInvalidArchiveManifest
 	}
 	budget := fileops.NewZIPResourceBudget()

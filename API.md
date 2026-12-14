@@ -395,6 +395,11 @@ contents. `ExecutionOptions.VerifyRestored` requests a post-publication
 readback during native extraction. The archive summary records metadata
 differences and the readback result independently of publication.
 
+After redundant-header damage, a direct native ZIP save can publish a 3.1
+archive once all payload records and the registry have been verified. The
+result remains `OutcomeAuthenticatedDegraded`. Archive extraction, SAF custody,
+and source deletion still require their existing success conditions.
+
 `BeginSAFWithContext` supports preparation cancellation. Mobile
 `PCV3Archive.CancelPreparation` reaches a pending begin before a session exists.
 `HostMemoryBudgetBytes` exposes only the remaining host allowance, not policy authority.

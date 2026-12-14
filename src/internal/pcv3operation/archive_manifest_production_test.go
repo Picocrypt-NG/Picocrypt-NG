@@ -163,6 +163,106 @@ func TestProductionKDFArchiveSplitsWhenReadbackLacksKDFResources(t *testing.T) {
 	}
 }
 
+func TestProductionKDFSaveRecoveredManifestZIP(t *testing.T) {
+	normal, data := writeManifestVector(t, WriteModeNormal, "platform-store", PayloadKindManifest)
+	d1, _ := writeManifestVector(t, WriteModeD1, "platform-store", PayloadKindManifest)
+	expectedZIP := data[56 : len(data)-309]
+	damageTrailer := func(volume []byte) []byte {
+		// Damage the redundant Normal trailer while leaving the exact volume size intact.
+		clear(volume[len(volume)-48:])
+		return volume
+	}
+	removeD1Tail := func(volume []byte) []byte { return volume[:len(volume)-320] }
+	for _, test := range []struct {
+		name, volume string
+		read         Mode
+		stage        Stage
+		options      ExecutionOptions
+		damage       func([]byte) []byte
+	}{
+		{"Normal trailer", normal, ModeReadNormal, StageTailGeometry, ExecutionOptions{ArchiveAction: ArchiveSave}, damageTrailer},
+		{"Normal preamble recovery", normal, ModeRecoverNormal, StagePreamble, ExecutionOptions{}, func(volume []byte) []byte {
+			volume[0] ^= 0xff
+			return volume
+		}},
+		{"D1 tail", d1, ModeReadD1, StageD1Bootstrap, ExecutionOptions{}, removeD1Tail},
+		{"D1 tail recovery", d1, ModeRecoverD1, StageD1Bootstrap, ExecutionOptions{}, removeD1Tail},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			volume, err := os.ReadFile(test.volume)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			source, target := filepath.Join(dir, "damaged.pcv"), filepath.Join(dir, "recovered.zip")
+			damaged := test.damage(volume)
+			if err := os.WriteFile(source, damaged, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			result := openManifestVector(t, source, target, test.read, test.options)
+			if result.Outcome() != OutcomeAuthenticatedDegraded || result.Stage() != test.stage ||
+				result.CompletionClass() != CompletionWarning || !slices.Contains(result.Warnings(), WarningAuthenticatedDegraded) ||
+				result.ArchiveFollowUp() != nil || result.OutputFollowUp() != nil || result.SourceDeletionAllowed() ||
+				result.ArchiveSummary().Files != 2 {
+				t.Fatalf("complete recovery should save only a warning ZIP: %v", result)
+			}
+			requireOperationFileBytes(t, target, expectedZIP)
+			requireOperationFileBytes(t, source, damaged)
+			if test.read == ModeReadNormal || test.read == ModeReadD1 {
+				t.Run("save does not grant another output path", func(t *testing.T) {
+					out := t.TempDir()
+					cases := []ExecutionOptions{
+						{ArchiveAction: ArchivePrepare},
+						{ArchiveAction: ArchiveExtract, VerifyRestored: true},
+						{RetainDurableOutput: true, JournalPrivateStage: true},
+						{EncryptedStream: true},
+					}
+					if test.read == ModeReadNormal {
+						cases = append(cases, ExecutionOptions{})
+					}
+					for _, options := range cases {
+						refused := openManifestVector(t, source, filepath.Join(out, "archive.zip"), test.read, options)
+						if refused.ArchiveFollowUp() != nil || refused.StreamFollowUp() != nil || refused.OutputFollowUp() != nil ||
+							refused.SourceDeletionAllowed() || refused.CompletionClass() == CompletionClean {
+							t.Fatalf("degraded read granted another output path: %v", refused)
+						}
+						entries, err := os.ReadDir(out)
+						if err != nil || len(entries) != 0 {
+							t.Fatalf("refused operation left an output or stage: %v, %v", entries, err)
+						}
+					}
+				})
+			}
+		})
+	}
+	for _, test := range []struct {
+		name   string
+		write  WriteMode
+		read   Mode
+		damage func([]byte) []byte
+	}{{"Normal", WriteModeNormal, ModeReadNormal, damageTrailer}, {"D1", WriteModeD1, ModeReadD1, removeD1Tail}} {
+		t.Run(test.name+"/bad registry", func(t *testing.T) {
+			volume, _ := writeManifestVector(t, test.write, "different-body", PayloadKindManifest)
+			data, err := os.ReadFile(volume)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(volume, test.damage(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out := t.TempDir()
+			refused := openManifestVector(t, volume, filepath.Join(out, "archive.zip"), test.read, ExecutionOptions{ArchiveAction: ArchiveSave})
+			if refused.Outcome() != OutcomeOperationFailed || refused.ArchiveFollowUp() != nil || refused.SourceDeletionAllowed() {
+				t.Fatalf("recovery overrode a mismatched registry: %v", refused)
+			}
+			entries, err := os.ReadDir(out)
+			if err != nil || len(entries) != 0 {
+				t.Fatalf("mismatched registry left an output or stage: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
 func TestProductionKDFManifestMandatory(t *testing.T) {
 	for _, v := range []struct {
 		name  string

@@ -27,6 +27,7 @@ var authenticatedNormalCompletionSeal = &normalCompletionSeal{}
 type normalCompletion struct {
 	seal           *normalCompletionSeal
 	payloadKind    PayloadKind
+	recoveredZIP   bool
 	manifest       *fileops.VerifiedArchive
 	verifyRestored bool
 }
@@ -46,6 +47,15 @@ func (completion *normalCompletion) authenticatedPayloadKind() (PayloadKind, boo
 		return 0, false
 	}
 	return completion.payloadKind, true
+}
+
+func archiveRecoveryStage(stage Stage) bool {
+	switch stage {
+	case StagePreamble, StageCapsuleRS, StageCapsuleStructure, StageWrapAuth, StageReplicaAuth, StageTailGeometry:
+		return true
+	default:
+		return false
+	}
 }
 
 // normalReadResult exposes only coarse conformance state and an authenticated

@@ -835,6 +835,8 @@ func recoverD1Inner(
 	}
 	if request.mode == RecoveryModeNormalV3 {
 		authenticatedComment = innerSelection.authenticatedComment
+		plan.recoveredManifestZIP = plan.requiresManifest && !selection.bootstrapHealthy &&
+			selection.outerHealthy && innerResult.Outcome() == OutcomeSuccess
 		if plan.requiresManifest && mapped.Outcome() == OutcomeSuccess {
 			plan.d1ManifestSAF = new(atomic.Bool)
 		}

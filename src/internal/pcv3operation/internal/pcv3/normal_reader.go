@@ -125,6 +125,8 @@ func readNormalVolumeWithProvider(
 	}
 	result := newNormalReadResult(outcome, stage, auth.AuthenticatedCapsules(), comment)
 	completion := newNormalCompletion(auth.candidate.PayloadKind(), outcome == OutcomeSuccess)
+	completion.recoveredZIP = completion.payloadKind == PayloadKindManifest &&
+		outcome == OutcomeAuthenticatedDegraded && archiveRecoveryStage(stage)
 	completed = true
 	return result, completion
 }

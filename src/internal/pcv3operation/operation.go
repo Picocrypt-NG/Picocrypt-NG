@@ -172,6 +172,20 @@ func preparesArchive(action ArchiveAction) bool {
 	return action == ArchivePrepare || action == ArchiveExtract || action == ArchiveExtractSameLevel
 }
 
+func (options ExecutionOptions) savesRecoveredArchive(mode Mode) bool {
+	if options.VerifyRestored || options.DeferOutputVacancy || options.EncryptedStream || options.RetainDurableOutput {
+		return false
+	}
+	switch mode {
+	case ModeReadNormal:
+		return options.ArchiveAction == ArchiveSave
+	case ModeReadD1, ModeRecoverNormal, ModeRecoverD1:
+		return options.ArchiveAction == ArchiveDefault || options.ArchiveAction == ArchiveSave
+	default:
+		return false
+	}
+}
+
 func (Request) String() string { return "pcv3operation.Request([REDACTED])" }
 
 func (Request) GoString() string { return "pcv3operation.Request([REDACTED])" }
@@ -466,6 +480,7 @@ func runNormalRead(
 	}
 	request := &pcv3.NativeReadRequest{
 		VerifyRestored:      options.VerifyRestored,
+		SaveRecoveredZIP:    options.savesRecoveredArchive(owner.mode),
 		Source:              owner.source,
 		SourceSize:          sourceSize,
 		Factors:             owner.takeFactors(),
@@ -516,6 +531,10 @@ func runNormalRead(
 			case pcv3.NativePayloadArchive:
 				archive = output.Archive()
 				if archive == nil {
+					return errNativeOutputUnavailable
+				}
+			case pcv3.NativePayloadRecoveredZIP:
+				if output.PublishRecoveredZIP(ctx) == nil {
 					return errNativeOutputUnavailable
 				}
 			default:
@@ -597,6 +616,7 @@ func runRecovery(
 	var recoveryResult *pcv3recovery.Result
 	recoveryOptions := pcv3recovery.ExecutionOptions{
 		VerifyRestored:      options.VerifyRestored,
+		SaveRecoveredZIP:    options.savesRecoveredArchive(owner.mode),
 		OrdinaryD1Read:      owner.mode == ModeReadD1,
 		RetainDurableOutput: options.RetainDurableOutput,
 		EncryptedStream:     options.EncryptedStream,

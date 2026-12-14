@@ -297,7 +297,7 @@ func init() {
 	decryptCmd.Flags().StringVar(&decPCV3Order, "pcv3-keyfile-order", "", "PCV3 keyfile order: ordered or unordered")
 	decryptCmd.Flags().StringVar(&decPCV3Role, "pcv3-role", "", "PCV3 unverified physical role")
 	decryptCmd.Flags().StringVar(&decPCV3D1Suite, "pcv3-d1-suite", "", "Unverified D1 cipher hint: standard or paranoid (only with an explicit --pcv3-role)")
-	decryptCmd.Flags().StringVar(&decPCV3Archive, "pcv3-archive", "", "PCV3 archive action: extract or close")
+	decryptCmd.Flags().StringVar(&decPCV3Archive, "pcv3-archive", "", "PCV3 archive action: save, extract or close")
 	decryptCmd.Flags().StringVar(&decPCV3ExtractTo, "pcv3-extract-to", "", "Existing directory for PCV3 archive extraction")
 	decryptCmd.Flags().BoolVar(&decVerifyRestored, "verify-restored", false, "Reopen and verify the restored files of a 3.1 archive after extraction")
 }
@@ -936,11 +936,11 @@ func runPCV3CLI(
 	if stdoutPath != "" && (decPCV3Archive != "" || decPCV3ExtractTo != "") {
 		return errors.New("stdout output cannot perform an archive follow-up")
 	}
-	if !normal && !decVerifyRestored && (decPCV3Archive != "" || decPCV3ExtractTo != "") {
+	if !normal && !decVerifyRestored && (decPCV3Archive != "" && decPCV3Archive != "save" || decPCV3ExtractTo != "") {
 		return errors.New("D1 archive payload is returned as a .zip file; D1 automatic extraction is not available")
 	}
 	switch decPCV3Archive {
-	case "", "close":
+	case "", "close", "save":
 		if decPCV3ExtractTo != "" {
 			return errors.New("--pcv3-extract-to requires --pcv3-archive=extract")
 		}
@@ -949,11 +949,14 @@ func runPCV3CLI(
 			return errors.New("--pcv3-archive=extract requires --pcv3-extract-to")
 		}
 	default:
-		return errors.New("invalid --pcv3-archive; use extract or close")
+		return errors.New("invalid --pcv3-archive; use save, extract or close")
 	}
 	mode, needsConsent, err := pcv3CLIMode(normal, decPCV3Action, decPCV3Role)
 	if err != nil {
 		return err
+	}
+	if decPCV3Archive == "save" && mode != pcv3operation.ModeReadNormal && mode != pcv3operation.ModeReadD1 {
+		return errors.New("--pcv3-archive=save requires ordinary decryption")
 	}
 	var archiveRoot *os.Root
 	if decPCV3Archive == "extract" {
@@ -973,7 +976,9 @@ func runPCV3CLI(
 		EncryptedStream: stream, LinuxDesktopCleanup: !stream,
 		DeferOutputVacancy: !stream && mode == pcv3operation.ModeReadNormal && (decPCV3Archive == "extract" || decPCV3Archive == "close"),
 	}
-	if decVerifyRestored && !normal {
+	if decPCV3Archive == "save" {
+		options.ArchiveAction = pcv3operation.ArchiveSave
+	} else if decVerifyRestored && !normal {
 		options.ArchiveAction = pcv3operation.ArchivePrepare
 	}
 	if !options.DeferOutputVacancy && options.ArchiveAction != pcv3operation.ArchivePrepare {
@@ -1266,4 +1271,4 @@ func finishPCV3CLIArchive(
 	return closed
 }
 
-const authenticatedArchiveHint = "Authenticated archive closed without extraction. Use --pcv3-archive=extract --pcv3-extract-to=DIR with an existing directory, or -o - to stream the ZIP."
+const authenticatedArchiveHint = "Authenticated archive closed without extraction. Use --pcv3-archive=save to save the ZIP, --pcv3-archive=extract --pcv3-extract-to=DIR to extract into an existing directory, or -o - to stream the ZIP."
