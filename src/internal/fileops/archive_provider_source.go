@@ -26,6 +26,8 @@ type ProviderArchiveSource struct {
 	Open    func(int64) (*os.File, error)
 	Verify  func() bool
 	Cancel  func()
+	// WholeSecondTimes identifies a provider that can truncate times to seconds.
+	WholeSecondTimes bool
 }
 
 // PlanProviderArchive uses the same exact Store geometry and registry writer as
@@ -38,6 +40,7 @@ func PlanProviderArchive(ctx context.Context, budget *ZIPResourceBudget, source 
 	p := &ArchivePlan{
 		budget: budget, leaves: make(map[string]archiveInput),
 		providerOpen: source.Open, providerVerify: source.Verify, providerCancel: source.Cancel,
+		providerSeconds: source.WholeSecondTimes,
 	}
 	p.self = p
 	keep := false

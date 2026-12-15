@@ -86,6 +86,7 @@ type ArchivePlan struct {
 	providerOpen      func(int64) (*os.File, error)
 	providerVerify    func() bool
 	providerCancel    func()
+	providerSeconds   bool
 	transfer          TransferFunc
 	cancel            CancelFunc
 	compressed, used  bool
@@ -540,8 +541,13 @@ func (p *ArchivePlan) emit(ctx context.Context, z *zip.Writer, e *archiveEntry, 
 			return statErr
 		}
 		if p.providerOpen != nil {
+			mtime := info.ModTime()
+			matchesTime := mtime.UnixMilli() == e.modified.UnixMilli()
+			if p.providerSeconds && e.modified.Nanosecond() == 0 {
+				matchesTime = mtime.Unix() == e.modified.Unix()
+			}
 			if !info.Mode().IsRegular() || info.Size() != e.size ||
-				e.hasTime && info.ModTime().UnixMilli() != e.modified.UnixMilli() ||
+				e.hasTime && !matchesTime ||
 				providerInfo != nil && !unchangedProviderArchiveFile(providerInfo, info) {
 				return ErrArchiveSelectionChanged
 			}

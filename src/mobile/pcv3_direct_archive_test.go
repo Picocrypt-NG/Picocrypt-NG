@@ -93,7 +93,7 @@ func TestPCV3MobileDirectStorePublishesAfterCatalogAndRestoresArchive(t *testing
 			},
 			cancel: func() { t.Error("completed producer was cancelled") },
 		}
-		if !selection.SealDirect(1, source) {
+		if !selection.SealDirect(1, source, false) {
 			t.Fatal("direct folder could not be sealed")
 		}
 		pass := []byte("public fixture")
@@ -251,7 +251,7 @@ func TestPCV3MobileDirectStoreWithholdsOutputOnIncompleteProof(t *testing.T) {
 					},
 					cancel: func() { close(cancelled) },
 				}
-				if !selection.SealDirect(1, source) {
+				if !selection.SealDirect(1, source, false) {
 					t.Fatal("direct selection could not be sealed")
 				}
 				start := StartPCV3WithSelection(directArchiveTestEnvelope("write-normal", name, target, false), []byte("public fixture"), nil, selection, 1)
@@ -310,7 +310,7 @@ func TestPCV3MobileDirectSealRejectsNonStoreOrNonCompactStart(t *testing.T) {
 				verify: func() bool { t.Error("invalid start verified a provider catalog"); return false },
 				cancel: func() { t.Error("invalid start cancelled a provider callback") },
 			}
-			if !selection.SealDirect(1, source) {
+			if !selection.SealDirect(1, source, false) {
 				t.Fatal("direct selection could not be sealed")
 			}
 			mode := "write-normal"

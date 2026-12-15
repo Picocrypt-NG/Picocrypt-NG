@@ -39,6 +39,7 @@ type providerSelection struct {
 	current                           *fileops.ArchiveFingerprintWriter
 	evidence                          fileops.ArchiveEvidence
 	direct                            PCV3ProviderArchiveSource
+	directWholeSecondTimes            bool
 	budget                            *fileops.ZIPResourceBudget
 	charge                            uint64
 }
@@ -268,7 +269,7 @@ type PCV3ProviderArchiveSource interface {
 
 // SealDirect consumes an unchanged approved folder without opening any local
 // staging paths. Only the compact Normal Store request can use this seal.
-func (s *PCV3Selection) SealDirect(revision int64, source PCV3ProviderArchiveSource) bool {
+func (s *PCV3Selection) SealDirect(revision int64, source PCV3ProviderArchiveSource, wholeSecondTimes bool) bool {
 	return s.step(revision, func(d *providerSelection) bool {
 		if source == nil || !d.approved || d.root == "" || d.changed || d.next != 0 || d.current != nil {
 			return false
@@ -279,6 +280,7 @@ func (s *PCV3Selection) SealDirect(revision int64, source PCV3ProviderArchiveSou
 			}
 		}
 		d.direct = source
+		d.directWholeSecondTimes = wholeSecondTimes
 		d.sealed = true
 		return true
 	})
@@ -300,6 +302,7 @@ func (d *providerSelection) directArchiveSource() *fileops.ProviderArchiveSource
 	source := d.direct
 	return &fileops.ProviderArchiveSource{
 		Members: members, Verify: source.Verify, Cancel: source.Cancel,
+		WholeSecondTimes: d.directWholeSecondTimes,
 		Open: func(row int64) (*os.File, error) {
 			fd := source.Open(row)
 			if fd <= 0 || fd > maxPCV3OutputFD {

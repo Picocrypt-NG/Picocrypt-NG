@@ -1,5 +1,6 @@
 package io.github.picocrypt_ng.picocrypt_ng
 
+import android.os.Build
 import mobile.Mobile
 import mobile.PCV3ProviderArchiveSource
 import mobile.PCV3Selection
@@ -64,7 +65,9 @@ internal class Pcv3ProviderSelection(rows: Int, single: Boolean) : AutoCloseable
     }
 
     @Synchronized fun sealDirect(source: PCV3ProviderArchiveSource) {
-        accepted(native.sealDirect(revision, source))
+        // The system storage provider's File.lastModified() truncated to seconds before Android 14.
+        val wholeSecondTimes = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        accepted(native.sealDirect(revision, source, wholeSecondTimes))
         directArchive = true
         ready = true
     }
