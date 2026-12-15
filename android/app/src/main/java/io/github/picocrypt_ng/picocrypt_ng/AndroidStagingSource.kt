@@ -2,6 +2,7 @@ package io.github.picocrypt_ng.picocrypt_ng
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.net.Uri
@@ -114,6 +115,12 @@ internal class AndroidStagingSource(private val context: Context) {
 
     fun observation(): Pcv3AndroidResourceObservation? = Pcv3AndroidResourceObservationReader(context).read()
     fun beginSelection(rows: Int, single: Boolean) = Pcv3ProviderSelection(rows, single)
+    fun supportsDirectArchive(tree: Uri): Boolean {
+        val authority = tree.authority ?: return false
+        return authority == "com.android.externalstorage.documents" &&
+            context.packageManager.resolveContentProvider(authority, PackageManager.MATCH_SYSTEM_ONLY) != null
+    }
+
     fun uriWorkingBytes(uri: Uri): Long? = uriSizer.retainedUriWorkingBytes(uri)
     fun treeDocumentId(tree: Uri): String = DocumentsContract.getTreeDocumentId(tree)
     fun documentUri(tree: Uri, documentId: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
@@ -216,6 +223,19 @@ internal class AndroidStagingSource(private val context: Context) {
             // A cloud provider may return cached rows while it loads the rest.
             // The number of missing rows is unknown, so there is no plan to approve.
             it.requireComplete()
+        }
+    }
+
+    fun detachRegular(uri: Uri, size: Long): Long {
+        val descriptor = resolver.openFileDescriptor(uri, "r", signal)
+            ?: throw IOException("Source descriptor unavailable")
+        return descriptor.use {
+            signal.throwIfCanceled()
+            val info = Os.fstat(it.fileDescriptor)
+            if (it.fd <= 0 || !OsConstants.S_ISREG(info.st_mode) || info.st_size != size) {
+                throw IOException("Source descriptor changed")
+            }
+            it.detachFd().toLong()
         }
     }
 

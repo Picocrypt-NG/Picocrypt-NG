@@ -14,17 +14,17 @@ import (
 	"Picocrypt-NG/internal/pcv3operation"
 )
 
-func TestBridgeManifestArchivesRefusedWithoutDisclosure(t *testing.T) {
+func TestBridgeManifestArchivesDownloadVerifiedZIP(t *testing.T) {
+	const zipChecksum = "9aa5ba1aec9f8b49db71664fc1a9393f8ba3d501c5e91b15028ad2595986996b"
 	for _, test := range []struct {
-		name, file, checksum string
-		mode                 pcv3operation.Mode
+		file, checksum       string
+		read, recover, force pcv3operation.Mode
+		finalTagFromEnd      int
 	}{
-		{"normal", "normal.pcv", "b297893dc9a888e079edfbb02594086ba53991df15df9dd36c05c35fdbee904f", pcv3operation.ModeReadNormal},
-		{"normal force", "normal.pcv", "b297893dc9a888e079edfbb02594086ba53991df15df9dd36c05c35fdbee904f", pcv3operation.ModeForceNormal},
-		{"d1", "d1.pcv", "abd723bd113922f4683826f755359a602d04dfb5d198a3e2f23ed3c14cc2fb6f", pcv3operation.ModeReadD1},
-		{"d1 force", "d1.pcv", "abd723bd113922f4683826f755359a602d04dfb5d198a3e2f23ed3c14cc2fb6f", pcv3operation.ModeForceD1},
+		{"normal.pcv", "b297893dc9a888e079edfbb02594086ba53991df15df9dd36c05c35fdbee904f", pcv3operation.ModeReadNormal, pcv3operation.ModeRecoverNormal, pcv3operation.ModeForceNormal, 1008 + 1},
+		{"d1.pcv", "abd723bd113922f4683826f755359a602d04dfb5d198a3e2f23ed3c14cc2fb6f", pcv3operation.ModeReadD1, pcv3operation.ModeRecoverD1, pcv3operation.ModeForceD1, 320 + 1},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		t.Run(test.file, func(t *testing.T) {
 			volume, err := os.ReadFile(filepath.Join("testdata", "archive31", test.file))
 			if err != nil {
 				t.Fatal(err)
@@ -33,12 +33,41 @@ func TestBridgeManifestArchivesRefusedWithoutDisclosure(t *testing.T) {
 			if hex.EncodeToString(sum[:]) != test.checksum {
 				t.Fatal("manifest archive fixture checksum changed")
 			}
-			result := decrypt(js.Undefined(), []js.Value{newOpts(map[string]any{
-				"data": mkU8Den(volume), "password": "public manifest archive fixture", "pcv3Mode": int(test.mode),
-			})}).(js.Value)
-			if codeOf(result) != 1 || !result.Get("data").IsUndefined() || !result.Get("comments").IsUndefined() {
-				t.Fatalf("unsupported archive returned code %d or exposed data", codeOf(result))
-			}
+			opts := newOpts(map[string]any{
+				"data": mkU8Den(volume), "password": "public manifest archive fixture", "pcv3Mode": int(test.read),
+			})
+			t.Run("ordinary read", func(t *testing.T) {
+				result := decrypt(js.Undefined(), []js.Value{opts}).(js.Value)
+				if codeOf(result) != 0 || result.Get("outputFormat").String() != "zip" ||
+					!result.Get("data").InstanceOf(js.Global().Get("Uint8Array")) ||
+					result.Get("comments").String() != "Transport compatibility fixture\n" ||
+					js.Global().Get("Object").Call("keys", result).Length() != 4 {
+					t.Fatalf("verified archive result has wrong code, type or metadata: code=%d", codeOf(result))
+				}
+				sum := sha256.Sum256(bytesOf(result))
+				if hex.EncodeToString(sum[:]) != zipChecksum {
+					t.Fatal("download differs from the frozen inner ZIP")
+				}
+			})
+			t.Run("recovery", func(t *testing.T) {
+				opts.Set("pcv3Mode", int(test.recover))
+				requireUnsupportedCodeOnly(t, decrypt(js.Undefined(), []js.Value{opts}))
+			})
+			t.Run("force", func(t *testing.T) {
+				opts.Set("pcv3Mode", int(test.force))
+				requireUnsupportedCodeOnly(t, decrypt(js.Undefined(), []js.Value{opts}))
+			})
+			t.Run("final tag damaged", func(t *testing.T) {
+				// The Normal final tag precedes its 1008-byte suffix. The
+				// D1 outer final tag precedes its 320-byte tail bootstrap.
+				volume[len(volume)-test.finalTagFromEnd] ^= 0x80
+				opts.Set("data", mkU8Den(volume))
+				opts.Set("pcv3Mode", int(test.read))
+				result := decrypt(js.Undefined(), []js.Value{opts}).(js.Value)
+				if codeOf(result) != 4 || js.Global().Get("Object").Call("keys", result).Length() != 1 {
+					t.Fatalf("failed final authentication returned code %d or exposed data", codeOf(result))
+				}
+			})
 		})
 	}
 }
@@ -78,7 +107,7 @@ func TestBridgeIndependentPCV3ProductionFixtures(t *testing.T) {
 			}
 			result := decrypt(js.Undefined(), []js.Value{opts})
 			want := frozenBrowserFile(t, "plaintext.bin", "42ae995f0c0b4be8883494e43a5ebb425bbd7e70407c6316a2bbc2069299c93b")
-			if codeOf(result) != 0 || !bytes.Equal(bytesOf(result), want) {
+			if codeOf(result) != 0 || !bytes.Equal(bytesOf(result), want) || !result.(js.Value).Get("outputFormat").IsUndefined() {
 				t.Fatalf("independent browser read: code=%d", codeOf(result))
 			}
 		})
@@ -124,7 +153,8 @@ func TestBridgeLegacyV1ProductionFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := decrypt(js.Undefined(), []js.Value{newOpts(map[string]any{"data": mkU8Den(volume), "password": "test"})})
-	if codeOf(result) != 0 || !bytes.Equal(bytesOf(result), []byte("There is a test file for Picocrypt validation.\n")) {
+	if codeOf(result) != 0 || !bytes.Equal(bytesOf(result), []byte("There is a test file for Picocrypt validation.\n")) ||
+		!result.(js.Value).Get("outputFormat").IsUndefined() {
 		t.Fatalf("legacy v1 bridge read code=%d", codeOf(result))
 	}
 }

@@ -406,4 +406,5 @@
     <string name="comment_authenticity_unverified">El comentari del volum no s’ha verificat.</string>
     <string name="legacy_v1_security_warning">El format antic v1 no autentica la capçalera ni el comentari. El comentari es podria haver modificat. Torneu a xifrar les dades en format PCV3.</string>
     <string name="legacy_v2_security_warning">El format antic v2 autentica la capçalera només amb la contrasenya. Els fitxers de clau no intervenen en l’autenticació de la capçalera. Torneu a xifrar les dades en format PCV3.</string>
+    <string name="selection_direct_archive">Hi ha poc espai. Desactiva «Negació plausible» i «Comprimeix» per processar aquesta carpeta directament.</string>
 </resources>

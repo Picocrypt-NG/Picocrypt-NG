@@ -1,6 +1,7 @@
 package pcv3
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"bytes"
 	"context"
@@ -204,14 +205,15 @@ type MemoryReadRequest struct {
 }
 
 // MemoryReadResult owns its byte slice and recovery evidence until Close.
-// The result never grants filesystem publication, archive, or deletion authority.
+// The result never grants filesystem publication, extraction, or deletion authority.
 type MemoryReadResult struct {
-	outcome  Outcome
-	stage    Stage
-	code     Code
-	comment  []byte
-	data     []byte
-	recovery *RecoveryResult
+	outcome    Outcome
+	stage      Stage
+	code       Code
+	comment    []byte
+	data       []byte
+	recovery   *RecoveryResult
+	archiveZIP bool
 }
 
 func (result *MemoryReadResult) Outcome() Outcome {
@@ -242,12 +244,17 @@ func (result *MemoryReadResult) AuthenticatedComment() string {
 	return string(result.comment)
 }
 
-// Bytes borrows read-only plaintext or explicit Force output until Close.
+// Bytes borrows read-only plaintext, a verified ZIP, or explicit Force output
+// until Close.
 func (result *MemoryReadResult) Bytes() []byte {
 	if result == nil {
 		return nil
 	}
 	return result.data
+}
+
+func (result *MemoryReadResult) ArchiveZIP() bool {
+	return result != nil && result.archiveZIP
 }
 
 // Recovery borrows immutable canonical evidence until Close.
@@ -361,15 +368,43 @@ func runMemoryNormalRead(ctx context.Context, source io.ReaderAt, sourceSize int
 	if ctx != nil && ctx.Err() != nil {
 		return memoryReadFailure(OutcomeOperationFailed, StageCancellation, ctx.Err())
 	}
-	if completion != nil && completion.payloadKind == PayloadKindManifest {
-		return memoryReadFailure(OutcomeOperationFailed, StageOutputWrite, ErrMemoryArchiveUnsupported)
-	}
 	result := &MemoryReadResult{outcome: semantic.Outcome(), stage: semantic.Stage(), code: semantic.Code()}
 	if completion != nil && (result.outcome == OutcomeSuccess || result.outcome == OutcomeAuthenticatedDegraded) {
+		if completion.payloadKind == PayloadKindManifest {
+			if _, authenticated := completion.authenticatedPayloadKind(); !authenticated || result.outcome != OutcomeSuccess {
+				return memoryReadFailure(OutcomeOperationFailed, StageOutputWrite, ErrMemoryArchiveUnsupported)
+			}
+			zip, stage, err := verifyMemoryArchive(ctx, sink.data)
+			if err != nil {
+				return memoryReadFailure(OutcomeOperationFailed, stage, err)
+			}
+			sink.data, result.archiveZIP = zip, true
+		}
 		result.comment = semantic.commentBytes()
 		result.data, sink.data = sink.data, nil
 	}
 	return result, nil
+}
+
+// verifyMemoryArchive takes an owned, bounded buffer after full authentication.
+// On success the ZIP reuses its backing array. On failure the caller wipes it.
+func verifyMemoryArchive(ctx context.Context, data []byte) ([]byte, Stage, error) {
+	archive, err := fileops.VerifyArchive(ctx, bytes.NewReader(data), int64(len(data)), fileops.NewZIPResourceBudget())
+	if err == nil {
+		start, end := archive.ZIPBounds()
+		if err = archive.Close(); err == nil && ctx.Err() == nil {
+			pcv3crypto.SecureZero(data[:start])
+			pcv3crypto.SecureZero(data[end:])
+			return data[start:end:end], StageNone, nil
+		}
+	}
+	stage := StageOutputWrite
+	if ctx.Err() != nil {
+		stage, err = StageCancellation, ctx.Err()
+	} else if errors.Is(err, fileops.ErrZIPMetadataLimit) {
+		stage = StageResourceBudget
+	}
+	return nil, stage, err
 }
 
 type memoryNormalSink struct {
@@ -401,9 +436,9 @@ func (sink *memoryNormalSink) abortUncommitted() {
 	sink.data = nil
 }
 
-// ErrMemoryArchiveUnsupported prevents the buffer-only bridge from disclosing
-// an internal payload in lieu of a verified archive.
-var ErrMemoryArchiveUnsupported = errors.New("pcv3: verified archive extraction unavailable in memory")
+// ErrMemoryArchiveUnsupported rejects registry archives outside a fully
+// authenticated ordinary memory read.
+var ErrMemoryArchiveUnsupported = errors.New("pcv3: verified ZIP requires fully authenticated ordinary memory read")
 
 func runMemoryRecovery(ctx context.Context, source io.ReaderAt, sourceSize int64, request MemoryReadRequest) (*MemoryReadResult, error) {
 	var data, comment []byte
@@ -416,9 +451,10 @@ func runMemoryRecovery(ctx context.Context, source io.ReaderAt, sourceSize int64
 	}()
 	force := request.Mode >= MemoryForceNormal
 	var outputStage Stage
-	var archiveUnsupported bool
+	var archive, archiveUnsupported bool
 	emit := func(result *RecoveryResult, plan RecoveryOutputPlan, emitter RecoveryEmitter) error {
-		if plan.RequiresManifest() {
+		archive = plan.RequiresManifest()
+		if archive && (request.Mode != MemoryReadD1 || result == nil || result.Outcome() != OutcomeSuccess) {
 			outputStage = StageOutputWrite
 			archiveUnsupported = true
 			return ErrMemoryArchiveUnsupported
@@ -499,6 +535,18 @@ func runMemoryRecovery(ctx context.Context, source io.ReaderAt, sourceSize int64
 	result := &MemoryReadResult{outcome: semantic.Outcome(), stage: semantic.Stage(), code: semantic.Code(), recovery: semantic}
 	if err != nil {
 		return result, err
+	}
+	if archive {
+		if result.outcome != OutcomeSuccess {
+			result.Close()
+			return memoryReadFailure(OutcomeOperationFailed, StageOutputWrite, ErrMemoryArchiveUnsupported)
+		}
+		zip, stage, err := verifyMemoryArchive(ctx, data)
+		if err != nil {
+			result.Close()
+			return memoryReadFailure(OutcomeOperationFailed, stage, err)
+		}
+		data, result.archiveZIP = zip, true
 	}
 	if result.outcome == OutcomeSuccess || result.outcome == OutcomeAuthenticatedDegraded ||
 		(force && (result.outcome == OutcomeForcePartial || result.outcome == OutcomeForceUnverified)) {

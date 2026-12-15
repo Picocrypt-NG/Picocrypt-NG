@@ -9,7 +9,8 @@ Picocrypt NG encrypts files and folders locally using XChaCha20 and Argon2id. It
 
 Picocrypt NG 3.0 introduced PCV3. Registry archives and grouped Normal volumes
 require 3.1 or later. Older supported volumes remain readable. The browser
-interface currently declines registry archives. [Latest release](https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest)
+bridge can return a verified ZIP from ordinary Normal and D1 registry archives.
+[Latest release](https://github.com/Picocrypt-NG/Picocrypt-NG/releases/latest)
 
 <br>
 <p align="center"><img align="center" src="/images/screenshot.png" width="318" alt="Picocrypt NG"></p>

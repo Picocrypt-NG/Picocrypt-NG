@@ -10,6 +10,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkObject
+import io.mockk.slot
 import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
 import kotlinx.coroutines.CancellationException
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import mobile.PCV3ProviderArchiveSource
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -625,27 +627,6 @@ class StagingResourceBoundsTest {
     }
 
     @Test
-    fun `JSON escaped selection size is enforced before staging`() = runBlocking {
-        val root = createTempDirectory(prefix = "staging_wire").toFile()
-        val original = File(root, "original").apply { writeText("untouched") }
-        val opens = AtomicInteger()
-        val fixture = fixture(root, original) { opens.incrementAndGet() }
-        val names = AtomicInteger()
-        every { anyConstructed<AndroidStagingSource>().describe(fixture.uri, any()) } answers {
-            StagingSourceEntry(null, "\u0001".repeat(240) + names.incrementAndGet(), false, false, original.length())
-        }
-        try {
-            val result = StagingService.copyFilesToStaging(fixture.context, List(2048) { fixture.uri }, 1)
-            assertEquals("PCV3_RESOURCE_LIMIT", (result.exceptionOrNull() as? Pcv3BridgeFailure)?.code)
-            assertEquals(0, opens.get())
-            assertFalse(File(root, "picocrypt_files/staging").exists())
-        } finally {
-            unmockkConstructor(AndroidStagingSource::class)
-            root.deleteRecursively()
-        }
-    }
-
-    @Test
     fun `URI encoding work is admitted before constructing a long file document URI`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_uri").toFile()
         val original = File(root, "original").apply { writeText("untouched") }
@@ -680,14 +661,43 @@ class StagingResourceBoundsTest {
     }
 
     @Test
-    fun `selection impossible to transport is refused before opening or staging sources`() = runBlocking {
+    fun `low space folder reserves direct archive with no input copy and rejects a changed catalog`() = runBlocking {
+        val root = createTempDirectory(prefix = "direct_tree").toFile()
+        val original = File(root, "original").apply { writeText("unchanged source") }
+        val entry = StagingSourceEntry("a", "file.txt", false, false, root.usableSpace * 3 / 4)
+        val children = mutableMapOf("root" to listOf(entry))
+        val fixture = treeFixture(root, original, children)
+        val callback = slot<PCV3ProviderArchiveSource>()
+        val receiver = mockk<Pcv3ProviderSelection>(relaxed = true)
+        every { anyConstructed<AndroidStagingSource>().supportsDirectArchive(fixture.tree) } returns true
+        every { fixture.base.context.applicationContext } returns fixture.base.context
+        every { anyConstructed<AndroidStagingSource>().beginSelection(any(), false) } returns receiver
+        every { receiver.sealDirect(capture(callback)) } answers { }
+        try {
+            val result = StagingService.copyTreeToStaging(fixture.base.context, fixture.tree).getOrThrow()
+            assertTrue(result.summary.directArchive)
+            assertTrue(callback.captured.verify())
+            children["root"] = listOf(entry.copy(documentId = "substitute"))
+            assertFalse(callback.captured.verify())
+            assertEquals(0, fixture.opens.get())
+            assertFalse(File(root, "picocrypt_files/staging").exists())
+            assertEquals("unchanged source", original.readText())
+        } finally {
+            receiver.close()
+            unmockkConstructor(AndroidStagingSource::class)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `selection larger than the plan budget is refused before opening or staging sources`() = runBlocking {
         val root = createTempDirectory(prefix = "staging_count").toFile()
         val original = File(root, "original").apply { writeText("unchanged source") }
         val opens = AtomicInteger()
         val fixture = fixture(root, original) { opens.incrementAndGet() }
         try {
-            val result = StagingService.copyFilesToStaging(fixture.context, List(4097) { fixture.uri }, 1)
-            assertTrue("the existing4096-path transport boundary must be enforced before copying", result.isFailure)
+            val result = StagingService.copyFilesToStaging(fixture.context, List(65537) { fixture.uri }, 1)
+            assertEquals("PCV3_RESOURCE_LIMIT", (result.exceptionOrNull() as? Pcv3BridgeFailure)?.code)
             assertEquals("an impossible selection must not open source streams", 0, opens.get())
             assertFalse(File(root, "picocrypt_files/staging").exists())
             assertEquals("unchanged source", original.readText())
@@ -741,6 +751,7 @@ class StagingResourceBoundsTest {
     private fun treeFixture(root: File, original: File, children: Map<String, List<StagingSourceEntry>>): TreeFixture {
         val base = fixture(root, original)
         val tree = mockk<Uri>()
+        every { anyConstructed<AndroidStagingSource>().supportsDirectArchive(tree) } returns false
         val rootUri = mockk<Uri>()
         val queries = mutableListOf<String>()
         val opens = AtomicInteger()

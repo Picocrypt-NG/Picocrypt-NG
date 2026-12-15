@@ -82,6 +82,7 @@ private fun quotedSelectionName(name: String): String = JSONObject.quote(name).r
 private fun SelectionCounts(summary: StagingSummary) {
     Text(stringResource(R.string.selection_counts, summary.files, summary.emptyFolders, summary.renamed, summary.skipped))
     if (summary.unknownLengths > 0) Text(stringResource(R.string.selection_unknown_lengths, summary.unknownLengths))
+    if (summary.directArchive) Text(stringResource(R.string.selection_direct_archive))
 }
 
 @Composable

@@ -3,10 +3,46 @@
 package pcv3
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"bytes"
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func TestMemoryAuthenticatedManifestMismatchPublishesNothing(t *testing.T) {
+	// This independent fixture contains a valid ZIP whose member bytes fail
+	// the registry's BLAKE3 check. The outer volume authenticates it intact.
+	body, err := os.ReadFile(filepath.Join("..", "..", "..", "fileops", "testdata", "manifest", "different-body.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const password = "browser archive fixture"
+	admitter := &independentD1Admitter{}
+	volume, err := RunMemoryWrite(t.Context(), &MemoryWriteRequest{
+		Suite: SuiteParanoid, PayloadKind: PayloadKindManifest, Data: body,
+		Comment: []byte("authenticated comment"), Factors: memoryPasswordFactors([]byte(password)),
+		Admitter: admitter, MaxOutputBytes: 4096,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(volume)
+	result, err := RunMemoryRead(t.Context(), &MemoryReadRequest{
+		Source: volume, Factors: memoryPasswordFactors([]byte(password)), Admitter: admitter,
+		Mode: MemoryReadNormal, MaxOutputBytes: uint64(len(body)),
+	})
+	if result == nil {
+		t.Fatal("missing failure result")
+	}
+	defer result.Close()
+	if !errors.Is(err, fileops.ErrInvalidArchiveManifest) || result.Stage() != StageOutputWrite ||
+		result.ArchiveZIP() || result.Bytes() != nil || result.AuthenticatedComment() != "" {
+		t.Fatalf("authenticated registry mismatch: result=%v stage=%v error=%v", result, result.Stage(), err)
+	}
+}
 
 // Independent reference fixtures exercise the real credential/KDF boundary.
 // Run serially with other 1-GiB KDF tests.

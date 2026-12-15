@@ -412,4 +412,5 @@
     <string name="comment_authenticity_unverified">Volume comment unverified.</string>
     <string name="legacy_v1_security_warning">Legacy v1 does not authenticate the header or comment. The comment may have been changed. Re-encrypt with PCV3.</string>
     <string name="legacy_v2_security_warning">Legacy v2 authenticates the header with the password only; keyfiles are not part of header authentication. Re-encrypt with PCV3.</string>
+    <string name="selection_direct_archive">Storage is low. Turn off “Deniability” and “Compress” to stream this folder.</string>
 </resources>

@@ -22,6 +22,7 @@ type EncryptInputRequest struct {
 	// runs only after the encrypted ZIP is sealed and its reader is ready.
 	ReleaseStagedCopies                func() bool
 	ArchiveEvidence                    *fileops.ArchiveEvidence
+	ProviderArchive                    *fileops.ProviderArchiveSource // Android direct Normal Store only.
 	ZIPBudget                          *fileops.ZIPResourceBudget
 	InputFile                          string
 	InputFiles, OnlyFiles, OnlyFolders []string
@@ -62,10 +63,10 @@ func PrepareEncryptInput(ctx context.Context, input EncryptInputRequest) (*Prepa
 	if err := req.validateBorrowedSpoolMode(); err != nil {
 		return nil, err
 	}
-	return prepareEncryptInput(NewEncryptContext(ctx, req), req, input.BorrowedSource)
+	return prepareEncryptInput(NewEncryptContext(ctx, req), req, input.BorrowedSource, input.ProviderArchive)
 }
 
-func prepareEncryptInput(ctx *OperationContext, req *EncryptRequest, borrowed *os.File) (prepared *PreparedEncryptInput, err error) {
+func prepareEncryptInput(ctx *OperationContext, req *EncryptRequest, borrowed *os.File, provider *fileops.ProviderArchiveSource) (prepared *PreparedEncryptInput, err error) {
 	prepared = &PreparedEncryptInput{operation: ctx}
 	transferred := false
 	defer func() {
@@ -83,7 +84,15 @@ func prepareEncryptInput(ctx *OperationContext, req *EncryptRequest, borrowed *o
 		}
 	}()
 
-	if err = encryptPreprocessWithBorrowed(ctx, req, borrowed); err != nil {
+	if provider != nil {
+		if borrowed != nil {
+			return prepared, os.ErrInvalid
+		}
+		err = preparePCV3ProviderArchive(ctx, req, provider)
+	} else {
+		err = encryptPreprocessWithBorrowed(ctx, req, borrowed)
+	}
+	if err != nil {
 		return prepared, err
 	}
 	if ctx.archivePlan != nil {

@@ -292,7 +292,7 @@ internal class Pcv3Bridge(private val transport: Pcv3Transport) {
         selection: Pcv3ProviderSelection? = null): Result<Pcv3StartData> {
         val requestJson = when (request) {
             is Pcv3Request -> GoBridge.buildPcv3RequestJson(request)
-            is Pcv3WriteRequest -> GoBridge.buildPcv3WriteRequestJson(request)
+            is Pcv3WriteRequest -> GoBridge.buildPcv3WriteRequestJson(request, providerPaths = selection != null)
         }
         if (requestJson == null) {
             // A locally refused envelope still zeroes the caller credential.
@@ -1118,7 +1118,7 @@ object GoBridge {
      * violates the closed creation contract. The native boundary re-validates the same
      * exact field set; this local refusal keeps malformed construction off the wire.
      */
-    internal fun buildPcv3WriteRequestJson(request: Pcv3WriteRequest): String? {
+    internal fun buildPcv3WriteRequestJson(request: Pcv3WriteRequest, providerPaths: Boolean = false): String? {
         if (request.mode != "write-normal" && request.mode != "write-d1") return null
         val factorShapeValid = when (request.factorPolicy) {
             "password" -> request.keyfileOrder == "none" && request.keyfiles.isEmpty()
@@ -1129,7 +1129,8 @@ object GoBridge {
         }
         if (!factorShapeValid) return null
         if (request.suite != "standard" && request.suite != "paranoid") return null
-        val pathLists = listOf(request.keyfiles, request.inputFiles, request.onlyFiles, request.onlyFolders)
+        val pathLists = if (providerPaths) listOf(request.keyfiles)
+            else listOf(request.keyfiles, request.inputFiles, request.onlyFiles, request.onlyFolders)
         if (pathLists.drop(1).any { it.size > PCV3_MAX_SELECTION_PATHS }) return null
         fun validPath(path: String): Boolean = path.isNotBlank() && '\u0000' !in path &&
             path.length <= PCV3_MAX_PATH_BYTES && path.toByteArray(Charsets.UTF_8).size <= PCV3_MAX_PATH_BYTES
@@ -1140,7 +1141,7 @@ object GoBridge {
             request.comment.toByteArray(Charsets.UTF_8).size > PCV3_MAX_COMMENT_BYTES
         ) return null
         val json = JSONObject().apply {
-            put("version", 1)
+            put("version", if (providerPaths) 2 else 1)
             put("mode", request.mode)
             put("factorPolicy", request.factorPolicy)
             put("keyfileOrder", request.keyfileOrder)
@@ -1150,9 +1151,11 @@ object GoBridge {
             put("comment", request.comment)
             put("suite", request.suite)
             put("payloadRS", request.payloadRS)
-            put("inputFiles", JSONArray())
-            put("onlyFiles", JSONArray())
-            put("onlyFolders", JSONArray())
+            if (!providerPaths) {
+                put("inputFiles", JSONArray())
+                put("onlyFiles", JSONArray())
+                put("onlyFolders", JSONArray())
+            }
             put("compress", request.compress)
         }
         // Count each bounded string before allocating the aggregate JSON. JSON escaping
@@ -1165,9 +1168,11 @@ object GoBridge {
             }
         }
         json.put("keyfiles", JSONArray(request.keyfiles))
-        json.put("inputFiles", JSONArray(request.inputFiles))
-        json.put("onlyFiles", JSONArray(request.onlyFiles))
-        json.put("onlyFolders", JSONArray(request.onlyFolders))
+        if (!providerPaths) {
+            json.put("inputFiles", JSONArray(request.inputFiles))
+            json.put("onlyFiles", JSONArray(request.onlyFiles))
+            json.put("onlyFolders", JSONArray(request.onlyFolders))
+        }
         return json.toString()
     }
 

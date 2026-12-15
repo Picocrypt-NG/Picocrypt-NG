@@ -179,6 +179,7 @@ func readKeyfiles(v js.Value) ([][]byte, bool) {
 func capabilities(this js.Value, args []js.Value) any {
 	o := js.Global().Get("Object").New()
 	o.Set("pcv3", true)
+	o.Set("verifiedArchiveDownload", true)
 	o.Set("apiVersion", 3)
 	o.Set("maxPlaintextBytes", pcv3operation.BrowserMaxPlaintextBytes)
 	o.Set("maxPCV3VolumeBytes", pcv3operation.BrowserMaxPCV3VolumeBytes)
@@ -461,6 +462,9 @@ func decrypt(this js.Value, args []js.Value) (result any) {
 		o := successData(output.Bytes()).(js.Value)
 		o.Set("code", output.Code())
 		o.Set("comments", output.Comment())
+		if output.ArchiveZIP() {
+			o.Set("outputFormat", "zip")
+		}
 		if output.Recovered() {
 			o.Set("recovered", true)
 		}

@@ -396,4 +396,5 @@
     <string name="comment_authenticity_unverified">Echtheit des Volume-Kommentars ungeprüft.</string>
     <string name="legacy_v1_security_warning">Das alte Format v1 authentifiziert weder den Header noch den Kommentar. Der Kommentar könnte verändert worden sein. Verschlüsseln Sie die Daten erneut mit PCV3.</string>
     <string name="legacy_v2_security_warning">Das alte Format v2 authentifiziert den Header nur mit dem Passwort; Schlüsseldateien sind nicht Teil der Header-Authentifizierung. Verschlüsseln Sie die Daten erneut mit PCV3.</string>
+    <string name="selection_direct_archive">Wenig Speicherplatz. Deaktivieren Sie „Abstreitbarkeit“ und „Komprimieren“, um diesen Ordner direkt zu verarbeiten.</string>
 </resources>

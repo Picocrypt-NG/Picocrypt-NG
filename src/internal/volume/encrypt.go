@@ -152,7 +152,7 @@ func encryptPCV3(ctx *OperationContext, req *EncryptRequest, options pcv3operati
 		return nil, err
 	}
 	options.DesktopProtectedFiles = append(append([]*os.File(nil), options.DesktopProtectedFiles...), desktopHeld...)
-	prepared, err := prepareEncryptInput(ctx, req, nil)
+	prepared, err := prepareEncryptInput(ctx, req, nil, nil)
 	if err != nil {
 		return nil, err
 	}

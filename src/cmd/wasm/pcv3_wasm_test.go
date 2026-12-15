@@ -135,7 +135,8 @@ func TestBridgeRejectsMalformedModeBeforeData(t *testing.T) {
 
 func TestBridgeCapabilitiesAndPrecopyResourceBounds(t *testing.T) {
 	caps := capabilities(js.Undefined(), nil).(js.Value)
-	if !caps.Get("pcv3").Bool() || caps.Get("apiVersion").Int() != 3 || caps.Get("maxKeyfileBytes").Int() != pcv3operation.BrowserMaxKeyfileBytes {
+	if !caps.Get("pcv3").Bool() || !caps.Get("verifiedArchiveDownload").Bool() ||
+		caps.Get("apiVersion").Int() != 3 || caps.Get("maxKeyfileBytes").Int() != pcv3operation.BrowserMaxKeyfileBytes {
 		t.Fatal("capability contract changed")
 	}
 	oversized := js.Global().Get("Uint8Array").New(pcv3operation.BrowserMaxPlaintextBytes + 1)

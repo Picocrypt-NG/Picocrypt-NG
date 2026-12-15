@@ -66,6 +66,7 @@ type ArchiveSelection struct {
 type archiveInput struct {
 	id       ZIPInputIdentity
 	expected *ArchiveFingerprint
+	row      int64
 }
 
 // ArchivePlan has one owner. Use it synchronously, write at most once to a
@@ -82,6 +83,10 @@ type ArchivePlan struct {
 	direct, folders   []string
 	ids               []ZIPInputIdentity
 	source            *ZIPSequentialSource
+	providerOpen      func(int64) (*os.File, error)
+	providerVerify    func() bool
+	providerCancel    func()
+	providerSeconds   bool
 	transfer          TransferFunc
 	cancel            CancelFunc
 	compressed, used  bool
@@ -287,6 +292,19 @@ func PlanArchive(ctx context.Context, s ArchiveSelection) (*ArchivePlan, error) 
 }
 
 func (p *ArchivePlan) reconcile(ctx context.Context) error {
+	if p.providerVerify != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		verified := p.providerVerify()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !verified {
+			return ErrArchiveSelectionChanged
+		}
+		return nil
+	}
 	return ReconcileArchiveInputs(ctx, p.budget, p.ids, p.direct, p.folders, p.followSymlinks)
 }
 
@@ -339,6 +357,21 @@ func (p *ArchivePlan) WriteToContext(ctx context.Context, dst io.Writer) error {
 	p.used = true
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if p.providerOpen != nil {
+		cancelled := make(chan struct{})
+		stop := context.AfterFunc(ctx, func() {
+			defer close(cancelled)
+			p.providerCancel()
+		})
+		defer func() {
+			if !stop() {
+				<-cancelled
+			}
+		}()
+		if err := p.reconcile(ctx); err != nil {
+			return err
+		}
 	}
 	out := &archiveCounter{dst: &zipCancelWriter{Writer: dst, cancel: func() bool { return ctx.Err() != nil || p.cancel != nil && p.cancel() }}}
 	if _, err := out.Write(p.header[:]); err != nil {
@@ -478,9 +511,16 @@ func (p *ArchivePlan) emit(ctx context.Context, z *zip.Writer, e *archiveEntry, 
 	}
 	var in io.ReadCloser
 	var file *os.File
-	if p.source != nil {
+	switch {
+	case p.providerOpen != nil:
+		file, err = p.providerOpen(source.row)
+		if err == nil && file == nil {
+			return ErrArchiveSelectionChanged
+		}
+		in = file
+	case p.source != nil:
 		in, err = p.source.Open()
-	} else {
+	default:
 		file, err = source.id.Open()
 		in = file
 	}
@@ -488,15 +528,31 @@ func (p *ArchivePlan) emit(ctx context.Context, z *zip.Writer, e *archiveEntry, 
 		return err
 	}
 	defer func() { err = errors.Join(err, closeArchiveInput(in)) }()
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	var providerInfo os.FileInfo
 	check := func() error {
 		if file == nil {
 			return nil
 		}
-		info, e := file.Stat()
-		if e != nil {
-			return e
+		info, statErr := file.Stat()
+		if statErr != nil {
+			return statErr
 		}
-		if source.id.CheckInfo(info) != nil || info.Size() != source.id.info.Size() || !info.ModTime().Equal(source.id.info.ModTime()) {
+		if p.providerOpen != nil {
+			mtime := info.ModTime()
+			matchesTime := mtime.UnixMilli() == e.modified.UnixMilli()
+			if p.providerSeconds && e.modified.Nanosecond() == 0 {
+				matchesTime = mtime.Unix() == e.modified.Unix()
+			}
+			if !info.Mode().IsRegular() || info.Size() != e.size ||
+				e.hasTime && !matchesTime ||
+				providerInfo != nil && !unchangedProviderArchiveFile(providerInfo, info) {
+				return ErrArchiveSelectionChanged
+			}
+			providerInfo = info
+		} else if source.id.CheckInfo(info) != nil || info.Size() != source.id.info.Size() || !info.ModTime().Equal(source.id.info.ModTime()) {
 			return ErrArchiveSelectionChanged
 		}
 		return nil
@@ -512,7 +568,13 @@ func (p *ArchivePlan) emit(ctx context.Context, z *zip.Writer, e *archiveEntry, 
 	if err != nil {
 		return err
 	}
-	body := io.TeeReader(in, archiveProgressWriter{dst: out, report: report})
+	var reader io.Reader = in
+	if providerInfo != nil {
+		// Read from byte zero regardless of the incoming descriptor's offset.
+		// Keep one extra byte visible to the exact-length reader if it grows.
+		reader = io.NewSectionReader(file, 0, e.size+1)
+	}
+	body := io.TeeReader(reader, archiveProgressWriter{dst: out, report: report})
 	e.digest, err = digestArchiveFile(ctx, h, body, e.size, buf, nil, nil)
 	if err != nil {
 		return err

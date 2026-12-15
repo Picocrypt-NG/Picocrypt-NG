@@ -95,6 +95,10 @@ func (r *BrowserResult) Recovered() bool {
 	return r != nil && r.read != nil && r.read.Outcome() == OutcomeAuthenticatedDegraded
 }
 
+func (r *BrowserResult) ArchiveZIP() bool {
+	return r != nil && r.read.ArchiveZIP()
+}
+
 func (*BrowserResult) String() string                      { return "pcv3operation: browser result" }
 func (r *BrowserResult) GoString() string                  { return r.String() }
 func (r *BrowserResult) Format(state fmt.State, verb rune) { _, _ = io.WriteString(state, r.String()) }

@@ -3,6 +3,8 @@ package volume
 import (
 	"Picocrypt-NG/internal/diskspace"
 	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/legacyprogress"
+	"Picocrypt-NG/internal/pcv3operation"
 	"context"
 	"errors"
 	"io"
@@ -74,6 +76,32 @@ func admitDirectArchiveOutput(req *EncryptRequest, size uint64) error {
 	if free < 0 || uint64(free) < need {
 		return errTemporaryZIPDiskAdmission
 	}
+	return nil
+}
+
+func preparePCV3ProviderArchive(ctx *OperationContext, req *EncryptRequest, source *fileops.ProviderArchiveSource) error {
+	if !req.PCV3 || req.Deniability || req.Compress || req.Split || req.releaseStagedCopies != nil ||
+		req.BorrowedSpool != nil || req.archiveEvidence != nil || req.InputFile != "" ||
+		len(req.InputFiles)+len(req.InputIdentities)+len(req.OnlyFiles)+len(req.OnlyFolders) != 0 {
+		return os.ErrInvalid
+	}
+	if err := pcv3operation.AdmitZIPWorkingMemory(ctx.Ctx, req.ZIPBudget); err != nil {
+		return err
+	}
+	ctx.reportStatus(legacyprogress.CompressingFiles.Status())
+	plan, err := fileops.PlanProviderArchive(ctx.Ctx, req.ZIPBudget, source)
+	if err != nil {
+		return err
+	}
+	ctx.archivePlan = plan
+	size, exact, err := plan.ExactLength()
+	if err != nil || !exact {
+		return errors.Join(os.ErrInvalid, err)
+	}
+	if err = admitDirectArchiveOutput(req, size); err != nil {
+		return err
+	}
+	ctx.archiveSummary = plan.Summary()
 	return nil
 }
 
