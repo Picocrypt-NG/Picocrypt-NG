@@ -88,6 +88,8 @@ runs:
         mkdir -p "$GOPATH/pkg/gomobile"
         # gomobile enumerates the module graph before it writes its temporary go.mod.
         GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org go -C src list -m all >/dev/null
+        # The generated gobind module runs tidy offline, including tests of dependencies.
+        GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org go -C src mod tidy -diff
         go -C src mod verify
         git diff --exit-code HEAD -- src/go.mod src/go.sum
         go -C src install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
