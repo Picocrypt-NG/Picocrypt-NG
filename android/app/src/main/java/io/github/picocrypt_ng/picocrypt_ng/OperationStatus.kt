@@ -411,6 +411,20 @@ fun pcv3ResultDisplay(presentation: Pcv3Presentation): Pcv3ResultDisplay {
         }
     }
     val snapshotDisplay = when {
+        // V1 receipts conflate an unavailable check with a known mismatch.
+        // Preserve the stronger instruction without asserting either result.
+        presentation is Pcv3Presentation.Restored && publication != null &&
+            snapshot.semantic.outcome == "success" && "archive-readback" in snapshot.warnings ->
+            base.copy(
+                outcome = publication,
+                publication = null,
+                archiveReadback = copy(
+                    R.string.pcv3_restored_archive_readback_title,
+                    R.string.pcv3_warning_archive_readback_mismatch_body,
+                ),
+                warnings = base.warnings.filterNot { it.titleResId == R.string.pcv3_warning_archive_readback_title },
+                tone = Pcv3ResultTone.ERROR,
+            )
         // A restored receipt lacks the operation kind. An indeterminate write
         // also lacks proof that the created volume is available.
         publication != null && snapshot.semantic.outcome == "success" &&

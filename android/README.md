@@ -277,7 +277,9 @@ checked the destination files. A separate warning reports original dates the
 provider could not restore. The result dialog reports a match only when the
 native snapshot explicitly confirms it. A match describes the contents at
 readback time and does not guarantee durable storage. An observed mismatch
-is an error even when the archive itself was authenticated.
+is an error even when the archive itself was authenticated. After a restart,
+the v1 receipt retains a readback warning without its subtype. The app warns
+that files may differ and tells the user to keep the encrypted archive.
 
 ### PCV3 request and retained-output limits
 

@@ -294,6 +294,7 @@
     <string name="pcv3_archive_authenticated_body">归档已解密，真实性已确认。</string>
     <string name="pcv3_archive_match_title">已验证恢复的文件</string>
     <string name="pcv3_archive_match_body">恢复的文件内容与归档一致。</string>
+    <string name="pcv3_restored_archive_readback_title">文件可能与归档内容不一致</string>
     <string name="pcv3_archive_storage_title">尚未确认持久保存</string>
     <string name="pcv3_archive_storage_body">存储服务未能确认断电后文件是否仍会保留。请保留加密归档和已恢复的文件。请勿重新解压、替换或删除文件。</string>
     <string name="pcv3_warning_archive_metadata_title">修改日期</string>

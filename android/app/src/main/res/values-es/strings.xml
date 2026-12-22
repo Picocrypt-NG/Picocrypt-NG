@@ -302,6 +302,7 @@
     <string name="pcv3_archive_authenticated_body">El archivo se ha descifrado y se ha confirmado su autenticidad.</string>
     <string name="pcv3_archive_match_title">Archivos restaurados verificados</string>
     <string name="pcv3_archive_match_body">El contenido de los archivos coincide con el del archivo cifrado.</string>
+    <string name="pcv3_restored_archive_readback_title">Los archivos pueden diferir del archivo cifrado</string>
     <string name="pcv3_archive_storage_title">Almacenamiento permanente sin confirmar</string>
     <string name="pcv3_archive_storage_body">El proveedor no ha confirmado que los archivos se conserven si se corta la corriente. Conserve el archivo cifrado y los archivos restaurados. No repita la extracción ni sustituya o elimine archivos.</string>
     <string name="pcv3_warning_archive_metadata_title">Fechas de modificación</string>

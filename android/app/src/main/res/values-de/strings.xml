@@ -298,6 +298,7 @@
     <string name="pcv3_archive_authenticated_body">Das Archiv wurde entschlüsselt und seine Echtheit bestätigt.</string>
     <string name="pcv3_archive_match_title">Wiederhergestellte Dateien geprüft</string>
     <string name="pcv3_archive_match_body">Der Inhalt der Dateien stimmt mit dem Archiv überein.</string>
+    <string name="pcv3_restored_archive_readback_title">Dateien können vom Archiv abweichen</string>
     <string name="pcv3_archive_storage_title">Dauerhafte Speicherung unbestätigt</string>
     <string name="pcv3_archive_storage_body">Der Speicheranbieter konnte nicht bestätigen, dass die Dateien bei einem Stromausfall erhalten bleiben. Behalten Sie das verschlüsselte Archiv und die Dateien. Nicht erneut entpacken, ersetzen oder löschen.</string>
     <string name="pcv3_warning_archive_metadata_title">Änderungsdaten</string>

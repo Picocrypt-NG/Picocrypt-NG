@@ -298,6 +298,7 @@
     <string name="pcv3_archive_authenticated_body">संग्रह डिक्रिप्ट हो गया है और उसकी प्रामाणिकता की पुष्टि हो गई है।</string>
     <string name="pcv3_archive_match_title">बहाल की गई फ़ाइलों का सत्यापन हो गया</string>
     <string name="pcv3_archive_match_body">फ़ाइलों की सामग्री संग्रह से मेल खाती है।</string>
+    <string name="pcv3_restored_archive_readback_title">फ़ाइलें संग्रह से अलग हो सकती हैं</string>
     <string name="pcv3_archive_storage_title">स्थायी रूप से सहेजने की पुष्टि नहीं हुई</string>
     <string name="pcv3_archive_storage_body">स्टोरेज सेवा ने पुष्टि नहीं की कि बिजली जाने पर फ़ाइलें सुरक्षित रहेंगी। एन्क्रिप्ट किया हुआ संग्रह और बहाल की गई फ़ाइलें रखें। दोबारा फ़ाइलें न निकालें, न बदलें और न हटाएँ।</string>
     <string name="pcv3_warning_archive_metadata_title">बदलाव की तारीखें</string>

@@ -308,6 +308,7 @@
     <string name="pcv3_archive_authenticated_body">압축 파일을 복호화하고 진위를 확인했습니다.</string>
     <string name="pcv3_archive_match_title">복원한 파일 검증 완료</string>
     <string name="pcv3_archive_match_body">복원한 파일의 내용이 압축 파일과 일치합니다.</string>
+    <string name="pcv3_restored_archive_readback_title">파일이 압축 파일의 내용과 다를 수 있음</string>
     <string name="pcv3_archive_storage_title">영구 저장 여부 미확인</string>
     <string name="pcv3_archive_storage_body">저장소에서 전원이 꺼져도 파일이 유지되는지 확인하지 못했습니다. 암호화된 압축 파일과 복원한 파일을 보관하세요. 다시 압축을 풀거나 파일을 바꾸거나 삭제하지 마세요.</string>
     <string name="pcv3_warning_archive_metadata_title">수정 날짜</string>

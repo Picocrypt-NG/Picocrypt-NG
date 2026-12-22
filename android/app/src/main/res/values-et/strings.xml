@@ -313,6 +313,7 @@
     <string name="pcv3_archive_authenticated_body">Arhiiv dekrüptiti ja selle ehtsus kinnitati.</string>
     <string name="pcv3_archive_match_title">Taastatud failid on kontrollitud</string>
     <string name="pcv3_archive_match_body">Failide sisu vastab arhiivi sisule.</string>
+    <string name="pcv3_restored_archive_readback_title">Failid võivad arhiivi sisust erineda</string>
     <string name="pcv3_archive_storage_title">Püsiv salvestamine pole kinnitatud</string>
     <string name="pcv3_archive_storage_body">Salvestusteenus ei kinnitanud, et failid säilivad voolukatkestuse korral. Hoia krüptitud arhiiv ja taastatud failid alles. Ära paki arhiivi uuesti lahti ega asenda või kustuta faile.</string>
     <string name="pcv3_warning_archive_metadata_title">Muutmiskuupäevad</string>

@@ -328,6 +328,7 @@
     <string name="pcv3_archive_authenticated_body">فُك تشفير الأرشيف وتأكدت أصالته.</string>
     <string name="pcv3_archive_match_title">تم التحقق من الملفات المستعادة</string>
     <string name="pcv3_archive_match_body">محتوى الملفات المستعادة يطابق محتوى الأرشيف.</string>
+    <string name="pcv3_restored_archive_readback_title">قد تختلف الملفات عن محتوى الأرشيف</string>
     <string name="pcv3_archive_storage_title">لم يتأكد الحفظ الدائم</string>
     <string name="pcv3_archive_storage_body">لم يؤكد مزوّد التخزين بقاء الملفات عند انقطاع الطاقة. احتفظ بالأرشيف المشفّر والملفات المستعادة. لا تكرر الاستخراج ولا تستبدل الملفات أو تحذفها.</string>
     <string name="pcv3_warning_archive_metadata_title">تواريخ التعديل</string>

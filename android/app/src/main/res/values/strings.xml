@@ -314,6 +314,7 @@
     <string name="pcv3_archive_authenticated_body">The archive was decrypted and authenticated.</string>
     <string name="pcv3_archive_match_title">Restored files verified</string>
     <string name="pcv3_archive_match_body">The restored contents match the archive.</string>
+    <string name="pcv3_restored_archive_readback_title">Files may differ from the archive</string>
     <string name="pcv3_archive_storage_title">Storage confirmation unavailable</string>
     <string name="pcv3_archive_storage_body">The storage provider cannot confirm that the files will survive a power loss. Keep the encrypted archive and the restored files. Do not retry extraction, replace or delete files.</string>
     <string name="pcv3_warning_archive_metadata_title">Modification dates</string>

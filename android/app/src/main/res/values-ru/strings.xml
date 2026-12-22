@@ -320,6 +320,7 @@
     <string name="pcv3_archive_authenticated_body">Архив расшифрован, его подлинность подтверждена.</string>
     <string name="pcv3_archive_match_title">Восстановленные файлы проверены</string>
     <string name="pcv3_archive_match_body">Содержимое файлов совпадает с архивом.</string>
+    <string name="pcv3_restored_archive_readback_title">Файлы могут отличаться от содержимого архива</string>
     <string name="pcv3_archive_storage_title">Сохранность данных</string>
     <string name="pcv3_archive_storage_body">Хранилище не подтвердило, что файлы сохранятся при отключении питания. Оставьте зашифрованный архив и восстановленные файлы. Не повторяйте извлечение, не заменяйте и не удаляйте файлы.</string>
     <string name="pcv3_warning_archive_metadata_title">Даты изменения</string>

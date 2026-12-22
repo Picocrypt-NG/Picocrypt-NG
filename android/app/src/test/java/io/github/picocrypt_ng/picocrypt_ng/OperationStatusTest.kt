@@ -1267,6 +1267,24 @@ class OperationStatusTest {
     }
 
     @Test
+    fun `a restored readback warning can represent a known mismatch and never permits reuse`() {
+        val snapshot = snapshot(
+            semantic = Pcv3Semantic("success", "none", "PCV3_SUCCESS"),
+            publication = Pcv3Publication(true, "published-durability-uncertain", "directory-sync", "PCV3_PUBLICATION_DURABILITY_UNCERTAIN"),
+            completionClass = "durability-uncertain",
+            warnings = listOf("durability-uncertain", "archive-metadata", "archive-readback"),
+            restoredReceipt = "receipt",
+        )
+        val restored = Pcv3Presentation.Restored(snapshot, "archive", 2, "receipt")
+        val display = pcv3ResultDisplay(restored)
+        assertEquals(Pcv3ResultTone.ERROR, display.tone)
+        assertEquals(R.string.pcv3_publication_uncertain_body, display.outcome.bodyResId)
+        assertEquals(R.string.pcv3_warning_archive_readback_mismatch_body, display.archiveReadback?.bodyResId)
+        assertEquals(listOf(R.string.pcv3_warning_archive_metadata_title), display.warnings.map { it.titleResId })
+        assertEquals(setOf(Pcv3ResultAction.CLOSE_RESULT), pcv3ResultActions(restored).actions)
+    }
+
+    @Test
     fun `archive destination verification distinguishes unavailable interrupted and differing files`() {
         val resources = mapOf(
             "archive-readback" to R.string.pcv3_warning_archive_readback_title,

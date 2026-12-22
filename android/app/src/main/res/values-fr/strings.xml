@@ -302,6 +302,7 @@
     <string name="pcv3_archive_authenticated_body">L’archive a été déchiffrée et son authenticité confirmée.</string>
     <string name="pcv3_archive_match_title">Fichiers restaurés vérifiés</string>
     <string name="pcv3_archive_match_body">Le contenu des fichiers correspond à celui de l’archive.</string>
+    <string name="pcv3_restored_archive_readback_title">Les fichiers peuvent différer de l’archive</string>
     <string name="pcv3_archive_storage_title">Enregistrement durable non confirmé</string>
     <string name="pcv3_archive_storage_body">Le fournisseur de stockage n’a pas confirmé que les fichiers seraient conservés en cas de coupure de courant. Gardez l’archive chiffrée et les fichiers restaurés. Ne relancez pas l’extraction, ne remplacez et ne supprimez aucun fichier.</string>
     <string name="pcv3_warning_archive_metadata_title">Dates de modification</string>
