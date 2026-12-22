@@ -47,7 +47,7 @@ func TestMacOSSharedBuildPreservesProductionStepsAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const wantBuild = "576d8495712b04e882aa425bf092ad8ceb4a8cfab9812f5bc7b1048e17e9acfa"
+	const wantBuild = "443196d57523a8c45fa95a8d7176d4017a46715270080c14f9216e6dcf7d4ac0"
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != wantBuild {
 		t.Fatalf("macOS native tests, build, compatibility, ad-hoc seal or packaging changed: %s, want %s", got, wantBuild)
 	}

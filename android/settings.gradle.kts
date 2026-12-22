@@ -5,7 +5,7 @@ pluginManagement {
         }
         dependencies {
             // Keep the R8 reproducibility fixes until AGP bundles them.
-            classpath("com.android.tools:r8:9.5.34")
+            classpath("com.android.tools:r8:9.6.3")
         }
     }
     repositories {

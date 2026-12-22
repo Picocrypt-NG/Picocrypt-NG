@@ -12,7 +12,7 @@ func TestMacOSCLIContractFailsIfAnySelectedTestFailsOrNeverRuns(t *testing.T) {
 	script := filepath.Join(repoRoot(t), ".github/scripts/test-macos-cli-contract.sh")
 	const source = "TestCLIInputContract/tmp-named_source_round_trips_with_compression"
 	const directory = "TestCLIInputContract/tmp-named_directory_round_trips"
-	for _, defect := range []string{"none", "failure-full", "failure-source", "missing-directory", "late-failure-full"} {
+	for _, defect := range []string{"none", "failure-full", "failure-source", "missing-directory", "late-failure-full", "missing-pipeline", "failure-pipeline"} {
 		t.Run(defect, func(t *testing.T) {
 			dir := t.TempDir()
 			stub := `#!/bin/bash
@@ -23,6 +23,9 @@ case "$9" in
   '^TestCLIInputContract$') group=full; cases=("$SOURCE" "$DIRECTORY") ;;
   '^TestCLIInputContract$/^tmp-named_source_round_trips_with_compression$') group=source; cases=("$SOURCE");;
   '^TestCLIInputContract$/^tmp-named_directory_round_trips$') group=directory; cases=("$DIRECTORY");;
+  '^TestCLIIntegration$/^stdin_stdout$/^stdin_to_stdout_full_pipeline$')
+    [[ $PICOCRYPT_RUN_CLI_INTEGRATION == 1 ]]
+    group=pipeline; cases=(TestCLIIntegration/stdin_stdout/stdin_to_stdout_full_pipeline) ;;
   *) exit 2 ;;
 esac
 echo "$group" >> "$CALLS"
@@ -41,7 +44,7 @@ for name in "${cases[@]}"; do echo "    --- PASS: $name (0.01s)"; done
 				t.Fatalf("diagnostic run with %s: %v\n%s", defect, err, output)
 			}
 			data, err := os.ReadFile(calls)
-			if err != nil || strings.TrimSpace(string(data)) != "full\nsource\ndirectory" {
+			if err != nil || strings.TrimSpace(string(data)) != "full\nsource\ndirectory\npipeline" {
 				t.Fatalf("selected executions: %q, err=%v", data, err)
 			}
 		})

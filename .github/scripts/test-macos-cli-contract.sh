@@ -10,11 +10,16 @@ parent=TestCLIInputContract
 source_case=tmp-named_source_round_trips_with_compression
 directory_case=tmp-named_directory_round_trips
 failed=0
-for group in full "$source_case" "$directory_case"; do
+for group in full "$source_case" "$directory_case" pipeline; do
   selector="^${parent}$"
   first="$parent/$source_case"
   second="$parent/$directory_case"
-  if [[ $group != full ]]; then
+  if [[ $group == pipeline ]]; then
+    export PICOCRYPT_RUN_CLI_INTEGRATION=1
+    selector='^TestCLIIntegration$/^stdin_stdout$/^stdin_to_stdout_full_pipeline$'
+    first=TestCLIIntegration/stdin_stdout/stdin_to_stdout_full_pipeline
+    second=""
+  elif [[ $group != full ]]; then
     selector+="/^${group}$"
     first="$parent/$group"
     second=""
@@ -31,7 +36,7 @@ for group in full "$source_case" "$directory_case"; do
       }
       END {
         if (!saw_first || (second != "" && !saw_second)) {
-          print "Required extraction subtest did not pass"
+          print "Required CLI subtest did not pass: " first, second
           exit 1
         }
       }'; then

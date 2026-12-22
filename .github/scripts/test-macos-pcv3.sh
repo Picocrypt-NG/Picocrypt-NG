@@ -59,6 +59,22 @@ if (( shard_index == 0 )); then
           }
         }'
     echo "::endgroup::"
+    parent="TestProductionKDFArchiveSplitsWhenReadbackLacksKDFResources/$mode"
+    echo "::group::3.1 archive readback on macOS: $mode"
+    sudo -n /usr/sbin/purge
+    go test -v -count=1 -p 1 -tags pcv3_production_kdf -timeout 15m \
+      -run "^TestProductionKDFArchiveSplitsWhenReadbackLacksKDFResources$/^$mode$" ./internal/pcv3operation |
+      awk -v parent="$parent" '
+        { print }
+        $1 == "---" && $2 == "PASS:" { passed[$3] = 1 }
+        END {
+          if (!passed[parent "/resources_unavailable"] || !passed[parent "/authentication_failed"] ||
+              (parent ~ /\/D1$/ && !passed[parent "/front_authentication_failed_before_resource_refusal"])) {
+            print "Required archive readback cases did not all pass for " parent
+            exit 1
+          }
+        }'
+    echo "::endgroup::"
   done
 fi
 

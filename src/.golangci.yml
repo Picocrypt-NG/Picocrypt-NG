@@ -43,6 +43,17 @@ linters:
     presets:
       - std-error-handling
     rules:
+      # Short-circuiting reaches the pointer comparison only for two nonempty slices.
+      - path: '^internal/secret/owner\.go$'
+        linters: [gosec]
+        text: '^G602: slice index out of range$'
+        source: '^\s*if len\(s\.b\) > 0 && \(len\(b\) == 0 \|\| &b\[0\] != &s\.b\[0\]\) \{$'
+      # After the -1 return, selected comes from range analyses, either directly
+      # or via chooseForceReplica, which only returns an index from anchored.
+      - path: '^internal/pcv3operation/internal/pcv3/force\.go$'
+        linters: [gosec]
+        text: '^G602: slice index out of range$'
+        source: '^\s*analysis := analyses\[selected\]$'
       # Preserve the pinned Argon2 primitive's arithmetic and source structure.
       # These rules match only reviewed upstream expressions; local cleanup and
       # tests retain existing checks. Private mode values are the constants 0..2.

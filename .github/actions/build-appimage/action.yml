@@ -207,7 +207,7 @@ runs:
         # startup, so a broken/incomplete bundle fails here instead of shipping silently.
         out=$("./$APP" --version)
         echo "$out"
-        echo "$out" | grep -qi picocrypt
+        grep -qi picocrypt <<< "$out"
 
     - name: Prepare to upload artifacts
       shell: bash
