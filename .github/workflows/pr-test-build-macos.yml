@@ -119,11 +119,12 @@ jobs:
             Picocrypt-NG.app/Contents/Info.plist
         plutil -lint Picocrypt-NG.app/Contents/Info.plist
         # Sanity assertion: UTI must round-trip through plutil -extract (json form per Pitfall #7)
+        set -o pipefail
         plutil -extract CFBundleDocumentTypes json -o - \
-            Picocrypt-NG.app/Contents/Info.plist | grep -q 'io.github.picocryptng.pcv' \
+            Picocrypt-NG.app/Contents/Info.plist | grep -F '"io.github.picocryptng.pcv"' >/dev/null \
             || (echo "::error::CFBundleDocumentTypes lost UTI ref"; exit 1)
         plutil -extract UTExportedTypeDeclarations json -o - \
-            Picocrypt-NG.app/Contents/Info.plist | grep -q 'io.github.picocryptng.pcv' \
+            Picocrypt-NG.app/Contents/Info.plist | grep -F '"io.github.picocryptng.pcv"' >/dev/null \
             || (echo "::error::UTExportedTypeDeclarations lost UTI"; exit 1)
         mkdir out
         cp -R Picocrypt-NG.app out

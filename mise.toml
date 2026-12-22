@@ -4,15 +4,15 @@ min_version = "2026.10.0"
 [tools]
 go = "1.27.5"
 java = "temurin-21.0.13.1+2.0.LTS"
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 jq = "1.8.2"
-hk = "2.14.0"
-jactionlint = "2.6.0"
-shellcheck = "0.11.0"
-ruff = "0.17.6"
+hk = "2.18.0"
+jactionlint = "2.7.2"
+shellcheck = "0.12.0"
+ruff = "0.17.8"
 "go:golang.org/x/mobile/cmd/gobind" = "v0.0.0-20261210021432-8278c22f72ca"
 "go:golang.org/x/mobile/cmd/gomobile" = "v0.0.0-20261210021432-8278c22f72ca"
-"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 
 [env]
 # Preserve user/CI Android SDK settings; this default matches Android Studio on Linux.

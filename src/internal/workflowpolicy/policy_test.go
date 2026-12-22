@@ -476,7 +476,7 @@ func TestAppImageWorkflowIsPortableSmokeTestedAndPinned(t *testing.T) {
 		`VERSION=$(cat VERSION)`,
 		`APP="Picocrypt-NG-${VERSION}-x86_64.AppImage"`,
 		`out=$("./$APP" --version)`,
-		`echo "$out" | grep -qi picocrypt`,
+		`grep -qi picocrypt <<< "$out"`,
 	} {
 		mustMatch(t, smoke.Run, `(?m)^[\t ]*`+regexp.QuoteMeta(command)+`[\t ]*$`)
 	}
@@ -2306,7 +2306,7 @@ func TestGoToolchainsStayOnApprovedVersions(t *testing.T) {
 	}
 	for tool, want := range map[string]string{
 		"go":                                   "1.27.5",
-		"go:golang.org/x/vuln/cmd/govulncheck": "1.10.0",
+		"go:golang.org/x/vuln/cmd/govulncheck": "1.11.0",
 	} {
 		if got := config.Tools[tool]; got != want {
 			t.Errorf("desktop %s = %q, want %q", tool, got, want)
@@ -2329,7 +2329,7 @@ func TestGoToolchainsStayOnApprovedVersions(t *testing.T) {
 	mustNotContain(t, goMod, "\ntoolchain ")
 
 	staticChecks := mustReadWorkflow(t, ".github/workflows/pr-static-checks.yml")
-	mustContain(t, staticChecks, "golang.org/x/vuln/cmd/govulncheck@v1.10.0")
+	mustContain(t, staticChecks, "golang.org/x/vuln/cmd/govulncheck@v1.11.0")
 	mustNotContain(t, staticChecks, "golang.org/x/vuln/cmd/govulncheck@latest")
 }
 

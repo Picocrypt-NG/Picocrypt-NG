@@ -170,7 +170,7 @@ func TestAppImageReusableOwnerPreservesGPGRecipe(t *testing.T) {
 	for name, want := range map[string]string{
 		"Build signed AppImage":     "ecb8e81484bc55fd3cdb70229b6272be2591c6b86ac682ea5f9daee8f78a8d78",
 		"Verify AppImage signature": "02ef28c31cc55dc7c3617bfa89206c9c905ae97402423f333123ec3d1b09aadd",
-		"Smoke test AppImage":       "a46d2d682d44b4005dba51eb2465ba1c5c0544dc32b7042bb08145a4691a3f3c",
+		"Smoke test AppImage":       "0da566ec8a256b3dea3835b7e42201065105e3b8862979e98481ea132cad3e07",
 	} {
 		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(mustStepNamed(t, sign, name).Run))); got != want {
 			t.Fatalf("GPG signing recipe %s changed: %s", name, got)

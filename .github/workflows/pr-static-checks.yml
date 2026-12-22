@@ -21,7 +21,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Setup workflow linters
-      uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       env:
         MISE_ENABLE_TOOLS: jactionlint,shellcheck,ruff
       with:
@@ -73,7 +73,7 @@ jobs:
     - name: Lint (golangci-lint)
       run: |
         cd src
-        go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+        go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
         go_bin_dir="$(go env GOPATH)/bin"
         export PATH="$PATH:$go_bin_dir"
         golangci-lint run --build-tags migrated_fynedo ./...
@@ -108,7 +108,7 @@ jobs:
     - name: Vulnerability scan (govulncheck)
       run: |
         cd src
-        go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
         go_bin_dir="$(go env GOPATH)/bin"
         export PATH="$PATH:$go_bin_dir"
         govulncheck -tags migrated_fynedo ./...

@@ -401,7 +401,7 @@ jobs:
         APP="Picocrypt-NG-${VERSION}-x86_64.AppImage"
         out=$("./$APP" --version)
         echo "$out"
-        echo "$out" | grep -qi picocrypt
+        grep -qi picocrypt <<< "$out"
 
     - name: Upload signed artifacts
       id: upload-signed

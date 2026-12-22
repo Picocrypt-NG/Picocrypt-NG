@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	reviewedWindowsSignPathAction = "signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b" // v3.2
-	windowsSigningProgramSHA256   = "e22a670aa7a4fd18b7be6198639af8550954c6997248736a1c1392a0da5080d5"
-	legacySigningProgramSHA256    = "432b2e41eee36780aba918e5f746616b420629f1d6c797f608f810fcfb37c328"
+	reviewedWindowsSignPathAction = "signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb" // v3.3
+	windowsSigningProgramSHA256   = "a0ae9c99ff5e1a7a0764274d379d725dd7bfb75da809b42d7eb69f1422efa4cf"
+	legacySigningProgramSHA256    = "7b15896b84642ee0791acad1030e944fd40a7e7a0bd219f9b6fc80f10db8e45d"
 )
 
 type windowsBuildCase struct {
