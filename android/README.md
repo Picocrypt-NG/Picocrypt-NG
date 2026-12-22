@@ -274,7 +274,10 @@ or a mismatch, yields a warning. Cancelling during readback preserves the
 acknowledged exports. Android reports interrupted verification if it has no
 known mismatch to report. Keep the original encrypted archive until you have
 checked the destination files. A separate warning reports original dates the
-provider could not restore.
+provider could not restore. The result dialog reports a match only when the
+native snapshot explicitly confirms it. A match describes the contents at
+readback time and does not guarantee durable storage. An observed mismatch
+is an error even when the archive itself was authenticated.
 
 ### PCV3 request and retained-output limits
 

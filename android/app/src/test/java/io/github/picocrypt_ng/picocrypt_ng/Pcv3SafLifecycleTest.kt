@@ -87,10 +87,53 @@ class Pcv3SafLifecycleTest {
     }
 
     @Test
+    fun `SAF keeps the native readback result after receipt settlement and release`() = runTest {
+        for (warning in listOf("archive-readback", "archive-readback-cancelled", "archive-readback-mismatch")) {
+            val events = mutableListOf<String>()
+            val receipt = "terminal-$warning"
+            val warnings = listOf("durability-uncertain", "archive-subset", "archive-metadata", warning)
+            val terminal = terminalSnapshot(receipt).copy(warnings = warnings)
+            val operation = SafOperation("op-$warning", archivePendingSnapshot(), events)
+            val session = SafSession(operation, "active", terminal, events)
+            operation.archive = SafArchive(operation, session, activeSnapshot("active"), events)
+            val custodian = RecordingCustodian(events)
+            val lifecycle = lifecycle(operation, custodian)
+            val live = lifecycle.start(request(), "password".toCharArray(), File("receipt")).getOrThrow()
+            val cancelled = warning == "archive-readback-cancelled"
+            val publisher = RecordingPublisher(
+                events,
+                result = if (cancelled) Pcv3SafPublicationResult.NEEDS_ABORT else Pcv3SafPublicationResult.READY_TO_FINISH,
+            )
+            lifecycle.exportPcv3Archive(live.operationId, live.generation, opaqueUri(), publisher)
+            val final = lifecycle.presentation.value as? Pcv3Presentation.Final
+            assertEquals(warning, warnings, final?.snapshot?.warnings)
+            assertEquals(ReceiptCustody.Exact(receipt), custodian.custody)
+            assertEquals(1, operation.releaseCalls)
+            val display = pcv3ResultDisplay(requireNotNull(final))
+            val expected = when (warning) {
+                "archive-readback-cancelled" -> R.string.pcv3_warning_archive_readback_cancelled_title
+                "archive-readback-mismatch" -> R.string.pcv3_warning_archive_readback_mismatch_title
+                else -> R.string.pcv3_warning_archive_readback_title
+            }
+            assertEquals(expected, display.archiveReadback?.titleResId)
+            assertEquals(
+                if (warning == "archive-readback-mismatch") Pcv3ResultTone.ERROR else Pcv3ResultTone.WARNING,
+                display.tone,
+            )
+            assertEquals(setOf(Pcv3ResultAction.CLOSE_RESULT), pcv3ResultActions(final).actions)
+        }
+    }
+
+    @Test
     fun `SAF cleanup warning acceptance keeps exact order and rejects missing duplicate or unknown facts`() = runTest {
         for (finish in listOf(false, true)) {
             val base = if (finish) "durability-uncertain" else "publication-indeterminate"
             val malformed = listOf(
+                listOf(base, "archive-readback-mismatch"),
+                listOf(base, "archive-readback", "archive-readback-mismatch"),
+                listOf(base, "archive-readback-cancelled", "archive-readback-cancelled"),
+                listOf(base, "archive-readback-mismatch", "archive-metadata"),
+                listOf(base, "archive-readback-unknown"),
                 listOf("cleanup-durability-uncertain"),
                 listOf(base, "cleanup-durability-uncertain", "cleanup-incomplete"),
                 listOf(base, "cleanup-durability-uncertain", "cleanup-durability-uncertain"),
@@ -100,7 +143,10 @@ class Pcv3SafLifecycleTest {
                 val events = mutableListOf<String>()
                 val terminal = (if (finish) terminalSnapshot("terminal-invalid-$index") else {
                     safPublicationIndeterminateSnapshot("terminal-invalid-$index")
-                }).copy(warnings = warnings)
+                }).copy(
+                    warnings = warnings,
+                    archiveReadbackMatched = warnings == listOf(base, "archive-readback-mismatch"),
+                )
                 val operation = SafOperation("op-invalid-$finish-$index", archivePendingSnapshot(), events)
                 val session = SafSession(operation, "unused", terminal, events)
                 operation.archive = SafArchive(operation, session, terminal, events,

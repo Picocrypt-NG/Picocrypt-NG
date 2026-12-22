@@ -31,6 +31,7 @@ data class Pcv3SnapshotView(
     val archivePending: Boolean,
     val restoredReceipt: String,
     val authenticatedComment: String = "",
+    val archiveReadbackMatched: Boolean = false,
 )
 
 data class Pcv3Semantic(val outcome: String, val stage: String, val code: String)
@@ -176,6 +177,7 @@ internal fun projectPcv3Snapshot(
         resultArgs = snapshot.args,
         warnings = snapshot.warnings,
         archivePending = snapshot.archivePending,
+        archiveReadbackMatched = snapshot.archiveReadbackMatched,
         restoredReceipt = snapshot.restoredReceipt,
         authenticatedComment = snapshot.authenticatedComment,
     )

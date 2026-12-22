@@ -396,6 +396,11 @@ func (snapshot *PCV3Snapshot) ArchivePending() bool {
 	return snapshot != nil && snapshot.presentation.ArchivePending()
 }
 
+// ArchiveReadbackMatched reports an explicit destination match, not storage durability.
+func (snapshot *PCV3Snapshot) ArchiveReadbackMatched() bool {
+	return snapshot != nil && snapshot.presentation.ArchiveSummary().Readback == fileops.ReadbackMatch
+}
+
 func (snapshot *PCV3Snapshot) ArgCount() int {
 	if snapshot == nil {
 		return 0

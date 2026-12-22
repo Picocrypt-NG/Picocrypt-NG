@@ -694,7 +694,7 @@ func TestPCV3OperationABI(t *testing.T) {
 		reflect.TypeOf((*PCV3Output)(nil)):            {"Discard", "Format", "GoString", "SaveFD", "String"},
 		reflect.TypeOf((*PCV3OutputResult)(nil)):      {"CleanupDurabilityUncertain", "CleanupIncomplete", "Code", "Format", "GoString", "String"},
 		reflect.TypeOf((*PCV3Snapshot)(nil)): {
-			"ArchivePending", "ArgAt", "ArgCount", "AuthenticatedComment", "Code", "CompletionClass",
+			"ArchivePending", "ArchiveReadbackMatched", "ArgAt", "ArgCount", "AuthenticatedComment", "Code", "CompletionClass",
 			"D1BootstrapProvenance", "DetailStage", "Diagnostic", "ForceProvenance",
 			"Outcome", "PublicationAttempted", "PublicationCode", "PublicationStage",
 			"PublicationState", "RestoredReceipt", "Stage", "StatusArgAt",

@@ -1244,6 +1244,29 @@ class OperationStatusTest {
     }
 
     @Test
+    fun `only an explicit match on a completed export confirms the restored contents`() {
+        val terminal = snapshot(
+            semantic = Pcv3Semantic("success", "none", "PCV3_SUCCESS"),
+            publication = Pcv3Publication(true, "published-durability-uncertain", "directory-sync", "PCV3_PUBLICATION_DURABILITY_UNCERTAIN"),
+            completionClass = "durability-uncertain",
+            warnings = listOf("durability-uncertain", "archive-metadata"),
+            restoredReceipt = "receipt",
+        )
+        val legacy = Pcv3Presentation.Final(terminal, "archive", 1)
+        assertNull(pcv3ResultDisplay(legacy).archiveReadback)
+        val matched = terminal.copy(archiveReadbackMatched = true)
+        val display = pcv3ResultDisplay(legacy.copy(snapshot = matched))
+        assertEquals(R.string.pcv3_archive_match_title, display.archiveReadback?.titleResId)
+        assertEquals(R.string.pcv3_archive_storage_body, display.publication?.bodyResId)
+        assertEquals(listOf(R.string.pcv3_warning_archive_metadata_title), display.warnings.map { it.titleResId })
+        assertEquals(Pcv3ResultTone.WARNING, display.tone)
+        assertNull(pcv3ResultDisplay(legacy.copy(snapshot = matched, isCreation = true)).archiveReadback)
+        assertNull(pcv3ResultDisplay(Pcv3Presentation.Restored(matched, "archive", 2, "receipt")).archiveReadback)
+        val unknown = matched.copy(publication = Pcv3Publication(true, "publication-indeterminate", "output-publication", "PCV3_PUBLICATION_INDETERMINATE"))
+        assertNull(pcv3ResultDisplay(legacy.copy(snapshot = unknown)).archiveReadback)
+    }
+
+    @Test
     fun `archive destination verification distinguishes unavailable interrupted and differing files`() {
         val resources = mapOf(
             "archive-readback" to R.string.pcv3_warning_archive_readback_title,

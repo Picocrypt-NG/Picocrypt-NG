@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -595,7 +596,10 @@ private fun Pcv3ResultDialog(
     val display = pcv3ResultDisplay(presentation)
     val actionProjection = pcv3ResultActions(presentation)
     val actions = actionProjection.actions
-    val presentationTitle = display.publication?.titleResId ?: display.outcome.titleResId
+    val presentationTitle = display.archiveReadback?.titleResId
+        ?: display.publication?.titleResId ?: display.outcome.titleResId
+    val verifiedWithStorageNotice = display.archiveReadback?.titleResId == R.string.pcv3_archive_match_title &&
+        display.warnings.all { it.titleResId == R.string.pcv3_warning_archive_metadata_title }
     var confirmDiscard by remember(presentation.operationId, presentation.generation) {
         mutableStateOf(false)
     }
@@ -651,7 +655,7 @@ private fun Pcv3ResultDialog(
         } else {
             {
                 Icon(
-                    imageVector = Icons.Filled.Warning,
+                    imageVector = if (verifiedWithStorageNotice) Icons.Filled.Info else Icons.Filled.Warning,
                     contentDescription = null,
                     tint = if (display.tone == Pcv3ResultTone.ERROR) {
                         MaterialTheme.colorScheme.error
@@ -669,7 +673,13 @@ private fun Pcv3ResultDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (presentationTitle != display.outcome.titleResId) {
+                display.archiveReadback?.let { readback ->
+                    Text(
+                        text = stringResource(readback.bodyResId),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (display.archiveReadback == null && presentationTitle != display.outcome.titleResId) {
                     Text(
                         text = stringResource(display.outcome.titleResId),
                         style = MaterialTheme.typography.titleMedium,
