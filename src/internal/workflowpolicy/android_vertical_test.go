@@ -60,7 +60,7 @@ func TestAndroidSharedBuildPreservesUnsignedPrefixAndSigningBoundary(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != "eed55821a2daf625299b123c1468874c754a0cb3cd31e96e4bb467a4ac28c178" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != "78ec0354166eaf66d012c16086b3fcbfc340007511bc43e26fe8160ac062ce4e" {
 		t.Fatalf("existing unsigned Android commands or signing-input bundle changed: %s", got)
 	}
 	var owner struct {

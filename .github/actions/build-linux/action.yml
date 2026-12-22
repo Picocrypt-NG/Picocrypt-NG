@@ -72,9 +72,26 @@ runs:
         bash .github/scripts/prepare-release-go.sh "linux-$ARCH" "$work"
         bash .github/scripts/prepare-linux-release.sh "$ARCH" "$work" "$UPX_PKG" "$UPX_SHA256"
 
-    - name: Check Windows installer PowerShell syntax
+    - name: Check Windows installer and metadata contracts
       shell: bash
-      run: CGO_ENABLED=0 go -C src test -v -count=1 -run '^TestWindowsReusablePinnedGHInstallerPowerShellParses$' ./internal/workflowpolicy
+      run: |
+        set -euo pipefail
+        # The Jammy build image lacks PowerShell and its jq 1.6 lacks binary output mode.
+        host_tests='^TestWindows(ReusablePinnedGHInstallerPowerShellParses|PayloadMetadataUsesCanonicalBytesAndRefusesInvalidFiles|ReusableInputMetadataBindsBothIndependentCarriers)$'
+        race=()
+        if [[ $(go env GOHOSTARCH) == amd64 ]]; then race=(-race); fi
+        CGO_ENABLED=1 go -C src test -v -count=1 -p 1 -tags migrated_fynedo "${race[@]}" -run "$host_tests" ./internal/workflowpolicy |
+          awk '
+            { print }
+            $1 == "---" && $2 == "PASS:" { passed[$3] = 1 }
+            END {
+              if (!passed["TestWindowsReusablePinnedGHInstallerPowerShellParses"] ||
+                  !passed["TestWindowsPayloadMetadataUsesCanonicalBytesAndRefusesInvalidFiles"] ||
+                  !passed["TestWindowsReusableInputMetadataBindsBothIndependentCarriers"]) {
+                print "Required Windows release checks did not all pass"
+                exit 1
+              }
+            }'
 
     - name: Validate dist artefacts
       shell: bash .github/scripts/run-linux-release-build.sh {0}
@@ -92,11 +109,15 @@ runs:
       run: timeout --kill-after=30s 45m .github/scripts/test-wasm.sh
 
     - name: Run tests
-      shell: bash .github/scripts/run-linux-release-build.sh {0}
+      shell: bash .github/scripts/run-linux-release-build.sh --native-tests {0}
       env:
         ARCH: ${{ inputs.arch }}
       run: |
         set -euo pipefail
+        # Fail before running tests if the container can write cgroup controls.
+        awk '/ - cgroup2? / { found = 1; if ($6 !~ /(^|,)ro(,|$)/) exit 1 }
+             END { if (!found) exit 1 }' /proc/self/mountinfo
+        host_tests='^TestWindows(ReusablePinnedGHInstallerPowerShellParses|PayloadMetadataUsesCanonicalBytesAndRefusesInvalidFiles|ReusableInputMetadataBindsBothIndependentCarriers)$'
         # Plaintext staging tests need the runner filesystem mounted at HOME.
         export TMPDIR="$HOME/test-tmp"
         install -d -m 0700 -- "$TMPDIR"
@@ -110,11 +131,11 @@ runs:
             exit 1
           fi
           mapfile -t packages <<< "$package_list"
-          CGO_ENABLED=1 go test -v -tags migrated_fynedo -race -p 1 -timeout 15m -skip '^TestWindowsReusablePinnedGHInstallerPowerShellParses$' "${packages[@]}"
+          CGO_ENABLED=1 go test -v -tags migrated_fynedo -race -p 1 -timeout 15m -skip "$host_tests" "${packages[@]}"
           bash ../.github/scripts/test-linux-ui-race.sh
           PICOCRYPT_RUN_CLI_INTEGRATION=1 CGO_ENABLED=1 go test -v -timeout 15m -run '^TestCLIIntegration$' ./internal/cli/...
         else
-          PICOCRYPT_RUN_CLI_INTEGRATION=1 CGO_ENABLED=1 go test -v -tags migrated_fynedo -timeout 15m -skip '^TestWindowsReusablePinnedGHInstallerPowerShellParses$' ./...
+          PICOCRYPT_RUN_CLI_INTEGRATION=1 CGO_ENABLED=1 go test -v -tags migrated_fynedo -p 1 -timeout 15m -skip "$host_tests" ./...
         fi
 
     - name: Build GUI

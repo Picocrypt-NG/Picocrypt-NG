@@ -5,6 +5,13 @@ work=${RUNNER_TEMP:?}/picocrypt-release-materials
 image=${RELEASE_LINUX_IMAGE:?}
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
 workspace=$(pwd -P)
+test_options=()
+if [[ ${1:-} == --native-tests ]]; then
+    # Admission must see ancestor limits. Only this test step checks the
+    # read-only cgroup mounts before running the native suite.
+    test_options=(--cgroupns=host)
+    shift
+fi
 step=$(realpath "${1:?workflow step script}")
 arch=$(dpkg --print-architecture)
 native_tools=()
@@ -15,6 +22,7 @@ fi
 
 exec docker run --rm --init --pull never --network none --platform "linux/$arch" --cap-drop ALL \
     --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+    "${test_options[@]}" \
     --mount "type=bind,source=$workspace,target=$workspace" --workdir "$workspace" \
     --mount "type=bind,source=$work/go,target=$work/go,readonly" \
     --mount "type=bind,source=$work/modcache,target=$work/modcache,readonly" \

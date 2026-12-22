@@ -40,10 +40,14 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 					step["run"] != "bash .github/scripts/check-native-linux-packages.sh out Picocrypt-NG/Picocrypt-NG/usr") {
 				t.Fatal("native package installation must use the distribution smoke containers on AMD64")
 			}
-			if name != "Prepare verified Linux build materials" && name != "Check Windows installer PowerShell syntax" &&
+			shell := "bash .github/scripts/run-linux-release-build.sh {0}"
+			if name == "Run tests" {
+				shell = "bash .github/scripts/run-linux-release-build.sh --native-tests {0}"
+			}
+			if name != "Prepare verified Linux build materials" && name != "Check Windows installer and metadata contracts" &&
 				name != "Test browser PCV3 and legacy compatibility" &&
 				name != "Install and smoke test native Linux packages" &&
-				name != "Prepare to upload artifacts" && !ubuntuSmoke && step["shell"] != "bash .github/scripts/run-linux-release-build.sh {0}" {
+				name != "Prepare to upload artifacts" && !ubuntuSmoke && step["shell"] != shell {
 				t.Fatalf("Linux production step %s must run in the prepared offline container", name)
 			}
 			delete(step, "shell")
@@ -72,34 +76,38 @@ func TestLinuxReleaseKeepsNativeBuildAndPackagingSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Freeze the native tests, WASM compatibility, GUI smoke and all three package formats.
-	const want = "cc283bf01dd62bfea76cc76d4f36fc4896891a43dc60eb024120947bc9054cf1"
+	const want = "881d12d54a4db1a49ea59fd0cf86a802d28c59974ebd8aef51cc55a2e7b9a957"
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
 		t.Fatalf("Linux release packaging steps changed: digest %s, want %s", got, want)
 	}
 }
 
-func TestLinuxReleaseRunsPowerShellParserOutsideOfflineBuild(t *testing.T) {
+func TestLinuxReleaseRunsWindowsToolChecksOnceOutsideOfflineBuild(t *testing.T) {
 	const path = ".github/actions/build-linux/action.yml"
-	const parserStep = "Check Windows installer PowerShell syntax"
-	const selector = "'^TestWindowsReusablePinnedGHInstallerPowerShellParses$'"
+	const hostStep = "Check Windows installer and metadata contracts"
+	const selector = "host_tests='^TestWindows(ReusablePinnedGHInstallerPowerShellParses|PayloadMetadataUsesCanonicalBytesAndRefusesInvalidFiles|ReusableInputMetadataBindsBothIndependentCarriers)$'"
 	action := mustReadCompositeActionDoc(t, path)
-	parser := mustCompositeStepNamed(t, action, parserStep)
-	if parser.Shell != "bash" || parser.If != "" || (parser.ContinueOnError != nil && parser.ContinueOnError != false) {
-		t.Fatal("the host parser check must be required on both Linux release runners")
+	host := mustCompositeStepNamed(t, action, hostStep)
+	if host.Shell != "bash" || host.If != "" || (host.ContinueOnError != nil && host.ContinueOnError != false) {
+		t.Fatal("PowerShell and jq binary-mode checks must be required on both Linux release runners")
 	}
 	mustContainInOrder(t, mustReadRepoFile(t, path),
 		"name: Prepare verified Linux build materials",
-		"name: "+parserStep,
+		"name: "+hostStep,
 		"name: Run tests",
 	)
-	mustContain(t, parser.Run, "go -C src test -v -count=1 -run "+selector+" ./internal/workflowpolicy")
-
+	mustContainInOrder(t, host.Run, "set -euo pipefail", selector, "go -C src test -v -count=1",
+		`-run "$host_tests" ./internal/workflowpolicy |`, `!passed["TestWindowsReusablePinnedGHInstallerPowerShellParses"]`,
+		`!passed["TestWindowsPayloadMetadataUsesCanonicalBytesAndRefusesInvalidFiles"]`,
+		`!passed["TestWindowsReusableInputMetadataBindsBothIndependentCarriers"]`, "exit 1")
 	suite := mustCompositeStepNamed(t, action, "Run tests")
-	if suite.Shell != "bash .github/scripts/run-linux-release-build.sh {0}" {
-		t.Fatal("the native suite must still run in the prepared offline container")
+	if suite.Shell != "bash .github/scripts/run-linux-release-build.sh --native-tests {0}" {
+		t.Fatal("the native suite must run offline with visibility of ancestor memory limits")
 	}
-	mustContain(t, suite.Run, "-skip "+selector+` "${packages[@]}"`)
-	mustContain(t, suite.Run, "-skip "+selector+" ./...")
+	mustContainInOrder(t, suite.Run, "/proc/self/mountinfo", selector, `-skip "$host_tests" "${packages[@]}"`, `-skip "$host_tests" ./...`)
+	wrapper := mustReadRepoFile(t, ".github/scripts/run-linux-release-build.sh")
+	mustContainInOrder(t, wrapper, "test_options=()", `if [[ ${1:-} == --native-tests ]]; then`, "test_options=(--cgroupns=host)",
+		"exec docker run", "--network none", "--cap-drop ALL", "--security-opt no-new-privileges", `--user "$(id -u):$(id -g)"`, `"${test_options[@]}"`)
 }
 
 func normalizeLinuxBuildRun(run string) string {

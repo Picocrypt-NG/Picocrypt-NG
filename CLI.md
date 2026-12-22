@@ -796,7 +796,7 @@ Ensure all chunk files are in the same directory before decryption.
 
 ## Version
 
-This documentation applies to Picocrypt NG v3.0 (unreleased development version).
+This documentation applies to Picocrypt NG 3.1.
 
 ## See Also
 

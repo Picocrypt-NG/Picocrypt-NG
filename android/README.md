@@ -236,12 +236,12 @@ follow the system locale. Before release, review the wording and verify renderin
   before publication.
 - F-Droid builds run release Gradle tasks without maintainer signing properties.
   Reproducible builds must match the official signed APKs after signature copying;
-  an F-Droid 3.0 update requires those checks.
+  an F-Droid 3.1 update requires those checks.
 - Release builds produce per-ABI APKs for `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64`,
   plus a universal fallback. Split versionCodes remain `base*10+offset`, with offsets
   `armeabi-v7a=1`, `arm64-v8a=2`, `x86=3`, and `x86_64=4`; the universal APK uses `base*10`.
-  For 3.0 these codes are `300001`–`300004` and `300000`, respectively, so the universal
-  APK can upgrade 2.18 per-ABI installations (`218001`–`218004`) without a downgrade.
+  For 3.1 these codes are `301001`–`301004` and `301000`, respectively, so the universal
+  APK can upgrade 3.0 per-ABI installations (`300001`–`300004`) without a downgrade.
   The next fdroiddata release must mirror all four offsets in `VercodeOperation` and verify
   its source-built APKs against the signed artifacts.
 - The release workflow publishes five signed release APKs; PR workflow artifacts remain debug/testing-only
