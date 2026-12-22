@@ -156,6 +156,7 @@ data class Pcv3SnapshotData(
     val diagnostic: String, val completionClass: String, val args: List<String>, val warnings: List<String>, val archivePending: Boolean,
     val restoredReceipt: String = "",
     val authenticatedComment: String = "",
+    val archiveReadbackMatched: Boolean = false,
 )
 interface Pcv3OperationCapability {
     val id: String
@@ -1201,6 +1202,7 @@ object GoBridge {
         args = bounded(argCount()) { argAt(it) },
         warnings = bounded(warningCount()) { warningAt(it) },
         archivePending = archivePending(),
+        archiveReadbackMatched = archiveReadbackMatched(),
         restoredReceipt = restoredReceipt(),
         authenticatedComment = authenticatedComment(),
     )

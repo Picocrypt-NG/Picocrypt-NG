@@ -704,6 +704,31 @@ class Pcv3UiContractTest {
         compose.onNodeWithText(text(R.string.pcv3_publication_uncertain_close)).performClick()
         compose.onNodeWithTag(PCV3_RESULT_TAG).assertDoesNotExist()
         assertNull(state.value)
+
+        val export = snapshot(
+            semantic = Pcv3Semantic("success", "none", "PCV3_SUCCESS"),
+            publication = uncertainSnapshot().publication,
+            completionClass = "durability-uncertain",
+            warnings = listOf("durability-uncertain", "archive-metadata"),
+            restoredReceipt = VALID_RECEIPT,
+        )
+        compose.runOnIdle { state.value = final(export.copy(archiveReadbackMatched = true)) }
+        compose.onNodeWithText(text(R.string.pcv3_archive_match_title)).assertIsDisplayed()
+        assertScrollableText(R.string.pcv3_archive_storage_body)
+        assertScrollableText(R.string.pcv3_warning_archive_metadata_body)
+        compose.onNodeWithText(text(R.string.close)).performClick()
+        assertNull(state.value)
+
+        compose.runOnIdle {
+            state.value = final(export.copy(warnings = export.warnings + "archive-readback-mismatch"))
+        }
+        compose.onNodeWithText(text(R.string.pcv3_warning_archive_readback_mismatch_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.pcv3_archive_match_title)).assertDoesNotExist()
+        assertScrollableText(R.string.pcv3_warning_archive_readback_mismatch_body)
+        assertScrollableText(R.string.pcv3_archive_storage_body)
+        compose.onNodeWithText(text(R.string.retry)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.close)).performClick()
+        assertNull(state.value)
     }
 
     private fun assertScrollableText(resourceId: Int) {

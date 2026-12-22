@@ -1231,9 +1231,14 @@ internal class Pcv3Lifecycle(
             hasExactSafPublicationWarnings("publication-indeterminate") && restoredReceipt.isNotEmpty()
 
     private fun Pcv3SnapshotData.hasExactSafPublicationWarnings(required: String): Boolean {
-        val archive = listOf("archive-subset", "archive-metadata", "archive-readback")
+        val archive = listOf("archive-subset", "archive-metadata")
+        // Go refines one readback warning into exactly one of these three codes.
+        val readback = warnings.filter {
+            it == "archive-readback" || it == "archive-readback-cancelled" || it == "archive-readback-mismatch"
+        }
+        if (readback.size > 1 || archiveReadbackMatched && readback.isNotEmpty()) return false
         val cleanup = listOf("cleanup-incomplete", "cleanup-durability-uncertain")
-        val expected = listOf(required) + archive.filter(warnings::contains) + cleanup.filter(warnings::contains)
+        val expected = listOf(required) + archive.filter(warnings::contains) + readback + cleanup.filter(warnings::contains)
         return warnings == expected
     }
 

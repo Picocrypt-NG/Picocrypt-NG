@@ -440,7 +440,7 @@ func requireMobileManifestSAFExport(t *testing.T, mode, source, dir, wantWarning
 	defer cleanupOperation(op.ID())
 	synctest.Wait()
 	archive := op.Archive()
-	if archive == nil || !op.Snapshot().ArchivePending() || op.Output() != nil {
+	if archive == nil || !op.Snapshot().ArchivePending() || op.Snapshot().ArchiveReadbackMatched() || op.Output() != nil {
 		t.Fatalf("declared manifest exposed an ordinary output: %s", pcv3MobileSnapshotText(op.Snapshot()))
 	}
 	begin := archive.BeginSAF()
@@ -499,6 +499,18 @@ func requireMobileManifestSAFExport(t *testing.T, mode, source, dir, wantWarning
 	warnings := make([]string, 0, terminal.WarningCount())
 	for i := range terminal.WarningCount() {
 		warnings = append(warnings, terminal.WarningAt(i))
+	}
+	if terminal.ArchiveReadbackMatched() != (wantWarning == "") {
+		t.Fatalf("destination match must require completed readback, warning %q", wantWarning)
+	}
+	if wantWarning == "archive-readback-mismatch" {
+		// V1 retains the warning, but not its subtype. Android must treat this
+		// restored warning as a possible mismatch, never a successful check.
+		restored := RestorePCV3Receipt(terminal.RestoredReceipt()).Snapshot()
+		if restored == nil || restored.ArchiveReadbackMatched() ||
+			restored.WarningAt(restored.WarningCount()-1) != "archive-readback" {
+			t.Fatal("restoring a mismatch lost the readback warning or claimed a match")
+		}
 	}
 	if terminal.CompletionClass() != "durability-uncertain" || !slices.Contains(warnings, "archive-subset") ||
 		slices.Contains(warnings, "archive-readback-cancelled") != (wantWarning == "archive-readback-cancelled") ||

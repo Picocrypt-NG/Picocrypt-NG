@@ -43,6 +43,7 @@ data class Pcv3ResultDisplay(
     val outcome: Pcv3CopyResources,
     val supportingOutcome: Pcv3CopyResources? = null,
     val publication: Pcv3CopyResources? = null,
+    val archiveReadback: Pcv3CopyResources? = null,
     val warnings: List<Pcv3CopyResources> = emptyList(),
     val tone: Pcv3ResultTone,
     @StringRes val closeActionResId: Int,
@@ -356,6 +357,7 @@ fun pcv3ResultDisplay(snapshot: Pcv3SnapshotView): Pcv3ResultDisplay {
         else -> Pcv3ResultTone.ERROR
     }
     val tone = when {
+        "archive-readback-mismatch" in snapshot.warnings -> Pcv3ResultTone.ERROR
         snapshot.publication.state == "publication-indeterminate" -> Pcv3ResultTone.ERROR
         snapshot.publication.state == "published-durability-uncertain" -> Pcv3ResultTone.WARNING
         snapshot.publication.state == "not-published" -> Pcv3ResultTone.ERROR
@@ -388,7 +390,41 @@ fun pcv3ResultDisplay(presentation: Pcv3Presentation): Pcv3ResultDisplay {
     val hasLiveOutput = live?.hasRetainedOutput() == true
     val creationSucceeded = presentation.isCreation && snapshot.semantic.outcome == "success" &&
         snapshot.diagnostic == "none"
+    // A restored receipt or an older archive without readback cannot prove a match.
+    if (presentation is Pcv3Presentation.Final && !presentation.isCreation && outputAction == null &&
+        snapshot.semantic.outcome == "success" && snapshot.diagnostic == "none" && !snapshot.archivePending &&
+        snapshot.publication.attempted && snapshot.publication.state == "published-durability-uncertain"
+    ) {
+        val issue = base.warnings.firstOrNull {
+            it.titleResId == R.string.pcv3_warning_archive_readback_title ||
+                it.titleResId == R.string.pcv3_warning_archive_readback_cancelled_title ||
+                it.titleResId == R.string.pcv3_warning_archive_readback_mismatch_title
+        }
+        if (issue != null || snapshot.archiveReadbackMatched) {
+            return base.copy(
+                outcome = copy(R.string.pcv3_outcome_success_title, R.string.pcv3_archive_authenticated_body),
+                archiveReadback = issue ?: copy(R.string.pcv3_archive_match_title, R.string.pcv3_archive_match_body),
+                publication = copy(R.string.pcv3_archive_storage_title, R.string.pcv3_archive_storage_body),
+                warnings = base.warnings.filterNot { it == issue },
+                closeActionResId = R.string.close,
+            )
+        }
+    }
     val snapshotDisplay = when {
+        // V1 receipts conflate an unavailable check with a known mismatch.
+        // Preserve the stronger instruction without asserting either result.
+        presentation is Pcv3Presentation.Restored && publication != null &&
+            snapshot.semantic.outcome == "success" && "archive-readback" in snapshot.warnings ->
+            base.copy(
+                outcome = publication,
+                publication = null,
+                archiveReadback = copy(
+                    R.string.pcv3_restored_archive_readback_title,
+                    R.string.pcv3_warning_archive_readback_mismatch_body,
+                ),
+                warnings = base.warnings.filterNot { it.titleResId == R.string.pcv3_warning_archive_readback_title },
+                tone = Pcv3ResultTone.ERROR,
+            )
         // A restored receipt lacks the operation kind. An indeterminate write
         // also lacks proof that the created volume is available.
         publication != null && snapshot.semantic.outcome == "success" &&
