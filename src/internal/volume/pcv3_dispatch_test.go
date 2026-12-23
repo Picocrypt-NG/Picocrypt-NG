@@ -421,7 +421,7 @@ func TestDecryptPCV3RoutesBeforeLegacy(t *testing.T) {
 		volumeKDFCalls++
 		return previousVolumeKey(password, salt, paranoid)
 	}
-	deriveDeniabilityKey = func(password, salt []byte) []byte {
+	deriveDeniabilityKey = func(password, salt []byte) ([]byte, error) {
 		deniabilityKDFCalls++
 		return previousDeniabilityKey(password, salt)
 	}
@@ -544,9 +544,9 @@ func TestRemoveDeniabilityRejectsBorrowedPCV3BeforeEffects(t *testing.T) {
 
 	previousDeniabilityKey := deriveDeniabilityKey
 	deniabilityKDFCalls := 0
-	deriveDeniabilityKey = func([]byte, []byte) []byte {
+	deriveDeniabilityKey = func([]byte, []byte) ([]byte, error) {
 		deniabilityKDFCalls++
-		return make([]byte, 32)
+		return make([]byte, 32), nil
 	}
 	t.Cleanup(func() { deriveDeniabilityKey = previousDeniabilityKey })
 
@@ -602,9 +602,9 @@ func TestPCV3TerminalNoFallback(t *testing.T) {
 		volumeKDFCalls++
 		return make([]byte, 32), nil
 	}
-	deriveDeniabilityKey = func([]byte, []byte) []byte {
+	deriveDeniabilityKey = func([]byte, []byte) ([]byte, error) {
 		deniabilityKDFCalls++
-		return make([]byte, 32)
+		return make([]byte, 32), nil
 	}
 	t.Cleanup(func() {
 		deriveVolumeKey = previousVolumeKey

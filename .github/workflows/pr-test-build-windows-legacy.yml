@@ -92,6 +92,16 @@ jobs:
       env:
         PICOCRYPT_RUN_CLI_INTEGRATION: 1
 
+    - name: Test Windows x86 workspace and fixed KDF profiles
+      shell: pwsh
+      run: |
+        & .github/scripts/run-windows-native-tests.ps1 `
+          -GoExecutable 'C:\go-legacy\go\bin\go.exe' `
+          -GoArguments @('test', '-v', '-count=1', '-p', '1', '-timeout', '15m', '-tags', 'pcv3_production_kdf', './internal/argon2', './internal/pcv3operation/internal/pcv3credential')
+      env:
+        GOARCH: '386'
+        CGO_ENABLED: '0'
+
     - name: Build CLI-only legacy binary
       run: |
         cd src

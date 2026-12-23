@@ -1,6 +1,7 @@
 package pcv3credential
 
 import (
+	"Picocrypt-NG/internal/argon2"
 	"Picocrypt-NG/internal/kdfgate"
 	pcsecret "Picocrypt-NG/internal/secret"
 	"bytes"
@@ -481,6 +482,13 @@ func TestKDFRejectsBeforeCall(t *testing.T) {
 	}
 }
 
+type workspaceAdmitter struct {
+	testAdmitter
+	failures int
+}
+
+func (a *workspaceAdmitter) ReportKDFWorkspaceFailure() { a.failures++ }
+
 func TestKDFCallsOnce(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -488,6 +496,11 @@ func TestKDFCallsOnce(t *testing.T) {
 		wantCode  KDFErrorCode
 	}{
 		{name: "success"},
+		{
+			name:      "workspace failure discards output without retry",
+			deriveErr: argon2.ErrWorkspace,
+			wantCode:  KDFErrorAdmission,
+		},
 		{
 			name:      "adapter error is not retried",
 			deriveErr: errors.New("private-adapter-sentinel"),
@@ -502,19 +515,17 @@ func TestKDFCallsOnce(t *testing.T) {
 			admissionCalls := 0
 			kdfCalls := 0
 			returned := fakeKDFResult(0x63, literalCredentialRootBytes)
+			admitter := &workspaceAdmitter{testAdmitter: func(context.Context, KDFProfile) (KDFAdmission, error) {
+				admissionCalls++
+				events = append(events, "admit")
+				return KDFAdmissionGranted, nil
+			}}
 			root, err := runCredentialKDF(
 				context.Background(),
 				input,
 				make([]byte, literalKDFSaltBytes),
 				SuiteStandard1,
-				testAdmitter(func(
-					context.Context,
-					KDFProfile,
-				) (KDFAdmission, error) {
-					admissionCalls++
-					events = append(events, "admit")
-					return KDFAdmissionGranted, nil
-				}),
+				admitter,
 				func(
 					_ []byte,
 					_ []byte,
@@ -525,6 +536,13 @@ func TestKDFCallsOnce(t *testing.T) {
 					return returned, test.deriveErr
 				},
 			)
+			wantFailures := 0
+			if test.wantCode == KDFErrorAdmission {
+				wantFailures = 1
+			}
+			if admitter.failures != wantFailures {
+				t.Fatalf("reported workspace failures = %d, want %d", admitter.failures, wantFailures)
+			}
 			if admissionCalls != 1 || kdfCalls != 1 ||
 				len(events) != 2 ||
 				events[0] != "admit" || events[1] != "derive" {

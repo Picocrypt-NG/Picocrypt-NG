@@ -274,6 +274,14 @@ func runProfileKDFBorrowed(
 	if ctx.Err() != nil {
 		return nil, newKDFError(KDFErrorCancelled, suite)
 	}
+	if errors.Is(deriveErr, argon2.ErrWorkspace) {
+		// Admission only measured headroom. The native operation also needs
+		// to know when the subsequent reservation or release failed.
+		if reporter, ok := admitter.(interface{ ReportKDFWorkspaceFailure() }); ok {
+			reporter.ReportKDFWorkspaceFailure()
+		}
+		return nil, newKDFError(KDFErrorAdmission, suite)
+	}
 	if deriveErr != nil {
 		return nil, newKDFError(KDFErrorDerivation, suite)
 	}
@@ -294,7 +302,7 @@ func deriveArgon2ID(
 	if profile.Argon2Version != argon2.Version {
 		return nil, errUnsupportedArgon2Version
 	}
-	output := argon2.IDKey(
+	output, err := argon2.IDKey(
 		input,
 		salt,
 		profile.Time,
@@ -305,7 +313,7 @@ func deriveArgon2ID(
 	// Reclaim the completed 1 GiB workspace before the lease permits another
 	// resource snapshot. IDKey's returned key does not retain the workspace.
 	debug.FreeOSMemory()
-	return output, nil
+	return output, err
 }
 
 func newKDFError(code KDFErrorCode, suite Suite) *KDFError {

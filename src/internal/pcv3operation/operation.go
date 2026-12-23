@@ -225,6 +225,13 @@ func (admitter reportingAdmitter) AdmitKDF(
 	return decision, nil
 }
 
+// ReportKDFWorkspaceFailure records a post-admission failure. A failed
+// release does not establish that physical memory was insufficient.
+func (admitter reportingAdmitter) ReportKDFWorkspaceFailure() {
+	admitter.owner.resourceDiagnostic = DiagnosticResourceUnknown
+	admitter.owner.resourceCause = pcv3resource.CauseNone
+}
+
 func resourceDiagnosticForAdmission(admission pcv3credential.KDFAdmission) Diagnostic {
 	switch admission {
 	case pcv3credential.KDFAdmissionGranted:

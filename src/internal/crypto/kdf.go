@@ -50,9 +50,10 @@ const (
 // CRITICAL: Parameters MUST NOT change or existing volumes cannot be decrypted.
 func DeriveKey(password, salt []byte, paranoid bool) ([]byte, error) {
 	var key []byte
+	var err error
 
 	if paranoid {
-		key = argon2.IDKey(
+		key, err = argon2.IDKey(
 			password,
 			salt,
 			Argon2ParanoidPasses,
@@ -61,7 +62,7 @@ func DeriveKey(password, salt []byte, paranoid bool) ([]byte, error) {
 			Argon2KeySize,
 		)
 	} else {
-		key = argon2.IDKey(
+		key, err = argon2.IDKey(
 			password,
 			salt,
 			Argon2NormalPasses,
@@ -74,6 +75,9 @@ func DeriveKey(password, salt []byte, paranoid bool) ([]byte, error) {
 	// Reclaim the completed workspace before another legacy derivation.
 	// IDKey's returned key does not retain the workspace.
 	debug.FreeOSMemory()
+	if err != nil {
+		return nil, err
+	}
 
 	// Sanity check: key should not be all zeros
 	if bytes.Equal(key, make([]byte, Argon2KeySize)) {

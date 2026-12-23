@@ -11,8 +11,8 @@ import (
 
 func Test32BitWorkspaceBoundsAllocationsAtFourMiB(t *testing.T) {
 	h0 := initHash([]byte("password"), []byte("somesalt"), nil, nil, 2, 8196, 3, 65, argon2id)
-	workspace := initBlocks(&h0, 8196, 3)
-	defer wipeBlocks(workspace)
+	workspace := testWorkspace(t, 8196)
+	initBlocks(workspace, &h0, 8196, 3)
 	wantSizes := []int{4096, 4096, 4}
 	if len(workspace) != len(wantSizes) {
 		t.Fatalf("workspace allocations = %d, want %d to bound contiguous allocation size", len(workspace), len(wantSizes))
@@ -31,8 +31,7 @@ func Test32BitWorkspaceBoundsAllocationsAtFourMiB(t *testing.T) {
 }
 
 func Test32BitWorkspaceIndexesCrossChunkBoundaries(t *testing.T) {
-	workspace := newWorkspace(8196)
-	defer wipeBlocks(workspace)
+	workspace := testWorkspace(t, 8196)
 	for _, tc := range []struct {
 		index uint32
 		chunk int
@@ -67,11 +66,10 @@ func Test32BitCrossChunkDerivationClearsEveryAllocationAndOwnsOutput(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			password, salt := []byte("password"), []byte("somesalt")
 			want := tc.reference(password, salt, 2, 8197, 3, 65)
-			var original blockWorkspace
-			defer func() { wipeBlocks(original) }()
-			key := deriveKey(tc.mode, password, salt, nil, nil, 2, 8197, 3, 65, func(workspace blockWorkspace) {
+			checked := false
+			key, err := deriveKey(tc.mode, password, salt, nil, nil, 2, 8197, 3, 65, func(workspace blockWorkspace) func() {
 				// Keep the inner allocations even if cleanup drops their descriptors.
-				original = append(blockWorkspace(nil), workspace...)
+				original := append(blockWorkspace(nil), workspace...)
 				if len(original) != 3 {
 					t.Fatalf("derivation allocations = %d, want 3", len(original))
 				}
@@ -85,26 +83,27 @@ func Test32BitCrossChunkDerivationClearsEveryAllocationAndOwnsOutput(t *testing.
 						t.Fatalf("initialized lane block %d is empty", index)
 					}
 				}
+				return func() {
+					checked = true
+					defer wipeBlocks(original)
+					for chunkIndex, chunk := range original {
+						for blockIndex := range chunk {
+							if chunk[blockIndex] != (block{}) {
+								t.Fatalf("allocation %d block %d remains nonzero", chunkIndex, blockIndex)
+							}
+						}
+					}
+					for _, chunk := range original {
+						for b := range chunk {
+							for w := range chunk[b] {
+								chunk[b][w] = ^uint64(0)
+							}
+						}
+					}
+				}
 			})
-			if !bytes.Equal(key, want) {
-				t.Fatalf("cross-chunk key = %x, want independent upstream %x", key, want)
-			}
-			for chunkIndex, chunk := range original {
-				for blockIndex := range chunk {
-					if chunk[blockIndex] != (block{}) {
-						t.Fatalf("allocation %d block %d remains nonzero", chunkIndex, blockIndex)
-					}
-				}
-			}
-			for _, chunk := range original {
-				for b := range chunk {
-					for w := range chunk[b] {
-						chunk[b][w] = ^uint64(0)
-					}
-				}
-			}
-			if !bytes.Equal(key, want) {
-				t.Fatal("returned key aliases a workspace allocation")
+			if err != nil || !checked || !bytes.Equal(key, want) {
+				t.Fatalf("cross-chunk key must match upstream and survive workspace cleanup: %v", err)
 			}
 		})
 	}

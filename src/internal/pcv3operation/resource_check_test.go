@@ -33,3 +33,13 @@ func TestResourceRefusalReportsOnlyTheBoundedCause(t *testing.T) {
 		t.Fatal("admission refusal lost its cause or claimed publication")
 	}
 }
+
+func TestWorkspaceFailureAfterAdmissionReportsResourceRefusal(t *testing.T) {
+	owner := &operationOwner{}
+	reporter := reportingAdmitter{owner: owner}
+	reporter.ReportKDFWorkspaceFailure()
+	result := owner.finishReportedResult(closedFailure(OutcomeOperationFailed, StageCredentialPolicy, CodeOperationFailed, DiagnosticCoreFailure))
+	if result.Diagnostic() != DiagnosticResourceUnknown || result.PublicationAttempted() || result.ResourceCause() != "" {
+		t.Fatal("workspace failure must not imply low physical memory or publication")
+	}
+}

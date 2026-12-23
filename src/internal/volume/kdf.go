@@ -6,6 +6,7 @@ import (
 	"Picocrypt-NG/internal/kdfgate"
 	"Picocrypt-NG/internal/pcv3operation"
 	"context"
+	"errors"
 	"runtime/debug"
 )
 
@@ -32,6 +33,9 @@ func runLegacyKDF(ctx context.Context, derive func() ([]byte, error)) ([]byte, e
 	}
 	if err != nil {
 		crypto.SecureZero(key)
+		if errors.Is(err, argon2.ErrWorkspace) {
+			return nil, pcv3operation.ErrLegacyKDFResource
+		}
 		return nil, err
 	}
 	return key, nil
@@ -45,12 +49,12 @@ func admittedVolumeKey(ctx context.Context, password, salt []byte, paranoid bool
 
 func admittedDeniabilityKey(ctx context.Context, password, salt []byte) ([]byte, error) {
 	return runLegacyKDF(ctx, func() ([]byte, error) {
-		return deriveDeniabilityKey(password, salt), nil
+		return deriveDeniabilityKey(password, salt)
 	})
 }
 
-func productionDeniabilityKey(password, salt []byte) []byte {
-	key := argon2.IDKey(
+func productionDeniabilityKey(password, salt []byte) ([]byte, error) {
+	key, err := argon2.IDKey(
 		password,
 		salt,
 		crypto.Argon2NormalPasses,
@@ -59,7 +63,7 @@ func productionDeniabilityKey(password, salt []byte) []byte {
 		crypto.Argon2KeySize,
 	)
 	debug.FreeOSMemory()
-	return key
+	return key, err
 }
 
 var deriveDeniabilityKey = productionDeniabilityKey

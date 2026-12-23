@@ -10,18 +10,23 @@ The differences from that source are limited to:
 - `argon2.go`: clear the original typed workspace after all workers join and
   output extraction finishes; clear the initial hash, initialization block,
   and extraction block after their last use. Access blocks through the selected
-  typed workspace. An optional private observer retains the original workspace
-  for bounded regression tests; public `Key`
-  and `IDKey` always pass nil.
+  typed workspace. The internal `Key` and `IDKey` functions return an error
+  and no key if allocation or release fails. Tests can inspect initialized
+  blocks and check wiping before the original storage is released.
 - `blake2b.go`: clear the local expansion buffer after its last use.
   Modified production files follow repository import grouping; an extra upstream
   blank line is removed for the repository formatter.
-- `argon2_test.go`: pass nil for the new private observer argument. The upstream
-  known-answer values and vector tests are unchanged.
+- `argon2_test.go`: pass nil for the private observer and check errors.
+  The upstream known-answer values are unchanged.
 - `workspace_32bit.go`: allocate independent, exact-capacity chunks of at most
   4 MiB on `arm` and `386`, avoiding a contiguous 1 GiB reservation. Other
   architectures retain a contiguous typed allocation through
   `workspace_contiguous.go`.
+- `workspace_windows_386.go`: reserve and commit private Windows regions
+  for the chunks. Return the reservations after wiping, including between
+  sequential D1 derivations. Free partial allocations before returning an
+  error. A failed release blocks new workspaces in this process.
+  `workspace_heap.go` retains Go allocations on the other targets.
 - `cleanup.go`, local workspace/cleanup tests, and provenance files: cleanup,
   regression tests, and maintenance information.
 

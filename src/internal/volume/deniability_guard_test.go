@@ -44,9 +44,9 @@ func TestAddDeniabilityRejectsEmptyPasswordBeforeKDFAndPreservesVolume(t *testin
 
 	var deriveCalls int
 	previousDeniabilityKey := deriveDeniabilityKey
-	deriveDeniabilityKey = func(password, salt []byte) []byte {
+	deriveDeniabilityKey = func(password, salt []byte) ([]byte, error) {
 		deriveCalls++
-		return make([]byte, crypto.Argon2KeySize)
+		return make([]byte, crypto.Argon2KeySize), nil
 	}
 	defer func() { deriveDeniabilityKey = previousDeniabilityKey }()
 

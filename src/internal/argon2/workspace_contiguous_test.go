@@ -5,8 +5,7 @@ package argon2
 import "testing"
 
 func TestContiguousWorkspacePreservesDirectBlockAddresses(t *testing.T) {
-	workspace := newWorkspace(8196)
-	defer wipeBlocks(workspace)
+	workspace := testWorkspace(t, 8196)
 	if len(workspace) != 8196 || cap(workspace) != 8196 {
 		t.Fatalf("workspace len/cap = %d/%d, want 8196/8196 blocks", len(workspace), cap(workspace))
 	}

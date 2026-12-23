@@ -48,7 +48,7 @@ func TestLegacyDecryptRetainsHistoricalUnicode15Password(t *testing.T) {
 					aliases = append(aliases, pw)
 					return fastTestVolumeKey(pw, salt, paranoid)
 				},
-				func(pw, salt []byte) []byte {
+				func(pw, salt []byte) ([]byte, error) {
 					aliases = append(aliases, pw)
 					return fastTestDeniabilityKey(pw, salt)
 				},
