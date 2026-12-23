@@ -54,3 +54,40 @@ func TestWorkspaceReleaseFailureRequiresRestartAndCleanupWarning(t *testing.T) {
 		t.Fatal("unconfirmed release must retain both the restart cause and independent cleanup warning")
 	}
 }
+
+func TestArchiveReadbackAllowsSplitOnlyForIsolatedWorkspaceReleaseFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		release, closeError bool
+		wantSplit           bool
+	}{
+		{"wiped reservation only", true, false, true},
+		{"reservation and failed input close", true, true, false},
+		{"allocation denial and failed input close", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := &operationOwner{}
+			if tc.closeError {
+				owner.source = newOperationEmptySource(t)
+				if err := owner.source.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reportingAdmitter{owner: owner}.ReportKDFWorkspaceFailure(tc.release)
+			checked := owner.finishReportedResult(closedFailure(OutcomeOperationFailed, StageCredentialPolicy, CodeOperationFailed, DiagnosticCoreFailure))
+			checked = finalizeOperationResult(t.Context(), checked, owner, nil, nil, nil)
+			if !checked.hasWarning(WarningCleanupIncomplete) {
+				t.Fatal("readback lost the cleanup warning")
+			}
+			published := &Result{writeOutput: true, writeLifecycleComplete: true}
+			eligible := published.recordWorkspaceReadbackFailure(checked.workspaceCleanupOnly, checked.Diagnostic(), checked.resourceCause)
+			published.appendWarning(WarningArchiveReadback)
+			if eligible != tc.wantSplit || published.SourceDeletionAllowed() || !published.hasWarning(WarningCleanupIncomplete) {
+				t.Fatalf("readback cleanup allowed split=%t, want %t with warnings and no deletion", eligible, tc.wantSplit)
+			}
+			if eligible && published.ResourceCause() != WorkspaceRestartRequired {
+				t.Fatal("split eligibility lost the workspace restart requirement")
+			}
+		})
+	}
+}

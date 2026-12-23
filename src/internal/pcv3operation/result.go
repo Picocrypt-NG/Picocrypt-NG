@@ -204,6 +204,7 @@ type Result struct {
 	warningCount                uint8
 	diagnostic                  Diagnostic
 	resourceCause               pcv3resource.Cause
+	workspaceCleanupOnly        bool
 	archiveFollowUp             *ArchiveFollowUp
 	outputFollowUp              *OutputFollowUp
 	encryptedOutput             *EncryptedOutput
@@ -403,6 +404,9 @@ func (result *Result) Diagnostic() Diagnostic {
 
 // ResourceCause returns the path-free support code for a resource refusal.
 func (result *Result) ResourceCause() string {
+	if result != nil && result.resourceCause == pcv3resource.CauseWorkspaceRelease && result.hasWarning(WarningArchiveReadback) {
+		return result.resourceCause.String()
+	}
 	if result == nil || (result.diagnostic != DiagnosticResourceUnknown &&
 		result.diagnostic != DiagnosticResourceInsufficient) {
 		return ""

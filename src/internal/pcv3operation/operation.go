@@ -440,7 +440,7 @@ func finalizeOperationResult(
 	if archivePlan.close() {
 		cleanupIncomplete = true
 	}
-	if cleanupIncomplete {
+	if cleanupIncomplete || owner.workspaceReleaseFailed {
 		if result == nil {
 			result = closedFailure(
 				pcv3.OutcomeOperationFailed,
@@ -449,6 +449,10 @@ func finalizeOperationResult(
 				DiagnosticCoreFailure,
 			)
 		}
+		// Only a wiped KDF reservation can be independent of the retained
+		// ciphertext. Never mask a second cleanup failure during readback.
+		result.workspaceCleanupOnly = owner.workspaceReleaseFailed && !cleanupIncomplete &&
+			!result.hasWarning(WarningCleanupIncomplete) && result.encryptedOutput == nil
 		result.appendWarning(WarningCleanupIncomplete)
 	}
 	if result != nil && result.encryptedOutput != nil &&
@@ -1185,7 +1189,7 @@ func (owner *operationOwner) close() bool {
 		return false
 	}
 	owner.closed = true
-	failed := safeCloseFactors(owner.factors) || owner.workspaceReleaseFailed
+	failed := safeCloseFactors(owner.factors)
 	owner.factors = nil
 	if safeCloseSource(owner.source) {
 		failed = true

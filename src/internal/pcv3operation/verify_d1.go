@@ -42,6 +42,7 @@ type D1VerifyReport struct {
 	diagnostic                 Diagnostic
 	resourceCause              pcv3resource.Cause
 	cleanupIncomplete          bool
+	workspaceCleanupOnly       bool
 }
 
 func (r D1VerifyReport) Outcome() Outcome                       { return r.outcome }
@@ -83,6 +84,10 @@ func verifyD1WithAdmitter(ctx context.Context, request *D1VerifyRequest, admitte
 		}
 		report.resourceCause = owner.resourceCause
 		report.cleanupIncomplete = owner.close() || factorCleanup.CleanupIncomplete() || report.cleanupIncomplete
+		if owner.workspaceReleaseFailed {
+			report.workspaceCleanupOnly = !report.cleanupIncomplete
+			report.cleanupIncomplete = true
+		}
 		if owner.reporterFailed || owner.reporterPanicked {
 			report.outcome, report.stage = OutcomeOperationFailed, StageCredentialPolicy
 			report.diagnostic = DiagnosticCallbackFailure
