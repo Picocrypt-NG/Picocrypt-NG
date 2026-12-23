@@ -141,6 +141,7 @@ func runWriteMember(ctx context.Context, request *WriteRequest, options Executio
 		if result.diagnostic == DiagnosticResourceUnknown || result.diagnostic == DiagnosticResourceInsufficient {
 			result.resourceCause = owner.resourceCause
 		}
+		result.retainRestartCause(owner.resourceCause)
 	}()
 	if ctx == nil || request == nil || options.VerifyRestored || options.ArchiveAction != ArchiveDefault || options.ArchiveReview != nil ||
 		(owned.RemovalFactors != nil && (owned.PayloadKind != pcv3.PayloadKindManifest || owned.Factors == owned.RemovalFactors || options.RetainDurableOutput || owned.ArchiveSummary.Subset)) ||

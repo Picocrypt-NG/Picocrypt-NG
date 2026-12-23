@@ -25,8 +25,15 @@ func AdmitLegacyKDF(ctx context.Context) error {
 	}
 	admitter := pcv3resource.NewPlatformAdmitter()
 	decision, cause, err := pcv3resource.AdmitKDFWithCause(ctx, admitter, pcv3credential.KDFProfile{MemoryKiB: crypto.Argon2NormalMemory})
-	if ctx.Err() != nil {
-		return ctx.Err()
+	return legacyAdmissionResult(ctx.Err(), decision, cause, err)
+}
+
+func legacyAdmissionResult(cancelled error, decision pcv3credential.KDFAdmission, cause pcv3resource.Cause, err error) error {
+	if cancelled != nil {
+		if cause == pcv3resource.CauseWorkspaceRelease {
+			return errors.Join(cancelled, argon2.ErrWorkspaceRelease)
+		}
+		return cancelled
 	}
 	if cause == pcv3resource.CauseWorkspaceRelease {
 		return ErrLegacyKDFRestart

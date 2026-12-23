@@ -402,12 +402,18 @@ func (result *Result) Diagnostic() Diagnostic {
 	return result.diagnostic
 }
 
-// ResourceCause returns the path-free support code for a resource refusal.
-func (result *Result) ResourceCause() string {
-	if result != nil && result.resourceCause == pcv3resource.CauseWorkspaceRelease && result.hasWarning(WarningArchiveReadback) {
-		return result.resourceCause.String()
+// The restart requirement survives cancellation and a failed archive readback.
+// It never grants permission to split, publish or delete anything.
+func (result *Result) retainRestartCause(cause pcv3resource.Cause) {
+	if result != nil && cause == pcv3resource.CauseWorkspaceRelease {
+		result.resourceCause = cause
 	}
-	if result == nil || (result.diagnostic != DiagnosticResourceUnknown &&
+}
+
+// ResourceCause returns the path-free support code for a refusal or required restart.
+func (result *Result) ResourceCause() string {
+	if result == nil || (result.resourceCause != pcv3resource.CauseWorkspaceRelease &&
+		result.diagnostic != DiagnosticResourceUnknown &&
 		result.diagnostic != DiagnosticResourceInsufficient) {
 		return ""
 	}

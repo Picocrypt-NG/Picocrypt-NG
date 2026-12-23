@@ -69,6 +69,7 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 		if out.Result == nil {
 			out.Result = writeFailure(pcv3.StageCredentialPolicy, DiagnosticCoreFailure)
 		}
+		out.Result.retainRestartCause(owner.resourceCause)
 		clear(owned.Comment)
 		if safeCloseFactors(owned.Factors) || owner.workspaceReleaseFailed {
 			out.Result.WithCleanupWarning()

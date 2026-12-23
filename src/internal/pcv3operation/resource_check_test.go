@@ -1,13 +1,34 @@
 package pcv3operation
 
 import (
+	"Picocrypt-NG/internal/argon2"
 	"Picocrypt-NG/internal/kdfgate"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
+
+func TestLegacyCancellationPreservesObservedReleaseFailure(t *testing.T) {
+	err := legacyAdmissionResult(context.Canceled, pcv3credential.KDFAdmissionDeniedUnknown, pcv3resource.CauseWorkspaceRelease, nil)
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, argon2.ErrWorkspaceRelease) {
+		t.Fatal("cancellation lost an observed restart requirement")
+	}
+}
+
+func TestCancelledReadPreservesObservedReleaseFailure(t *testing.T) {
+	owner := &operationOwner{}
+	reportingAdmitter{owner: owner}.ReportKDFWorkspaceFailure(true)
+	result := closedFailure(OutcomeOperationFailed, StageCancellation, CodeOperationFailed, DiagnosticCancellation)
+	result = finalizeOperationResult(t.Context(), result, owner, nil, nil, nil)
+	if result.Diagnostic() != DiagnosticCancellation || result.ResourceCause() != WorkspaceRestartRequired ||
+		!result.hasWarning(WarningCleanupIncomplete) || result.PublicationAttempted() {
+		t.Fatal("cancellation must keep the restart requirement and the cleanup warning")
+	}
+}
 
 func TestResourceRecheckWaitsForTheProcessKDFLease(t *testing.T) {
 	release, err := kdfgate.Acquire(context.Background())
@@ -91,12 +112,12 @@ func TestArchiveReadbackAllowsSplitOnlyForIsolatedWorkspaceReleaseFailure(t *tes
 			if !published.SourceDeletionAllowed() {
 				t.Fatal("clean durable fixture must initially allow source deletion")
 			}
-			eligible := published.recordWorkspaceReadbackFailure(checked.workspaceCleanupOnly, checked.Diagnostic(), checked.resourceCause)
+			eligible := published.recordReadbackCleanup(true, checked.workspaceCleanupOnly, checked.Diagnostic(), checked.resourceCause)
 			if eligible != tc.wantSplit || published.SourceDeletionAllowed() || !published.hasWarning(WarningCleanupIncomplete) {
 				t.Fatalf("readback cleanup allowed split=%t, want %t with warnings and no deletion", eligible, tc.wantSplit)
 			}
 			published.appendWarning(WarningArchiveReadback)
-			if eligible && published.ResourceCause() != WorkspaceRestartRequired {
+			if tc.release && published.ResourceCause() != WorkspaceRestartRequired {
 				t.Fatal("split eligibility lost the workspace restart requirement")
 			}
 		})
@@ -107,11 +128,30 @@ func TestArchiveWorkspaceFailureCannotMaskPriorCleanupFailure(t *testing.T) {
 	for _, warning := range []Warning{WarningCleanupIncomplete, WarningCleanupDurabilityUncertain} {
 		published := &Result{}
 		published.appendWarning(warning)
-		if published.recordWorkspaceReadbackFailure(true, DiagnosticResourceUnknown, pcv3resource.CauseWorkspaceRelease) {
+		if published.recordReadbackCleanup(true, true, DiagnosticResourceUnknown, pcv3resource.CauseWorkspaceRelease) {
 			t.Fatal("earlier cleanup failure incorrectly allowed the split")
 		}
 		if !published.hasWarning(warning) || !published.hasWarning(WarningCleanupIncomplete) {
 			t.Fatal("lost the independent cleanup warnings")
+		}
+		published.appendWarning(WarningArchiveReadback)
+		if published.ResourceCause() != WorkspaceRestartRequired {
+			t.Fatal("refusing the split must preserve the workspace restart requirement")
+		}
+	}
+}
+
+func TestArchiveReadbackRefusedBeforeAllocationRetainsRestartCause(t *testing.T) {
+	for _, priorFailure := range []bool{false, true} {
+		published := &Result{}
+		if priorFailure {
+			published.WithCleanupWarning()
+		}
+		eligible := published.recordReadbackCleanup(false, false, DiagnosticResourceUnknown, pcv3resource.CauseWorkspaceRelease)
+		published.appendWarning(WarningArchiveReadback)
+		if published.ResourceCause() != WorkspaceRestartRequired || eligible == priorFailure ||
+			published.hasWarning(WarningCleanupIncomplete) != priorFailure {
+			t.Fatal("prior release failure lost its cause or invented a cleanup failure on this readback")
 		}
 	}
 }

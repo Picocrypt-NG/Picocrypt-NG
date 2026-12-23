@@ -430,6 +430,7 @@ func finalizeOperationResult(
 	archivePlan *archiveReadPlan,
 	desktopProtected []*os.File,
 ) *Result {
+	result.retainRestartCause(owner.resourceCause)
 	cleanupIncomplete := owner.close()
 	for _, file := range desktopProtected {
 		cleanupIncomplete = safeCloseSource(file) || cleanupIncomplete
