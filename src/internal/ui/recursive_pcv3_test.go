@@ -244,24 +244,39 @@ func TestRecursivePCV3RestartSurvivesRetainedPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := operationInput{mode: "encrypt", inputFile: files[0], outputFile: files[0] + ".pcv"}
-	published := executePublicationTestEncryption(t, context.Background(), input, nil)
-	refused := pcv3operation.Run(context.Background(), &pcv3operation.Request{})
-	report := newRecursiveReport(app.Snapshot{InputFiles: files, InputIdentities: identities}, app.RecursiveSnapshot{})
-	report.items[0].record(published)
-	report.items[1].record(operationResult{pcv3: refused, err: refused})
-	// Model the Windows x86 refusal at the same boundary as a discarded member.
-	// The published result has no restart cause of its own.
-	report.observeResourceCause(pcv3operation.WorkspaceRestartRequired)
-	a.disposePCV3Result(refused)
+	var session *operationSession
 	fyne.DoAndWait(func() {
+		a.State.Recursively = true
 		a.State.SetWorking(true)
-		session := a.newOperationSession()
-		defer session.cancel()
+		session = a.newOperationSession()
 		a.setOperationSession(session)
-		a.finalizeOperation(session, input, operationResult{report: report, pcv3: published.pcv3, succeeded: 1, failed: 1}, true)
+	})
+	defer session.cancel()
+	var published *pcv3operation.Result
+	executor := func(ctx context.Context, input operationInput, reporter volume.ProgressReporter) operationResult {
+		if input.inputFile == files[0] {
+			saved := executePublicationTestEncryption(t, ctx, input, reporter)
+			published = saved.pcv3
+			return saved
+		}
+		// Supply the Windows-only cause at the executor boundary. The loop must
+		// retain it even when it discards this plain refusal.
+		refused := pcv3operation.Run(ctx, &pcv3operation.Request{})
+		if refused.PublicationAttempted() || len(refused.Warnings()) != 0 ||
+			(refused.CompletionClass() != pcv3operation.CompletionRefused && refused.CompletionClass() != pcv3operation.CompletionNoOutput) {
+			t.Fatal("expected a refusal without publication or cleanup warnings")
+		}
+		return operationResult{pcv3: refused, err: refused, resourceCause: pcv3operation.WorkspaceRestartRequired}
+	}
+	selection := app.Snapshot{InputFiles: files, InputIdentities: identities}
+	last, result := a.runRecursiveOperation(session, executor, nil, selection, app.RecursiveSnapshot{EncryptOnly: true})
+	if published == nil || result.pcv3 != published {
+		t.Fatal("batch lost the saved file after a subsequent refusal")
+	}
+	fyne.DoAndWait(func() {
+		a.finalizeOperation(session, last, result, true)
 		text := pcv3RenderedText(a.pcv3Container)
-		if a.pcv3Result != published.pcv3 || !strings.Contains(text, "published.txt") || !strings.Contains(text, "refused.txt") ||
+		if a.pcv3Result != published || !strings.Contains(text, "published.txt") || !strings.Contains(text, "refused.txt") ||
 			strings.Count(text, "Restart Picocrypt NG") != 1 || findPCV3Button(a.pcv3Container, "Retry failed files") != nil {
 			t.Errorf("batch lost the publication or restart requirement: %q", text)
 		}

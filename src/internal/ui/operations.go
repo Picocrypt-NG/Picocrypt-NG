@@ -71,6 +71,7 @@ type operationInput struct {
 
 type operationResult struct {
 	pcv3                       *pcv3operation.Result
+	resourceCause              string
 	report                     *recursiveReport
 	err                        error
 	cancelled                  bool
@@ -1881,7 +1882,11 @@ func executeVolumeOperation(
 			RSCodecs:            input.rsCodecs,
 		}
 		result, err := volume.EncryptWithResult(ctx, req, pcv3operation.ExecutionOptions{LinuxDesktopCleanup: true})
-		return operationResult{pcv3: result, err: err, completed: err == nil && result != nil && result.CompletionClass() == pcv3operation.CompletionClean, cancelled: errors.Is(err, context.Canceled)}
+		return operationResult{
+			pcv3: result, resourceCause: result.ResourceCause(), err: err,
+			completed: err == nil && result != nil && result.CompletionClass() == pcv3operation.CompletionClean,
+			cancelled: errors.Is(err, context.Canceled),
+		}
 	}
 
 	kept := false
@@ -2011,7 +2016,6 @@ func (a *App) runRecursiveOperation(
 		lastInput = input
 		item.record(result)
 		if result.pcv3 != nil {
-			report.observeResourceCause(result.pcv3.ResourceCause())
 			class := result.pcv3.CompletionClass()
 			// A plain per-file refusal contributes to batch failure totals. It
 			// must not hide a later result with publication or cleanup warnings.
@@ -2041,6 +2045,8 @@ func (a *App) runRecursiveOperation(
 		} else if result.pcv3 != nil && result.pcv3 != aggregate.pcv3 {
 			a.disposePCV3Result(result.pcv3)
 		}
+		// The member's result may already have been discarded above.
+		report.observeResourceCause(result.resourceCause)
 		aggregate.err = errors.Join(aggregate.err, result.err)
 		aggregate.cancelled = aggregate.cancelled || result.cancelled
 		aggregate.kept = aggregate.kept || result.kept
@@ -2127,7 +2133,10 @@ func (a *App) executeRecursivePCV3(ctx context.Context, session *operationSessio
 	if result != nil {
 		a.latchPCV3CleanupResult(result)
 	}
-	return operationResult{pcv3: result, err: err, completed: completed, cancelled: ctx.Err() != nil || errors.Is(result, context.Canceled)}
+	return operationResult{
+		pcv3: result, resourceCause: result.ResourceCause(), err: err,
+		completed: completed, cancelled: ctx.Err() != nil || errors.Is(result, context.Canceled),
+	}
 }
 
 func (a *App) captureRecursiveOperationInput(
