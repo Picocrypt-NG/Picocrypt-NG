@@ -1,6 +1,14 @@
 # Betterleaks v2 must be given this file explicitly from the repository root.
 # betterleaks config check .betterleaks.toml
-# git ls-files -z --cached --others --exclude-standard | xargs -0 -r betterleaks fs --config .betterleaks.toml --redact --
+# Scan tracked and untracked files in Bash, omitting unstaged deletions.
+# (
+#   set -o pipefail
+#   git ls-files -z --cached --others --exclude-standard |
+#     while IFS= read -r -d '' file; do
+#       if [[ -f "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi
+#     done |
+#     xargs -0 -r betterleaks fs --config .betterleaks.toml --redact --
+# )
 # betterleaks git --config .betterleaks.toml --redact --include=merges,commit-messages --revision=origin/main..HEAD .
 #
 # Only reviewed public vectors, test inputs, UI labels and a model type.
