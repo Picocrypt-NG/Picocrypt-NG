@@ -3,6 +3,7 @@ package pcv3operation
 import (
 	"Picocrypt-NG/internal/kdfgate"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
+	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"testing"
 	"time"
@@ -79,15 +80,38 @@ func TestArchiveReadbackAllowsSplitOnlyForIsolatedWorkspaceReleaseFailure(t *tes
 			if !checked.hasWarning(WarningCleanupIncomplete) {
 				t.Fatal("readback lost the cleanup warning")
 			}
-			published := &Result{writeOutput: true, writeLifecycleComplete: true}
+			published := newResult(resultData{
+				outcome:              OutcomeSuccess,
+				code:                 CodeSuccess,
+				publicationAttempted: true,
+				publicationState:     pcv3publication.StatePublishedDurable,
+				publicationCode:      pcv3publication.CodePublishedDurable,
+			})
+			published.writeOutput, published.writeLifecycleComplete = true, true
+			if !published.SourceDeletionAllowed() {
+				t.Fatal("clean durable fixture must initially allow source deletion")
+			}
 			eligible := published.recordWorkspaceReadbackFailure(checked.workspaceCleanupOnly, checked.Diagnostic(), checked.resourceCause)
-			published.appendWarning(WarningArchiveReadback)
 			if eligible != tc.wantSplit || published.SourceDeletionAllowed() || !published.hasWarning(WarningCleanupIncomplete) {
 				t.Fatalf("readback cleanup allowed split=%t, want %t with warnings and no deletion", eligible, tc.wantSplit)
 			}
+			published.appendWarning(WarningArchiveReadback)
 			if eligible && published.ResourceCause() != WorkspaceRestartRequired {
 				t.Fatal("split eligibility lost the workspace restart requirement")
 			}
 		})
+	}
+}
+
+func TestArchiveWorkspaceFailureCannotMaskPriorCleanupFailure(t *testing.T) {
+	for _, warning := range []Warning{WarningCleanupIncomplete, WarningCleanupDurabilityUncertain} {
+		published := &Result{}
+		published.appendWarning(warning)
+		if published.recordWorkspaceReadbackFailure(true, DiagnosticResourceUnknown, pcv3resource.CauseWorkspaceRelease) {
+			t.Fatal("earlier cleanup failure incorrectly allowed the split")
+		}
+		if !published.hasWarning(warning) || !published.hasWarning(WarningCleanupIncomplete) {
+			t.Fatal("lost the independent cleanup warnings")
+		}
 	}
 }

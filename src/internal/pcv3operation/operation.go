@@ -452,7 +452,8 @@ func finalizeOperationResult(
 		// Only a wiped KDF reservation can be independent of the retained
 		// ciphertext. Never mask a second cleanup failure during readback.
 		result.workspaceCleanupOnly = owner.workspaceReleaseFailed && !cleanupIncomplete &&
-			!result.hasWarning(WarningCleanupIncomplete) && result.encryptedOutput == nil
+			!result.hasWarning(WarningCleanupIncomplete) && !result.hasWarning(WarningCleanupDurabilityUncertain) &&
+			result.encryptedOutput == nil
 		result.appendWarning(WarningCleanupIncomplete)
 	}
 	if result != nil && result.encryptedOutput != nil &&

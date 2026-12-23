@@ -67,8 +67,9 @@ func verifyCreatedArchive(ctx context.Context, request *WriteRequest, retained *
 // Only an unconfirmed release of the wiped workspace leaves the independent
 // ciphertext split eligible. Authentication failures still take precedence.
 func (result *Result) recordWorkspaceReadbackFailure(onlyWorkspace bool, diagnostic Diagnostic, cause pcv3resource.Cause) bool {
+	priorCleanupFailure := result.hasWarning(WarningCleanupIncomplete) || result.hasWarning(WarningCleanupDurabilityUncertain)
 	result.WithCleanupWarning()
-	if !onlyWorkspace || diagnostic != DiagnosticResourceUnknown || cause != pcv3resource.CauseWorkspaceRelease {
+	if priorCleanupFailure || !onlyWorkspace || diagnostic != DiagnosticResourceUnknown || cause != pcv3resource.CauseWorkspaceRelease {
 		return false
 	}
 	result.resourceCause = cause

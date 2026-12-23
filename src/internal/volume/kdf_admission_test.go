@@ -21,6 +21,29 @@ func TestLegacyWorkspaceFailureDiscardsDerivedKey(t *testing.T) {
 	}
 }
 
+func TestLegacyReleaseFailureRequiresRestart(t *testing.T) {
+	key := bytes.Repeat([]byte{0x42}, 32)
+	got, err := runLegacyKDF(t.Context(), func() ([]byte, error) {
+		return key, argon2.ErrWorkspaceRelease
+	})
+	if got != nil || !errors.Is(err, pcv3operation.ErrLegacyKDFResource) || !errors.Is(err, argon2.ErrWorkspaceRelease) ||
+		!bytes.Equal(key, make([]byte, len(key))) {
+		t.Fatal("legacy operation lost restart requirement or exposed the key")
+	}
+}
+
+func TestLegacyReleaseFailurePreservesCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	got, err := runLegacyKDF(ctx, func() ([]byte, error) {
+		cancel()
+		return nil, argon2.ErrWorkspaceRelease
+	})
+	if got != nil || !errors.Is(err, context.Canceled) || !errors.Is(err, argon2.ErrWorkspaceRelease) {
+		t.Fatal("cancellation lost the independent release failure")
+	}
+}
+
 func TestLegacyDeniabilityWorkspaceFailureLeavesOnlySource(t *testing.T) {
 	dir := t.TempDir()
 	input := filepath.Join(dir, "source")

@@ -29,10 +29,16 @@ func runLegacyKDF(ctx context.Context, derive func() ([]byte, error)) ([]byte, e
 	key, err := derive()
 	if cancelled := ctx.Err(); cancelled != nil {
 		crypto.SecureZero(key)
+		if errors.Is(err, argon2.ErrWorkspaceRelease) {
+			return nil, errors.Join(cancelled, argon2.ErrWorkspaceRelease)
+		}
 		return nil, cancelled
 	}
 	if err != nil {
 		crypto.SecureZero(key)
+		if errors.Is(err, argon2.ErrWorkspaceRelease) {
+			return nil, pcv3operation.ErrLegacyKDFRestart
+		}
 		if errors.Is(err, argon2.ErrWorkspace) {
 			return nil, pcv3operation.ErrLegacyKDFResource
 		}
