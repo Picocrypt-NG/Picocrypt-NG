@@ -176,6 +176,7 @@
   "pcv3.resource.unknown.body": "No s’ha creat cap resultat.",
   "pcv3.resource.recheck": "Torna a comprovar",
   "pcv3.resource.copy_diagnostics": "Copia el diagnòstic",
+  "pcv3.resource.restart": "No s’ha pogut confirmar l’alliberament de la memòria. Reinicieu Picocrypt NG abans de tornar-ho a provar.",
   "pcv3.resource.recheck_ready": "La comprovació de memòria ha passat. Tanca aquest resultat i torna a iniciar l’operació.",
   "pcv3.resource.recheck_insufficient": "Encara no hi ha prou memòria disponible. Tanca altres aplicacions i torna a comprovar-ho.",
   "pcv3.resource.recheck_busy": "Una altra operació està comprovant els recursos per derivar la clau. Torna-ho a provar quan acabi.",

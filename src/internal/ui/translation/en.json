@@ -173,6 +173,7 @@
   "pcv3.resource.unknown.body": "No output was created.",
   "pcv3.resource.recheck": "Check again",
   "pcv3.resource.copy_diagnostics": "Copy diagnostics",
+  "pcv3.resource.restart": "Memory release could not be confirmed. Restart Picocrypt NG before trying again.",
   "pcv3.resource.recheck_ready": "The current memory check passed. Close this result and start the operation again.",
   "pcv3.resource.recheck_insufficient": "There is still too little available memory. Close other apps and check again.",
   "pcv3.resource.recheck_busy": "Another operation is using the key derivation checks. Try again when it finishes.",

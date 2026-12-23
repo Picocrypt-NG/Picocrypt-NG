@@ -185,6 +185,7 @@
   "pcv3.resource.unknown.body": "لم يُنشأ أي ناتج.",
   "pcv3.resource.recheck": "تحقق مرة أخرى",
   "pcv3.resource.copy_diagnostics": "انسخ معلومات التشخيص",
+  "pcv3.resource.restart": "تعذّر تأكيد تحرير الذاكرة. أعد تشغيل Picocrypt NG قبل المحاولة مجددًا.",
   "pcv3.resource.recheck_ready": "اجتاز الجهاز فحص الذاكرة الحالي. أغلق هذه النتيجة وابدأ العملية من جديد.",
   "pcv3.resource.recheck_insufficient": "الذاكرة المتاحة لا تزال غير كافية. أغلق تطبيقات أخرى وتحقق مرة أخرى.",
   "pcv3.resource.recheck_busy": "هناك عملية أخرى تستخدم فحص اشتقاق المفتاح. حاول مجددًا بعد انتهائها.",

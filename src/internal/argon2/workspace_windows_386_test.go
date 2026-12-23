@@ -72,7 +72,7 @@ func TestWindowsFailedReleaseDiscardsKeyAndBlocksFurtherReservations(t *testing.
 		chunks = append(blockWorkspace(nil), w...)
 		return nil
 	})
-	if !errors.Is(err, ErrWorkspace) || key != nil || releases != 3 {
+	if !errors.Is(err, ErrWorkspaceRelease) || !WorkspaceReleaseFailed() || key != nil || releases != 3 {
 		t.Fatalf("release failure returned %v, attempted %d releases", err, releases)
 	}
 	key, err = IDKey(nil, nil, 1, 32, 1, 32)

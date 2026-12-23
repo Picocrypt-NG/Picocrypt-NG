@@ -20,8 +20,11 @@ var (
 	releaseFailed atomic.Bool
 )
 
+// WorkspaceReleaseFailed reports whether the allocator has disabled further use.
+func WorkspaceReleaseFailed() bool { return releaseFailed.Load() }
+
 func allocateBlocks(count uint32) ([]block, error) {
-	if count == 0 || count > workspaceChunkBlocks || releaseFailed.Load() {
+	if count == 0 || count > workspaceChunkBlocks || WorkspaceReleaseFailed() {
 		return nil, ErrWorkspace
 	}
 	base := reserveRegion(uintptr(count) * unsafe.Sizeof(block{}))
@@ -39,7 +42,7 @@ func (workspace blockWorkspace) release() error {
 		if !releaseRegion(&chunk[0]) {
 			// Never accumulate unconfirmed reservations across operations.
 			releaseFailed.Store(true)
-			err = ErrWorkspace
+			err = ErrWorkspaceRelease
 		}
 	}
 	return err

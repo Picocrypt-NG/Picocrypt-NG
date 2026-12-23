@@ -7,6 +7,10 @@ import (
 	"context"
 )
 
+// WorkspaceRestartRequired is a path-free cause returned by CheckResources
+// after Windows could not confirm the release of a KDF reservation.
+const WorkspaceRestartRequired = string(pcv3resource.CauseWorkspaceRelease)
+
 // CheckResources observes the current headroom for the fixed PCV3 KDF with
 // the same process-wide lease as an operation. It derives no key and grants
 // no authority to a later operation.

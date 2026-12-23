@@ -484,10 +484,32 @@ func TestKDFRejectsBeforeCall(t *testing.T) {
 
 type workspaceAdmitter struct {
 	testAdmitter
-	failures int
+	failures    int
+	unconfirmed bool
 }
 
-func (a *workspaceAdmitter) ReportKDFWorkspaceFailure() { a.failures++ }
+func (a *workspaceAdmitter) ReportKDFWorkspaceFailure(unconfirmed bool) {
+	a.failures++
+	a.unconfirmed = unconfirmed
+}
+
+func TestKDFReleaseFailureSurvivesCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	admitter := &workspaceAdmitter{testAdmitter: func(context.Context, KDFProfile) (KDFAdmission, error) {
+		return KDFAdmissionGranted, nil
+	}}
+	returned := fakeKDFResult(0x63, literalCredentialRootBytes)
+	root, err := runCredentialKDF(ctx, newPasswordNormalInput(t), make([]byte, literalKDFSaltBytes), SuiteStandard1, admitter,
+		func([]byte, []byte, KDFProfile) ([]byte, error) {
+			cancel()
+			return returned, argon2.ErrWorkspaceRelease
+		})
+	requireKDFCode(t, err, KDFErrorCancelled)
+	if root != nil || !allZero(returned) || !admitter.unconfirmed || admitter.failures != 1 {
+		t.Fatal("cancellation lost the independent release failure or exposed the key")
+	}
+}
 
 func TestKDFCallsOnce(t *testing.T) {
 	tests := []struct {

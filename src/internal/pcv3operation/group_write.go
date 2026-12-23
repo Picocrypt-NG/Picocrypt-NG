@@ -61,6 +61,7 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 		owned = *request
 		*request = NormalGroupRequest{}
 	}
+	owner := &operationOwner{reporter: owned.Reporter}
 	defer func() {
 		if recover() != nil {
 			out.Result = writeFailure(pcv3.StageCredentialPolicy, DiagnosticCallbackPanic)
@@ -69,7 +70,7 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 			out.Result = writeFailure(pcv3.StageCredentialPolicy, DiagnosticCoreFailure)
 		}
 		clear(owned.Comment)
-		if safeCloseFactors(owned.Factors) {
+		if safeCloseFactors(owned.Factors) || owner.workspaceReleaseFailed {
 			out.Result.WithCleanupWarning()
 		}
 		for _, pin := range keyfilePins {
@@ -131,7 +132,6 @@ func runNormalGroupWithSeams(ctx context.Context, request *NormalGroupRequest, s
 			keyfilePins = append(keyfilePins, pin)
 		}
 	}
-	owner := &operationOwner{reporter: owned.Reporter}
 	if !owner.report(StatusCheckingRequest) {
 		out.Result = owner.reportFailure()
 		return out

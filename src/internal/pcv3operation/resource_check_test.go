@@ -37,9 +37,20 @@ func TestResourceRefusalReportsOnlyTheBoundedCause(t *testing.T) {
 func TestWorkspaceFailureAfterAdmissionReportsResourceRefusal(t *testing.T) {
 	owner := &operationOwner{}
 	reporter := reportingAdmitter{owner: owner}
-	reporter.ReportKDFWorkspaceFailure()
+	reporter.ReportKDFWorkspaceFailure(false)
 	result := owner.finishReportedResult(closedFailure(OutcomeOperationFailed, StageCredentialPolicy, CodeOperationFailed, DiagnosticCoreFailure))
 	if result.Diagnostic() != DiagnosticResourceUnknown || result.PublicationAttempted() || result.ResourceCause() != "" {
 		t.Fatal("workspace failure must not imply low physical memory or publication")
+	}
+}
+
+func TestWorkspaceReleaseFailureRequiresRestartAndCleanupWarning(t *testing.T) {
+	owner := &operationOwner{}
+	reportingAdmitter{owner: owner}.ReportKDFWorkspaceFailure(true)
+	result := owner.finishReportedResult(closedFailure(OutcomeOperationFailed, StageCredentialPolicy, CodeOperationFailed, DiagnosticCoreFailure))
+	result = finalizeOperationResult(t.Context(), result, owner, nil, nil, nil)
+	if result.Diagnostic() != DiagnosticResourceUnknown || result.ResourceCause() != "workspace-release-unconfirmed-restart-required" ||
+		!result.hasWarning(WarningCleanupIncomplete) || result.PublicationAttempted() {
+		t.Fatal("unconfirmed release must retain both the restart cause and independent cleanup warning")
 	}
 }

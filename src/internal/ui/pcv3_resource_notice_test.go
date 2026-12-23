@@ -9,6 +9,14 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+func TestPCV3FailedWorkspaceReleaseDoesNotSuggestInProcessRetry(t *testing.T) {
+	resetLocalizationForTest(t)
+	text := pcv3ResourceRecheckText(pcv3operation.DiagnosticResourceUnknown, pcv3operation.WorkspaceRestartRequired)
+	if !strings.Contains(text, "Restart Picocrypt NG") || text == pcv3ResourceRecheckText(pcv3operation.DiagnosticNone, "") {
+		t.Fatal("an unconfirmed release must require a restart")
+	}
+}
+
 func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T) {
 	resetLocalizationForTest(t)
 	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
@@ -69,7 +77,7 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 				pcv3operation.DiagnosticResourceInsufficient: "resource-insufficient",
 				pcv3operation.DiagnosticCancellation:         "cancelled",
 			} {
-				if canvasTreeContainsLabelWithText(view, pcv3ResourceRecheckText(diagnostic)) &&
+				if canvasTreeContainsLabelWithText(view, pcv3ResourceRecheckText(diagnostic, "")) &&
 					strings.Contains(copied, "Latest resource check: "+code) {
 					matched = true
 				}

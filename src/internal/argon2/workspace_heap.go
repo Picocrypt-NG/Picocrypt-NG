@@ -7,3 +7,6 @@ func allocateBlocks(count uint32) ([]block, error) {
 }
 
 func (blockWorkspace) release() error { return nil }
+
+// WorkspaceReleaseFailed reports whether the allocator has disabled further use.
+func WorkspaceReleaseFailed() bool { return false }

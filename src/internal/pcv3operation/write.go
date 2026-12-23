@@ -107,7 +107,7 @@ func runWriteMember(ctx context.Context, request *WriteRequest, options Executio
 			result.cancellationDeadline = errors.Is(ctx.Err(), context.DeadlineExceeded)
 		}
 		clear(owned.Comment)
-		if safeCloseFactors(owned.Factors) {
+		if safeCloseFactors(owned.Factors) || owner.workspaceReleaseFailed {
 			result.appendWarning(WarningCleanupIncomplete)
 		}
 		if safeCloseFactors(owned.RemovalFactors) {

@@ -227,9 +227,12 @@ func (admitter reportingAdmitter) AdmitKDF(
 
 // ReportKDFWorkspaceFailure records a post-admission failure. A failed
 // release does not establish that physical memory was insufficient.
-func (admitter reportingAdmitter) ReportKDFWorkspaceFailure() {
+func (admitter reportingAdmitter) ReportKDFWorkspaceFailure(releaseUnconfirmed bool) {
 	admitter.owner.resourceDiagnostic = DiagnosticResourceUnknown
-	admitter.owner.resourceCause = pcv3resource.CauseNone
+	if releaseUnconfirmed {
+		admitter.owner.workspaceReleaseFailed = true
+		admitter.owner.resourceCause = pcv3resource.CauseWorkspaceRelease
+	}
 }
 
 func resourceDiagnosticForAdmission(admission pcv3credential.KDFAdmission) Diagnostic {
@@ -1014,21 +1017,22 @@ func closedFailure(
 }
 
 type operationOwner struct {
-	mode               Mode
-	d1SuiteHint        Suite
-	source             *os.File
-	splitBase          string
-	splitStage         *fileops.StagedFile
-	factors            *pcv3credential.FactorRequest
-	target             string
-	protected          []string
-	reporter           Reporter
-	consent            Consent
-	reporterFailed     bool
-	reporterPanicked   bool
-	resourceDiagnostic Diagnostic
-	resourceCause      pcv3resource.Cause
-	closed             bool
+	mode                   Mode
+	d1SuiteHint            Suite
+	source                 *os.File
+	splitBase              string
+	splitStage             *fileops.StagedFile
+	factors                *pcv3credential.FactorRequest
+	target                 string
+	protected              []string
+	reporter               Reporter
+	consent                Consent
+	reporterFailed         bool
+	reporterPanicked       bool
+	resourceDiagnostic     Diagnostic
+	resourceCause          pcv3resource.Cause
+	workspaceReleaseFailed bool
+	closed                 bool
 }
 
 func takeOperationRequest(request *Request) *operationOwner {
@@ -1181,7 +1185,7 @@ func (owner *operationOwner) close() bool {
 		return false
 	}
 	owner.closed = true
-	failed := safeCloseFactors(owner.factors)
+	failed := safeCloseFactors(owner.factors) || owner.workspaceReleaseFailed
 	owner.factors = nil
 	if safeCloseSource(owner.source) {
 		failed = true

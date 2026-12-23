@@ -173,6 +173,7 @@
   "pcv3.resource.unknown.body": "Es wurde keine Ausgabe erstellt.",
   "pcv3.resource.recheck": "Erneut prüfen",
   "pcv3.resource.copy_diagnostics": "Diagnosedaten kopieren",
+  "pcv3.resource.restart": "Die Freigabe des Speichers konnte nicht bestätigt werden. Starten Sie Picocrypt NG vor dem nächsten Versuch neu.",
   "pcv3.resource.recheck_ready": "Die aktuelle Speicherprüfung war erfolgreich. Schließe dieses Ergebnis und starte den Vorgang erneut.",
   "pcv3.resource.recheck_insufficient": "Es ist weiterhin zu wenig Speicher verfügbar. Schließe andere Anwendungen und prüfe erneut.",
   "pcv3.resource.recheck_busy": "Ein anderer Vorgang verwendet die Ressourcenprüfung für die Schlüsselableitung. Versuche es nach dessen Abschluss erneut.",

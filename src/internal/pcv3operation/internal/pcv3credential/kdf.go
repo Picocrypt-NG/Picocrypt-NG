@@ -271,15 +271,18 @@ func runProfileKDFBorrowed(
 
 	returned, deriveErr := derive(input, fixedSalt[:], profile)
 	defer pcsecret.SecureZero(returned)
+	workspaceFailure := errors.Is(deriveErr, argon2.ErrWorkspace)
+	if workspaceFailure {
+		// Admission only measured headroom. The native operation also needs
+		// the release result even when cancellation wins the outcome.
+		if reporter, ok := admitter.(interface{ ReportKDFWorkspaceFailure(bool) }); ok {
+			reporter.ReportKDFWorkspaceFailure(errors.Is(deriveErr, argon2.ErrWorkspaceRelease))
+		}
+	}
 	if ctx.Err() != nil {
 		return nil, newKDFError(KDFErrorCancelled, suite)
 	}
-	if errors.Is(deriveErr, argon2.ErrWorkspace) {
-		// Admission only measured headroom. The native operation also needs
-		// to know when the subsequent reservation or release failed.
-		if reporter, ok := admitter.(interface{ ReportKDFWorkspaceFailure() }); ok {
-			reporter.ReportKDFWorkspaceFailure()
-		}
+	if workspaceFailure {
 		return nil, newKDFError(KDFErrorAdmission, suite)
 	}
 	if deriveErr != nil {
