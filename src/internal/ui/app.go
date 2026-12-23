@@ -949,6 +949,9 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 		if msg.Args.LegacyOutputCleanupWarning {
 			text += "\n" + pcv3WarningText(pcv3operation.WarningCleanupIncomplete)
 		}
+		if msg.Args.LegacyWorkspaceRestart {
+			text += "\n" + workspaceRestartText()
+		}
 	}()
 	if msg.Kind == app.StatusCustom {
 		return msg.Text

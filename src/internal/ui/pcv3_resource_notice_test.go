@@ -1,13 +1,62 @@
 package ui
 
 import (
+	"Picocrypt-NG/internal/app"
+	"Picocrypt-NG/internal/argon2"
 	"Picocrypt-NG/internal/pcv3operation"
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 )
+
+func TestPCV3RestartNoticeSurvivesCancellationAndPublishedReadbackFailure(t *testing.T) {
+	resetLocalizationForTest(t)
+	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+	fyne.DoAndWait(func() {
+		for _, diagnostic := range []pcv3operation.Diagnostic{pcv3operation.DiagnosticCancellation, pcv3operation.DiagnosticNone} {
+			notice := a.pcv3ResourceNotice(diagnostic, pcv3operation.WorkspaceRestartRequired, nil)
+			if notice == nil || !strings.Contains(pcv3RenderedText(notice), "Restart Picocrypt NG") || findPCV3Button(notice, "Check again") != nil {
+				t.Errorf("diagnostic %v lost the restart instruction or suggested a retry", diagnostic)
+			}
+			if a.pcv3ResourceNotice(diagnostic, "", nil) != nil {
+				t.Errorf("ordinary diagnostic %v unexpectedly showed a resource notice", diagnostic)
+			}
+		}
+	})
+}
+
+func TestLegacyCancellationKeepsRestartInstruction(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		restart bool
+	}{
+		{"ordinary", context.Canceled, false},
+		{"release failed", errors.Join(context.Canceled, argon2.ErrWorkspaceRelease), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetLocalizationForTest(t)
+			a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+			fyne.DoAndWait(func() {
+				a.State.SetWorking(true)
+				session := a.newOperationSession()
+				defer session.cancel()
+				a.setOperationSession(session)
+				a.finalizeOperation(session, operationInput{mode: "decrypt"}, operationResult{err: tc.err, cancelled: true}, false)
+				snap := a.State.UISnapshot()
+				text := renderStatus(snap.Status, snap)
+				if snap.Status.Kind != app.StatusCancelledByUser || !strings.Contains(text, cancelledOperationStatus()) ||
+					strings.Contains(text, "Restart Picocrypt NG") != tc.restart {
+					t.Errorf("incorrect cancellation status: %q", text)
+				}
+			})
+		})
+	}
+}
 
 func TestPCV3FailedWorkspaceReleaseDoesNotSuggestInProcessRetry(t *testing.T) {
 	resetLocalizationForTest(t)

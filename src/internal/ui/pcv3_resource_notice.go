@@ -12,7 +12,15 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *pcv3operation.Result) fyne.CanvasObject {
+func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause string, result *pcv3operation.Result) fyne.CanvasObject {
+	if diagnostic != pcv3operation.DiagnosticResourceUnknown && diagnostic != pcv3operation.DiagnosticResourceInsufficient {
+		// A cancellation or a saved archive with failed readback keeps its
+		// own outcome. The process still cannot start another derivation.
+		if cause == pcv3operation.WorkspaceRestartRequired {
+			return wrappedPCV3Label(workspaceRestartText())
+		}
+		return nil
+	}
 	generation := a.operationGeneration.Load()
 	current := func() bool {
 		return !a.workers.isStopping() && generation == a.operationGeneration.Load() &&
@@ -62,13 +70,13 @@ func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *p
 		if version := resourceOSVersion(); version != "" {
 			report += "\nOS release: " + version
 		}
-		if cause := result.ResourceCause(); cause != "" {
+		if cause != "" {
 			report += "\nOriginal cause: " + cause
 		}
 		a.fyneApp.Clipboard().SetContent(report + latestReport)
 	})
-	if result.ResourceCause() == pcv3operation.WorkspaceRestartRequired {
-		status.SetText(pcv3ResourceRecheckText(diagnostic, result.ResourceCause()))
+	if cause == pcv3operation.WorkspaceRestartRequired {
+		status.SetText(pcv3ResourceRecheckText(diagnostic, cause))
 		status.Show()
 		return container.NewVBox(status, copyButton)
 	}
@@ -90,9 +98,13 @@ func resourceCheckCode(diagnostic pcv3operation.Diagnostic) string {
 	}
 }
 
+func workspaceRestartText() string {
+	return tr("pcv3.resource.restart", "Memory release could not be confirmed. Restart Picocrypt NG before trying again.")
+}
+
 func pcv3ResourceRecheckText(diagnostic pcv3operation.Diagnostic, cause string) string {
 	if cause == pcv3operation.WorkspaceRestartRequired {
-		return tr("pcv3.resource.restart", "Memory release could not be confirmed. Restart Picocrypt NG before trying again.")
+		return workspaceRestartText()
 	}
 	switch diagnostic {
 	case pcv3operation.DiagnosticNone:

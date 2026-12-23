@@ -16,6 +16,11 @@ var ErrLegacyKDFResource = errors.New("available memory could not be confirmed f
 // process-wide restart requirement of an unconfirmed workspace release.
 var ErrLegacyKDFRestart = fmt.Errorf("%w: %w", ErrLegacyKDFResource, argon2.ErrWorkspaceRelease)
 
+// LegacyKDFRequiresRestart also recognizes release failures joined with cancellation.
+func LegacyKDFRequiresRestart(err error) bool {
+	return errors.Is(err, argon2.ErrWorkspaceRelease)
+}
+
 // AdmitLegacyKDF checks the native resource envelope for the fixed legacy
 // allocation. The caller holds the shared KDF lease during this check and
 // derivation.

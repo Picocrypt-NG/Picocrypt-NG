@@ -1588,9 +1588,8 @@ func (a *App) buildPCV3ResultView(
 	if presentation.ArchivePending() {
 		return content
 	}
-	switch presentation.Diagnostic() {
-	case pcv3operation.DiagnosticResourceUnknown, pcv3operation.DiagnosticResourceInsufficient:
-		content.Add(a.pcv3ResourceActions(presentation.Diagnostic(), result))
+	if notice := a.pcv3ResourceNotice(presentation.Diagnostic(), result.ResourceCause(), result); notice != nil {
+		content.Add(notice)
 	}
 	if result != nil && result == a.pcv3Result {
 		if inspection := result.ArtifactInspection(); inspection != nil {
@@ -2376,7 +2375,10 @@ func (a *App) finalizeOperation(
 	if a.progressModal != nil {
 		a.progressModal.Hide()
 	}
-	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly)
+	// Cancellation and batch totals take precedence over displaying the raw error.
+	legacyRestart := (result.cancelled || recursive) && pcv3operation.LegacyKDFRequiresRestart(result.err) &&
+		result.pcv3.ResourceCause() != pcv3operation.WorkspaceRestartRequired
+	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly, legacyRestart)
 	a.State.SetLegacyOutputCleanupWarning(result.legacyOutputCleanupWarning)
 	a.State.SetAuthenticationBypassWarning(result.kept && result.unverified == 0 && (!result.completed || result.err != nil))
 	if clearCredentials {
