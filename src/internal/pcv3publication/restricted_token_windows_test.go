@@ -39,7 +39,7 @@ func TestWindowsPrivateStageRejectsRestrictedTokenContext(t *testing.T) {
 	if err := os.WriteFile(control, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	user, err := processTokenUser()
 	if err != nil {
 		t.Fatal(err)
 	}
