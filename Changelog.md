@@ -2,6 +2,7 @@
 
 - Linux x86-64 releases include native Arch Linux (`.pkg.tar.zst`) and Fedora (`.rpm`) packages.
 - Native Linux builds now target Ubuntu 22.04 (glibc 2.35). The Debian package declares the shared libraries required by its GUI.
+- Fixed a Wayland crash when dragging a file across the window title bar.
 - AppImage builds, signing, and verification use digest-pinned toolchain images with verified provenance.
 - Android shows the password and keyfile controls directly when opening a Normal PCV3 volume. For volumes that use keyfiles, it shows the expected count and indicates when order matters.
 - Android release builds stabilize R8 output to improve APK reproducibility.
