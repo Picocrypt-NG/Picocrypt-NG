@@ -1,0 +1,334 @@
+# Betterleaks v2 must be given this file explicitly from the repository root.
+# betterleaks config check .betterleaks.toml
+# git ls-files -z --cached --others --exclude-standard | xargs -0 -r betterleaks fs --config .betterleaks.toml --redact --
+# betterleaks git --config .betterleaks.toml --redact --include=merges,commit-messages --revision=origin/main..HEAD .
+#
+# Only reviewed public vectors, test inputs, UI labels and a model type.
+# Each SHA-256 is the reported match fingerprint for this exact rule and path.
+# Review new matches individually. Keep the default detectors and scan every file.
+title = "Picocrypt NG"
+minVersion = "2.0.0"
+
+filter = '''
+let path = trimPrefix(replace(attributes["path"] ?? "", `\`, "/"), "./");
+let reviewed = {
+  "generic-api-key:src/internal/crypto/crypto_test.go": [
+    "e24c33696c0ca50cb7eb4d12b7861c797b627b1d03301da5eb72e02023bafa0f",
+  ],
+  "generic-api-key:src/internal/keyfile/processor_test.go": [
+    "ca0750c5369d1202a3bbac6f571001d8bd6bad3f1cadc083edfcd0908839e13f",
+  ],
+  "generic-api-key:src/internal/pcv3operation/internal/pcv3/testdata/d1/independent/randomness.json": [
+    "00160606c5f50b4ec9febc12a29ae4ca2a02aa0c96d87bf661537e97a7c479fa",
+    "1635d4b727c953dc888d8c41e4071011b78c0bcc9170c266d4c0dfe90462657e",
+    "b4b8bf3b5f7a8e9b916b12aed9f059a7460b001448c39b4b819e7d010358f3fb",
+  ],
+  "generic-api-key:src/internal/pcv3operation/internal/pcv3/testdata/normal/manifest.json": [
+    "00878985b78a3262d20e397efd00264f80b17e808860f50d19678ab201ad8ff8",
+    "088d615c2d00f00c533d1759e7714f212be432ae9d3121547a6659f5a66d8a80",
+    "24b88fb30d0d9c9cba206a518468912e7eed1be371e7c90a2c4b035fd942d44e",
+    "50e07273e27e0ff4368e097717b07062f840fadd0d80eed2e388d2cd930f89d4",
+    "648aa02558b71279645f478e421198d5ad0d667401e69badc2dc46610b378766",
+    "8ff3b9fe71f64eda32410c7e022da8776a978f7ff1ff4796dd8338c640a0ab30",
+    "bbca2021432d8322b5dfb2ef707d2edf7f43c4233eec1ecd8d84c94d08faa12b",
+    "e4908569b2e4ffefe0d354beee5c3b367a3b784fc3e5c4bcf520124161e90402",
+  ],
+  "generic-password:android/app/src/androidTest/java/io/github/picocrypt_ng/picocrypt_ng/ui/components/KeyfileCardWriterPolicyTest.kt": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+  ],
+  "generic-password:android/app/src/test/java/io/github/picocrypt_ng/picocrypt_ng/AndroidLegacyBoundaryTest.kt": [
+    "10e67e1da06d54bf807127a2a06612e64c3dfa1ae4b992687c72cfdda6bed2c8",
+    "3478267b5612791b40988906b3a7897eb6ab501e04b95ed32f99d0afdf669d9c",
+    "ed5c2fcd33646aa48148f3246dd378f27d07f134c9775c1ae8efbe0fb2f13681",
+  ],
+  "generic-password:android/app/src/test/java/io/github/picocrypt_ng/picocrypt_ng/FormDataTest.kt": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "9d6f965ac832e40a5df6c06afe983e3b449c07b843ff51ce76204de05c690d11",
+    "9f735e0df9a1ddc702bf0a1a7b83033f9f7153a00c29de82cedadc9957289b05",
+    "e265b6f564601a1fe8dc42785cd18a868bd8013eb5899560e79248767a683e6b",
+    "ecd71870d1963316a97e3ac3408c9835ad8cf0f3c1bc703527c30265534f75ae",
+  ],
+  "generic-password:android/app/src/test/java/io/github/picocrypt_ng/picocrypt_ng/MainViewModelTest.kt": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "95d30169a59c418b52013315fc81bc99fdf0a7b03a116f346ab628496f349ed5",
+  ],
+  "generic-password:android/app/src/test/java/io/github/picocrypt_ng/picocrypt_ng/OperationManagerTest.kt": [
+    "9f735e0df9a1ddc702bf0a1a7b83033f9f7153a00c29de82cedadc9957289b05",
+  ],
+  "generic-password:android/app/src/test/java/io/github/picocrypt_ng/picocrypt_ng/OperationViewModelTest.kt": [
+    "1add7e5c4667a87ff476f1c1de713c03a12c4652ac4686d5feb08a99956cf487",
+  ],
+  "generic-password:src/cmd/wasm/deniability_wasm_test.go": [
+    "30f42778dcb40ff247cc108f17c113d726904eaf5ef0e2cc11521fa61bc2e3b7",
+  ],
+  "generic-password:src/cmd/wasm/pcv3_production_wasm_test.go": [
+    "5d2dd1e17935c546f83574426bb085a35fa64012d0238f801526a5d40e8c76a9",
+    "c9faa3acc7895be41632a9fd18b590b905b5f650720ab60f5950e2dbaa359612",
+  ],
+  "generic-password:src/cmd/wasm/pcv3_unicode18_wasm_test.go": [
+    "7d0b0aee7a520716a792de0f702fb17bf43a6e2cccfb380989694875e497bb43",
+    "9599e0b89aa5d59dd7499ed73a527763da11b16d49bd073ee7c41416176600ae",
+    "db1d8ab3af27b3bec65786378daacfe118fb9de46c874a1e6577ff3369c3cc5d",
+    "ef0e16cdcb4a9030aa8899056b89003174a8d3612ac7ab9c22fee7e50f4e12cc",
+  ],
+  "generic-password:src/cmd/wasm/validate_wasm_test.go": [
+    "7b55593a41ffa4a9be12c303f8bb4c784e0470a5cb56e1a0abf6baccd5aa1eba",
+  ],
+  "generic-password:src/internal/app/d1_suite_hint_test.go": [
+    "0b47c69b1033498d5f33f5f7d97bb6a3126134751629f4d0185c115db44c094e",
+  ],
+  "generic-password:src/internal/app/recursive_group_test.go": [
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+  ],
+  "generic-password:src/internal/app/recursive_pcv3_intent_test.go": [
+    "67f46bad7e858e2ebe76b5053110fee60a5f04722df031b91dd9979c738d6399",
+    "faa96c1a721fb2d2dee37ce5347479bb51bf57e413108631243f7d81040273c1",
+  ],
+  "generic-password:src/internal/app/state_test.go": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "5468487ad919094e86c77616a31f9c24374f9ddde80552b4701132f09bc302a6",
+    "9d6f965ac832e40a5df6c06afe983e3b449c07b843ff51ce76204de05c690d11",
+    "aaa90eca2170a7ce31cc2a9530b94f5bb31581e712ecb09724c3f040b0f9ceb1",
+  ],
+  "generic-password:src/internal/cli/cli_test.go": [
+    "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+  ],
+  "generic-password:src/internal/cli/deniability_keyfile_test.go": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+  ],
+  "generic-password:src/internal/cli/input_contract_test.go": [
+    "3884b70fc4d7ef8424f5b23bde8ef6cb3f2e374aa6bc873c620926ad520b6239",
+  ],
+  "generic-password:src/internal/cli/pcv3_route_test.go": [
+    "7029e9ed10fe929f80c31a0b9e5720e8dce315c3b9c24dc5733b442232d10c93",
+    "fffd68137c2d84b54b40309a41d498661b08f1c1e53dcd9c533480599bca0cf8",
+  ],
+  "generic-password:src/internal/cli/pcv3_unicode18_test.go": [
+    "7d0b0aee7a520716a792de0f702fb17bf43a6e2cccfb380989694875e497bb43",
+    "9599e0b89aa5d59dd7499ed73a527763da11b16d49bd073ee7c41416176600ae",
+    "db1d8ab3af27b3bec65786378daacfe118fb9de46c874a1e6577ff3369c3cc5d",
+    "ef0e16cdcb4a9030aa8899056b89003174a8d3612ac7ab9c22fee7e50f4e12cc",
+  ],
+  "generic-password:src/internal/cli/roundtrip_test.go": [
+    "0eeac8171768d0cdef3a20fee6db4362d019c91e10662a6b55186336e1a42778",
+    "1526f5e0e31d42fe1c3664ce923ac22ac1333417a90b32043797ac454cd03112",
+    "15a596e3c98c407e043751ff3b21ff0358a1bdfdf3fe948b1523893a8e5de2e8",
+    "5c4950c94a3461441c356afa783f76b83b38fd65f730f291403efbcc798acc1f",
+    "8810ad581e59f2bc3928b261707a71308f7e139eb04820366dc4d5c18d980225",
+    "a417b5dc3d06d15d91c6687e27fc1705ebc56b3b2d813abe03066e5643fe4e74",
+    "c8fea5b0b76dc690feaf5544749f99b40e78e2a37c0e867a086696509416302a",
+    "e6c3da5b206634d7f3f3586d747ffdb36b5c675757b380c6a5fe5c570c714349",
+  ],
+  "generic-password:src/internal/cli/stream_integration_test.go": [
+    "b55c8792d1ce458e279308835f8a97b580263503e76e1998e279703e35ad0c2e",
+  ],
+  "generic-password:src/internal/pcv3operation/internal/pcv3/memory_adapter_production_test.go": [
+    "31c3e65be85fbde77cb0f4aa74abd1b2793a4de3073bfca45c8944649af206ea",
+    "ebd97805d25f4d3303f89d407e3087bd6597ebc9af578dce2d6b85056a1788c5",
+  ],
+  "generic-password:src/internal/pcv3operation/internal/pcv3/testdata/normal/manifest.json": [
+    "3e2eb090c0a457697666900331cf414f4d95bd357395bb37e8bfcd288c7b1f05",
+    "e99588e7c284290330d5ae1941b2eef93c6e213a0bf5a189d61825c30f82b6d0",
+  ],
+  "generic-password:src/internal/pcv3operation/internal/pcv3credential/factors_test.go": [
+    "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+  ],
+  "generic-password:src/internal/ui/advanced_section_test.go": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "4104d36f8da2c254349f85836793ebe029e0c957063a34c91c2e9203187b5631",
+    "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+    "fc833543a151c5079f9fce0440b3299a8496d72c91c2d8432b34fb83995bfae4",
+  ],
+  "generic-password:src/internal/ui/dialogs_test.go": [
+    "c638833f69bbfb3c267afa0a74434812436b8f08a81fd263c6be6871de4f1265",
+  ],
+  "generic-password:src/internal/ui/drop_test.go": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+  ],
+  "generic-password:src/internal/ui/layout_regression_test.go": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "9a4f37356774a0f2d3748404a2cbfafc42789aedc4b1b1c9e8d48616efaad032",
+  ],
+  "generic-password:src/internal/ui/operations_test.go": [
+    "078cd62c10ffb1bffeef844dea4f8a2ecf6a37491aa30f900bbf71f42ec80c40",
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "36315543d86adbb373bba04e9a569d5a3f585295fa3d14698fece8b29d2ca7e4",
+    "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+    "9d6f965ac832e40a5df6c06afe983e3b449c07b843ff51ce76204de05c690d11",
+    "a7303acf8c28e696eeb662ddb1bce6a2f2daff65d5ab63fa745db4c090ecbbc4",
+    "bcb92a0a8afcdcc0d0ab7ff3ccb573976919baa6d3a696d775e5bf6cb9d0d46c",
+    "c4ccf4b3a2375878af5779696fc56eea9cee24b5ea3e2fb7f2167dde9966f585",
+    "d67e2e944994496c8d8ec76eed0cf9f09679448d584b532bebf941852a37f5ed",
+  ],
+  "generic-password:src/internal/ui/password_test.go": [
+    "0682c5f2076f099c34cfdd15a9e063849ed437a49677e6fcc5b4198c76575be5",
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "9a4f37356774a0f2d3748404a2cbfafc42789aedc4b1b1c9e8d48616efaad032",
+  ],
+  "generic-password:src/internal/ui/pcv3_drop_test.go": [
+    "63541ef0bcf150464b58f5c8bdd1c262fa77375eb30be1cabc8713580c227771",
+  ],
+  "generic-password:src/internal/ui/pcv3_operation_test.go": [
+    "1b7e7551cf863aeb662de3154a7b3059ea32699182b4f88b8c43743a840b0282",
+    "25862a1b7bc9734acaf34006135a1f284d85318492bd67912fa82516c6b0e890",
+    "bf23838cb55275d43fff2c44f94b2b5a6aa6a7f30844613561e425aed76eeed9",
+    "e194d27218f8219548e870434a88960bb000e6c1a12c67ee816c70ec432300a2",
+    "f2a596fab49d598bc2e5b0252f28ce3178a1815d17de212dedd3c0e6a8c40f65",
+  ],
+  "generic-password:src/internal/ui/pcv3_unicode18_test.go": [
+    "7d0b0aee7a520716a792de0f702fb17bf43a6e2cccfb380989694875e497bb43",
+    "9599e0b89aa5d59dd7499ed73a527763da11b16d49bd073ee7c41416176600ae",
+    "db1d8ab3af27b3bec65786378daacfe118fb9de46c874a1e6577ff3369c3cc5d",
+    "ef0e16cdcb4a9030aa8899056b89003174a8d3612ac7ab9c22fee7e50f4e12cc",
+  ],
+  "generic-password:src/internal/ui/recursive_d1_operation_test.go": [
+    "0ddf5f782ba00b68f13dc5793ffe9a043e9decd1dce126ff1abe3332927fb16f",
+    "2c7a6154a199fdda3903613e92ec8ef6561dae3bab6e5c723ca3608a7382d333",
+    "4d61efe64572c69b0a84d5bef65e3902ea26498190d59060ea418f1b870acd85",
+  ],
+  "generic-password:src/internal/ui/recursive_d1_ui_test.go": [
+    "1b692e73f73c97d2c4bb7945b355cca15a2367c1b299b88d170be6455fe14926",
+  ],
+  "generic-password:src/internal/ui/recursive_group_test.go": [
+    "0b47c69b1033498d5f33f5f7d97bb6a3126134751629f4d0185c115db44c094e",
+    "3f48d11458e37cd22c904295e44cb2e10fec3d19095046a0c9197efb3c5286c7",
+  ],
+  "generic-password:src/internal/ui/recursive_pcv3_test.go": [
+    "adeebb09922a1352e628b190a9617e92b755b96f593d143dfca0085adfe12e33",
+    "ec3adbf8e571e81d0798782f05614a46b43b6571a0347c05a9d41d831a0426ce",
+  ],
+  "generic-password:src/internal/ui/recursive_report_test.go": [
+    "bb4ee5d12eacff33356cba9ed60d32b87197515d9bd38803aa45ab8d8be59bff",
+  ],
+  "generic-password:src/internal/ui/start_guidance_test.go": [
+    "2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b",
+    "9d6f965ac832e40a5df6c06afe983e3b449c07b843ff51ce76204de05c690d11",
+  ],
+  "generic-password:src/internal/ui/translation/ar.json": [
+    "026ab9f5af7d3f7cac46e6171ef3611131815b5118a5b0a13fdb07f5b0124543",
+    "494f61c50ab3e8fad746331874f8a5248b1a2796c839446e07ef294bc99adcc6",
+    "8316eee37df384d35d0ce7e594ff42aef64bf086b88b009eeb41d8df26297260",
+  ],
+  "generic-password:src/internal/ui/translation/ca.json": [
+    "35a31884b9bf58f3477f7e345f5ce1560108d041143576b74fa74843e14d9ef2",
+    "439746aaabafd0b2c438c4eaa73a54809fd2da523e551d28a85f61968da20451",
+    "adbb0e0fb6f99b597976ba9cca99da80ece131d46dff2fb0a1d143a23f1741dd",
+  ],
+  "generic-password:src/internal/ui/translation/de.json": [
+    "718af1f72f25d9676608fc46e6641c6d7b9079d95d40c22499fe7cae03c52d30",
+    "b5c4bbdcb08e7a8c8f87994e9899c068fafe548500822bf4c886bb2cc66b6d17",
+    "fa6de62c33a25504e89b1692bd32806f22aeef7816a41f42b544d5d8a74a7627",
+  ],
+  "generic-password:src/internal/ui/translation/en.json": [
+    "6719a37bbf34a56664c9d4ba85b1ebe1abfa1fef644870cc725bdf2c0a89a938",
+    "ed1a02fd9299b756663bbdebf4fa5681473adcd79ee07de85fefaf55089e3ad0",
+    "f5d102d87e12abf8aa7c2bb363b2c295fe623343796d90acb20802af93541bd0",
+  ],
+  "generic-password:src/internal/ui/translation/es.json": [
+    "2499e3024459dcb29c4c96fa1ebe571493714fddef11b53f8286d06d60a580bd",
+    "61c51ecbfaebfe8121369cc6429590f90805849b9a8f40e7c7f329ddd1bb76b7",
+    "9d2d6ee96c5002e670f87247cdc4dec27661297995f86cc08c8221b20c495923",
+  ],
+  "generic-password:src/internal/ui/translation/et.json": [
+    "36e7738b6b098e6c535db6395c728b32e64eec7d1db998faf60d7203d4feed2a",
+    "51c99d323614dce9b2fe123b67a560ebadad4f99f01ccf536428353e14eec5d2",
+    "687e74f71a4a69767b5035e5fec7b3085a0d202c03210891d3c0d977c9c2bffd",
+  ],
+  "generic-password:src/internal/ui/translation/fr.json": [
+    "0b9ba94d75b69fd59c0876f347e984ec436e33b7518357040d41a5169fa8e753",
+    "325e1b9e6b2bdc87679eccbcd41f38a93563e7dbbf282b9641f3fde41a48c40e",
+    "8403b35d337e399b161ca96c05d949f4542330df2a3edf17e5865c10e28232ee",
+  ],
+  "generic-password:src/internal/ui/translation/hi.json": [
+    "13272ca19a91f1f32f2df79c32683c97ee165d42ee7eb378ce7799f6011b2cbb",
+    "8dacc79af920306195804d4ddc79464c2fc2b8a334a58697ad550838fdea3160",
+    "fd1e79184a67a140cea8736feb34051cb03d7d775f33128ba8316bafa9b165b3",
+  ],
+  "generic-password:src/internal/ui/translation/ko.json": [
+    "50a8ed3379c288a3ffac3a7027d02e45643fd6f56f325f2e6c6aa8bd39ca4fdd",
+    "992786fa82bbd55a2f309f1efb6421e3d181df76ee98d346d2529f5dd91b5e72",
+    "ecde2dd57703a0efbb912b704084a1a149d91bd4924ad52e949c75462185a5cf",
+  ],
+  "generic-password:src/internal/ui/translation/ru.json": [
+    "24155137a930b1247e592bd9a37721fdfe144e468368fb382b6b78b3cd56ff0f",
+    "8f6b3264252a8621b4cdba9434e782fb443d4c33b39a90db42de2a83c9264584",
+    "ec0bd157a469631a3edcf6c4c7a5300ddc02251fd9b24a6d736d4cbebaeb9432",
+  ],
+  "generic-password:src/internal/ui/translation/zh-Hans.json": [
+    "0d0c242df4228c49545919b3e9c9977f16a03d23042a7e3f3ae351418e52ce98",
+    "98a5f8d23b62faef4a01a8085129992a35b5f076212f92bef813ba93a1b1cdf0",
+  ],
+  "generic-password:src/internal/ui/zip_operation_test.go": [
+    "269f10e93016facdbbef84c841fcf934cd90464c1812dc6bdc1de47226b52a38",
+    "5fb742e3f093b326b6defae59b960ef1cbc5761afbdad506556a345c992d1545",
+  ],
+  "generic-password:src/internal/volume/deniability_cleanup_test.go": [
+    "0f3d2ec558e3a0f5772cd199f2f6288b036c511d9cc94db2f307b92542127429",
+  ],
+  "generic-password:src/internal/volume/golden_test.go": [
+    "8810ad581e59f2bc3928b261707a71308f7e139eb04820366dc4d5c18d980225",
+  ],
+  "generic-password:src/internal/volume/legacy_progress_test.go": [
+    "9fd745e0def49262fab17ba32b2f7f821443bf20072cff351cb1f1d18614c9ac",
+  ],
+  "generic-password:src/internal/volume/roundtrip_test.go": [
+    "49f8573e97e6d7fd98e25cabe5a4169cf515190421f8868cfbd94d8b10b0ad0b",
+    "4ea05556019aac550fd134dd718a6733dca6e20ad50da6507123ac89e5e74c87",
+    "7ee17b8569fc85734471591dd646bff6e272b018f46796796918f2559f29ea42",
+    "d6aca6cf2816dd737438c02c570f873acff023cceda114b646c4bb40858a3b93",
+    "e710b8476396b3cb079b3a20ea45d3f1b310e446b8b12921e9c02489c63684a3",
+  ],
+  "generic-password:src/internal/volume/rs_corruption_test.go": [
+    "4e79bbb644f6e4643749b59b31e7e12dbde0bed109d4f388bc4d9ea1b2bd0b60",
+  ],
+  "generic-password:src/internal/volume/v1_dup_keyfile_test.go": [
+    "0c81cedf1c0277e7a93ef5382c2b18ffaba080b5d5c1f04fc8d10ddd11da9d53",
+  ],
+  "generic-password:src/internal/volume/verifyfirst_progress_test.go": [
+    "0d36aeda0992b0382db88bb61d3db6ea281ab3d1879a4550c9a66888d01c5bc3",
+  ],
+  "generic-password:src/internal/volume/verifyfirst_rekey_test.go": [
+    "e1d0d5714a43e40f14e81f5532a5bcf8aa3e960d0ed9fdb282683a3d32b476dd",
+  ],
+  "generic-password:src/internal/volume/verifyfirst_rs_test.go": [
+    "20f723832f48921984da7aa77405ac1f822e5f9e3275e0756c03621db52e9795",
+    "4778876d31f7a8bcd537710d39ce0149687c526e017f71bd479ea9897e99dcc6",
+  ],
+  "generic-password:src/internal/volume/zeroing_exit_test.go": [
+    "c2d27727c60d8a0dfb9b0b5b44a87792075cee9f51a5f98d82c03bc52f9d836a",
+  ],
+  "generic-password:src/internal/wasm/reedsolomon_test.go": [
+    "07e2b9f18255c5f5c11eeb5c9807fb6e1f4670f02a9ef8992333518f772537bc",
+    "1b47d4090eae79e67e808b9c992cde2841ca58f0bfdcc71bbb6f43baa89a3b0d",
+    "361a2340d62c303c9a2b1a3df6c50d69158e35c5a14c8d61f36b0ebd884dc7b3",
+    "b8effae5ed9aa18b58afd75b78bc9b73b9af0fb2054157f12dfbc8284a1b038b",
+    "d4c02190f34b4403a9ac1126b6e52488ab64c5c49fb247ab4e3f8e7668c3cc17",
+    "e5b8d3427f9ef4f61c4de17e86cc5dc54abecbc62ecfa14f708ae10786e2741b",
+    "fb6a8dae6b2b7993cdc56fab6f63bedfed438a958ed0cf5abf837f83cd3fc686",
+  ],
+  "generic-password:src/internal/wasm/wasm_test.go": [
+    "3b78859756dac0437defe6b9098cadf46415a0dd77a26716c0d92361c69b7230",
+    "3d7fe1d468abb0fcb97a1b63908c181794da182b6fda6f2e438a6dabde129c81",
+    "546b362c85cf78df1eb5289df7ab1ea9be51a27b1167d9b7fee0dec14fa8dd46",
+    "b55c8792d1ce458e279308835f8a97b580263503e76e1998e279703e35ad0c2e",
+    "bb6ceb1a45be669da29485ec9946d6bd5d64c797a693e3fb90c55034cc6e0070",
+    "c4994d193d9491d39cfdeb5c21c3c94fa4c06e4eb623a634bd6c6a7b229b6c0f",
+  ],
+  "generic-password:src/mobile/pcv3_operation_test.go": [
+    "db495e0afe6760d861e992f49548a01e8ac1594ba9a92a3aed5eede515859a76",
+  ],
+  "generic-password:src/mobile/pcv3_unicode18_test.go": [
+    "7d0b0aee7a520716a792de0f702fb17bf43a6e2cccfb380989694875e497bb43",
+    "9599e0b89aa5d59dd7499ed73a527763da11b16d49bd073ee7c41416176600ae",
+    "db1d8ab3af27b3bec65786378daacfe118fb9de46c874a1e6577ff3369c3cc5d",
+    "ef0e16cdcb4a9030aa8899056b89003174a8d3612ac7ab9c22fee7e50f4e12cc",
+  ],
+  "generic-password:verification/easycrypt/models/CredentialContext.ec": [
+    "277089d91c0bdf4f2e6862ba7e4a07605119431f5d13f726dd352b06f1b206a9",
+  ],
+};
+crypto.sha256(finding.secret) in (get(reviewed, finding.rule_id + ":" + path) ?? [])
+'''
+
+[extend]
+useDefault = true
