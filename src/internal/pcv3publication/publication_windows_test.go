@@ -13,6 +13,32 @@ import (
 	"testing"
 )
 
+func TestWindowsPrivateObjectRejectsNonLeafNames(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Mkdir(filepath.Join(directory, "child"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := os.Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+
+	// FILE_OPEN_REPARSE_POINT protects only the final component of the name.
+	for _, name := range []string{"", ".", "..", "child/stage", "child\\stage", "stage:stream"} {
+		for _, isDir := range []bool{false, true} {
+			file, err := createWindowsPrivateObject(parent, name, isDir)
+			if file != nil {
+				_ = file.Close()
+				t.Fatalf("created a private object for %q", name)
+			}
+			if !errors.Is(err, os.ErrInvalid) {
+				t.Fatalf("name %q, directory=%t: got %v, want invalid name", name, isDir, err)
+			}
+		}
+	}
+}
+
 func TestWindowsNativeRenameReportsActualSyscallFailureAndPreservesCollision(t *testing.T) {
 	for _, name := range []string{"target", "x", "output-данные-🔒"} {
 		t.Run(name, func(t *testing.T) { testWindowsNativeRenamePreservesCollision(t, name) })

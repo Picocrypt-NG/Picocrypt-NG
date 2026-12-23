@@ -31,6 +31,9 @@ func SyncDirectory(parent *os.File) error {
 func syncWindowsDirectory(original windows.Handle) (err error) {
 	version := windows.RtlGetVersion()
 	if version.MajorVersion < 6 || version.MajorVersion == 6 && version.MinorVersion < 2 {
+		if _, err := windowsDirectoryInfo(original); err != nil {
+			return err
+		}
 		return errors.ErrUnsupported
 	}
 	handle, err := reopenWindowsDirectory(original, windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE)
@@ -44,13 +47,21 @@ func syncWindowsDirectory(original windows.Handle) (err error) {
 	return windows.FlushFileBuffers(handle)
 }
 
-func reopenWindowsDirectory(original windows.Handle, access uint32) (windows.Handle, error) {
-	var expected windows.ByHandleFileInformation
-	if err := windows.GetFileInformationByHandle(original, &expected); err != nil {
-		return 0, err
+func windowsDirectoryInfo(handle windows.Handle) (windows.ByHandleFileInformation, error) {
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(handle, &info); err != nil {
+		return info, err
 	}
-	if expected.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || expected.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return 0, os.ErrInvalid
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return info, os.ErrInvalid
+	}
+	return info, nil
+}
+
+func reopenWindowsDirectory(original windows.Handle, access uint32) (windows.Handle, error) {
+	expected, err := windowsDirectoryInfo(original)
+	if err != nil {
+		return 0, err
 	}
 	// An empty relative NT name reopens the original directory, as in os.Root.
 	// Reopening by File.Name() would lose the caller's namespace pin.
@@ -66,19 +77,26 @@ func reopenWindowsDirectory(original windows.Handle, access uint32) (windows.Han
 	}
 	var handle windows.Handle
 	var status windows.IO_STATUS_BLOCK
-	err = windows.NtCreateFile(&handle, access|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
-		&attributes, &status, nil, windows.FILE_ATTRIBUTE_NORMAL,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
-		windows.FILE_OPEN, windows.FILE_DIRECTORY_FILE|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	reopen := func() error {
+		return windows.NtCreateFile(&handle, access|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
+			&attributes, &status, nil, windows.FILE_ATTRIBUTE_NORMAL,
+			windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+			windows.FILE_OPEN, windows.FILE_DIRECTORY_FILE|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	}
+	err = reopen()
+	if errors.Is(err, windows.STATUS_INVALID_PARAMETER) {
+		// Older kernels reject this flag. The empty name has no path to follow.
+		attributes.Attributes &^= windows.OBJ_DONT_REPARSE
+		err = reopen()
+	}
 	if err != nil {
 		return 0, err
 	}
-	var current windows.ByHandleFileInformation
-	if err := windows.GetFileInformationByHandle(handle, &current); err != nil {
+	current, err := windowsDirectoryInfo(handle)
+	if err != nil {
 		return 0, errors.Join(err, windows.CloseHandle(handle))
 	}
-	if current.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 || current.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
-		current.VolumeSerialNumber != expected.VolumeSerialNumber || current.FileIndexHigh != expected.FileIndexHigh || current.FileIndexLow != expected.FileIndexLow {
+	if current.VolumeSerialNumber != expected.VolumeSerialNumber || current.FileIndexHigh != expected.FileIndexHigh || current.FileIndexLow != expected.FileIndexLow {
 		return 0, errors.Join(os.ErrInvalid, windows.CloseHandle(handle))
 	}
 	return handle, nil
