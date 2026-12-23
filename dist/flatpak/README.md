@@ -39,3 +39,18 @@ or refresh its vendored dependencies. Packaging maintainers must perform those
 steps and validate the complete application build separately. Update both
 archive URLs, hashes, and version checks together when the project's pinned Go
 version changes.
+
+## Wayland drag-and-drop check (#416)
+
+Refresh the vendored sources from `src/go.mod` and `src/go.sum`. While the
+GLFW replacement is active, use the pinned `Picocrypt-NG/glfw` source under
+the original `github.com/go-gl/glfw/v3.4/glfw` import path. Check the mapping
+in `vendor/modules.txt` before building offline.
+
+On GNOME Wayland with client-side decorations, drag a local file from above
+the window, pause over the title bar, then drop it in the file area. The
+window must stay open and show the selected file. Repeat from the side
+without crossing the title bar. When updating GLFW, repeat both checks and
+confirm that the new binding includes the
+[upstream fix](https://github.com/glfw/glfw/commit/51b6434ac46a3a8b852679486f57b5e924b312dc)
+before removing the replacement.
