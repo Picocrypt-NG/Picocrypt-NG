@@ -59,3 +59,6 @@ require (
 )
 
 tool golang.org/x/mobile/cmd/gobind
+
+// Backport glfw/glfw@51b6434 for Wayland drag enter (#416). Recheck before upgrading go-gl/glfw.
+replace github.com/go-gl/glfw/v3.4/glfw v0.1.0-pre.2 => github.com/Picocrypt-NG/glfw/v3.4/glfw v0.0.0-20261223202659-508f7cd7827d
