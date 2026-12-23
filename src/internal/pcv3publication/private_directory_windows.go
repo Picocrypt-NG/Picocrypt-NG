@@ -12,8 +12,18 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Windows 7 does not recognize the current-process token pseudo-handle.
+func processTokenUser() (*windows.Tokenuser, error) {
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &token); err != nil {
+		return nil, err
+	}
+	user, err := token.GetTokenUser()
+	return user, errors.Join(err, token.Close())
+}
+
 func ownerSecurityDescriptor() (*windows.SECURITY_DESCRIPTOR, error) {
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	user, err := processTokenUser()
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +73,9 @@ func establishPrivateStageAccess(file *os.File) error {
 }
 
 func createWindowsPrivateObject(parent *os.File, name string, directory bool) (*os.File, error) {
+	if parent == nil || !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+		return nil, os.ErrInvalid
+	}
 	sd, err := ownerSecurityDescriptor()
 	if err != nil {
 		return nil, err
@@ -80,7 +93,16 @@ func createWindowsPrivateObject(parent *os.File, name string, directory bool) (*
 	}
 	var handle windows.Handle
 	var status windows.IO_STATUS_BLOCK
-	err = windows.NtCreateFile(&handle, windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE|windows.DELETE|windows.READ_CONTROL|windows.SYNCHRONIZE, &attrs, &status, nil, windows.FILE_ATTRIBUTE_NORMAL, share, windows.FILE_CREATE, options, 0, 0)
+	create := func() error {
+		return windows.NtCreateFile(&handle, windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE|windows.DELETE|windows.READ_CONTROL|windows.SYNCHRONIZE, &attrs, &status, nil, windows.FILE_ATTRIBUTE_NORMAL, share, windows.FILE_CREATE, options, 0, 0)
+	}
+	err = create()
+	if errors.Is(err, windows.STATUS_INVALID_PARAMETER) {
+		// Older kernels reject OBJ_DONT_REPARSE. The pinned parent and single
+		// leaf above let FILE_OPEN_REPARSE_POINT cover the entire lookup.
+		attrs.Attributes &^= windows.OBJ_DONT_REPARSE
+		err = create()
+	}
 	runtime.KeepAlive(sd)
 	if err != nil {
 		return nil, err
@@ -103,7 +125,7 @@ func privateWindowsHandle(file *os.File) bool {
 	if err != nil {
 		return false
 	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	user, err := processTokenUser()
 	if err != nil || !windows.EqualSid(owner, user.User.Sid) {
 		return false
 	}
