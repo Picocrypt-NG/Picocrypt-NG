@@ -2011,6 +2011,7 @@ func (a *App) runRecursiveOperation(
 		lastInput = input
 		item.record(result)
 		if result.pcv3 != nil {
+			report.observeResourceCause(result.pcv3.ResourceCause())
 			class := result.pcv3.CompletionClass()
 			// A plain per-file refusal contributes to batch failure totals. It
 			// must not hide a later result with publication or cleanup warnings.
@@ -2377,7 +2378,7 @@ func (a *App) finalizeOperation(
 	}
 	// Cancellation and batch totals take precedence over displaying the raw error.
 	legacyRestart := (result.cancelled || recursive) && pcv3operation.LegacyKDFRequiresRestart(result.err) &&
-		result.pcv3.ResourceCause() != pcv3operation.WorkspaceRestartRequired
+		!a.workspaceRestartRequired(result.pcv3.ResourceCause())
 	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly, legacyRestart)
 	a.State.SetLegacyOutputCleanupWarning(result.legacyOutputCleanupWarning)
 	a.State.SetAuthenticationBypassWarning(result.kept && result.unverified == 0 && (!result.completed || result.err != nil))

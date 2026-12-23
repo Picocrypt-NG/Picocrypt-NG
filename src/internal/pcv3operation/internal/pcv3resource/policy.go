@@ -199,11 +199,12 @@ func (admitter *resourceAdmitter) admitKDF(
 	admitter.mu.Lock()
 	defer admitter.mu.Unlock()
 
-	if ctx.Err() != nil {
-		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
-	}
+	// Cancellation stops new observations, but cannot clear a prior release failure.
 	if workspaceReleaseFailed() {
 		return pcv3credential.KDFAdmissionDeniedUnknown, CauseWorkspaceRelease
+	}
+	if ctx.Err() != nil {
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}
 	kdfKiB := uint64(profile.MemoryKiB)
 	if kdfKiB > math.MaxUint64/1024 {

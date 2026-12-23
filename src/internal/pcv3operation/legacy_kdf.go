@@ -25,9 +25,6 @@ func LegacyKDFRequiresRestart(err error) bool {
 // allocation. The caller holds the shared KDF lease during this check and
 // derivation.
 func AdmitLegacyKDF(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	admitter := pcv3resource.NewPlatformAdmitter()
 	decision, cause, err := pcv3resource.AdmitKDFWithCause(ctx, admitter, pcv3credential.KDFProfile{MemoryKiB: crypto.Argon2NormalMemory})
 	return legacyAdmissionResult(ctx.Err(), decision, cause, err)

@@ -13,8 +13,13 @@ import (
 )
 
 func TestLegacyCancellationPreservesObservedReleaseFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := AdmitLegacyKDF(ctx); !errors.Is(err, context.Canceled) || LegacyKDFRequiresRestart(err) {
+		t.Fatalf("ordinary cancellation before admission = %v", err)
+	}
 	err := legacyAdmissionResult(context.Canceled, pcv3credential.KDFAdmissionDeniedUnknown, pcv3resource.CauseWorkspaceRelease, nil)
-	if !errors.Is(err, context.Canceled) || !errors.Is(err, argon2.ErrWorkspaceRelease) {
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, argon2.ErrWorkspaceRelease) || !LegacyKDFRequiresRestart(err) {
 		t.Fatal("cancellation lost an observed restart requirement")
 	}
 }
@@ -121,6 +126,25 @@ func TestArchiveReadbackAllowsSplitOnlyForIsolatedWorkspaceReleaseFailure(t *tes
 				t.Fatal("split eligibility lost the workspace restart requirement")
 			}
 		})
+	}
+}
+
+func TestD1ArchiveReadbackCannotTreatCleanupFailureAsKDFRefusal(t *testing.T) {
+	checked := D1VerifyReport{
+		outcome: OutcomeSuccess, front: D1CheckPassed, tail: D1CheckPassed,
+		pair: D1CheckPassed, payload: D1CheckPassed, registry: D1CheckPassed,
+	}
+	if !checked.Verified() {
+		t.Fatal("clean D1 archive readback must verify")
+	}
+	checked.cleanupIncomplete = true
+	if checked.Verified() {
+		t.Fatal("authentication alone cannot confirm a clean D1 readback")
+	}
+	published := &Result{}
+	if published.recordReadbackCleanup(checked.CleanupIncomplete(), checked.workspaceCleanupOnly, checked.Diagnostic(), checked.resourceCause) ||
+		!published.hasWarning(WarningCleanupIncomplete) {
+		t.Fatal("D1 cleanup failure must block the split fallback and retain its warning")
 	}
 }
 

@@ -12,11 +12,16 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+func (a *App) workspaceRestartRequired(cause string) bool {
+	return cause == pcv3operation.WorkspaceRestartRequired || (a.recursiveReport != nil && a.recursiveReport.restart)
+}
+
 func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause string, result *pcv3operation.Result) fyne.CanvasObject {
+	restart := a.workspaceRestartRequired(cause)
 	if diagnostic != pcv3operation.DiagnosticResourceUnknown && diagnostic != pcv3operation.DiagnosticResourceInsufficient {
 		// A cancellation or a saved archive with failed readback keeps its
 		// own outcome. The process still cannot start another derivation.
-		if cause == pcv3operation.WorkspaceRestartRequired {
+		if restart {
 			return wrappedPCV3Label(workspaceRestartText())
 		}
 		return nil
@@ -75,8 +80,8 @@ func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause stri
 		}
 		a.fyneApp.Clipboard().SetContent(report + latestReport)
 	})
-	if cause == pcv3operation.WorkspaceRestartRequired {
-		status.SetText(pcv3ResourceRecheckText(diagnostic, cause))
+	if restart {
+		status.SetText(workspaceRestartText())
 		status.Show()
 		return container.NewVBox(status, copyButton)
 	}

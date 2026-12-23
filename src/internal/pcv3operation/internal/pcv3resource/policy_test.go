@@ -22,6 +22,12 @@ func TestUnconfirmedWorkspaceReleaseOverridesFreshHeadroom(t *testing.T) {
 	if err != nil || decision != pcv3credential.KDFAdmissionDeniedUnknown || cause.String() != "workspace-release-unconfirmed-restart-required" || provider.calls != 0 {
 		t.Fatalf("recheck after a failed release = %v, %q, %v", decision, cause, err)
 	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	decision, cause, err = AdmitKDFWithCause(ctx, newAdmitter(provider), pcv3credential.KDFProfile{MemoryKiB: 1 << 20})
+	if err != nil || decision != pcv3credential.KDFAdmissionDeniedUnknown || cause != CauseWorkspaceRelease || provider.calls != 0 {
+		t.Fatalf("cancellation before admission lost the restart requirement: %v, %q, %v", decision, cause, err)
+	}
 }
 
 func TestResourceAdmissionReportsMissingObservationWithoutGrantingKDF(t *testing.T) {

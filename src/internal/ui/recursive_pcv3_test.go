@@ -2,6 +2,7 @@ package ui
 
 import (
 	"Picocrypt-NG/internal/app"
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/volume"
 	"bytes"
@@ -225,6 +226,44 @@ func TestRecursivePCV3CancellationConsumesCurrentSourceAndDoesNotOpenNext(t *tes
 			!strings.Contains(text, "second.pcv") || strings.Count(text, "Not processed") != 1 ||
 			findPCV3Button(a.pcv3Container, "Retry failed files") != nil {
 			t.Errorf("cancelled item and untouched next file must stay distinct: %q", text)
+		}
+	})
+}
+
+func TestRecursivePCV3RestartSurvivesRetainedPublication(t *testing.T) {
+	resetLocalizationForTest(t)
+	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+	dir := t.TempDir()
+	files := []string{filepath.Join(dir, "published.txt"), filepath.Join(dir, "refused.txt")}
+	for _, path := range files {
+		if err := os.WriteFile(path, []byte("batch input"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	identities, err := fileops.CaptureZIPInputs(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := operationInput{mode: "encrypt", inputFile: files[0], outputFile: files[0] + ".pcv"}
+	published := executePublicationTestEncryption(t, context.Background(), input, nil)
+	refused := pcv3operation.Run(context.Background(), &pcv3operation.Request{})
+	report := newRecursiveReport(app.Snapshot{InputFiles: files, InputIdentities: identities}, app.RecursiveSnapshot{})
+	report.items[0].record(published)
+	report.items[1].record(operationResult{pcv3: refused, err: refused})
+	// Model the Windows x86 refusal at the same boundary as a discarded member.
+	// The published result has no restart cause of its own.
+	report.observeResourceCause(pcv3operation.WorkspaceRestartRequired)
+	a.disposePCV3Result(refused)
+	fyne.DoAndWait(func() {
+		a.State.SetWorking(true)
+		session := a.newOperationSession()
+		defer session.cancel()
+		a.setOperationSession(session)
+		a.finalizeOperation(session, input, operationResult{report: report, pcv3: published.pcv3, succeeded: 1, failed: 1}, true)
+		text := pcv3RenderedText(a.pcv3Container)
+		if a.pcv3Result != published.pcv3 || !strings.Contains(text, "published.txt") || !strings.Contains(text, "refused.txt") ||
+			strings.Count(text, "Restart Picocrypt NG") != 1 || findPCV3Button(a.pcv3Container, "Retry failed files") != nil {
+			t.Errorf("batch lost the publication or restart requirement: %q", text)
 		}
 	})
 }

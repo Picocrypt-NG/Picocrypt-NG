@@ -27,6 +27,7 @@ type recursiveReport struct {
 	failed   int
 	retry    bool
 	offset   int
+	restart  bool
 }
 
 type recursiveFile struct {
@@ -106,7 +107,16 @@ func (item *recursiveFile) record(result operationResult) {
 	}
 }
 
+// A restart applies to the whole process, even if a different member supplies
+// the publication status or a plain refusal is discarded.
+func (report *recursiveReport) observeResourceCause(cause string) {
+	if cause == pcv3operation.WorkspaceRestartRequired {
+		report.restart = true
+	}
+}
+
 func (report *recursiveReport) finish(result operationResult) {
+	report.observeResourceCause(result.pcv3.ResourceCause()) // Also covers grouped writes.
 	report.summary = recursiveOperationStatus(result)
 	report.failed = result.failed
 	if result.cancelled || result.kept || result.deleteFailed || result.legacyOutputCleanupWarning || result.failed == 0 {
@@ -116,6 +126,9 @@ func (report *recursiveReport) finish(result operationResult) {
 	sort.SliceStable(report.items, func(i, j int) bool {
 		return report.items[i].status != recursiveSaved && report.items[j].status == recursiveSaved
 	})
+	if report.restart {
+		return
+	}
 	seen := make(map[string]bool, len(report.items))
 	eligible := false
 	for _, item := range report.items {
