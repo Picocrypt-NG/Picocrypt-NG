@@ -157,7 +157,10 @@ UI (`ui/components/`):
    Provider keyfiles use separate temporary copies that startup cleanup can remove.
    The importer checks an available provider size against the bytes read and
    checks metadata again before publishing the private keyfile. A partial
-   document or a conflicting size prevents adoption. If the provider never
+   document or a conflicting size prevents adoption. If a previously reported
+   size is unavailable on the second query, the importer also rejects the
+   copy, even if the byte count matched. Retry when the provider can supply
+   consistent metadata or select a complete local copy. If the provider never
    reports a size or an error, a normal end of stream alone cannot establish
    that a remote copy was complete.
 
