@@ -12,6 +12,24 @@ type scriptedSnapshotProvider struct {
 	calls     int
 }
 
+func TestUnconfirmedWorkspaceReleaseOverridesFreshHeadroom(t *testing.T) {
+	previous := workspaceReleaseFailed
+	workspaceReleaseFailed = func() bool { return true }
+	t.Cleanup(func() { workspaceReleaseFailed = previous })
+	ready := newSnapshot(snapshotSourceWindows, snapshotStateReady, 2<<30, 0, 32<<20)
+	provider := &scriptedSnapshotProvider{snapshots: []Snapshot{ready}}
+	decision, cause, err := AdmitKDFWithCause(t.Context(), newAdmitter(provider), pcv3credential.KDFProfile{MemoryKiB: 1 << 20})
+	if err != nil || decision != pcv3credential.KDFAdmissionDeniedUnknown || cause.String() != "workspace-release-unconfirmed-restart-required" || provider.calls != 0 {
+		t.Fatalf("recheck after a failed release = %v, %q, %v", decision, cause, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	decision, cause, err = AdmitKDFWithCause(ctx, newAdmitter(provider), pcv3credential.KDFProfile{MemoryKiB: 1 << 20})
+	if err != nil || decision != pcv3credential.KDFAdmissionDeniedUnknown || cause != CauseWorkspaceRelease || provider.calls != 0 {
+		t.Fatalf("cancellation before admission lost the restart requirement: %v, %q, %v", decision, cause, err)
+	}
+}
+
 func TestResourceAdmissionReportsMissingObservationWithoutGrantingKDF(t *testing.T) {
 	profile := pcv3credential.KDFProfile{MemoryKiB: 1 << 20}
 	missing := newSnapshot(snapshotSourceLinux, snapshotStateUnconfigured, 0, 0, 0)

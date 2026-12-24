@@ -40,7 +40,9 @@ type D1VerifyReport struct {
 	registry                   D1CheckState
 	archive                    fileops.ArchiveSummary
 	diagnostic                 Diagnostic
+	resourceCause              pcv3resource.Cause
 	cleanupIncomplete          bool
+	workspaceCleanupOnly       bool
 }
 
 func (r D1VerifyReport) Outcome() Outcome                       { return r.outcome }
@@ -52,6 +54,7 @@ func (r D1VerifyReport) Payload() D1CheckState                  { return r.paylo
 func (r D1VerifyReport) Registry() D1CheckState                 { return r.registry }
 func (r D1VerifyReport) ArchiveSummary() fileops.ArchiveSummary { return r.archive }
 func (r D1VerifyReport) Diagnostic() Diagnostic                 { return r.diagnostic }
+func (r D1VerifyReport) ResourceCause() string                  { return r.resourceCause.String() }
 func (r D1VerifyReport) CleanupIncomplete() bool                { return r.cleanupIncomplete }
 func (r D1VerifyReport) Verified() bool {
 	return r.outcome == pcv3.OutcomeSuccess && r.front == D1CheckPassed && r.tail == D1CheckPassed && r.pair == D1CheckPassed && r.payload == D1CheckPassed && r.registry != D1CheckFailed && !r.cleanupIncomplete
@@ -79,7 +82,12 @@ func verifyD1WithAdmitter(ctx context.Context, request *D1VerifyRequest, admitte
 		if recovered := recover(); recovered != nil {
 			report = D1VerifyReport{outcome: OutcomeOperationFailed, stage: StageCredentialPolicy, diagnostic: DiagnosticCallbackPanic, cleanupIncomplete: panicCleanupIncomplete(recovered)}
 		}
+		report.resourceCause = owner.resourceCause
 		report.cleanupIncomplete = owner.close() || factorCleanup.CleanupIncomplete() || report.cleanupIncomplete
+		if owner.workspaceReleaseFailed {
+			report.workspaceCleanupOnly = !report.cleanupIncomplete
+			report.cleanupIncomplete = true
+		}
 		if owner.reporterFailed || owner.reporterPanicked {
 			report.outcome, report.stage = OutcomeOperationFailed, StageCredentialPolicy
 			report.diagnostic = DiagnosticCallbackFailure

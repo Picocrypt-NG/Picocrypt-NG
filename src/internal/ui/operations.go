@@ -71,6 +71,7 @@ type operationInput struct {
 
 type operationResult struct {
 	pcv3                       *pcv3operation.Result
+	resourceCause              string
 	report                     *recursiveReport
 	err                        error
 	cancelled                  bool
@@ -1588,9 +1589,8 @@ func (a *App) buildPCV3ResultView(
 	if presentation.ArchivePending() {
 		return content
 	}
-	switch presentation.Diagnostic() {
-	case pcv3operation.DiagnosticResourceUnknown, pcv3operation.DiagnosticResourceInsufficient:
-		content.Add(a.pcv3ResourceActions(presentation.Diagnostic(), result))
+	if notice := a.pcv3ResourceNotice(presentation.Diagnostic(), result.ResourceCause(), result); notice != nil {
+		content.Add(notice)
 	}
 	if result != nil && result == a.pcv3Result {
 		if inspection := result.ArtifactInspection(); inspection != nil {
@@ -1882,7 +1882,11 @@ func executeVolumeOperation(
 			RSCodecs:            input.rsCodecs,
 		}
 		result, err := volume.EncryptWithResult(ctx, req, pcv3operation.ExecutionOptions{LinuxDesktopCleanup: true})
-		return operationResult{pcv3: result, err: err, completed: err == nil && result != nil && result.CompletionClass() == pcv3operation.CompletionClean, cancelled: errors.Is(err, context.Canceled)}
+		return operationResult{
+			pcv3: result, resourceCause: result.ResourceCause(), err: err,
+			completed: err == nil && result != nil && result.CompletionClass() == pcv3operation.CompletionClean,
+			cancelled: errors.Is(err, context.Canceled),
+		}
 	}
 
 	kept := false
@@ -2041,6 +2045,8 @@ func (a *App) runRecursiveOperation(
 		} else if result.pcv3 != nil && result.pcv3 != aggregate.pcv3 {
 			a.disposePCV3Result(result.pcv3)
 		}
+		// The member's result may already have been discarded above.
+		report.observeResourceCause(result.resourceCause)
 		aggregate.err = errors.Join(aggregate.err, result.err)
 		aggregate.cancelled = aggregate.cancelled || result.cancelled
 		aggregate.kept = aggregate.kept || result.kept
@@ -2127,7 +2133,10 @@ func (a *App) executeRecursivePCV3(ctx context.Context, session *operationSessio
 	if result != nil {
 		a.latchPCV3CleanupResult(result)
 	}
-	return operationResult{pcv3: result, err: err, completed: completed, cancelled: ctx.Err() != nil || errors.Is(result, context.Canceled)}
+	return operationResult{
+		pcv3: result, resourceCause: result.ResourceCause(), err: err,
+		completed: completed, cancelled: ctx.Err() != nil || errors.Is(result, context.Canceled),
+	}
 }
 
 func (a *App) captureRecursiveOperationInput(
@@ -2376,7 +2385,10 @@ func (a *App) finalizeOperation(
 	if a.progressModal != nil {
 		a.progressModal.Hide()
 	}
-	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly)
+	// Cancellation and batch totals take precedence over displaying the raw error.
+	legacyRestart := (result.cancelled || recursive) && pcv3operation.LegacyKDFRequiresRestart(result.err) &&
+		!a.workspaceRestartRequired(result.pcv3.ResourceCause())
+	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly, legacyRestart)
 	a.State.SetLegacyOutputCleanupWarning(result.legacyOutputCleanupWarning)
 	a.State.SetAuthenticationBypassWarning(result.kept && result.unverified == 0 && (!result.completed || result.err != nil))
 	if clearCredentials {

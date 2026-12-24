@@ -1323,7 +1323,13 @@ parsing and serialization remain private and preserve the existing
 `80 + 40*recordCount + recoveredBytes` layout. Output admission checks exact size,
 disk headroom and unverified-table amplification before writing.
 
-A resource refusal uses `StageResourceBudget` and `DiagnosticResourceLimit`.
+A processing budget refusal uses `StageResourceBudget` and `DiagnosticResourceLimit`.
+Fixed-profile KDF admission uses `StageCredentialPolicy` and either
+`DiagnosticResourceInsufficient` or `DiagnosticResourceUnknown`. Failure to
+reserve or release a workspace after admission uses the latter. An unconfirmed
+release also reports incomplete cleanup, even if cancellation wins. Further
+KDF resource checks return `workspace-release-unconfirmed-restart-required`
+until the process restarts.
 Before publication, all publication fields remain zero; cleanup warnings are
 independent and must survive frontend projection. A presentation is never an
 authority to retry credentials, publish output or delete sources.

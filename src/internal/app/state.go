@@ -196,6 +196,7 @@ type StatusArgs struct {
 	LegacyHeaderUnverified     bool
 	LegacyKeyfilePasswordOnly  bool
 	LegacyOutputCleanupWarning bool
+	LegacyWorkspaceRestart     bool
 	AuthenticationBypassed     bool
 }
 
@@ -1191,12 +1192,13 @@ func (s *State) SetCustomStatus(text string, c color.RGBA) {
 	s.Status = StatusMessage{Kind: StatusCustom, Text: text, Color: c}
 }
 
-func (s *State) SetLegacySecurityWarnings(headerUnverified, keyfilePasswordOnly bool) {
+func (s *State) SetLegacySecurityWarnings(headerUnverified, keyfilePasswordOnly, workspaceRestart bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Status.Args.LegacyHeaderUnverified = headerUnverified
 	s.Status.Args.LegacyKeyfilePasswordOnly = keyfilePasswordOnly
-	if (headerUnverified || keyfilePasswordOnly) && s.Status.Color == util.GREEN {
+	s.Status.Args.LegacyWorkspaceRestart = workspaceRestart
+	if (headerUnverified || keyfilePasswordOnly || workspaceRestart) && s.Status.Color == util.GREEN {
 		s.Status.Color = util.YELLOW
 	}
 }

@@ -29,7 +29,7 @@ func captureKDF(volumePW, deniabilityPW *[]byte) func() {
 			}
 			return fastTestVolumeKey(pw, salt, paranoid)
 		},
-		func(pw, salt []byte) []byte {
+		func(pw, salt []byte) ([]byte, error) {
 			if deniabilityPW != nil {
 				*deniabilityPW = append([]byte(nil), pw...)
 			}

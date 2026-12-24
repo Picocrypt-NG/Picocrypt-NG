@@ -61,7 +61,7 @@ const (
 // For example, you can get a derived key for e.g. AES-256 (which needs a
 // 32-byte key) by doing:
 //
-//	key := argon2.Key([]byte("some password"), salt, 3, 32*1024, 4, 32)
+//	key, err := argon2.Key([]byte("some password"), salt, 3, 32*1024, 4, 32)
 //
 // The example above uses time=3 and memory=32*1024. Argon2i generally
 // requires more passes over memory than Argon2id. If in doubt, prefer IDKey
@@ -73,7 +73,9 @@ const (
 // adjusted to the number of available CPUs. The cost parameters should be
 // increased as memory latency and CPU parallelism increases. Remember to get a
 // good random salt.
-func Key(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
+//
+// A workspace failure returns a nil key and ErrWorkspace.
+func Key(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) ([]byte, error) {
 	return deriveKey(argon2i, password, salt, nil, nil, time, memory, threads, keyLen, nil)
 }
 
@@ -85,7 +87,7 @@ func Key(password, salt []byte, time, memory uint32, threads uint8, keyLen uint3
 // For example, you can get a derived key for e.g. AES-256 (which needs a
 // 32-byte key) by doing:
 //
-//	key := argon2.IDKey([]byte("some password"), salt, 1, 2*1024*1024, 4, 32)
+//	key, err := argon2.IDKey([]byte("some password"), salt, 1, 2*1024*1024, 4, 32)
 //
 // The example above uses the first [RFC 9106 Section 4] recommended option.
 // If much less memory is available, the second recommended option is time=3,
@@ -98,36 +100,52 @@ func Key(password, salt []byte, time, memory uint32, threads uint8, keyLen uint3
 // increased as memory latency and CPU parallelism increases. Remember to get a
 // good random salt.
 //
+// A workspace failure returns a nil key and ErrWorkspace.
+//
 // [RFC 9106 Section 4]: https://www.rfc-editor.org/rfc/rfc9106.html#section-4
-func IDKey(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
+func IDKey(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) ([]byte, error) {
 	return deriveKey(argon2id, password, salt, nil, nil, time, memory, threads, keyLen, nil)
 }
 
-// observeWorkspace is nil in public entry points. Bounded regression tests use
-// it to retain the actual allocation without replacing processing or cleanup.
-func deriveKey(mode int, password, salt, secret, data []byte, time, memory uint32, threads uint8, keyLen uint32, observeWorkspace func(blockWorkspace)) []byte {
+// Tests may inspect initialized blocks and, via the returned callback, the
+// same storage after wiping but before native memory becomes inaccessible.
+func deriveKey(mode int, password, salt, secretInput, data []byte, time, memory uint32, threads uint8, keyLen uint32, observeWorkspace func(blockWorkspace) func()) (key []byte, err error) {
 	if time < 1 {
 		panic("argon2: number of rounds too small")
 	}
 	if threads < 1 {
 		panic("argon2: parallelism degree too low")
 	}
-	h0 := initHash(password, salt, secret, data, time, memory, uint32(threads), keyLen, mode)
+	requested := memory
 
 	memory = memory / (syncPoints * uint32(threads)) * (syncPoints * uint32(threads))
 	if memory < 2*syncPoints*uint32(threads) {
 		memory = 2 * syncPoints * uint32(threads)
 	}
-	B := initBlocks(&h0, memory, uint32(threads))
+	B, err := newWorkspace(memory)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if releaseErr := B.release(); releaseErr != nil {
+			secret.SecureZero(key)
+			key, err = nil, releaseErr
+		}
+	}()
+	var afterWipe func()
+	defer func() {
+		wipeBlocks(B)
+		if afterWipe != nil {
+			afterWipe()
+		}
+	}()
+	h0 := initHash(password, salt, secretInput, data, time, requested, uint32(threads), keyLen, mode)
+	initBlocks(B, &h0, memory, uint32(threads))
 	if observeWorkspace != nil {
-		observeWorkspace(B)
+		afterWipe = observeWorkspace(B)
 	}
 	processBlocks(B, time, memory, uint32(threads), mode)
-	key := extractKey(B, memory, uint32(threads), keyLen)
-	// All workers have joined and key owns separate storage. Clear the workspace
-	// before returning its allocations to the runtime.
-	wipeBlocks(B)
-	return key
+	return extractKey(B, memory, uint32(threads), keyLen), nil
 }
 
 const (
@@ -168,28 +186,26 @@ func initHash(password, salt, key, data []byte, time, memory, threads, keyLen ui
 	return h0
 }
 
-func initBlocks(h0 *[blake2b.Size + 8]byte, memory, threads uint32) blockWorkspace {
+func initBlocks(workspace blockWorkspace, h0 *[blake2b.Size + 8]byte, memory, threads uint32) {
 	var block0 [1024]byte
-	B := newWorkspace(memory)
 	for lane := uint32(0); lane < threads; lane++ {
 		j := lane * (memory / threads)
 		binary.LittleEndian.PutUint32(h0[blake2b.Size+4:], lane)
 
 		binary.LittleEndian.PutUint32(h0[blake2b.Size:], 0)
 		blake2bHash(block0[:], h0[:])
-		for i := range B.at(j + 0) {
-			B.at(j + 0)[i] = binary.LittleEndian.Uint64(block0[i*8:])
+		for i := range workspace.at(j + 0) {
+			workspace.at(j + 0)[i] = binary.LittleEndian.Uint64(block0[i*8:])
 		}
 
 		binary.LittleEndian.PutUint32(h0[blake2b.Size:], 1)
 		blake2bHash(block0[:], h0[:])
-		for i := range B.at(j + 1) {
-			B.at(j + 1)[i] = binary.LittleEndian.Uint64(block0[i*8:])
+		for i := range workspace.at(j + 1) {
+			workspace.at(j + 1)[i] = binary.LittleEndian.Uint64(block0[i*8:])
 		}
 	}
 	secret.SecureZero(block0[:])
 	secret.SecureZero(h0[:])
-	return B
 }
 
 func processBlocks(B blockWorkspace, time, memory, threads uint32, mode int) {

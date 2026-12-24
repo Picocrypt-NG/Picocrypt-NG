@@ -241,6 +241,7 @@
   "pcv3.resource.unknown.body": "Aucune sortie n’a été créée.",
   "pcv3.resource.recheck": "Vérifier à nouveau",
   "pcv3.resource.copy_diagnostics": "Copier le diagnostic",
+  "pcv3.resource.restart": "La libération de la mémoire n’a pas pu être confirmée. Redémarrez Picocrypt NG avant de réessayer.",
   "pcv3.resource.recheck_ready": "La vérification de la mémoire a réussi. Fermez ce résultat et relancez l’opération.",
   "pcv3.resource.recheck_insufficient": "La mémoire disponible reste insuffisante. Fermez d’autres applications et relancez la vérification.",
   "pcv3.resource.recheck_busy": "Une autre opération vérifie les ressources nécessaires à la dérivation de clé. Réessayez une fois cette opération terminée.",

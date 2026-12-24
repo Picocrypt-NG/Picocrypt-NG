@@ -2,6 +2,7 @@ package pcv3operation
 
 import (
 	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/pcv3operation/internal/pcv3resource"
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"os"
@@ -27,8 +28,7 @@ func verifyCreatedArchive(ctx context.Context, request *WriteRequest, retained *
 	var actual fileops.ArchiveSummary
 	if request.Mode == WriteModeD1 {
 		checked := verifyD1WithAdmitter(ctx, &D1VerifyRequest{Source: src, Factors: factors}, seams.admitter)
-		if checked.CleanupIncomplete() {
-			result.WithCleanupWarning()
+		if !result.recordReadbackCleanup(checked.CleanupIncomplete(), checked.workspaceCleanupOnly, checked.Diagnostic(), checked.resourceCause) {
 			return false, DiagnosticCoreFailure
 		}
 		if !checked.Verified() || checked.Registry() != D1CheckPassed {
@@ -43,8 +43,9 @@ func verifyCreatedArchive(ctx context.Context, request *WriteRequest, retained *
 		checked := runWithSeamsAndOptions(ctx, &Request{Mode: ModeReadNormal, Source: src, Target: request.Target, Factors: factors}, seams, ExecutionOptions{EncryptedStream: true})
 		actual = checked.ArchiveSummary()
 		pending := checked.CompletionClass() == CompletionStreamPending && len(checked.Warnings()) == 0
-		if cleanupEncryptedOutput(checked) || checked.hasWarning(WarningCleanupIncomplete) {
-			result.WithCleanupWarning()
+		streamFailure := cleanupEncryptedOutput(checked)
+		incomplete := streamFailure || checked.hasWarning(WarningCleanupIncomplete)
+		if !result.recordReadbackCleanup(incomplete, checked.workspaceCleanupOnly && !streamFailure, checked.Diagnostic(), checked.resourceCause) {
 			return false, DiagnosticCoreFailure
 		}
 		if !pending {
@@ -56,4 +57,16 @@ func verifyCreatedArchive(ctx context.Context, request *WriteRequest, retained *
 	}
 	now, err := os.Lstat(request.Target)
 	return err == nil && os.SameFile(info, now) && retained.ConfirmsPublished(ctx, info), DiagnosticNone
+}
+
+// A prior operation may already have disabled reservations. Preserve the cause
+// even when this readback never allocated memory or cannot proceed to splitting.
+func (result *Result) recordReadbackCleanup(incomplete, onlyWorkspace bool, diagnostic Diagnostic, cause pcv3resource.Cause) bool {
+	result.retainRestartCause(cause)
+	priorCleanupFailure := result.hasWarning(WarningCleanupIncomplete) || result.hasWarning(WarningCleanupDurabilityUncertain)
+	if !incomplete {
+		return !priorCleanupFailure || diagnostic == DiagnosticNone
+	}
+	result.WithCleanupWarning()
+	return !priorCleanupFailure && onlyWorkspace && diagnostic == DiagnosticResourceUnknown && cause == pcv3resource.CauseWorkspaceRelease
 }

@@ -12,7 +12,20 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *pcv3operation.Result) fyne.CanvasObject {
+func (a *App) workspaceRestartRequired(cause string) bool {
+	return cause == pcv3operation.WorkspaceRestartRequired || (a.recursiveReport != nil && a.recursiveReport.restart)
+}
+
+func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause string, result *pcv3operation.Result) fyne.CanvasObject {
+	restart := a.workspaceRestartRequired(cause)
+	if diagnostic != pcv3operation.DiagnosticResourceUnknown && diagnostic != pcv3operation.DiagnosticResourceInsufficient {
+		// A cancellation or a saved archive with failed readback keeps its
+		// own outcome. The process still cannot start another derivation.
+		if restart {
+			return wrappedPCV3Label(workspaceRestartText())
+		}
+		return nil
+	}
 	generation := a.operationGeneration.Load()
 	current := func() bool {
 		return !a.workers.isStopping() && generation == a.operationGeneration.Load() &&
@@ -43,7 +56,7 @@ func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *p
 			}
 			fyne.Do(func() {
 				if current() {
-					status.SetText(pcv3ResourceRecheckText(checked))
+					status.SetText(pcv3ResourceRecheckText(checked, cause))
 					latestReport = "\nLatest resource check: " + resourceCheckCode(checked)
 					if cause != "" {
 						latestReport += "\nLatest cause: " + cause
@@ -62,11 +75,16 @@ func (a *App) pcv3ResourceActions(diagnostic pcv3operation.Diagnostic, result *p
 		if version := resourceOSVersion(); version != "" {
 			report += "\nOS release: " + version
 		}
-		if cause := result.ResourceCause(); cause != "" {
+		if cause != "" {
 			report += "\nOriginal cause: " + cause
 		}
 		a.fyneApp.Clipboard().SetContent(report + latestReport)
 	})
+	if restart {
+		status.SetText(workspaceRestartText())
+		status.Show()
+		return container.NewVBox(status, copyButton)
+	}
 	return container.NewVBox(status, recheck, copyButton)
 }
 
@@ -85,7 +103,14 @@ func resourceCheckCode(diagnostic pcv3operation.Diagnostic) string {
 	}
 }
 
-func pcv3ResourceRecheckText(diagnostic pcv3operation.Diagnostic) string {
+func workspaceRestartText() string {
+	return tr("pcv3.resource.restart", "Memory release could not be confirmed. Restart Picocrypt NG before trying again.")
+}
+
+func pcv3ResourceRecheckText(diagnostic pcv3operation.Diagnostic, cause string) string {
+	if cause == pcv3operation.WorkspaceRestartRequired {
+		return workspaceRestartText()
+	}
 	switch diagnostic {
 	case pcv3operation.DiagnosticNone:
 		return tr("pcv3.resource.recheck_ready", "The current memory check passed. Close this result and start the operation again.")

@@ -1304,8 +1304,11 @@ func d1OperationalStage(ctx context.Context, err error) (Stage, bool) {
 	}
 	var kdfErr *pcv3credential.KDFError
 	if errors.As(err, &kdfErr) {
-		if kdfErr.Code == pcv3credential.KDFErrorCancelled {
+		switch kdfErr.Code {
+		case pcv3credential.KDFErrorCancelled:
 			return StageCancellation, true
+		case pcv3credential.KDFErrorAdmission:
+			return StageCredentialPolicy, true
 		}
 		return StageKDFRuntime, true
 	}

@@ -856,6 +856,29 @@ func TestOperationRequestCannotInjectResourceAuthority(t *testing.T) {
 	}
 }
 
+func TestD1ReadResourceRefusalHasNoOutput(t *testing.T) {
+	source := newOperationEmptySource(t)
+	if _, err := source.Write(make([]byte, 1024)); err != nil {
+		t.Fatal(err)
+	}
+	factor := []byte{0x42}
+	dir := t.TempDir()
+	admitter := &operationTestAdmitter{admission: pcv3credential.KDFAdmissionDeniedUnknown}
+	result := runWithSeams(t.Context(), &Request{
+		Mode: ModeReadD1, Source: source, Factors: operationPasswordFactors(factor),
+		Target: filepath.Join(dir, "output.bin"),
+	}, operationSeams{admitter: admitter})
+	if result.Stage() != StageCredentialPolicy || result.Diagnostic() != DiagnosticResourceUnknown ||
+		result.PublicationAttempted() || admitter.calls != 1 {
+		t.Fatalf("D1 refusal = %v/%v, attempts %d", result.Stage(), result.Diagnostic(), admitter.calls)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatal("D1 resource refusal left output or staging")
+	}
+	assertOperationPasswordZero(t, factor)
+	assertOperationFileClosed(t, source)
+}
+
 func TestOperationResourceRefusalHasNoOutput(t *testing.T) {
 	tests := []struct {
 		name       string

@@ -173,6 +173,7 @@
   "pcv3.resource.unknown.body": "कोई आउटपुट नहीं बनाया गया।",
   "pcv3.resource.recheck": "फिर जाँचें",
   "pcv3.resource.copy_diagnostics": "निदान जानकारी कॉपी करें",
+  "pcv3.resource.restart": "मेमोरी खाली होने की पुष्टि नहीं हो सकी। फिर से कोशिश करने से पहले Picocrypt NG को दोबारा शुरू करें।",
   "pcv3.resource.recheck_ready": "इस बार मेमोरी की जाँच सफल रही। यह परिणाम बंद करें और कार्रवाई फिर से शुरू करें।",
   "pcv3.resource.recheck_insufficient": "उपलब्ध मेमोरी अब भी कम है। अन्य ऐप बंद करें और फिर जाँचें।",
   "pcv3.resource.recheck_busy": "दूसरी कार्रवाई कुंजी बनाने के लिए संसाधनों की जाँच कर रही है। उसके पूरा होने पर फिर कोशिश करें।",

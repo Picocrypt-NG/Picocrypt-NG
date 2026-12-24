@@ -225,6 +225,16 @@ func (admitter reportingAdmitter) AdmitKDF(
 	return decision, nil
 }
 
+// ReportKDFWorkspaceFailure records a post-admission failure. A failed
+// release does not establish that physical memory was insufficient.
+func (admitter reportingAdmitter) ReportKDFWorkspaceFailure(releaseUnconfirmed bool) {
+	admitter.owner.resourceDiagnostic = DiagnosticResourceUnknown
+	if releaseUnconfirmed {
+		admitter.owner.workspaceReleaseFailed = true
+		admitter.owner.resourceCause = pcv3resource.CauseWorkspaceRelease
+	}
+}
+
 func resourceDiagnosticForAdmission(admission pcv3credential.KDFAdmission) Diagnostic {
 	switch admission {
 	case pcv3credential.KDFAdmissionGranted:
@@ -420,6 +430,7 @@ func finalizeOperationResult(
 	archivePlan *archiveReadPlan,
 	desktopProtected []*os.File,
 ) *Result {
+	result.retainRestartCause(owner.resourceCause)
 	cleanupIncomplete := owner.close()
 	for _, file := range desktopProtected {
 		cleanupIncomplete = safeCloseSource(file) || cleanupIncomplete
@@ -430,7 +441,7 @@ func finalizeOperationResult(
 	if archivePlan.close() {
 		cleanupIncomplete = true
 	}
-	if cleanupIncomplete {
+	if cleanupIncomplete || owner.workspaceReleaseFailed {
 		if result == nil {
 			result = closedFailure(
 				pcv3.OutcomeOperationFailed,
@@ -439,6 +450,11 @@ func finalizeOperationResult(
 				DiagnosticCoreFailure,
 			)
 		}
+		// Only a wiped KDF reservation can be independent of the retained
+		// ciphertext. Never mask a second cleanup failure during readback.
+		result.workspaceCleanupOnly = owner.workspaceReleaseFailed && !cleanupIncomplete &&
+			!result.hasWarning(WarningCleanupIncomplete) && !result.hasWarning(WarningCleanupDurabilityUncertain) &&
+			result.encryptedOutput == nil
 		result.appendWarning(WarningCleanupIncomplete)
 	}
 	if result != nil && result.encryptedOutput != nil &&
@@ -1007,21 +1023,22 @@ func closedFailure(
 }
 
 type operationOwner struct {
-	mode               Mode
-	d1SuiteHint        Suite
-	source             *os.File
-	splitBase          string
-	splitStage         *fileops.StagedFile
-	factors            *pcv3credential.FactorRequest
-	target             string
-	protected          []string
-	reporter           Reporter
-	consent            Consent
-	reporterFailed     bool
-	reporterPanicked   bool
-	resourceDiagnostic Diagnostic
-	resourceCause      pcv3resource.Cause
-	closed             bool
+	mode                   Mode
+	d1SuiteHint            Suite
+	source                 *os.File
+	splitBase              string
+	splitStage             *fileops.StagedFile
+	factors                *pcv3credential.FactorRequest
+	target                 string
+	protected              []string
+	reporter               Reporter
+	consent                Consent
+	reporterFailed         bool
+	reporterPanicked       bool
+	resourceDiagnostic     Diagnostic
+	resourceCause          pcv3resource.Cause
+	workspaceReleaseFailed bool
+	closed                 bool
 }
 
 func takeOperationRequest(request *Request) *operationOwner {

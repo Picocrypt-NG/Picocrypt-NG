@@ -31,7 +31,7 @@ func fastTestVolumeKey(password, salt []byte, paranoid bool) ([]byte, error) {
 	return argon2.IDKey(password, salt, passes, memory, threads, crypto.Argon2KeySize), nil
 }
 
-func fastTestDeniabilityKey(password, salt []byte) []byte {
+func fastTestDeniabilityKey(password, salt []byte) ([]byte, error) {
 	return argon2.IDKey(
 		password,
 		salt,
@@ -39,12 +39,12 @@ func fastTestDeniabilityKey(password, salt []byte) []byte {
 		fastTestArgon2NormalMemory,
 		fastTestArgon2NormalThreads,
 		crypto.Argon2KeySize,
-	)
+	), nil
 }
 
 func useTestKDF(
 	volumeKey func(password, salt []byte, paranoid bool) ([]byte, error),
-	deniabilityKey func(password, salt []byte) []byte,
+	deniabilityKey func(password, salt []byte) ([]byte, error),
 ) func() {
 	prevVolumeKey := deriveVolumeKey
 	prevDeniabilityKey := deriveDeniabilityKey
@@ -62,7 +62,7 @@ func useFastTestKDF() func() {
 
 var (
 	productionTestVolumeKey      func(password, salt []byte, paranoid bool) ([]byte, error)
-	productionTestDeniabilityKey func(password, salt []byte) []byte
+	productionTestDeniabilityKey func(password, salt []byte) ([]byte, error)
 	productionTestAdmission      func(context.Context) error
 )
 
@@ -90,20 +90,20 @@ func TestMain(m *testing.M) {
 func TestKDFHooksCanBeEnabledAndRestored(t *testing.T) {
 	outerRestore := useTestKDF(
 		func([]byte, []byte, bool) ([]byte, error) { return []byte{0x11}, nil },
-		func([]byte, []byte) []byte { return []byte{0x12} },
+		func([]byte, []byte) ([]byte, error) { return []byte{0x12}, nil },
 	)
 	defer outerRestore()
 
 	innerRestore := useTestKDF(
 		func([]byte, []byte, bool) ([]byte, error) { return []byte{0x21}, nil },
-		func([]byte, []byte) []byte { return []byte{0x22} },
+		func([]byte, []byte) ([]byte, error) { return []byte{0x22}, nil },
 	)
 
 	volumeKey, err := deriveVolumeKey(nil, nil, false)
 	if err != nil || !bytes.Equal(volumeKey, []byte{0x21}) {
 		t.Fatalf("inner volume KDF = %x, %v; want 21, nil", volumeKey, err)
 	}
-	if got := deriveDeniabilityKey(nil, nil); !bytes.Equal(got, []byte{0x22}) {
+	if got, err := deriveDeniabilityKey(nil, nil); err != nil || !bytes.Equal(got, []byte{0x22}) {
 		t.Fatalf("inner deniability KDF = %x; want 22", got)
 	}
 
@@ -112,7 +112,7 @@ func TestKDFHooksCanBeEnabledAndRestored(t *testing.T) {
 	if err != nil || !bytes.Equal(volumeKey, []byte{0x11}) {
 		t.Fatalf("restored volume KDF = %x, %v; want 11, nil", volumeKey, err)
 	}
-	if got := deriveDeniabilityKey(nil, nil); !bytes.Equal(got, []byte{0x12}) {
+	if got, err := deriveDeniabilityKey(nil, nil); err != nil || !bytes.Equal(got, []byte{0x12}) {
 		t.Fatalf("restored deniability KDF = %x; want 12", got)
 	}
 }

@@ -1,6 +1,7 @@
 package volume
 
 import (
+	"Picocrypt-NG/internal/argon2"
 	"Picocrypt-NG/internal/pcv3operation"
 	"bytes"
 	"context"
@@ -9,6 +10,65 @@ import (
 	"path/filepath"
 	"testing"
 )
+
+func TestLegacyWorkspaceFailureDiscardsDerivedKey(t *testing.T) {
+	key := bytes.Repeat([]byte{0x42}, 32)
+	got, err := runLegacyKDF(t.Context(), func() ([]byte, error) {
+		return key, argon2.ErrWorkspace
+	})
+	if got != nil || !errors.Is(err, pcv3operation.ErrLegacyKDFResource) || !bytes.Equal(key, make([]byte, len(key))) {
+		t.Fatal("workspace failure must clear the derived key and report a resource refusal")
+	}
+}
+
+func TestLegacyReleaseFailureRequiresRestart(t *testing.T) {
+	key := bytes.Repeat([]byte{0x42}, 32)
+	got, err := runLegacyKDF(t.Context(), func() ([]byte, error) {
+		return key, argon2.ErrWorkspaceRelease
+	})
+	if got != nil || !errors.Is(err, pcv3operation.ErrLegacyKDFResource) || !errors.Is(err, argon2.ErrWorkspaceRelease) ||
+		!bytes.Equal(key, make([]byte, len(key))) {
+		t.Fatal("legacy operation lost restart requirement or exposed the key")
+	}
+}
+
+func TestLegacyReleaseFailurePreservesCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	got, err := runLegacyKDF(ctx, func() ([]byte, error) {
+		cancel()
+		return nil, argon2.ErrWorkspaceRelease
+	})
+	if got != nil || !errors.Is(err, context.Canceled) || !errors.Is(err, argon2.ErrWorkspaceRelease) {
+		t.Fatal("cancellation lost the independent release failure")
+	}
+}
+
+func TestLegacyDeniabilityWorkspaceFailureLeavesOnlySource(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "source")
+	payload := []byte("keep this input on a workspace failure")
+	if err := os.WriteFile(input, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restore := useTestKDF(fastTestVolumeKey, func([]byte, []byte) ([]byte, error) {
+		return nil, argon2.ErrWorkspace
+	})
+	t.Cleanup(restore)
+	err := Encrypt(t.Context(), &EncryptRequest{
+		InputFile: input, OutputFile: filepath.Join(dir, "out"), Password: []byte("test"),
+		Deniability: true, Reporter: &GoldenTestReporter{}, RSCodecs: newRSCodecsT(t),
+	})
+	if !errors.Is(err, pcv3operation.ErrLegacyKDFResource) {
+		t.Fatalf("outer workspace failure = %v", err)
+	}
+	if got, err := os.ReadFile(input); err != nil || !bytes.Equal(got, payload) {
+		t.Fatal("source changed after workspace failure")
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatal("failed outer derivation left output or staging")
+	}
+}
 
 func TestLegacyDeniabilityWriterPublishesOnlyAfterOuterAdmission(t *testing.T) {
 	parent := t.TempDir()
@@ -77,7 +137,7 @@ func TestLegacyDecryptResourceRefusalLeavesNoOutput(t *testing.T) {
 			calls := 0
 			restore := useTestKDF(
 				func([]byte, []byte, bool) ([]byte, error) { calls++; return nil, nil },
-				func([]byte, []byte) []byte { calls++; return nil },
+				func([]byte, []byte) ([]byte, error) { calls++; return nil, nil },
 			)
 			t.Cleanup(restore)
 			old := admitLegacyKDF

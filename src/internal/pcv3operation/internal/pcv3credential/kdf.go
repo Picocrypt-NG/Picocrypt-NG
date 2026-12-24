@@ -271,8 +271,19 @@ func runProfileKDFBorrowed(
 
 	returned, deriveErr := derive(input, fixedSalt[:], profile)
 	defer pcsecret.SecureZero(returned)
+	workspaceFailure := errors.Is(deriveErr, argon2.ErrWorkspace)
+	if workspaceFailure {
+		// Admission only measured headroom. The native operation also needs
+		// the release result even when cancellation wins the outcome.
+		if reporter, ok := admitter.(interface{ ReportKDFWorkspaceFailure(bool) }); ok {
+			reporter.ReportKDFWorkspaceFailure(errors.Is(deriveErr, argon2.ErrWorkspaceRelease))
+		}
+	}
 	if ctx.Err() != nil {
 		return nil, newKDFError(KDFErrorCancelled, suite)
+	}
+	if workspaceFailure {
+		return nil, newKDFError(KDFErrorAdmission, suite)
 	}
 	if deriveErr != nil {
 		return nil, newKDFError(KDFErrorDerivation, suite)
@@ -294,7 +305,7 @@ func deriveArgon2ID(
 	if profile.Argon2Version != argon2.Version {
 		return nil, errUnsupportedArgon2Version
 	}
-	output := argon2.IDKey(
+	output, err := argon2.IDKey(
 		input,
 		salt,
 		profile.Time,
@@ -305,7 +316,7 @@ func deriveArgon2ID(
 	// Reclaim the completed 1 GiB workspace before the lease permits another
 	// resource snapshot. IDKey's returned key does not retain the workspace.
 	debug.FreeOSMemory()
-	return output, nil
+	return output, err
 }
 
 func newKDFError(code KDFErrorCode, suite Suite) *KDFError {

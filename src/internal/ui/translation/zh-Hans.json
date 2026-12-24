@@ -231,6 +231,7 @@
   "pcv3.resource.unknown.body": "未创建任何输出。",
   "pcv3.resource.recheck": "重新检查",
   "pcv3.resource.copy_diagnostics": "复制诊断信息",
+  "pcv3.resource.restart": "无法确认内存是否已释放。请重启 Picocrypt NG 后再试。",
   "pcv3.resource.recheck_ready": "本次内存检查已通过。关闭此结果并重新启动操作。",
   "pcv3.resource.recheck_insufficient": "可用内存仍然不足。请关闭其他应用后重新检查。",
   "pcv3.resource.recheck_busy": "另一项操作正在检查密钥派生所需的资源。请等它结束后再试。",

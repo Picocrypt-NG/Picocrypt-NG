@@ -204,6 +204,7 @@ type Result struct {
 	warningCount                uint8
 	diagnostic                  Diagnostic
 	resourceCause               pcv3resource.Cause
+	workspaceCleanupOnly        bool
 	archiveFollowUp             *ArchiveFollowUp
 	outputFollowUp              *OutputFollowUp
 	encryptedOutput             *EncryptedOutput
@@ -401,9 +402,18 @@ func (result *Result) Diagnostic() Diagnostic {
 	return result.diagnostic
 }
 
-// ResourceCause returns the path-free support code for a resource refusal.
+// The restart requirement survives cancellation and a failed archive readback.
+// It never grants permission to split, publish or delete anything.
+func (result *Result) retainRestartCause(cause pcv3resource.Cause) {
+	if result != nil && cause == pcv3resource.CauseWorkspaceRelease {
+		result.resourceCause = cause
+	}
+}
+
+// ResourceCause returns the path-free support code for a refusal or required restart.
 func (result *Result) ResourceCause() string {
-	if result == nil || (result.diagnostic != DiagnosticResourceUnknown &&
+	if result == nil || (result.resourceCause != pcv3resource.CauseWorkspaceRelease &&
+		result.diagnostic != DiagnosticResourceUnknown &&
 		result.diagnostic != DiagnosticResourceInsufficient) {
 		return ""
 	}

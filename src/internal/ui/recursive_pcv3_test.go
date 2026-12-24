@@ -2,6 +2,7 @@ package ui
 
 import (
 	"Picocrypt-NG/internal/app"
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
 	"Picocrypt-NG/internal/volume"
 	"bytes"
@@ -225,6 +226,59 @@ func TestRecursivePCV3CancellationConsumesCurrentSourceAndDoesNotOpenNext(t *tes
 			!strings.Contains(text, "second.pcv") || strings.Count(text, "Not processed") != 1 ||
 			findPCV3Button(a.pcv3Container, "Retry failed files") != nil {
 			t.Errorf("cancelled item and untouched next file must stay distinct: %q", text)
+		}
+	})
+}
+
+func TestRecursivePCV3RestartSurvivesRetainedPublication(t *testing.T) {
+	resetLocalizationForTest(t)
+	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+	dir := t.TempDir()
+	files := []string{filepath.Join(dir, "published.txt"), filepath.Join(dir, "refused.txt")}
+	for _, path := range files {
+		if err := os.WriteFile(path, []byte("batch input"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	identities, err := fileops.CaptureZIPInputs(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var session *operationSession
+	fyne.DoAndWait(func() {
+		a.State.Recursively = true
+		a.State.SetWorking(true)
+		session = a.newOperationSession()
+		a.setOperationSession(session)
+	})
+	defer session.cancel()
+	var published *pcv3operation.Result
+	executor := func(ctx context.Context, input operationInput, reporter volume.ProgressReporter) operationResult {
+		if input.inputFile == files[0] {
+			saved := executePublicationTestEncryption(t, ctx, input, reporter)
+			published = saved.pcv3
+			return saved
+		}
+		// Supply the Windows-only cause at the executor boundary. The loop must
+		// retain it even when it discards this plain refusal.
+		refused := pcv3operation.Run(ctx, &pcv3operation.Request{})
+		if refused.PublicationAttempted() || len(refused.Warnings()) != 0 ||
+			(refused.CompletionClass() != pcv3operation.CompletionRefused && refused.CompletionClass() != pcv3operation.CompletionNoOutput) {
+			t.Fatal("expected a refusal without publication or cleanup warnings")
+		}
+		return operationResult{pcv3: refused, err: refused, resourceCause: pcv3operation.WorkspaceRestartRequired}
+	}
+	selection := app.Snapshot{InputFiles: files, InputIdentities: identities}
+	last, result := a.runRecursiveOperation(session, executor, nil, selection, app.RecursiveSnapshot{EncryptOnly: true})
+	if published == nil || result.pcv3 != published {
+		t.Fatal("batch lost the saved file after a subsequent refusal")
+	}
+	fyne.DoAndWait(func() {
+		a.finalizeOperation(session, last, result, true)
+		text := pcv3RenderedText(a.pcv3Container)
+		if a.pcv3Result != published || !strings.Contains(text, "published.txt") || !strings.Contains(text, "refused.txt") ||
+			strings.Count(text, "Restart Picocrypt NG") != 1 || findPCV3Button(a.pcv3Container, "Retry failed files") != nil {
+			t.Errorf("batch lost the publication or restart requirement: %q", text)
 		}
 	})
 }

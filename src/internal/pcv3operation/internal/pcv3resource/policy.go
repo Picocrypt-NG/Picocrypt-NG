@@ -2,6 +2,7 @@
 package pcv3resource
 
 import (
+	"Picocrypt-NG/internal/argon2"
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"context"
 	"errors"
@@ -16,6 +17,8 @@ const (
 	currentSnapshotVersion uint8 = 1
 	maximumSnapshotAge           = 5 * time.Second
 )
+
+var workspaceReleaseFailed = argon2.WorkspaceReleaseFailed
 
 type snapshotSource uint8
 
@@ -48,6 +51,7 @@ const (
 	CauseWindowsSystemMemory    Cause = "windows-system-memory-unverified"
 	CauseWindowsProcessMemory   Cause = "windows-process-memory-unverified"
 	CauseWindowsJobLimits       Cause = "windows-job-limits-unverified"
+	CauseWorkspaceRelease       Cause = "workspace-release-unconfirmed-restart-required"
 	CauseInsufficient           Cause = "insufficient-memory"
 )
 
@@ -55,7 +59,7 @@ func (cause Cause) String() string {
 	switch cause {
 	case CauseNone, CauseObservationUnavailable, CauseAddressSpaceUnverified,
 		CauseLinuxCgroupUnverified, CauseWindowsSystemMemory, CauseWindowsProcessMemory,
-		CauseWindowsJobLimits, CauseInsufficient:
+		CauseWindowsJobLimits, CauseWorkspaceRelease, CauseInsufficient:
 		return string(cause)
 	default:
 		return string(CauseObservationUnavailable)
@@ -195,6 +199,10 @@ func (admitter *resourceAdmitter) admitKDF(
 	admitter.mu.Lock()
 	defer admitter.mu.Unlock()
 
+	// Cancellation stops new observations, but cannot clear a prior release failure.
+	if workspaceReleaseFailed() {
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseWorkspaceRelease
+	}
 	if ctx.Err() != nil {
 		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}

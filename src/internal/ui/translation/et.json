@@ -173,6 +173,7 @@
   "pcv3.resource.unknown.body": "Väljundit ei loodud.",
   "pcv3.resource.recheck": "Kontrolli uuesti",
   "pcv3.resource.copy_diagnostics": "Kopeeri diagnostika",
+  "pcv3.resource.restart": "Mälu vabastamist ei saanud kinnitada. Enne uuesti proovimist taaskäivita Picocrypt NG.",
   "pcv3.resource.recheck_ready": "Praegune mälukontroll õnnestus. Sule see tulemus ja käivita toiming uuesti.",
   "pcv3.resource.recheck_insufficient": "Vaba mälu on endiselt liiga vähe. Sule teised rakendused ja kontrolli uuesti.",
   "pcv3.resource.recheck_busy": "Teine toiming kasutab võtmetuletuse ressursikontrolli. Proovi pärast selle lõppu uuesti.",
