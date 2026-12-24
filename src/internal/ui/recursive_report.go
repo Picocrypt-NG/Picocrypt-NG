@@ -206,6 +206,11 @@ func (item recursiveFile) description() string {
 		if detail.PublicationState() == pcv3publication.StatePublishedDurable {
 			title = publication.Body
 		}
+		if detail.Outcome() == pcv3operation.OutcomeOperationFailed &&
+			(detail.PublicationState() == pcv3publication.StatePublishedDurable ||
+				detail.PublicationState() == pcv3publication.StatePublishedDurabilityUncertain) {
+			title += " " + pcv3OutcomeCopy(*detail).Title
+		}
 	case detail != nil:
 		title = pcv3OutcomeCopy(*detail).Title
 	}

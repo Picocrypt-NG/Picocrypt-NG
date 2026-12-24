@@ -208,13 +208,13 @@ func (file *RetainedFile) StreamTo(ctx context.Context, destination *os.File) (r
 	}
 	file.active = false
 	if destination == nil {
-		return copyCleanupResult(false, file.removeExactLocked())
+		return copyCleanupResult(false, file.removeExactLocked(nil))
 	}
 
 	sourceInfo, err := file.file.Stat()
 	if err != nil || sourceInfo == nil || !sourceInfo.Mode().IsRegular() || sourceInfo.Size() < 0 ||
 		sourceInfo.Size() != file.identity.Size() || !os.SameFile(file.identity, sourceInfo) {
-		return copyCleanupResult(false, file.removeExactLocked())
+		return copyCleanupResult(false, file.removeExactLocked(nil))
 	}
 	var cleanupErr error
 	removed := false
@@ -228,9 +228,9 @@ func (file *RetainedFile) StreamTo(ctx context.Context, destination *os.File) (r
 	}
 	defer func() {
 		if runtime.GOOS == "windows" {
-			cleanupErr = errors.Join(cleanupErr, file.removeExactLocked())
+			cleanupErr = errors.Join(cleanupErr, file.removeExactLocked(nil))
 		} else {
-			cleanupErr = errors.Join(cleanupErr, file.finishRemovalLocked(removed))
+			cleanupErr = errors.Join(cleanupErr, file.finishRemovalLocked(removed, nil))
 		}
 		result.cleanupIncomplete = errors.Is(cleanupErr, ErrCleanupIncomplete)
 		result.cleanupDurabilityUncertain = errors.Is(cleanupErr, ErrCleanupDurabilityUncertain)
@@ -372,12 +372,19 @@ func SplitRetainedWithResult(retained *RetainedFile, options fileops.SplitOption
 		splitErr = errors.New("pcv3 publication: retained split produced no chunks")
 	}
 	if splitErr != nil {
+		if errors.Is(splitErr, fileops.ErrSplitCleanupIncomplete) {
+			splitErr = errors.Join(splitErr, ErrCleanupIncomplete)
+		}
+		if errors.Is(splitErr, fileops.ErrSplitCleanupDurabilityUncertain) {
+			splitErr = errors.Join(splitErr, ErrCleanupDurabilityUncertain)
+		}
 		return fileops.SplitFailed, errors.Join(splitErr, retained.closeHandlesLocked())
 	}
 	if completion.State == fileops.SplitCompleteDurabilityUncertain {
 		return completion.State, retained.closeHandlesLocked()
 	}
-	return completion.State, retained.removeExactLocked()
+	err := retained.removeExactLocked(&completion)
+	return completion.State, err
 }
 
 // RemoveExact consumes the capability before effects and removes only while
@@ -392,10 +399,10 @@ func (file *RetainedFile) RemoveExact() error {
 		return ErrCleanupIncomplete
 	}
 	file.active = false
-	return file.removeExactLocked()
+	return file.removeExactLocked(nil)
 }
 
-func (file *RetainedFile) removeExactLocked() error {
+func (file *RetainedFile) removeExactLocked(split *fileops.SplitResult) error {
 	removed := false
 	sourceInfo, err := file.file.Stat()
 	if safePublishedRemoval(file.parent, file.identityPin) && err == nil && sourceInfo != nil && sourceInfo.Mode().IsRegular() &&
@@ -410,10 +417,10 @@ func (file *RetainedFile) removeExactLocked() error {
 	if !removed {
 		cleanupErr = ErrCleanupIncomplete
 	}
-	return errors.Join(cleanupErr, file.finishRemovalLocked(removed))
+	return errors.Join(cleanupErr, file.finishRemovalLocked(removed, split))
 }
 
-func (file *RetainedFile) finishRemovalLocked(removed bool) error {
+func (file *RetainedFile) finishRemovalLocked(removed bool, split *fileops.SplitResult) error {
 	var cleanupErr error
 	if file.closeFileHandlesLocked() {
 		cleanupErr = ErrCleanupIncomplete
@@ -423,6 +430,14 @@ func (file *RetainedFile) finishRemovalLocked(removed bool) error {
 			cleanupErr = errors.Join(cleanupErr, ErrCleanupIncomplete)
 		} else if file.syncDirectory(file.parent) != nil {
 			cleanupErr = errors.Join(cleanupErr, ErrCleanupDurabilityUncertain)
+		}
+		if split != nil {
+			// The full volume is gone. Any change during this last sync must
+			// preserve the remaining parts and forbid deletion of the inputs.
+			if err := split.ConfirmParts(file.parent, file.identity.Size(), file.sha256); err != nil {
+				split.State = fileops.SplitPublicationIndeterminate
+				cleanupErr = errors.Join(cleanupErr, err)
+			}
 		}
 	}
 	return errors.Join(cleanupErr, file.closeHandlesLocked())

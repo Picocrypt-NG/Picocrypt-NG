@@ -4,6 +4,7 @@ import (
 	"Picocrypt-NG/internal/app"
 	"Picocrypt-NG/internal/log"
 	"Picocrypt-NG/internal/pcv3operation"
+	"Picocrypt-NG/internal/pcv3publication"
 	"Picocrypt-NG/internal/volume"
 	"bytes"
 	"fmt"
@@ -17,6 +18,37 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 )
+
+func TestRecursiveReportDistinguishesFailedSplitAfterPublication(t *testing.T) {
+	resetLocalizationForTest(t)
+	detail, err := pcv3operation.NewPresentation(pcv3operation.PresentationSpec{
+		Outcome: pcv3operation.OutcomeOperationFailed, Stage: pcv3operation.StageOutputPublication,
+		Code: pcv3operation.CodeOperationFailed, Diagnostic: pcv3operation.DiagnosticCoreFailure,
+		PublicationAttempted: true, PublicationState: pcv3publication.StatePublishedDurable,
+		PublicationCode: pcv3publication.CodePublishedDurable,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := recursiveFile{status: recursiveFailed, detail: &detail}
+	if text := item.description(); !strings.Contains(text, "Operation failed") || !strings.Contains(text, "File saved.") {
+		t.Fatalf("the failed follow-up and the saved file must both be visible: %q", text)
+	}
+	uncertain, err := pcv3operation.NewPresentation(pcv3operation.PresentationSpec{
+		Outcome: pcv3operation.OutcomeOperationFailed, Stage: pcv3operation.StageOutputPublication,
+		Code: pcv3operation.CodeOperationFailed, Diagnostic: pcv3operation.DiagnosticCoreFailure,
+		PublicationAttempted: true, PublicationState: pcv3publication.StatePublishedDurabilityUncertain,
+		PublicationStage: pcv3operation.StageDirectorySync, PublicationCode: pcv3publication.CodeDurabilityUncertain,
+		Warnings: []pcv3operation.Warning{pcv3operation.WarningDurabilityUncertain},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item.detail = &uncertain
+	if text := item.description(); !strings.Contains(text, "Operation failed") || !strings.Contains(text, "Output durability not confirmed") {
+		t.Fatalf("the failed follow-up must not be hidden by uncertainty: %q", text)
+	}
+}
 
 func TestRecursiveReportRetriesOnlyOccupiedTargets(t *testing.T) {
 	resetLocalizationForTest(t)

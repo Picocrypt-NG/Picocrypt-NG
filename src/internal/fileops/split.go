@@ -25,7 +25,10 @@ import (
 
 var splitDirectorySyncFn = SyncDirectory
 
-var ErrSplitCleanupIncomplete = errors.New("split cleanup incomplete")
+var (
+	ErrSplitCleanupIncomplete          = errors.New("split cleanup incomplete")
+	ErrSplitCleanupDurabilityUncertain = errors.New("split rollback durability uncertain")
+)
 
 func isSplitArtifact(baseName, candidateName string) bool {
 	prefix := baseName + "."
@@ -107,7 +110,8 @@ func (owned ownedFilePath) matches() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return current.Mode().IsRegular() && os.SameFile(owned.info, current), nil
+	return current.Mode().IsRegular() && current.Size() == owned.info.Size() &&
+		current.ModTime().Equal(owned.info.ModTime()) && os.SameFile(owned.info, current), nil
 }
 
 // SplitUnit represents the unit of measurement for chunk sizes when splitting files.
@@ -211,23 +215,86 @@ func openSplitDirectory(path string) (*os.Root, *os.File, os.FileInfo, error) {
 	return root, directory, identity, nil
 }
 
-func existingSplitArtifactInRoot(root *os.Root, basePath string) (string, error) {
+// A reader discovers every numbered part. An extra part is just as unsafe as
+// a missing one, even if all the chunks we wrote still have their original names.
+func checkSplitNames(root *os.Root, basePath string, expected []ownedFilePath, cancel CancelFunc) (err error) {
 	directory, err := root.Open(".")
 	if err != nil {
-		return "", fmt.Errorf("open split output directory: %w", err)
+		return fmt.Errorf("open split output directory: %w", err)
 	}
-	entries, readErr := directory.ReadDir(-1)
-	closeErr := directory.Close()
-	if readErr != nil || closeErr != nil {
-		return "", errors.Join(fmt.Errorf("read split output directory: %w", readErr), closeErr)
-	}
+	defer func() { err = errors.Join(err, directory.Close()) }()
 	baseName := filepath.Base(basePath)
-	for _, entry := range entries {
-		if isSplitArtifact(baseName, entry.Name()) {
-			return filepath.Join(filepath.Dir(basePath), entry.Name()), nil
+	seen := 0
+	for {
+		if cancel != nil && cancel() {
+			return context.Canceled
+		}
+		names, readErr := directory.Readdirnames(128)
+		for _, name := range names {
+			if !isSplitArtifact(baseName, name) {
+				continue
+			}
+			index, ok := parseUnsignedChunkIndex(name[len(baseName)+1:])
+			if !ok || index >= len(expected) || expected[index].name != name {
+				return fmt.Errorf("split artifact already exists: %s: %w", filepath.Join(filepath.Dir(basePath), name), os.ErrExist)
+			}
+			if matches, err := expected[index].matches(); err != nil || !matches {
+				return errors.Join(errors.New("completed chunk path changed"), err)
+			}
+			seen++
+		}
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+		if readErr != nil {
+			return fmt.Errorf("read split output directory: %w", readErr)
 		}
 	}
-	return "", nil
+	if seen != len(expected) {
+		return errors.New("split part set changed")
+	}
+	return nil
+}
+
+// Verify the published bytes against the original input digest. A directory
+// sync can take long enough for a completed part to be changed in place.
+func verifySplitContents(chunks []ownedFilePath, size int64, digest, buffer []byte, cancel CancelFunc) error {
+	hash := sha256.New()
+	for i, chunk := range chunks {
+		if cancel != nil && cancel() {
+			return context.Canceled
+		}
+		file, err := chunk.root.OpenFile(chunk.name, regularReadFlags, 0)
+		if err != nil {
+			return fmt.Errorf("open completed chunk %d: %w", i, err)
+		}
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || !os.SameFile(chunk.info, info) || info.Size() != chunk.info.Size() {
+			return errors.Join(errors.New("completed chunk identity or size changed"), err, file.Close())
+		}
+		for remaining := info.Size(); remaining > 0; {
+			if cancel != nil && cancel() {
+				return errors.Join(context.Canceled, file.Close())
+			}
+			n, err := io.ReadFull(file, buffer[:min(remaining, int64(len(buffer)))])
+			if err != nil {
+				return errors.Join(err, file.Close())
+			}
+			_, _ = hash.Write(buffer[:n])
+			remaining -= int64(n)
+		}
+		if err := file.Close(); err != nil {
+			return err
+		}
+		if matches, err := chunk.matches(); err != nil || !matches {
+			return errors.Join(errors.New("completed chunk path changed"), err)
+		}
+		size -= info.Size()
+	}
+	if size != 0 || !bytes.Equal(hash.Sum(nil), digest) {
+		return errors.New("completed chunk content does not match split source")
+	}
+	return nil
 }
 
 func validateSplitDirectory(directory *os.File, path string, identity os.FileInfo) error {
@@ -293,6 +360,7 @@ const (
 	SplitFailed SplitState = iota
 	SplitCompleteDurable
 	SplitCompleteDurabilityUncertain
+	SplitPublicationIndeterminate
 )
 
 // SplitResult preserves a complete chunk set when only its final directory
@@ -301,6 +369,28 @@ type SplitResult struct {
 	State           SplitState
 	Chunks          []string
 	DurabilityError error
+	parts           []ownedFilePath
+	cancel          CancelFunc
+}
+
+// ConfirmParts checks the contents and names after removing the full volume.
+// The caller must still hold the borrowed directory and original digest.
+func (result SplitResult) ConfirmParts(directory *os.File, size int64, digest [sha256.Size]byte) error {
+	if len(result.parts) == 0 || result.State != SplitCompleteDurable {
+		return os.ErrInvalid
+	}
+	if err := verifySplitContents(result.parts, size, digest[:], make([]byte, 128<<10), result.cancel); err != nil {
+		return err
+	}
+	first := result.parts[0]
+	if err := checkSplitNames(first.root, strings.TrimSuffix(first.path, ".0"), result.parts, result.cancel); err != nil {
+		return err
+	}
+	identity, err := first.root.Stat(".")
+	if err != nil {
+		return err
+	}
+	return validateSplitDirectory(directory, filepath.Dir(first.path), identity)
 }
 
 // SplitPinnedWithResult borrows the pinned handles and directory barrier policy.
@@ -469,17 +559,18 @@ func split(
 		return nil, fmt.Errorf("private staging for split chunks: %w", errors.ErrUnsupported)
 	}
 
-	var existing string
 	if splitRoot != nil {
-		existing, err = existingSplitArtifactInRoot(splitRoot, opts.InputPath)
+		if err := checkSplitNames(splitRoot, opts.InputPath, nil, opts.Cancel); err != nil {
+			return nil, err
+		}
 	} else {
-		existing, err = existingSplitArtifact(opts.InputPath)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if existing != "" {
-		return nil, fmt.Errorf("split artifact already exists: %s: %w", existing, os.ErrExist)
+		existing, err := existingSplitArtifact(opts.InputPath)
+		if err != nil {
+			return nil, err
+		}
+		if existing != "" {
+			return nil, fmt.Errorf("split artifact already exists: %s: %w", existing, os.ErrExist)
+		}
 	}
 
 	var ownedChunks []ownedFilePath
@@ -487,18 +578,19 @@ func split(
 	directoryModified := false
 	defer func() {
 		if retErr != nil {
-			cleanupErr := cleanupSplitOnError(activeStage, ownedChunks)
-			if opts.RequireDirectorySync && directoryModified {
-				cleanupErr = errors.Join(
-					cleanupErr,
-					syncSplitDirectory(splitDirectory, splitDirectoryPath, splitDirectoryIdentity),
-				)
+			if err := cleanupSplitOnError(activeStage, ownedChunks); err != nil {
+				retErr = errors.Join(retErr, ErrSplitCleanupIncomplete, err)
 			}
-			retErr = errors.Join(retErr, cleanupErr)
+			if opts.RequireDirectorySync && directoryModified {
+				if err := syncSplitDirectory(splitDirectory, splitDirectoryPath, splitDirectoryIdentity); err != nil {
+					retErr = errors.Join(retErr, ErrSplitCleanupDurabilityUncertain, err)
+				}
+			}
 		}
 	}()
 	var totalDone int64
 	firstPassDigest := sha256.New()
+	buffer := make([]byte, util.MiB)
 	startTime := time.Now()
 
 	for i := range numChunks {
@@ -522,7 +614,6 @@ func split(
 		fout := stage.File()
 
 		var chunkDone int64
-		buf := make([]byte, util.MiB)
 
 		partSize := chunkSize
 		if int64(i) < extraChunks {
@@ -533,18 +624,12 @@ func split(
 				return nil, context.Canceled
 			}
 
-			// Adjust buffer size if near end of chunk
-			remaining := partSize - chunkDone
-			if remaining < int64(len(buf)) {
-				buf = make([]byte, remaining)
-			}
-
-			n, readErr := fin.Read(buf)
+			n, readErr := fin.Read(buffer[:min(partSize-chunkDone, int64(len(buffer)))])
 			if n > 0 {
 				if opts.RequireDirectorySync || opts.ExpectedSHA256 != nil {
-					_, _ = firstPassDigest.Write(buf[:n])
+					_, _ = firstPassDigest.Write(buffer[:n])
 				}
-				if _, err := fout.Write(buf[:n]); err != nil {
+				if _, err := fout.Write(buffer[:n]); err != nil {
 					return nil, fmt.Errorf("write chunk %d: %w", i, err)
 				}
 				chunkDone += int64(n)
@@ -602,13 +687,14 @@ func split(
 		if err := finalFile.Close(); err != nil {
 			return nil, fmt.Errorf("close chunk %d: %w", i, err)
 		}
-		matches, err := ownedChunk.matches()
-		if err != nil || !matches {
-			if err != nil {
-				return nil, fmt.Errorf("inspect completed chunk %d: %w", i, err)
-			}
+		current, err := ownedChunk.lstat()
+		if err != nil {
+			return nil, fmt.Errorf("inspect completed chunk %d: %w", i, err)
+		}
+		if !current.Mode().IsRegular() || !os.SameFile(ownedChunk.info, current) || current.Size() != chunkDone {
 			return nil, fmt.Errorf("chunk %d path changed during splitting", i)
 		}
+		ownedChunks[i].info = current
 
 		if err := stage.Cleanup(); err != nil {
 			return nil, err
@@ -643,16 +729,11 @@ func split(
 		}
 		secondPassDigest := sha256.New()
 		remaining := totalSize
-		buffer := make([]byte, util.MiB)
 		for remaining > 0 {
 			if opts.Cancel != nil && opts.Cancel() {
 				return nil, context.Canceled
 			}
-			want := int64(len(buffer))
-			if remaining < want {
-				want = remaining
-			}
-			count, readErr := io.ReadFull(fin, buffer[:want])
+			count, readErr := io.ReadFull(fin, buffer[:min(remaining, int64(len(buffer)))])
 			if count > 0 {
 				_, _ = secondPassDigest.Write(buffer[:count])
 				remaining -= int64(count)
@@ -670,45 +751,8 @@ func split(
 		}
 	}
 	if completion != nil {
-		// Verify the published chunk bytes, not just the source read passes.
-		chunkDigest := sha256.New()
-		var verifiedBytes int64
-		buffer := make([]byte, util.MiB)
-		for i, chunk := range ownedChunks {
-			file, err := splitRoot.Open(chunk.name)
-			if err != nil {
-				return nil, fmt.Errorf("open completed chunk %d: %w", i, err)
-			}
-			info, statErr := file.Stat()
-			if statErr != nil || info == nil || !info.Mode().IsRegular() || !os.SameFile(chunk.info, info) {
-				return nil, errors.Join(errors.New("completed chunk identity changed"), statErr, file.Close())
-			}
-			for {
-				if opts.Cancel != nil && opts.Cancel() {
-					return nil, errors.Join(context.Canceled, file.Close())
-				}
-				n, readErr := file.Read(buffer)
-				if n > 0 {
-					_, _ = chunkDigest.Write(buffer[:n])
-					verifiedBytes += int64(n)
-				}
-				if readErr == io.EOF {
-					break
-				}
-				if readErr != nil {
-					return nil, errors.Join(readErr, file.Close())
-				}
-			}
-			if err := file.Close(); err != nil {
-				return nil, err
-			}
-			matches, err := chunk.matches()
-			if err != nil || !matches {
-				return nil, errors.Join(errors.New("completed chunk path changed"), err)
-			}
-		}
-		if verifiedBytes != totalSize || !bytes.Equal(chunkDigest.Sum(nil), firstPassDigest.Sum(nil)) {
-			return nil, errors.New("completed chunk content does not match split source")
+		if err := verifySplitContents(ownedChunks, totalSize, firstPassDigest.Sum(nil), buffer, opts.Cancel); err != nil {
+			return nil, err
 		}
 	}
 	if opts.Cancel != nil && opts.Cancel() {
@@ -726,6 +770,14 @@ func split(
 			}
 		}
 		barrierErr := barrier(splitDirectory)
+		if completion != nil {
+			if err := verifySplitContents(ownedChunks, totalSize, firstPassDigest.Sum(nil), buffer, opts.Cancel); err != nil {
+				return nil, errors.Join(barrierErr, err)
+			}
+		}
+		if err := checkSplitNames(splitRoot, opts.InputPath, ownedChunks, opts.Cancel); err != nil {
+			return nil, errors.Join(barrierErr, err)
+		}
 		// Revalidate after the syscall too: a lost/replaced directory is a
 		// failed split, never merely unconfirmed durability.
 		if identityErr := validateSplitDirectory(splitDirectory, splitDirectoryPath, splitDirectoryIdentity); identityErr != nil {
@@ -746,6 +798,9 @@ func split(
 			}
 			completion.State = SplitCompleteDurabilityUncertain
 			completion.DurabilityError = err
+		} else if completion != nil {
+			completion.parts = ownedChunks
+			completion.cancel = opts.Cancel
 		}
 	}
 

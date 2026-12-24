@@ -332,6 +332,30 @@ func TestWritePublishedUncertainStillCreatesRequestedSplit(t *testing.T) {
 	}
 }
 
+func TestWriteUnconfirmedPartsRevokePublicationAndDeletion(t *testing.T) {
+	for _, initial := range []pcv3publication.State{pcv3publication.StatePublishedDurable, pcv3publication.StatePublishedDurabilityUncertain} {
+		result := newResult(resultData{
+			outcome:              pcv3.OutcomeSuccess,
+			code:                 pcv3.CodeSuccess,
+			publicationAttempted: true,
+			publicationState:     initial,
+			publicationCode:      pcv3publication.CodePublishedDurable,
+		})
+		if initial == pcv3publication.StatePublishedDurabilityUncertain {
+			result.publicationStage = pcv3.StageDirectorySync
+			result.publicationCode = pcv3publication.CodeDurabilityUncertain
+			result.appendWarning(WarningDurabilityUncertain)
+		}
+		result.writeOutput, result.writeLifecycleComplete = true, true
+		result.recordWriteSplitCompletion(fileops.SplitPublicationIndeterminate)
+		if result.SourceDeletionAllowed() || result.CompletionClass() != CompletionPublicationIndeterminate ||
+			result.Presentation().CompletionClass() != CompletionPublicationIndeterminate ||
+			!slices.Equal(result.Warnings(), []Warning{WarningPublicationIndeterminate}) {
+			t.Fatalf("unconfirmed parts promoted or misreported: %v, %v", result, result.Warnings())
+		}
+	}
+}
+
 func TestWriteSplitUncertaintyDowngradesPresentationAndRevokesDeletion(t *testing.T) {
 	result := newResult(resultData{outcome: pcv3.OutcomeSuccess, code: pcv3.CodeSuccess, publicationAttempted: true, publicationState: pcv3publication.StatePublishedDurable, publicationCode: pcv3publication.CodePublishedDurable})
 	result.writeOutput = true
