@@ -36,6 +36,10 @@ func pcv3ExitCode(result pcv3CLIResult) int {
 	case pcv3operation.CompletionClean:
 		return 0
 	case pcv3operation.CompletionWarning:
+		// A durable full volume does not mean the requested split succeeded.
+		if result.IsWriteOutput() && result.Outcome() == pcv3operation.OutcomeOperationFailed {
+			return ExitGeneralError
+		}
 		for _, warning := range result.Warnings() {
 			if warning == pcv3operation.WarningArchiveReadback {
 				return ExitGeneralError

@@ -89,6 +89,7 @@ type pcv3CLIOutputFollowUp interface {
 }
 
 type pcv3CLIResult interface {
+	IsWriteOutput() bool
 	Outcome() pcv3operation.Outcome
 	Stage() pcv3operation.Stage
 	Code() pcv3operation.Code

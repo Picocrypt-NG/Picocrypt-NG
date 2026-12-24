@@ -227,7 +227,7 @@ func renderPCV3CLIResult(output io.Writer, result pcv3CLIResult, hideComment boo
 		return ExitGeneralError
 	}
 	archiveLabel, quiet := "Verified archive", decQuiet
-	if write, ok := result.(interface{ IsWriteOutput() bool }); ok && write.IsWriteOutput() {
+	if result != nil && result.IsWriteOutput() {
 		archiveLabel, quiet = "Archive created", encQuiet
 	}
 	if archive != nil && !quiet {

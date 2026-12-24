@@ -106,6 +106,8 @@ func (result *pcv3CLIFixedResult) WithCleanupDurabilityWarning() {
 	}
 }
 
+func (*pcv3CLIFixedResult) IsWriteOutput() bool { return false }
+
 func (result *pcv3CLIFixedResult) CompletionClass() pcv3operation.CompletionClass {
 	return result.class
 }

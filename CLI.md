@@ -746,6 +746,9 @@ aws s3 cp "$backup" "s3://my-bucket/backups/$(basename "$backup")"
 | 3 | PCV3 output was published, but durability could not be confirmed |
 | 4 | PCV3 publication state is indeterminate |
 
+If splitting fails after the complete encrypted file was durably saved, the
+command returns `1`. Keep that file and the originals. Do not rely on the parts.
+
 Exit `3` also covers verified complete split output whose directory durability could
 not be confirmed. In that case, both the chunks and the complete encrypted file remain
 available, and source deletion is not allowed.
