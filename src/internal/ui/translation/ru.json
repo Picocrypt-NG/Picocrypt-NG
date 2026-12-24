@@ -109,6 +109,7 @@
   "selection.memory_unavailable": "Не удалось подтвердить, что для выбранных файлов достаточно оперативной памяти.",
   "selection.metadata_limit": "Список выбранных файлов и путей превышает допустимый объём.",
   "status.completed": "Готово",
+  "status.file_close_failed": "Не удалось закрыть файл.",
   "status.cancelled_by_user": "Операция отменена пользователем",
   "status.no_files_to_process": "Нет файлов для обработки",
   "status.recursive_completed": {

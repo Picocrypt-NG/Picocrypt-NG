@@ -107,6 +107,7 @@
   "selection.memory_unavailable": "Ei õnnestunud kinnitada, et valitud failide jaoks on piisavalt vaba mälu.",
   "selection.metadata_limit": "Valitud failide ja teede loend on liiga suur.",
   "status.completed": "Lõpetatud",
+  "status.file_close_failed": "Faili ei õnnestunud sulgeda.",
   "status.cancelled_by_user": "Kasutaja tühistas toimingu",
   "status.no_files_to_process": "Töödeldavaid faile pole",
   "status.recursive_completed": {

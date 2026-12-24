@@ -108,6 +108,7 @@
   "selection.memory_unavailable": "No s’ha pogut confirmar que hi hagi prou memòria per a aquesta selecció.",
   "selection.metadata_limit": "La llista de fitxers i camins seleccionats supera el límit.",
   "status.completed": "Operació completada",
+  "status.file_close_failed": "No s’ha pogut tancar un fitxer.",
   "status.cancelled_by_user": "Heu cancel·lat l’operació",
   "status.no_files_to_process": "No hi ha fitxers per processar",
   "status.recursive_completed": {

@@ -106,6 +106,7 @@
   "selection.memory_unavailable": "无法确认可用内存是否足以处理所选文件。",
   "selection.metadata_limit": "所选文件和路径的列表超过了限制。",
   "status.completed": "已完成",
+  "status.file_close_failed": "无法关闭文件。",
   "status.cancelled_by_user": "操作已由用户取消",
   "status.no_files_to_process": "没有要处理的文件",
   "status.recursive_completed": {

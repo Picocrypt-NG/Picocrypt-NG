@@ -108,6 +108,7 @@
   "selection.memory_unavailable": "No se pudo confirmar que haya suficiente memoria para esta selección.",
   "selection.metadata_limit": "La lista de archivos y rutas seleccionados supera el límite.",
   "status.completed": "Completado",
+  "status.file_close_failed": "No se pudo cerrar un archivo.",
   "status.cancelled_by_user": "Operación cancelada por el usuario",
   "status.no_files_to_process": "No hay archivos para procesar",
   "status.recursive_completed": {
