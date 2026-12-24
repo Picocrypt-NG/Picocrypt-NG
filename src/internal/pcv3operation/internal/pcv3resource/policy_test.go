@@ -12,6 +12,24 @@ type scriptedSnapshotProvider struct {
 	calls     int
 }
 
+type cancelledProbe struct{ cancel context.CancelFunc }
+
+func (p cancelledProbe) Snapshot(context.Context) Snapshot {
+	snapshot := newSnapshot(snapshotSourceWindows, snapshotStateUnknown, 0, 0, 0)
+	snapshot.unavailableCause = CauseWorkspaceRelease
+	p.cancel()
+	return snapshot
+}
+
+func TestKDFCancellationPreservesFailedJobProbe(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	decision, cause, err := AdmitKDFWithCause(ctx, newAdmitter(cancelledProbe{cancel}), pcv3credential.KDFProfile{MemoryKiB: 1 << 20})
+	if err != nil || decision != pcv3credential.KDFAdmissionDeniedUnknown || cause != CauseWorkspaceRelease {
+		t.Fatalf("cancelled job probe: %v, %q, %v", decision, cause, err)
+	}
+}
+
 func TestUnconfirmedWorkspaceReleaseOverridesFreshHeadroom(t *testing.T) {
 	previous := workspaceReleaseFailed
 	workspaceReleaseFailed = func() bool { return true }

@@ -378,6 +378,9 @@ func admitSelectionMemory(ctx context.Context, budget *fileops.ZIPResourceBudget
 }
 
 func selectionResourceStatus(err error) string {
+	if pcv3operation.MemoryRequiresRestart(err) {
+		return workspaceRestartText()
+	}
 	if errors.Is(err, errSelectionMemory) {
 		return tr("selection.memory_unavailable", "Cannot confirm enough available memory for this selection.")
 	}

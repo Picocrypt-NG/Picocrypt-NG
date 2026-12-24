@@ -405,8 +405,8 @@ func (result *Result) Diagnostic() Diagnostic {
 // The restart requirement survives cancellation and a failed archive readback.
 // It never grants permission to split, publish or delete anything.
 func (result *Result) retainRestartCause(cause pcv3resource.Cause) {
-	if result != nil && cause == pcv3resource.CauseWorkspaceRelease {
-		result.resourceCause = cause
+	if result != nil && terminalResourceCause(result.stage, cause) == pcv3resource.CauseWorkspaceRelease {
+		result.resourceCause = pcv3resource.CauseWorkspaceRelease
 	}
 }
 

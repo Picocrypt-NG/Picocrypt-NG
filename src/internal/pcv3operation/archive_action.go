@@ -129,7 +129,7 @@ func (plan *archiveReadPlan) apply(ctx context.Context, read *Result) (result *R
 	pcv3resource.TraceZIPPhase("extract-destination")
 	if err := AdmitZIPWorkingMemory(ctx, fileops.NewZIPResourceBudget()); err != nil {
 		closed := followUp.Close()
-		result = archiveWorkingMemoryRefusal(ctx, closed == nil)
+		result = archiveWorkingMemoryRefusal(ctx, err, closed == nil)
 		if closed != nil {
 			for _, warning := range closed.Warnings() {
 				result.appendWarning(warning)

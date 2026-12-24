@@ -8,6 +8,7 @@ import (
 	"Picocrypt-NG/internal/pcv3publication"
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 )
@@ -15,12 +16,52 @@ import (
 func TestLegacyCancellationPreservesObservedReleaseFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := AdmitLegacyKDF(ctx); !errors.Is(err, context.Canceled) || LegacyKDFRequiresRestart(err) {
+	if err := AdmitLegacyKDF(ctx); !errors.Is(err, context.Canceled) || MemoryRequiresRestart(err) {
 		t.Fatalf("ordinary cancellation before admission = %v", err)
 	}
 	err := legacyAdmissionResult(context.Canceled, pcv3credential.KDFAdmissionDeniedUnknown, pcv3resource.CauseWorkspaceRelease, nil)
-	if !errors.Is(err, context.Canceled) || !errors.Is(err, argon2.ErrWorkspaceRelease) || !LegacyKDFRequiresRestart(err) {
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, argon2.ErrWorkspaceRelease) || !MemoryRequiresRestart(err) {
 		t.Fatal("cancellation lost an observed restart requirement")
+	}
+}
+
+func TestArchiveRefusalPreservesFailedProbeWithoutReportingFileCleanup(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err := errors.Join(context.Canceled, pcv3resource.ErrProbeRelease)
+	result := archiveWorkingMemoryRefusal(ctx, err, false)
+	if !MemoryRequiresRestart(err) || result.ResourceCause() != WorkspaceRestartRequired ||
+		result.Diagnostic() != DiagnosticCancellation || result.PublicationAttempted() ||
+		result.SourceDeletionAllowed() || len(result.Warnings()) != 0 {
+		t.Fatal("a cancelled memory probe must require restart without implying file publication or failed file cleanup")
+	}
+}
+
+func TestLateArchiveProbeFailureSurvivesClosedResults(t *testing.T) {
+	// The ZIP admission can fail after KDF success, when the lower layer
+	// returns only a closed resource refusal or cancellation to the owner.
+	previous := probeReleaseFailed
+	probeReleaseFailed = func() bool { return true }
+	t.Cleanup(func() { probeReleaseFailed = previous })
+	result := closedFailure(OutcomeOperationFailed, StageResourceBudget, CodeOperationFailed, DiagnosticResourceLimit)
+	result = finalizeOperationResult(t.Context(), result, &operationOwner{}, nil, nil, nil)
+	if result.ResourceCause() != WorkspaceRestartRequired || result.SourceDeletionAllowed() ||
+		result.PublicationAttempted() || len(result.Warnings()) != 0 {
+		t.Fatal("late ZIP probe failure lost restart or changed the file cleanup result")
+	}
+	source, err := os.CreateTemp(t.TempDir(), "volume")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	report := VerifyD1(ctx, &D1VerifyRequest{Source: source, Factors: &FactorRequest{}})
+	if report.ResourceCause() != WorkspaceRestartRequired || report.Diagnostic() != DiagnosticCancellation ||
+		report.Verified() || report.CleanupIncomplete() {
+		t.Fatal("D1 terminal report did not preserve the process restart requirement")
+	}
+	if invalid := VerifyD1(t.Context(), nil); invalid.ResourceCause() != "" {
+		t.Fatal("unrelated invalid request was mislabeled as a resource refusal")
 	}
 }
 

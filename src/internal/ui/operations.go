@@ -2372,6 +2372,8 @@ func (a *App) finalizeOperation(
 		}
 		status := recursiveOperationStatus(result)
 		a.State.SetStatusMessage(status.Kind, status.Color, status.Args)
+	case pcv3operation.MemoryRequiresRestart(result.err):
+		a.State.SetStatus(workspaceRestartText(), util.RED)
 	case result.err != nil:
 		a.State.SetStatus(result.err.Error(), util.RED)
 	case result.completed:
@@ -2386,7 +2388,7 @@ func (a *App) finalizeOperation(
 		a.progressModal.Hide()
 	}
 	// Cancellation and batch totals take precedence over displaying the raw error.
-	legacyRestart := (result.cancelled || recursive) && pcv3operation.LegacyKDFRequiresRestart(result.err) &&
+	legacyRestart := (result.cancelled || recursive) && pcv3operation.MemoryRequiresRestart(result.err) &&
 		!a.workspaceRestartRequired(result.pcv3.ResourceCause())
 	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly, legacyRestart)
 	a.State.SetLegacyOutputCleanupWarning(result.legacyOutputCleanupWarning)

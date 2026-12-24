@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -68,7 +69,7 @@ func (windowsSnapshotProvider) snapshotForRequest(ctx context.Context, requested
 
 type windowsSnapshotObserver struct {
 	mu            sync.Mutex
-	releaseFailed bool
+	releaseFailed atomic.Bool
 	jobMembership func() (bool, bool)
 	memoryStatus  func() (memoryStatusEx, bool)
 	privateCommit func() (uint64, bool)
@@ -80,6 +81,9 @@ var nativeWindowsObserver = windowsSnapshotObserver{
 	jobMembership: windowsJobMembership, memoryStatus: readWindowsMemoryStatus, privateCommit: readWindowsPrivateCommit,
 	alloc: windows.VirtualAlloc, free: windows.VirtualFree,
 }
+
+// ProbeReleaseFailed remains true after an unconfirmed Windows Job charge release.
+func ProbeReleaseFailed() bool { return nativeWindowsObserver.releaseFailed.Load() }
 
 func (observer *windowsSnapshotObserver) observe(ctx context.Context, requested uint64) Snapshot {
 	if ctx == nil || ctx.Err() != nil {
@@ -97,8 +101,8 @@ func (observer *windowsSnapshotObserver) observe(ctx context.Context, requested 
 		if ctx.Err() != nil {
 			return unavailableWindowsSnapshot(CauseObservationUnavailable)
 		}
-		if observer.releaseFailed {
-			return unavailableWindowsSnapshot(CauseWindowsJobLimits)
+		if observer.releaseFailed.Load() {
+			return unavailableWindowsSnapshot(CauseWorkspaceRelease)
 		}
 	}
 	observedAt := time.Now()
@@ -216,8 +220,8 @@ func (observer *windowsSnapshotObserver) probeLocked(ctx context.Context, requir
 	}
 	if err := observer.free(address, 0, windows.MEM_RELEASE); err != nil {
 		// Avoid accumulating another charge if the process cannot release this one.
-		observer.releaseFailed = true
-		return CauseWindowsJobLimits
+		observer.releaseFailed.Store(true)
+		return CauseWorkspaceRelease
 	}
 	return CauseNone
 }

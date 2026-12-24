@@ -15,7 +15,7 @@ func AdmitZIPWorkingMemory(ctx context.Context, budget *fileops.ZIPResourceBudge
 	return pcv3resource.AdmitZIPWorkingMemory(ctx, budget)
 }
 
-func archiveWorkingMemoryRefusal(ctx context.Context, cleanupIncomplete bool) *Result {
+func archiveWorkingMemoryRefusal(ctx context.Context, err error, cleanupIncomplete bool) *Result {
 	result := newResult(resultData{
 		outcome: OutcomeOperationFailed, stage: StageResourceBudget,
 		code: CodeOperationFailed, diagnostic: DiagnosticResourceLimit,
@@ -24,6 +24,9 @@ func archiveWorkingMemoryRefusal(ctx context.Context, cleanupIncomplete bool) *R
 		result.stage = StageCancellation
 		result.diagnostic = DiagnosticCancellation
 		result.cancellationDeadline = errors.Is(ctx.Err(), context.DeadlineExceeded)
+	}
+	if errors.Is(err, pcv3resource.ErrProbeRelease) {
+		result.retainRestartCause(pcv3resource.CauseWorkspaceRelease)
 	}
 	if cleanupIncomplete {
 		result.appendWarning(WarningCleanupIncomplete)

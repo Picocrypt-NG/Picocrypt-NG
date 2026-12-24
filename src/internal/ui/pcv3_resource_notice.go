@@ -61,7 +61,11 @@ func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause stri
 					if cause != "" {
 						latestReport += "\nLatest cause: " + cause
 					}
-					recheck.Enable()
+					if cause == pcv3operation.WorkspaceRestartRequired {
+						recheck.Hide()
+					} else {
+						recheck.Enable()
+					}
 				}
 			})
 		})
