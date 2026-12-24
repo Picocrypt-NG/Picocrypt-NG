@@ -2,13 +2,43 @@ package volume
 
 import (
 	"Picocrypt-NG/internal/diskspace"
+	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/pcv3operation"
 	"errors"
 	"math"
 	"path/filepath"
 )
 
-var errTemporaryZIPDiskAdmission = errors.New("insufficient space for temporary archive and final encrypted output")
+// ErrTemporaryZIPDiskAdmission indicates that the archive and its outputs exceed available storage.
+var ErrTemporaryZIPDiskAdmission = errors.New("insufficient space for temporary archive and final encrypted output")
+
+// Split keeps the full volume while it copies the current staged part into
+// its final file. The peak is at the last or the penultimate publication.
+func splitOutputPeak(req *EncryptRequest, size uint64) (uint64, error) {
+	unit, err := fileops.ChunkSizeToBytes(req.ChunkSize, req.ChunkUnit)
+	if err != nil || unit <= 0 {
+		return 0, ErrTemporaryZIPDiskAdmission
+	}
+	n := uint64(unit)
+	var overlap uint64
+	if req.ChunkUnit == fileops.SplitUnitTotal {
+		// Larger parts come first. The last part normally has floor(size/n)
+		// bytes. Allow for the four-byte PCV3 routing prefix on tiny parts.
+		overlap = size / n
+		if req.PCV3 && n > 1 {
+			overlap = max(overlap, 4)
+		}
+	} else if size < n {
+		overlap = size
+	} else {
+		last := size % n
+		overlap = max(last, n-last)
+	}
+	if size > (math.MaxUint64-overlap)/2 {
+		return 0, ErrTemporaryZIPDiskAdmission
+	}
+	return 2*size + overlap, nil
+}
 
 // admitTemporaryZIP bounds the private spool while the complete final output
 // (and, for splitting, its chunk set) coexist. Free space is an observation,
@@ -19,18 +49,18 @@ func admitTemporaryZIP(req *EncryptRequest) (uint64, error) {
 		return 0, e
 	}
 	if free <= 0 {
-		return 0, errTemporaryZIPDiskAdmission
+		return 0, ErrTemporaryZIPDiskAdmission
 	}
 	return admittedTemporaryZIPExtent(req, uint64(free))
 }
 
 func admittedTemporaryZIPExtent(req *EncryptRequest, available uint64) (uint64, error) {
 	if len(req.Comments) > 99999 {
-		return 0, errTemporaryZIPDiskAdmission
+		return 0, ErrTemporaryZIPDiskAdmission
 	}
 	if req.releaseStagedCopies != nil {
 		if !req.PCV3 || req.Split || req.BorrowedSpool != nil {
-			return 0, errTemporaryZIPDiskAdmission
+			return 0, ErrTemporaryZIPDiskAdmission
 		}
 		// During preparation only the input copies and encrypted ZIP coexist.
 		// Do not count any space as reclaimed until the host has released them.
@@ -42,7 +72,7 @@ func admittedTemporaryZIPExtent(req *EncryptRequest, available uint64) (uint64, 
 			records++
 		}
 		if plain > math.MaxInt64 || records > (math.MaxInt64-plain)/16 {
-			return 0, 0, errTemporaryZIPDiskAdmission
+			return 0, 0, ErrTemporaryZIPDiskAdmission
 		}
 		physical := plain + 16*records
 		var final uint64
@@ -55,14 +85,19 @@ func admittedTemporaryZIPExtent(req *EncryptRequest, available uint64) (uint64, 
 		if e != nil {
 			return 0, 0, e
 		}
-		if req.Split || (!req.PCV3 && req.Deniability) {
+		if req.Split {
+			final, e = splitOutputPeak(req, final)
+			if e != nil {
+				return 0, 0, e
+			}
+		} else if !req.PCV3 && req.Deniability {
 			if final > math.MaxUint64/2 {
-				return 0, 0, errTemporaryZIPDiskAdmission
+				return 0, 0, ErrTemporaryZIPDiskAdmission
 			}
 			final *= 2
 		}
 		if final > math.MaxUint64-physical {
-			return 0, 0, errTemporaryZIPDiskAdmission
+			return 0, 0, ErrTemporaryZIPDiskAdmission
 		}
 		return physical + final, physical, nil
 	}
@@ -71,7 +106,7 @@ func admittedTemporaryZIPExtent(req *EncryptRequest, available uint64) (uint64, 
 		return 0, e
 	}
 	if minimum > available {
-		return 0, errTemporaryZIPDiskAdmission
+		return 0, ErrTemporaryZIPDiskAdmission
 	}
 	low, high := uint64(0), min(available, uint64(math.MaxInt64))
 	for low < high {
@@ -107,7 +142,7 @@ func admitStagedArchiveOutput(req *EncryptRequest, prepared *PreparedEncryptInpu
 		return err
 	}
 	if available <= 0 || uint64(available) < required {
-		return errTemporaryZIPDiskAdmission
+		return ErrTemporaryZIPDiskAdmission
 	}
 	return nil
 }

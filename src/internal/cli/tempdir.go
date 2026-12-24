@@ -2,6 +2,7 @@ package cli
 
 import (
 	"Picocrypt-NG/internal/diskspace"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,7 +11,10 @@ import (
 // TempDirOverride is set by --temp-dir flag
 var TempDirOverride string
 
-var availableTempDirSpace = diskspace.Available
+var (
+	availableTempDirSpace = diskspace.Available
+	errTempSpace          = errors.New("insufficient space")
+)
 
 const (
 	// minBuffer is extra space required beyond estimated size (10 MB)
@@ -56,7 +60,7 @@ func chooseTempDir(isStdin bool, required, preferred int64, outputPath string) (
 			if err != nil {
 				return "", fmt.Errorf("--temp-dir %s: %w", TempDirOverride, err)
 			}
-			return "", fmt.Errorf("--temp-dir %s: insufficient space (need %d, have %d)", TempDirOverride, required, space)
+			return "", fmt.Errorf("--temp-dir %s: %w (need %d, have %d)", TempDirOverride, errTempSpace, required, space)
 		}
 		return "", fmt.Errorf("--temp-dir %s: not writable", TempDirOverride)
 	}
@@ -100,7 +104,7 @@ func chooseTempDir(isStdin bool, required, preferred int64, outputPath string) (
 		return smallerCandidate, nil
 	}
 
-	return "", fmt.Errorf("no temp directory with sufficient space (need %d bytes)", required)
+	return "", fmt.Errorf("%w in temporary directories (need %d bytes)", errTempSpace, required)
 }
 
 // buildCandidates returns temp dir candidates in priority order.

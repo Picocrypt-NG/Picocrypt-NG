@@ -60,6 +60,11 @@ func PrepareEncryptInput(ctx context.Context, input EncryptInputRequest) (*Prepa
 		Compress: input.Compress, Reporter: input.Reporter,
 		PCV3: input.PCV3, Paranoid: input.Paranoid, Deniability: input.Deniability, ReedSolomon: input.ReedSolomon, Split: input.Split, Comments: input.Comments,
 	}
+	if input.Split {
+		// Preparation knows only that a split is planned. Budget the largest
+		// possible staged part without choosing the eventual output layout.
+		req.ChunkSize, req.ChunkUnit = 1, fileops.SplitUnitTotal
+	}
 	if err := req.validateBorrowedSpoolMode(); err != nil {
 		return nil, err
 	}

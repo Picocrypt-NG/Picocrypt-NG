@@ -4,6 +4,7 @@ import (
 	"Picocrypt-NG/internal/fileops"
 	"Picocrypt-NG/internal/header"
 	"Picocrypt-NG/internal/pcv3operation"
+	"Picocrypt-NG/internal/volume"
 	"context"
 	"encoding/json"
 	"errors"
@@ -105,7 +106,7 @@ func (r *cliJSONResult) write(w io.Writer, cmd *cobra.Command, err error) int {
 	if r.Warnings == nil {
 		r.Warnings = []string{}
 	}
-	if errors.Is(err, errStreamCleanup) && !slices.Contains(r.Warnings, "cleanup-incomplete") {
+	if streamCleanupFailed(err) && !slices.Contains(r.Warnings, "cleanup-incomplete") {
 		r.Warnings = append(r.Warnings, "cleanup-incomplete")
 	}
 	if r.ExitCode != ExitGeneralError {
@@ -139,20 +140,27 @@ func (r *cliJSONResult) operation(outcome pcv3operation.Outcome, stage pcv3opera
 	}
 }
 
+func streamCleanupFailed(err error) bool {
+	return errors.Is(err, errStreamCleanup) || errors.Is(err, fileops.ErrEncryptedSpoolCleanupIncomplete) ||
+		errors.Is(err, fileops.ErrTempZipCleanupIncomplete) || errors.Is(err, volume.ErrEncryptInputCleanupIncomplete)
+}
+
 func (r *cliJSONResult) classify(err error) {
 	_, pathError := errors.AsType[*os.PathError](err)
 	_, fileError := errors.AsType[*perrors.FileError](err)
 	_, authError := errors.AsType[*header.AuthError](err)
 	switch {
-	case errors.Is(err, errStdinTempBudget), errors.Is(err, fileops.ErrZIPMetadataLimit), errors.Is(err, fileops.ErrChunkMetadataLimit), errors.Is(err, pcv3operation.ErrLegacyKDFResource):
-		r.Error = "resource"
-	case errors.Is(err, context.Canceled), errors.Is(err, perrors.ErrCancelled):
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.Is(err, perrors.ErrCancelled):
 		r.Error = "cancelled"
+	case errors.Is(err, errStdinTempBudget), errors.Is(err, fileops.ErrTempStreamBudget),
+		errors.Is(err, errTempSpace), errors.Is(err, volume.ErrTemporaryZIPDiskAdmission), errors.Is(err, fileops.ErrZIPMetadataLimit),
+		errors.Is(err, fileops.ErrChunkMetadataLimit), errors.Is(err, pcv3operation.ErrLegacyKDFResource):
+		r.Error = "resource"
 	case authError, errors.Is(err, perrors.ErrAuthFailed):
 		r.Error = "authentication"
 	case pathError, fileError, errors.Is(err, os.ErrExist), errors.Is(err, perrors.ErrFileNotFound):
 		r.Error = "io"
-	case r.Error == "" && errors.Is(err, errStreamCleanup):
+	case r.Error == "" && streamCleanupFailed(err):
 		r.Error = "io"
 	}
 }

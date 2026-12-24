@@ -48,7 +48,7 @@ func createTempZip(ctx context.Context, opts TempZipOptions, syncFile func(*os.F
 		ctx = context.Background()
 	}
 	if opts.MaxPhysicalBytes < tempStreamTag {
-		return nil, errTempStreamBudget
+		return nil, ErrTempStreamBudget
 	}
 	cancel := func() bool { return ctx.Err() != nil || (opts.Cancel != nil && opts.Cancel()) }
 	if cancel() {

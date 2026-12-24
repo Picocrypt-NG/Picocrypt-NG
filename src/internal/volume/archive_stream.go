@@ -71,10 +71,13 @@ func admitDirectArchiveOutput(req *EncryptRequest, size uint64) error {
 		return err
 	}
 	if req.Split {
-		free /= 2
+		need, err = splitOutputPeak(req, need)
+		if err != nil {
+			return err
+		}
 	}
 	if free < 0 || uint64(free) < need {
-		return errTemporaryZIPDiskAdmission
+		return ErrTemporaryZIPDiskAdmission
 	}
 	return nil
 }
