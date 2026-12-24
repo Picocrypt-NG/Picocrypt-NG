@@ -52,7 +52,7 @@ func TestMacOSPRUsesOneMacRunnerForFullNativeSuiteAndPackaging(t *testing.T) {
 		t.Fatal("runner-acquisition failures must be reported outside the unavailable native runner")
 	}
 	job := mustJob(t, workflow, "pr-test-build-macos")
-	if job.Name != "Native macOS tests and packaging" || job.RunsOn != "macos-26" || job.Env["CGO_ENABLED"] != "1" {
+	if job.Name != "Native macOS tests and packaging" || job.RunsOn != "macos-latest" || job.Env["CGO_ENABLED"] != "1" {
 		t.Fatal("capacity changes must preserve native macOS ARM64 CGO execution")
 	}
 	if job.Env["MACOSX_DEPLOYMENT_TARGET"] != "15.0" ||
