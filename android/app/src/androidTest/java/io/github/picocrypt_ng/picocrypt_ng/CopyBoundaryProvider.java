@@ -120,7 +120,10 @@ public final class CopyBoundaryProvider extends ContentProvider {
     }
 
     @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order, CancellationSignal signal) {
-        displayNameOnly = projection != null && projection.length == 1 && projection[0].equals(OpenableColumns.DISPLAY_NAME);
+        boolean sizeOnly = projection != null && projection.length == 1 && projection[0].equals(OpenableColumns.SIZE);
+        if (!sizeOnly) {
+            displayNameOnly = projection != null && projection.length == 1 && projection[0].equals(OpenableColumns.DISPLAY_NAME);
+        }
         queryCancellable = signal != null;
         if (metadata.equals("block")) {
             if (signal != null) signal.setOnCancelListener(() -> { queryCancelled = true; queryRelease.countDown(); });
@@ -148,16 +151,16 @@ public final class CopyBoundaryProvider extends ContentProvider {
                 if (metadata.equals("timestamp")) row[i] = 1700000000000L;
                 continue;
             }
-            if (metadata.equals("unnamed") || metadata.equals("timestamp")) row[i] = source.length();
+            if (metadata.equals("zero")) row[i] = 0L;
             else if (metadata.equals("matching-slice")) row[i] = 100003L;
-            else if (metadata.equals("bounded-failure")) row[i] = assetLength;
+            else if (boundedPipe) row[i] = assetLength;
             else if (metadata.startsWith("discovered-size")) {
                 if (opens.get() > 0) row[i] = source.length() + (metadata.equals("discovered-size-mismatch") ? 1 : 0);
             }
-            else if (!metadata.equals("one-shot")) row[i] = 0L;
+            else if (!metadata.equals("one-shot")) row[i] = source.length();
         }
         cursor.addRow(row);
-        if (metadata.equals("duplicate")) cursor.addRow(row);
+        if (metadata.equals("duplicate") && !sizeOnly || metadata.equals("duplicate-size")) cursor.addRow(row);
         return cursor;
     }
 
@@ -203,6 +206,10 @@ public final class CopyBoundaryProvider extends ContentProvider {
                     try (ParcelFileDescriptor.AutoCloseOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
                         SystemClock.sleep(30);
                         byte[] bytes = body();
+                        if (metadata.equals("truncated-key")) {
+                            out.write(bytes, 0, bytes.length / 2);
+                            return;
+                        }
                         for (int offset = 0; offset < bytes.length; offset += 4096) {
                             out.write(bytes, offset, Math.min(4096, bytes.length - offset));
                             SystemClock.sleep(2);

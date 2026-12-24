@@ -139,6 +139,33 @@ internal class AndroidStagingSource(private val context: Context) {
         }
     }
 
+    // A keyfile is consumed once. It must not be adopted if the provider
+    // reports a partial document or a size inconsistent with the copied bytes.
+    fun keyfileMetadata(uri: Uri): StagingSourceEntry {
+        if (DocumentsContract.isDocumentUri(context, uri)) {
+            val entry = describe(uri, single = true)
+            if (entry.directory || entry.virtual || !entry.regular) throw IOException("Expected a keyfile")
+            return entry
+        }
+        // GetContent also accepts unnamed, non-document streams. The display
+        // name is optional and is never used to identify the staged copy.
+        val cursor = try {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null, signal)
+        } catch (_: IllegalArgumentException) {
+            // Some providers do not implement this optional query.
+            null
+        }
+        val size = cursor?.use {
+            signal.throwIfCanceled()
+            val length = if (it.moveToFirst()) it.optionalSize() else null
+            if (it.moveToNext()) throw IOException("Ambiguous keyfile metadata")
+            it.requireComplete()
+            length
+        }
+        signal.throwIfCanceled()
+        return StagingSourceEntry(null, null, false, false, size)
+    }
+
     private val projection = arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
         DocumentsContract.Document.COLUMN_DISPLAY_NAME,
