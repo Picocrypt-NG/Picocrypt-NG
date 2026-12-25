@@ -2341,6 +2341,7 @@ func (a *App) finalizeOperation(
 			publishedGroupMember = true
 		}
 	}
+	restartRequired := pcv3operation.MemoryRequiresRestart(result.err)
 	switch {
 	case result.cancelled && !publishedGroupMember:
 		if recursive && (result.unverified > 0 || (result.report != nil && result.report.settings.RecursiveGroup)) {
@@ -2372,6 +2373,8 @@ func (a *App) finalizeOperation(
 		}
 		status := recursiveOperationStatus(result)
 		a.State.SetStatusMessage(status.Kind, status.Color, status.Args)
+	case restartRequired:
+		a.State.SetStatus(workspaceRestartText(), util.RED)
 	case result.err != nil:
 		a.State.SetStatus(result.err.Error(), util.RED)
 	case result.completed:
@@ -2386,10 +2389,12 @@ func (a *App) finalizeOperation(
 		a.progressModal.Hide()
 	}
 	// Cancellation and batch totals take precedence over displaying the raw error.
-	legacyRestart := (result.cancelled || recursive) && pcv3operation.LegacyKDFRequiresRestart(result.err) &&
+	legacyRestart := (result.cancelled || recursive) && restartRequired &&
 		!a.workspaceRestartRequired(result.pcv3.ResourceCause())
 	a.State.SetLegacySecurityWarnings(result.legacyHeaderUnverified, result.legacyKeyfilePasswordOnly, legacyRestart)
-	a.State.SetLegacyOutputCleanupWarning(result.legacyOutputCleanupWarning)
+	var pathErr *os.PathError
+	closeFailed := restartRequired && errors.As(result.err, &pathErr) && pathErr.Op == "close"
+	a.State.SetLegacyCleanupWarnings(result.legacyOutputCleanupWarning, closeFailed)
 	a.State.SetAuthenticationBypassWarning(result.kept && result.unverified == 0 && (!result.completed || result.err != nil))
 	if clearCredentials {
 		a.clearCredentialEntries()

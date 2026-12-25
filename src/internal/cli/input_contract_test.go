@@ -470,8 +470,12 @@ func TestCLIInputContract(t *testing.T) {
 			"-q",
 			"-y",
 		)
-		if enc.exitCode == 0 {
-			t.Fatal("split unexpectedly replaced an occupied chunk")
+		wantExit := nativePCV3FileExit(t)
+		if wantExit == 0 {
+			wantExit = ExitGeneralError
+		}
+		if enc.exitCode != wantExit {
+			t.Fatalf("failed split with retained ciphertext: exit %d, want %d", enc.exitCode, wantExit)
 		}
 		if !strings.Contains(enc.stderr, "Outcome: operation-failed") || !strings.Contains(enc.stderr, "Publication: "+nativePCV3Publication(t)) {
 			t.Fatalf("split refusal was not explicit: %q", enc.stderr)

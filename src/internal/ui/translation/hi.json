@@ -107,6 +107,7 @@
   "selection.memory_unavailable": "यह पुष्टि नहीं हो सकी कि चुनी गई फ़ाइलों के लिए पर्याप्त मेमोरी उपलब्ध है।",
   "selection.metadata_limit": "चुनी गई फ़ाइलों और पथों की सूची सीमा से बड़ी है।",
   "status.completed": "पूर्ण",
+  "status.file_close_failed": "एक फ़ाइल बंद नहीं की जा सकी।",
   "status.cancelled_by_user": "उपयोगकर्ता ने कार्रवाई रद्द की",
   "status.no_files_to_process": "प्रोसेस करने के लिए कोई फ़ाइल नहीं",
   "status.recursive_completed": {

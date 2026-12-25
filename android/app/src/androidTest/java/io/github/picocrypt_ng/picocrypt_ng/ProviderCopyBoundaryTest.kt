@@ -342,6 +342,73 @@ class ProviderCopyBoundaryTest {
     }
 
     @Test
+    fun incompleteDocumentKeyfileIsRejectedBeforeAdoption() = runBlocking {
+        val tree = BoundedSafDocumentsProvider.tree
+        BoundedSafDocumentsProvider.grantAccessForTest(context)
+        val resolver = context.contentResolver
+        val root = Files.createTempDirectory(context.cacheDir.toPath(), "keyfile-document-").toFile()
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            for (mode in listOf("partial", "short")) {
+                resolver.call(tree, "bounded-test-reset", null, null)
+                resolver.call(tree, "bounded-test-seed-source", mode, null)
+                val doc = DocumentsContract.buildDocumentUriUsingTree(tree, "root/a.txt")
+                val result = FileCopyService.copyKeyfileToInternalStorage(
+                    isolated, doc, 0, adopt = { fail("Incomplete document reached keyfile adoption"); false },
+                )
+                assertTrue("Incomplete $mode keyfile must be refused", result.isFailure)
+                val state = requireNotNull(resolver.call(tree, "bounded-test-source-state", null, null))
+                assertEquals(if (mode == "partial") 0 else 1, state.getInt("opens"))
+                assertEquals(0, state.getInt("creations"))
+                assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+                assertEquals("a", requireNotNull(resolver.openInputStream(doc)).bufferedReader().use { it.readText() })
+            }
+        } finally {
+            root.deleteRecursively()
+            assertTrue(requireNotNull(resolver.call(tree, "bounded-test-cleanup", null, null)).getBoolean("cleaned"))
+        }
+    }
+
+    @Test
+    fun incompleteKeyfileNeverReachesTheForm() = runBlocking {
+        val root = File(context.filesDir, "keyfile-short-read").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            for (mode in listOf("truncated-key", "discovered-size-mismatch", "zero", "duplicate-size")) {
+                provider("reset", Bundle().apply {
+                    putString("metadata", mode)
+                    putBoolean("finitePipe", true)
+                })
+                var adopted = false
+                val result = FileCopyService.copyKeyfileToInternalStorage(
+                    isolated, CopyBoundaryProvider.URI, 0, adopt = { adopted = true; true },
+                )
+                assertFalse("A partial keyfile must never be adopted ($mode)", adopted)
+                assertTrue("A partial keyfile must fail ($mode)", result.isFailure)
+                assertTrue(File(root, "picocrypt_files").list().isNullOrEmpty())
+                assertTrue(provider("state").getBoolean("sourcePreserved"))
+            }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
+    fun keyfileUsesOneStreamAndAcceptsAnAccurateLateSize() = runBlocking {
+        val root = File(context.filesDir, "keyfile-valid-size").apply { check(mkdir()) }
+        val isolated = object : ContextWrapper(context) { override fun getFilesDir(): File = root }
+        try {
+            for ((index, mode) in listOf("one-shot", "discovered-size", "unnamed").withIndex()) {
+                provider("reset", Bundle().apply {
+                    putString("metadata", mode)
+                    putBoolean("finitePipe", true)
+                })
+                val result = FileCopyService.copyKeyfileToInternalStorage(isolated, CopyBoundaryProvider.URI, index)
+                assertArrayEquals(CopyBoundaryProvider.body(), File(result.getOrThrow()).readBytes())
+                assertEquals(1, provider("state").getInt("opens"))
+            }
+        } finally { root.deleteRecursively(); provider("cleanup") }
+    }
+
+    @Test
     fun inputRefusesActualBytesBeyondFreshDiskBudget() = diskBudgetRefusal(false)
 
     @Test
@@ -525,7 +592,8 @@ class ProviderCopyBoundaryTest {
 
     @Test
     fun bothCopyRoutesRespectAssetDescriptorOffsetAndLength() = copyExactBytes(
-        Bundle().apply { putBoolean("slice", true) }, CopyBoundaryProvider.body().copyOfRange(13, 100016),
+        Bundle().apply { putBoolean("slice", true); putString("metadata", "matching-slice") },
+        CopyBoundaryProvider.body().copyOfRange(13, 100016),
     )
 
     @Test

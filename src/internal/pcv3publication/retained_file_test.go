@@ -102,6 +102,127 @@ func TestSplitRetainedFailurePreservesFullSourceAndConsumesAuthority(t *testing.
 	}
 }
 
+func TestSplitRetainedKeepsFullVolumeWhenPartsChangeDuringSync(t *testing.T) {
+	for _, change := range []string{"missing", "replacement", "truncated", "modified", "extra", "missing on uncertain sync"} {
+		t.Run(change, func(t *testing.T) {
+			target := filepath.Join(t.TempDir(), "encrypted.pcv")
+			payload := []byte(strings.Repeat("S", 3072))
+			retained := publishRetainedTestFile(t, target, payload)
+			first := target + ".0"
+			foreign := []byte(strings.Repeat("F", 1024))
+			calls := 0
+			retained.syncDirectory = func(*os.File) error {
+				calls++
+				if calls != 1 {
+					return nil
+				}
+				var err error
+				switch change {
+				case "missing", "replacement", "missing on uncertain sync":
+					err = os.Rename(first, first+".moved")
+					if err == nil && change == "replacement" {
+						err = os.WriteFile(first, foreign, 0o600)
+					}
+				case "truncated":
+					err = os.Truncate(first, 1)
+				case "modified":
+					err = os.WriteFile(first, foreign, 0o600)
+				case "extra":
+					err = os.WriteFile(target+".3", foreign, 0o600)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if change == "missing on uncertain sync" {
+					return errors.ErrUnsupported
+				}
+				return nil
+			}
+			state, err := SplitRetainedWithResult(retained, fileops.SplitOptions{ChunkSize: 1, Unit: fileops.SplitUnitKiB})
+			if err == nil || state != fileops.SplitFailed || calls != 1 || retained.Live() {
+				t.Fatalf("changed parts authorized completion: state=%v, err=%v, barriers=%d", state, err, calls)
+			}
+			requireFileBytes(t, target, payload)
+			if change == "replacement" {
+				requireFileBytes(t, first, foreign)
+			}
+			if change == "extra" {
+				requireFileBytes(t, target+".3", foreign)
+			}
+			for _, name := range []string{target + ".1", target + ".2"} {
+				if _, err := os.Lstat(name); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("owned part survived rollback: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestSplitRetainedRevokesCompletionWhenPartsChangeDuringRemovalSync(t *testing.T) {
+	for _, change := range []string{"missing", "same size and timestamp", "cancellation"} {
+		t.Run(change, func(t *testing.T) {
+			verifyChangedPartDuringRemoval(t, change)
+		})
+	}
+}
+
+func verifyChangedPartDuringRemoval(t *testing.T, change string) {
+	t.Helper()
+	target := filepath.Join(t.TempDir(), "encrypted.pcv")
+	payload := []byte(strings.Repeat("S", 3072))
+	retained := publishRetainedTestFile(t, target, payload)
+	calls := 0
+	retained.syncDirectory = func(*os.File) error {
+		calls++
+		if calls == 2 {
+			if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("expected the complete ciphertext to have been removed")
+			}
+			if change == "cancellation" {
+				return nil
+			}
+			if change == "missing" {
+				if err := os.Rename(target+".0", target+".moved"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				part := target + ".0"
+				before, err := os.Stat(part)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(part, []byte(strings.Repeat("X", 1024)), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(part, before.ModTime(), before.ModTime()); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return nil
+	}
+	state, err := SplitRetainedWithResult(retained, fileops.SplitOptions{
+		ChunkSize: 1, Unit: fileops.SplitUnitKiB,
+		Cancel: func() bool { return change == "cancellation" && calls == 2 },
+	})
+	if err == nil || state != fileops.SplitPublicationIndeterminate || calls != 2 || retained.Live() {
+		t.Fatalf("lost part must not authorize deletion: state=%v, err=%v, barriers=%d", state, err, calls)
+	}
+	// With the full volume gone, even an incomplete set must remain for recovery.
+	if change == "missing" {
+		requireFileBytes(t, target+".moved", payload[:1024])
+	} else if change == "cancellation" {
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("lost cancellation during final verification: %v", err)
+		}
+		requireFileBytes(t, target+".0", payload[:1024])
+	} else {
+		requireFileBytes(t, target+".0", []byte(strings.Repeat("X", 1024)))
+	}
+	requireFileBytes(t, target+".1", payload[1024:2048])
+	requireFileBytes(t, target+".2", payload[2048:])
+}
+
 func TestSplitRetainedNeverRemovesSourceReplacement(t *testing.T) {
 	directory := t.TempDir()
 	target := filepath.Join(directory, "encrypted.pcv")
@@ -601,6 +722,9 @@ func TestSplitRetainedDirectoryBarrierFailurePreservesCompleteContainer(t *testi
 	})
 	if !closed || err == nil {
 		t.Fatalf("split with lost directory barrier returned %v (closed=%v)", err, closed)
+	}
+	if !errors.Is(err, ErrCleanupDurabilityUncertain) {
+		t.Fatalf("lost directory barrier must also report unconfirmed rollback: %v", err)
 	}
 	if retained.Live() {
 		t.Fatal("failed split retained follow-up authority")

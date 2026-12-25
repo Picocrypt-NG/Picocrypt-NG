@@ -47,7 +47,10 @@ func closeEncryptedStdin(spool *fileops.EncryptedSpool) error {
 		return nil
 	}
 	activeEncryptedStdin.CompareAndSwap(spool, nil)
-	return spool.Close()
+	if err := spool.Close(); err != nil {
+		return errors.Join(errStreamCleanup, err)
+	}
+	return nil
 }
 
 func bufferEncryptionStdin(ctx context.Context, outputPath string) (*fileops.EncryptedSpool, error) {
@@ -59,7 +62,7 @@ func bufferEncryptionStdin(ctx context.Context, outputPath string) (*fileops.Enc
 // It is an observation, not a reservation: write and Sync failures remain fatal.
 func encryptedStdinPhysicalBudget(available int64) (uint64, error) {
 	if available <= minBuffer {
-		return 0, errors.New("insufficient space for encrypted stdin staging")
+		return 0, fmt.Errorf("%w for encrypted stdin staging", errTempSpace)
 	}
 	return uint64(available-minBuffer) * 2 / 3, nil //nolint:gosec // Positive signed extent; doubling fits uint64.
 }
@@ -88,7 +91,7 @@ func bufferEncryptedInput(ctx context.Context, input io.Reader, outputPath strin
 		return nil, err
 	}
 	if !activeEncryptedStdin.CompareAndSwap(nil, spool) {
-		return nil, errors.Join(errors.New("another encrypted stdin stream is already active"), spool.Close())
+		return nil, errors.Join(errors.New("another encrypted stdin stream is already active"), closeEncryptedStdin(spool))
 	}
 	transferred := false
 	defer func() {

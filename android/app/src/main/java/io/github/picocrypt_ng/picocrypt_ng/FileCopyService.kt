@@ -306,7 +306,7 @@ object FileCopyService {
                             ?: throw IOException("Could not identify incomplete keyfile copy")
                         incompleteIdentity = ownedIncompleteIdentity
 
-                        copyProviderInput(context, uri, ownedIncompleteFile, source)
+                        copyProviderInput(context, uri, ownedIncompleteFile, source, keyfile = true)
                         currentCoroutineContext().ensureActive()
 
                         val publication = publisher.publishNoReplace(ownedIncompleteFile, destFile, ownedIncompleteIdentity)
@@ -353,12 +353,15 @@ object FileCopyService {
     private suspend fun copyProviderInput(
         context: Context, uri: Uri, destination: File, source: AndroidStagingSource,
         metadata: StagingSourceEntry? = null, receiver: Pcv3ProviderSelection? = null,
+        keyfile: Boolean = false,
     ) = source.withCancellation {
+        val expected = if (keyfile) source.keyfileMetadata(uri) else metadata
         val buffer = ByteArray(64 * 1024)
         try {
-            val actual = source.copyDocument(context, uri, destination, buffer, metadata?.size, Long.MAX_VALUE, receiver, 1)
-            if (metadata != null && !metadata.matchesAfterCopy(source.describe(uri, single = true), actual)) {
-                throw IOException("Source metadata changed")
+            val actual = source.copyDocument(context, uri, destination, buffer, expected?.size, Long.MAX_VALUE, receiver, 1)
+            if (expected != null) {
+                val latest = if (keyfile) source.keyfileMetadata(uri) else source.describe(uri, single = true)
+                if (!expected.matchesAfterCopy(latest, actual)) throw IOException("Source metadata changed")
             }
             actual
         } finally {

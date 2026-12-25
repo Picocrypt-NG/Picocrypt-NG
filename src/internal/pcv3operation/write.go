@@ -435,7 +435,20 @@ func (reader *writeProgressReader) Read(buffer []byte) (int, error) {
 }
 
 func (result *Result) recordWriteSplitCompletion(state fileops.SplitState) {
-	if state == fileops.SplitCompleteDurabilityUncertain {
+	switch state {
+	case fileops.SplitPublicationIndeterminate:
+		result.writeLifecycleComplete = false
+		result.publicationState = pcv3publication.StatePublicationIndeterminate
+		result.publicationStage = pcv3.StageOutputPublication
+		result.publicationCode = pcv3publication.CodePublicationIndeterminate
+		for i := range result.warningCount {
+			if result.warnings[i] == WarningDurabilityUncertain {
+				result.warnings[i] = WarningPublicationIndeterminate
+				return
+			}
+		}
+		result.appendWarning(WarningPublicationIndeterminate)
+	case fileops.SplitCompleteDurabilityUncertain:
 		result.splitOutputUncertain = true
 		result.writeLifecycleComplete = false
 		result.publicationState = pcv3publication.StatePublishedDurabilityUncertain

@@ -20,7 +20,8 @@ const (
 var (
 	errTempStream       = errors.New("fileops: invalid authenticated temporary stream")
 	errTempStreamClosed = errors.New("fileops: temporary stream closed")
-	errTempStreamBudget = errors.New("fileops: temporary stream exceeds admitted disk extent")
+	// ErrTempStreamBudget marks a refusal before exceeding the temporary disk allowance.
+	ErrTempStreamBudget = errors.New("fileops: temporary stream exceeds admitted disk extent")
 )
 
 // Wipe owned scratch without allocating a second same-sized zero slice per
@@ -40,7 +41,7 @@ func tempStreamExtent(plain uint64) (uint64, error) {
 		records++
 	}
 	if plain > math.MaxInt64 || records > (math.MaxInt64-plain)/tempStreamTag {
-		return 0, errTempStreamBudget
+		return 0, ErrTempStreamBudget
 	}
 	return plain + records*tempStreamTag, nil
 }
@@ -94,11 +95,11 @@ func (w *tempStreamWriter) Write(p []byte) (int, error) {
 		return 0, nil
 	}
 	if uint64(len(p)) > math.MaxUint64-w.length {
-		return 0, w.fail(errTempStreamBudget)
+		return 0, w.fail(ErrTempStreamBudget)
 	}
 	extent, e := tempStreamExtent(w.length + uint64(len(p)))
 	if e != nil || extent > w.maxPhysical {
-		return 0, w.fail(errTempStreamBudget)
+		return 0, w.fail(ErrTempStreamBudget)
 	}
 	consumed := 0
 	for len(p) > 0 {
@@ -150,7 +151,7 @@ func (w *tempStreamWriter) finish() error {
 	}
 	extent, e := tempStreamExtent(w.length)
 	if e != nil || extent > w.maxPhysical {
-		return w.fail(errTempStreamBudget)
+		return w.fail(ErrTempStreamBudget)
 	}
 	if e = w.flush(true); e != nil {
 		return e

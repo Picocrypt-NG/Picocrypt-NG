@@ -17,7 +17,7 @@ func (a *App) workspaceRestartRequired(cause string) bool {
 }
 
 func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause string, result *pcv3operation.Result) fyne.CanvasObject {
-	restart := a.workspaceRestartRequired(cause)
+	restart := a.workspaceRestartRequired(cause) || a.resourceRestartReport != ""
 	if diagnostic != pcv3operation.DiagnosticResourceUnknown && diagnostic != pcv3operation.DiagnosticResourceInsufficient {
 		// A cancellation or a saved archive with failed readback keeps its
 		// own outcome. The process still cannot start another derivation.
@@ -34,10 +34,10 @@ func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause stri
 
 	status := wrappedPCV3Label("")
 	status.Hide()
-	latestReport := ""
+	latestReport := a.resourceRestartReport
 	recheck := widget.NewButton(tr("pcv3.resource.recheck", "Check again"), nil)
 	recheck.OnTapped = func() {
-		if !current() || recheck.Disabled() {
+		if !current() || recheck.Disabled() || a.resourceRestartReport != "" {
 			return
 		}
 		reservation, ok := a.workers.reserve()
@@ -50,18 +50,29 @@ func (a *App) pcv3ResourceNotice(diagnostic pcv3operation.Diagnostic, cause stri
 		reservation.launch(func(ctx context.Context) {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			checked, cause := pcv3operation.CheckResources(ctx)
+			check := a.resourceCheck
+			if check == nil {
+				check = pcv3operation.CheckResources
+			}
+			checked, cause := check(ctx)
 			if a.workers.isStopping() {
 				return
 			}
 			fyne.Do(func() {
-				if current() {
+				if current() && a.resourceRestartReport == "" {
 					status.SetText(pcv3ResourceRecheckText(checked, cause))
 					latestReport = "\nLatest resource check: " + resourceCheckCode(checked)
 					if cause != "" {
 						latestReport += "\nLatest cause: " + cause
 					}
-					recheck.Enable()
+					if cause == pcv3operation.WorkspaceRestartRequired {
+						// Failed release blocks this process even after a language change.
+						a.resourceRestartReport = latestReport
+						recheck.Hide()
+						a.updateUIState()
+					} else {
+						recheck.Enable()
+					}
 				}
 			})
 		})

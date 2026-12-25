@@ -1,8 +1,13 @@
 package cli
 
 import (
+	"Picocrypt-NG/internal/fileops"
+	"Picocrypt-NG/internal/pcv3operation"
+	"Picocrypt-NG/internal/volume"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -154,6 +159,57 @@ func TestCLIJSONRetainsOutcomeWhenStreamCleanupFails(t *testing.T) {
 	code := result.write(&output, &cobra.Command{Use: "decrypt"}, cleanupTempFiles(staging))
 	requireCLIJSON(t, cliTestResult{exitCode: code, stdout: output.Bytes()}, 1,
 		`{"command":"decrypt","exit_code":1,"outcome":"success","publication":"unreported","warnings":["cleanup-incomplete"],"error":"io"}`)
+}
+
+func TestCLIJSONClassifiesEarlyEncryptionFailures(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cancelled := pcv3operation.AdmitZIPWorkingMemory(ctx, fileops.NewZIPResourceBudget())
+	_, spoolBudget := fileops.CreateEncryptedSpool(t.Context(), fileops.EncryptedSpoolOptions{
+		NearPath: filepath.Join(dir, "private"), MaxPhysicalBytes: 1,
+	})
+	oldDir, oldSpace := TempDirOverride, availableTempDirSpace
+	t.Cleanup(func() { TempDirOverride, availableTempDirSpace = oldDir, oldSpace })
+	TempDirOverride = dir
+	availableTempDirSpace = func(string) (int64, error) { return minBuffer, nil }
+	_, noSpace := chooseStdinTempDir("-")
+	_, spaceChanged := encryptedStdinPhysicalBudget(minBuffer)
+	spool, err := fileops.CreateEncryptedSpool(t.Context(), fileops.EncryptedSpoolOptions{
+		NearPath: filepath.Join(dir, "owned"), MaxPhysicalBytes: 1024,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := spool.File().Close(); err != nil {
+		t.Fatal(err)
+	}
+	closeFailure := closeEncryptedStdin(spool)
+	for _, tc := range []struct {
+		name, category, warnings string
+		err                      error
+	}{
+		{"cancel during ZIP admission", "cancelled", "[]", cancelled},
+		{"metadata budget", "resource", "[]", fileops.ErrZIPMetadataLimit},
+		{"encrypted stdin budget", "resource", "[]", spoolBudget},
+		{"full temporary directory", "resource", "[]", noSpace},
+		{"space lost after selection", "resource", "[]", spaceChanged},
+		{"split staging space", "resource", "[]", volume.ErrTemporaryZIPDiskAdmission},
+		{"input cleanup", "io", `["cleanup-incomplete"]`, volume.ErrEncryptInputCleanupIncomplete},
+		{"archive cleanup and cancellation", "cancelled", `["cleanup-incomplete"]`, errors.Join(context.Canceled, fileops.ErrTempZipCleanupIncomplete)},
+		{"failed stdin close", "io", `["cleanup-incomplete"]`, closeFailure},
+		{"cleanup after cancellation", "cancelled", `["cleanup-incomplete"]`, errors.Join(context.Canceled, fileops.ErrEncryptedSpoolCleanupIncomplete)},
+		{"cleanup after refusal", "resource", `["cleanup-incomplete"]`, errors.Join(spoolBudget, fileops.ErrEncryptedSpoolCleanupIncomplete)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var result cliJSONResult
+			var output bytes.Buffer
+			err := finishPCV3Encryption(t.Context(), nil, tc.err, false)
+			code := result.write(&output, &cobra.Command{Use: "encrypt"}, err)
+			requireCLIJSON(t, cliTestResult{exitCode: code, stdout: output.Bytes()}, 1,
+				`{"command":"encrypt","exit_code":1,"outcome":"operation-failed","publication":"not-attempted","warnings":`+tc.warnings+`,"error":"`+tc.category+`"}`)
+		})
+	}
 }
 
 func TestCLIJSONVerifyDistinguishesUncheckedFromVerified(t *testing.T) {

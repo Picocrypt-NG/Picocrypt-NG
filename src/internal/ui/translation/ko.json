@@ -106,6 +106,7 @@
   "selection.memory_unavailable": "선택한 파일을 처리할 메모리가 충분한지 확인할 수 없습니다.",
   "selection.metadata_limit": "선택한 파일 및 경로 목록이 한도를 초과합니다.",
   "status.completed": "완료",
+  "status.file_close_failed": "파일을 닫을 수 없습니다.",
   "status.cancelled_by_user": "사용자가 작업을 취소했습니다",
   "status.no_files_to_process": "처리할 파일이 없습니다",
   "status.recursive_completed": {

@@ -111,6 +111,7 @@
   "selection.memory_unavailable": "تعذّر التأكد من توفر ذاكرة كافية للملفات المحددة.",
   "selection.metadata_limit": "تتجاوز قائمة الملفات والمسارات المحددة الحد المسموح به.",
   "status.completed": "اكتملت العملية",
+  "status.file_close_failed": "تعذّر إغلاق ملف.",
   "status.cancelled_by_user": "ألغى المستخدم العملية",
   "status.no_files_to_process": "لا ملفات للمعالجة",
   "status.recursive_completed": {

@@ -10,6 +10,8 @@ import (
 var (
 	errWorkingMemoryUnknown      = errors.New("working memory observation unavailable")
 	errWorkingMemoryInsufficient = errors.New("insufficient working memory headroom")
+	// ErrProbeRelease means no new memory probes can be made in this process.
+	ErrProbeRelease = errors.New("memory probe release unconfirmed, restart Picocrypt NG")
 )
 
 type workingMemorySnapshotProvider interface {
@@ -55,6 +57,9 @@ func (admitter *resourceAdmitter) admitWorkingMemory(ctx context.Context, bytes 
 		snapshot = provider.snapshotForWorkingMemory(ctx)
 	} else {
 		snapshot = admitter.snapshotForRequest(ctx, bytes)
+	}
+	if snapshot.unavailableCause == CauseWorkspaceRelease {
+		return errors.Join(ErrProbeRelease, ctx.Err())
 	}
 	if err := ctx.Err(); err != nil {
 		return err

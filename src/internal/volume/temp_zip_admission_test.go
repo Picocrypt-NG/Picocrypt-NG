@@ -1,6 +1,7 @@
 package volume
 
 import (
+	"Picocrypt-NG/internal/fileops"
 	"errors"
 	"os"
 	"path/filepath"
@@ -38,7 +39,7 @@ func TestStagedZIPAdmissionRequiresFreshOutputSpace(t *testing.T) {
 		t.Fatal("unavailable post-release measurement admitted the final output")
 	}
 	req.Split = true
-	if _, err := admittedTemporaryZIPExtent(req, 1024); !errors.Is(err, errTemporaryZIPDiskAdmission) {
+	if _, err := admittedTemporaryZIPExtent(req, 1024); !errors.Is(err, ErrTemporaryZIPDiskAdmission) {
 		t.Fatalf("a split must never reuse the two-phase mobile budget: %v", err)
 	}
 }
@@ -52,7 +53,11 @@ func TestTemporaryZIPAdmissionCountsSimultaneousStorage(t *testing.T) {
 		free, want uint64
 	}{
 		{"normal", EncryptRequest{PCV3: true}, 2362, 17},
-		{"normal split", EncryptRequest{PCV3: true, Split: true}, 4707, 17},
+		// 2345 bytes of ciphertext plus the 17-byte spool. The current
+		// part's staged and final copies overlap until its publication.
+		{"single part", EncryptRequest{PCV3: true, Split: true, ChunkSize: 1, ChunkUnit: fileops.SplitUnitTotal}, 7052, 17},
+		{"two parts", EncryptRequest{PCV3: true, Split: true, ChunkSize: 2, ChunkUnit: fileops.SplitUnitTotal}, 5879, 17},
+		{"short last part", EncryptRequest{PCV3: true, Split: true, ChunkSize: 1, ChunkUnit: fileops.SplitUnitKiB}, 5434, 17},
 		{"d1 standard", EncryptRequest{PCV3: true, Deniability: true}, 3082, 17},
 		{"d1 paranoid", EncryptRequest{PCV3: true, Deniability: true, Paranoid: true}, 3082, 17},
 		{"legacy", EncryptRequest{}, 807, 17},

@@ -276,7 +276,8 @@ func TestWindowsJobCommitReleaseFailureRefusesFurtherCharges(t *testing.T) {
 		},
 	}
 	for range 2 {
-		if got := observer.observe(context.Background(), requested); got.state != snapshotStateUnknown || got.unavailableCause != CauseWindowsJobLimits {
+		if got := observer.observe(context.Background(), requested); got.state != snapshotStateUnknown ||
+			got.unavailableCause != CauseWorkspaceRelease || got.effectiveAvailable != 0 {
 			t.Fatalf("unreleased charge granted or misdiagnosed: %v", got)
 		}
 	}

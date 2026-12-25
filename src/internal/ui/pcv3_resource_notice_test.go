@@ -6,6 +6,7 @@ import (
 	"Picocrypt-NG/internal/pcv3operation"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -140,6 +141,84 @@ func TestPCV3ResourceNoticeOffersCheckAndCopiesOnlySupportMetadata(t *testing.T)
 			if got := a.fyneApp.Clipboard().Content(); got != "current clipboard" {
 				t.Error("a closed result could still change the clipboard")
 			}
+		}
+	})
+}
+
+func TestLegacyRestartPreservesCloseFailureWithoutPath(t *testing.T) {
+	resetLocalizationForTest(t)
+	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+	fyne.DoAndWait(func() {
+		a.State.SetWorking(true)
+		session := a.newOperationSession()
+		defer session.cancel()
+		a.setOperationSession(session)
+		err := errors.Join(argon2.ErrWorkspaceRelease, &os.PathError{Op: "close", Path: "/private/input", Err: os.ErrInvalid})
+		a.finalizeOperation(session, operationInput{mode: "decrypt"}, operationResult{err: err}, false)
+		snap := a.State.UISnapshot()
+		text := renderStatus(snap.Status, snap)
+		if !strings.Contains(text, workspaceRestartText()) || !strings.Contains(text, "could not be closed") || strings.Contains(text, "/private/") {
+			t.Errorf("missing restart or safe close failure: %q", text)
+		}
+
+		a.State.SetWorking(true)
+		cancelled := a.newOperationSession()
+		defer cancelled.cancel()
+		a.setOperationSession(cancelled)
+		a.finalizeOperation(cancelled, operationInput{mode: "decrypt"}, operationResult{
+			err: errors.Join(context.Canceled, err), cancelled: true,
+		}, false)
+		snap = a.State.UISnapshot()
+		text = renderStatus(snap.Status, snap)
+		if snap.Status.Kind != app.StatusCancelledByUser || strings.Count(text, workspaceRestartText()) != 1 ||
+			!strings.Contains(text, "could not be closed") || strings.Contains(text, "/private/") {
+			t.Errorf("cancellation lost or exposed a joined failure: %q", text)
+		}
+	})
+}
+
+func TestRecheckRestartSurvivesResultRebuild(t *testing.T) {
+	resetLocalizationForTest(t)
+	a := createUIReadyDropTestApp(t, newTestFyneApp(t))
+	presentation := pcv3TerminalPresentation(pcv3operation.DiagnosticResourceUnknown)
+	fyne.DoAndWait(func() {
+		a.resourceCheck = func(context.Context) (pcv3operation.Diagnostic, string) {
+			return pcv3operation.DiagnosticCancellation, pcv3operation.WorkspaceRestartRequired
+		}
+		a.pcv3Result = pcv3operation.Run(context.Background(), &pcv3operation.Request{})
+		a.State.SetPCV3Result(presentation)
+		a.updateUIState()
+		retry := findPCV3Button(a.pcv3Container, "Check again")
+		if retry == nil {
+			t.Error("initial refusal should allow recheck")
+			return
+		}
+		retry.OnTapped()
+		// The callback is queued on this UI thread. Replace its widgets first.
+		if err := a.SwitchLanguage("ru"); err != nil {
+			t.Error(err)
+		}
+	})
+	a.workers.wait()
+	fyne.DoAndWait(func() {
+		if !strings.Contains(pcv3RenderedText(a.pcv3Container), workspaceRestartText()) {
+			t.Error("restart instruction did not reach the replacement widgets")
+		}
+		if err := a.SwitchLanguage("en"); err != nil {
+			t.Error(err)
+		}
+		view := a.pcv3Container
+		if !strings.Contains(pcv3RenderedText(view), workspaceRestartText()) || findPCV3Button(view, "Check again") != nil {
+			t.Error("rebuilt result offers retry after a failed release")
+		}
+		copyButton := findPCV3Button(view, "Copy diagnostics")
+		if copyButton == nil {
+			t.Error("missing diagnostics")
+			return
+		}
+		copyButton.OnTapped()
+		if !strings.Contains(a.fyneApp.Clipboard().Content(), "Latest cause: "+pcv3operation.WorkspaceRestartRequired) {
+			t.Error("rebuilt diagnostics lost the restart cause")
 		}
 	})
 }

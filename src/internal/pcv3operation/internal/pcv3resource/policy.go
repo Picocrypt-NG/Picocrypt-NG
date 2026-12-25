@@ -231,6 +231,11 @@ func (admitter *resourceAdmitter) admitKDF(
 	} else {
 		snapshot = admitter.snapshotForRequest(ctx, kdfBytes)
 	}
+	// A failed probe release disables all later probes in this process.
+	// Expiring a sample can invalidate its headroom, never the refusal.
+	if snapshot.unavailableCause == CauseWorkspaceRelease {
+		return pcv3credential.KDFAdmissionDeniedUnknown, CauseWorkspaceRelease
+	}
 	if ctx.Err() != nil || !admitter.acceptFreshSnapshot(snapshot) {
 		return pcv3credential.KDFAdmissionDeniedUnknown, CauseObservationUnavailable
 	}

@@ -56,7 +56,7 @@ func (state *nativeArchiveFollowUpState) extract(ctx context.Context, root *os.R
 		pcv3resource.TraceZIPPhase("extract-handoff")
 		if err := AdmitZIPWorkingMemory(ctx, fileops.NewZIPResourceBudget()); err != nil {
 			cleanupErr := handoff.Close()
-			result := archiveWorkingMemoryRefusal(ctx, closeExtractionRoot(root))
+			result := archiveWorkingMemoryRefusal(ctx, err, closeExtractionRoot(root))
 			result.appendCleanupError(cleanupErr)
 			result.finishArchive(state.summary)
 			return result

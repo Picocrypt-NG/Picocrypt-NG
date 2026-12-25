@@ -3,6 +3,7 @@ package pcv3resource
 import (
 	"Picocrypt-NG/internal/pcv3operation/internal/pcv3credential"
 	"context"
+	"errors"
 	"math"
 	"strconv"
 	"testing"
@@ -63,6 +64,15 @@ func TestWorkingMemoryAdmissionCancellationDoesNotCollectFacts(t *testing.T) {
 	}
 	if provider.calls != 0 {
 		t.Fatal("cancelled request collected facts")
+	}
+}
+
+func TestZIPCancellationKeepsFailedMemoryProbe(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	err := newAdmitter(cancelledProbe{cancel}).admitWorkingMemory(ctx, 32<<20)
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrProbeRelease) {
+		t.Fatal("ZIP selection must retain cancellation and the restart requirement")
 	}
 }
 

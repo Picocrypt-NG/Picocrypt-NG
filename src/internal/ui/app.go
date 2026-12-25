@@ -98,6 +98,8 @@ type App struct {
 	pcv3OperationExecutor      pcv3OperationExecutor
 	pcv3ResultDisposer         func(*pcv3operation.Result) bool
 	pcv3Result                 *pcv3operation.Result
+	resourceCheck              func(context.Context) (pcv3operation.Diagnostic, string)
+	resourceRestartReport      string
 	recursiveReport            *recursiveReport
 	pcv3ResultFromEncryption   bool
 	pcv3ResultGeneration       uint64
@@ -951,6 +953,9 @@ func renderStatus(msg app.StatusMessage, snap app.UISnapshot) (text string) {
 		}
 		if msg.Args.LegacyWorkspaceRestart {
 			text += "\n" + workspaceRestartText()
+		}
+		if msg.Args.LegacyFileCloseFailed {
+			text += "\n" + tr("status.file_close_failed", "A file could not be closed.")
 		}
 	}()
 	if msg.Kind == app.StatusCustom {

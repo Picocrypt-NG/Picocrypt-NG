@@ -82,7 +82,7 @@ func verifyD1WithAdmitter(ctx context.Context, request *D1VerifyRequest, admitte
 		if recovered := recover(); recovered != nil {
 			report = D1VerifyReport{outcome: OutcomeOperationFailed, stage: StageCredentialPolicy, diagnostic: DiagnosticCallbackPanic, cleanupIncomplete: panicCleanupIncomplete(recovered)}
 		}
-		report.resourceCause = owner.resourceCause
+		report.resourceCause = terminalResourceCause(report.stage, owner.resourceCause)
 		report.cleanupIncomplete = owner.close() || factorCleanup.CleanupIncomplete() || report.cleanupIncomplete
 		if owner.workspaceReleaseFailed {
 			report.workspaceCleanupOnly = !report.cleanupIncomplete

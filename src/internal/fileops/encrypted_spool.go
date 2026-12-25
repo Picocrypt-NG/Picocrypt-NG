@@ -66,7 +66,7 @@ func createEncryptedSpool(ctx context.Context, opts EncryptedSpoolOptions, syncF
 		return nil, os.ErrInvalid
 	}
 	if opts.MaxPhysicalBytes < tempStreamTag {
-		return nil, errTempStreamBudget
+		return nil, ErrTempStreamBudget
 	}
 	cancel := func() bool { return ctx.Err() != nil || (opts.Cancel != nil && opts.Cancel()) }
 	if cancel() {

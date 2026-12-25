@@ -148,7 +148,7 @@ func (v *authenticatedSpoolAt) ReadAt(b []byte, off int64) (int, error) {
 			start := record * tempStreamBlock
 			physical := record * (tempStreamBlock + tempStreamTag)
 			if physical > math.MaxInt64 {
-				return total, errTempStreamBudget
+				return total, ErrTempStreamBudget
 			}
 			v.reader = tempStreamReader{
 				src: s.stage.File(), a: s.a, offset: int64(physical), record: record, remaining: s.length - start,

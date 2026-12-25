@@ -196,6 +196,7 @@ type StatusArgs struct {
 	LegacyHeaderUnverified     bool
 	LegacyKeyfilePasswordOnly  bool
 	LegacyOutputCleanupWarning bool
+	LegacyFileCloseFailed      bool
 	LegacyWorkspaceRestart     bool
 	AuthenticationBypassed     bool
 }
@@ -1203,11 +1204,12 @@ func (s *State) SetLegacySecurityWarnings(headerUnverified, keyfilePasswordOnly,
 	}
 }
 
-func (s *State) SetLegacyOutputCleanupWarning(enabled bool) {
+func (s *State) SetLegacyCleanupWarnings(outputCleanup, fileCloseFailed bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.Status.Args.LegacyOutputCleanupWarning = enabled
-	if enabled && s.Status.Color == util.GREEN {
+	s.Status.Args.LegacyOutputCleanupWarning = outputCleanup
+	s.Status.Args.LegacyFileCloseFailed = fileCloseFailed
+	if (outputCleanup || fileCloseFailed) && s.Status.Color == util.GREEN {
 		s.Status.Color = util.YELLOW
 	}
 }

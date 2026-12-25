@@ -1985,6 +1985,7 @@ class FileCopyServiceUnitTest {
 
     private fun stagingSource(uri: Uri, input: InputStream): AndroidStagingSource {
         val source = mockk<AndroidStagingSource>()
+        every { source.keyfileMetadata(uri) } returns StagingSourceEntry(null, null, false, false, null)
         every { source.open(uri) } returns input
         every { source.close(input) } answers { input.close() }
         every { source.cancel() } answers { input.close() }

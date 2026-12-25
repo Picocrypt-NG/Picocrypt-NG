@@ -107,6 +107,7 @@
   "selection.memory_unavailable": "Es konnte nicht bestätigt werden, dass genügend Arbeitsspeicher für diese Auswahl verfügbar ist.",
   "selection.metadata_limit": "Die Datei- und Pfadliste dieser Auswahl ist zu groß.",
   "status.completed": "Abgeschlossen",
+  "status.file_close_failed": "Eine Datei konnte nicht geschlossen werden.",
   "status.cancelled_by_user": "Vorgang vom Benutzer abgebrochen",
   "status.no_files_to_process": "Keine Dateien zu verarbeiten",
   "status.recursive_completed": {

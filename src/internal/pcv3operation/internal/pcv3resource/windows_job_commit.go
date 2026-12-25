@@ -27,7 +27,7 @@ func verifyWindowsJobCommit(
 			cause = probe(ctx, required)
 		}
 	}
-	if ctx != nil && ctx.Err() != nil {
+	if ctx != nil && ctx.Err() != nil && cause != CauseWorkspaceRelease {
 		cause = CauseObservationUnavailable
 	}
 	switch cause {

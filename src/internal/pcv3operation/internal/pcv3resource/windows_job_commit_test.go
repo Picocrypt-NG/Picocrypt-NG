@@ -5,6 +5,19 @@ import (
 	"testing"
 )
 
+func TestWindowsJobFailedReleaseSurvivesCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	sample := newSnapshot(snapshotSourceWindows, snapshotStateReady, 2<<30, 0, 64<<20)
+	got := verifyWindowsJobCommit(ctx, sample, 1<<30, func(context.Context, uint64) Cause {
+		cancel()
+		return CauseWorkspaceRelease
+	})
+	if got.state != snapshotStateUnknown || got.effectiveAvailable != 0 || got.unavailableCause != CauseWorkspaceRelease {
+		t.Fatal("cancellation concealed the process-wide restart requirement of a failed memory probe")
+	}
+}
+
 func TestWindowsJobCommitObservationUsesExactPolicyEnvelope(t *testing.T) {
 	const mib = uint64(1 << 20)
 	for _, tc := range []struct {

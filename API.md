@@ -464,6 +464,9 @@ When splitting finishes with verified complete chunks but uncertain final direct
 durability, PCV3 retains both the chunks and the complete ciphertext.
 `Result.SplitOutputUncertain()` identifies this result; its overall publication state is
 `StatePublishedDurabilityUncertain`, and source deletion is forbidden.
+If the part set cannot be confirmed after the complete ciphertext was removed,
+the publication state is `StatePublicationIndeterminate`. Keep the remaining
+parts and every source file.
 `Result.SourceDeletionAllowed()` accounts for complete durable publication, follow-ups
 and cleanup. A nil Go error or a presentation snapshot does not grant that permission.
 If the post-write archive check cannot obtain KDF resources, a requested split
@@ -912,6 +915,7 @@ const (
     SplitFailed SplitState = iota
     SplitCompleteDurable
     SplitCompleteDurabilityUncertain
+    SplitPublicationIndeterminate
 )
 
 type SplitResult struct {
@@ -923,6 +927,8 @@ type SplitResult struct {
 // SplitPinnedWithResult retains verified complete chunks if only the final directory barrier fails.
 func SplitPinnedWithResult(opts SplitOptions, input *os.File, root *os.Root, directory *os.File,
     barrier func(*os.File) error) (SplitResult, error)
+
+func (result SplitResult) ConfirmParts(directory *os.File, size int64, digest [sha256.Size]byte) error
 
 type RecombineOptions struct {
     InputBase          string // base path without the .N chunk suffix
@@ -961,6 +967,14 @@ well as the chunks and must not delete source files. A non-nil error remains a s
 failure with operation-owned rollback and cleanup-error reporting; it is not a
 durability-only result. The legacy `Split` and `SplitPinned` error contracts remain
 unchanged.
+
+The retained PCV3 writer rechecks the part contents, names, identities and
+directory after the part barrier. Failure at this point retains the full
+ciphertext. After removing that file, the writer calls `ConfirmParts` with
+the original size and digest while the output directory remains pinned.
+A failed or cancelled final check returns `SplitPublicationIndeterminate`
+and an error. No parts are rolled back at this point. These checks cover
+the observed filesystem state and cannot prevent subsequent external changes.
 
 ### Authenticated Temporary ZIP
 
@@ -1330,6 +1344,9 @@ reserve or release a workspace after admission uses the latter. An unconfirmed
 release also reports incomplete cleanup, even if cancellation wins. Further
 KDF resource checks return `workspace-release-unconfirmed-restart-required`
 until the process restarts.
+The same restart instruction applies when Windows cannot release the
+temporary Job Object memory probe. The probe holds no key material and
+its failure alone does not imply failed file cleanup.
 Before publication, all publication fields remain zero; cleanup warnings are
 independent and must survive frontend projection. A presentation is never an
 authority to retry credentials, publish output or delete sources.
