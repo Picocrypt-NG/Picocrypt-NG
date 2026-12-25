@@ -63,6 +63,10 @@ runs:
         test "${actual%% *}" = "$CANONICAL_MANIFEST_SHA256"
         echo "run-attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
+    - name: Prepare verified Android JDK
+      shell: bash
+      run: bash .github/scripts/prepare-android-jdk.sh
+
     - name: Verify published Gradle distribution checksum
       shell: bash
       run: java .github/scripts/VerifyGradleDistribution.java

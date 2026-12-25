@@ -21,7 +21,7 @@ jobs:
     name: Native macOS tests and packaging
     needs: impact
     if: ${{ !cancelled() && needs.impact.result != 'cancelled' && (needs.impact.result != 'success' || (needs.impact.outputs.scope != 'docs' && needs.impact.outputs.scope != 'android')) }}
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 180
     env:
       CGO_ENABLED: "1"
