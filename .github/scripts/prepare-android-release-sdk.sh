@@ -4,7 +4,6 @@ set -euo pipefail
 work=${1:?fresh Android build SDK directory}
 go_work=${2:?verified Android Go directory}
 lock=.github/toolchains/android-release.json
-java_lock=.github/toolchains/android-signer/manifest.json
 test "$(uname -s):$(uname -m)" = Linux:x86_64
 ndk=$(<android/ndk-version.txt)
 test "$(jq -er .packages.ndk.revision "$lock")" = "$ndk"
@@ -60,22 +59,12 @@ test -s "$work/sdk/platforms/android-37.2/android.jar"
 test -x "$work/sdk/build-tools/36.0.0/zipalign"
 test -x "$work/sdk/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
 
-jdk_url=$(jq -er '.jdk.url | select(startswith("https://github.com/adoptium/temurin21-binaries/releases/download/"))' "$java_lock")
-jdk_sha256=$(jq -er '.jdk.sha256 | select(test("^[0-9a-f]{64}$"))' "$java_lock")
-jdk_archive="$work/downloads/temurin.tar.gz"
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --retry 3 --connect-timeout 20 --max-time 900 --output "$jdk_archive" "$jdk_url"
-printf '%s  %s\n' "$jdk_sha256" "$jdk_archive" | sha256sum --check --strict --status
-mkdir -- "$work/java" "$work/gradle"
-tar -xzf "$jdk_archive" -C "$work/java" --strip-components=1 --no-same-owner --no-same-permissions
-test -x "$work/java/bin/java"
-test -x "$work/java/bin/javac"
-
+jdk_sha256=$(<"$RUNNER_TEMP/picocrypt-android-jdk/archive.sha256")
+mkdir -- "$work/gradle"
 materials=$(bash .github/scripts/release-materials.sh build-android.yml all)
 jq -ceS --arg go "$(<"$go_work/archive.sha256")" --arg jdk "$jdk_sha256" \
     'select(.go_sha256 == $go and .jdk_sha256 == $jdk)' <<<"$materials" > "$work/materials.json"
 printf 'ANDROID_HOME=%s/sdk\nANDROID_SDK_ROOT=%s/sdk\nANDROID_NDK_HOME=%s/sdk/ndk/%s\n' \
     "$work" "$work" "$work" "$ndk" >> "$GITHUB_ENV"
-printf 'JAVA_HOME=%s/java\nGRADLE_USER_HOME=%s/gradle\nGRADLE_OPTS=-Dorg.gradle.project.android.builder.sdkDownload=false\n' \
-    "$work" "$work" >> "$GITHUB_ENV"
-printf '%s/java/bin\n' "$work" >> "$GITHUB_PATH"
+printf 'GRADLE_USER_HOME=%s/gradle\nGRADLE_OPTS=-Dorg.gradle.project.android.builder.sdkDownload=false\n' \
+    "$work" >> "$GITHUB_ENV"

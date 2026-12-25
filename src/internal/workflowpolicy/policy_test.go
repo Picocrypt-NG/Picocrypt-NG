@@ -1683,43 +1683,50 @@ func TestAndroidBuildWorkflowsMatchPinnedJDK21(t *testing.T) {
 		t.Fatalf("mise Java toolchain = %q, want a fixed Temurin JDK 21 release", config.Tools["java"])
 	}
 
-	for _, path := range []string{
-		".github/workflows/build-android.yml",
-		".github/workflows/pr-test-build-android.yml",
-		".github/workflows/android-instrumented.yml",
+	var lock struct {
+		JDK struct{ URL, SHA256 string }
+	}
+	if err := json.Unmarshal([]byte(mustReadRepoFile(t, ".github/toolchains/android-signer/manifest.json")), &lock); err != nil {
+		t.Fatal(err)
+	}
+	wantURL := "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-" +
+		strings.ReplaceAll(javaVersion, "+", "%2B") + "/OpenJDK21U-jdk_x64_linux_hotspot_" +
+		strings.ReplaceAll(javaVersion, "+", "_") + ".tar.gz"
+	if lock.JDK.URL != wantURL || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(lock.JDK.SHA256) {
+		t.Fatalf("expected a SHA-256 pin for %s", wantURL)
+	}
+	for workflow, build := range map[string]string{
+		"build-android":         "build",
+		"pr-test-build-android": "pr-test-build-android",
+		"android-instrumented":  "android-instrumented",
 	} {
-		workflow := mustReadWorkflowDoc(t, path)
-		for jobName, job := range workflow.Jobs {
-			if path == ".github/workflows/build-android.yml" && jobName == "build" {
-				job = androidBuildPolicyJob(t, job)
-				prepare := mustStepNamed(t, job, "Prepare verified Android build tools")
-				mustContain(t, prepare.Run, ".github/scripts/prepare-android-release-sdk.sh")
-				version := strings.ReplaceAll(javaVersion, "+", "_")
-				mustContain(t, mustReadRepoFile(t, ".github/toolchains/android-signer/manifest.json"), "_"+version+".tar.gz")
+		doc := mustReadWorkflowDoc(t, ".github/workflows/"+workflow+".yml")
+		job := mustJob(t, doc, build)
+		if workflow == "build-android" {
+			job = androidBuildPolicyJob(t, job)
+			prepare := mustStepNamed(t, job, "Prepare verified Android build tools")
+			mustContain(t, prepare.Run, ".github/scripts/prepare-android-release-sdk.sh")
+		}
+		doc.Jobs[build] = job
+		for name, current := range doc.Jobs {
+			installed := false
+			for _, step := range current.Steps {
+				if strings.HasPrefix(step.Uses, "actions/setup-java@") {
+					t.Fatalf("%s/%s must not resolve the JDK through setup-java", workflow, name)
+				}
+				if strings.Contains(step.Run, "prepare-android-jdk.sh") {
+					if name != build || installed || step.Run != "bash .github/scripts/prepare-android-jdk.sh" ||
+						step.If != "" || (step.ContinueOnError != nil && step.ContinueOnError != false) {
+						t.Fatalf("%s/%s must use a single blocking verified JDK installation", workflow, name)
+					}
+					installed = true
+				}
+				if name == build && strings.Contains(step.Run, "VerifyGradleDistribution.java") && !installed {
+					t.Fatalf("%s must install the verified JDK before invoking Java", workflow)
+				}
 			}
-			setupSteps := 0
-			for _, step := range job.Steps {
-				if !strings.HasPrefix(step.Uses, "actions/setup-java@") {
-					continue
-				}
-				setupSteps++
-				if got := step.With["distribution"]; got != "temurin" {
-					t.Fatalf("%s job %s setup-java distribution = %#v, want temurin", path, jobName, got)
-				}
-				if got := step.With["java-version"]; got != javaVersion {
-					t.Fatalf("%s job %s setup-java java-version = %#v, want mise toolchain %q", path, jobName, got, javaVersion)
-				}
-			}
-			if path == ".github/workflows/pr-test-build-android.yml" && (jobName == "impact" || jobName == "required") {
-				if setupSteps != 0 {
-					t.Fatalf("classification and result reporting must not install a JDK: %s", jobName)
-				}
-			} else if path == ".github/workflows/build-android.yml" {
-				if setupSteps != 0 {
-					t.Fatalf("Android release job %s must use the JDK from the checked archive", jobName)
-				}
-			} else if setupSteps != 1 {
-				t.Fatalf("%s job %s has %d setup-java steps, want exactly one", path, jobName, setupSteps)
+			if name == build && !installed {
+				t.Fatalf("%s missing verified JDK", workflow)
 			}
 		}
 	}
