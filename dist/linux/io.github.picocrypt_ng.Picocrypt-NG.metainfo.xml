@@ -35,7 +35,7 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="3.1" type="development" date="2026-12-04">
+    <release version="3.1" date="2026-12-26">
       <url type="details">https://github.com/Picocrypt-NG/Picocrypt-NG/blob/main/Changelog.md#v31</url>
       <description>
         <p>ZIP extraction checks staging ownership before cleanup. Linux x86-64 releases include native Arch Linux and Fedora packages.</p>
