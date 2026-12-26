@@ -5,8 +5,10 @@
 - Fixed a Wayland crash when dragging a file across the window title bar.
 - AppImage builds, signing, and verification use digest-pinned toolchain images with verified provenance.
 - Android shows the password and keyfile controls directly when opening a Normal PCV3 volume. For volumes that use keyfiles, it shows the expected count and indicates when order matters.
+- Android rejects a keyfile if the storage provider marks it as incomplete, reports a size that differs from the number of bytes copied, or stops reporting the size during import.
 - Android release builds stabilize R8 output to improve APK reproducibility.
 - On Windows, PCV3 encryption, decryption, and multi-file selection can now proceed inside a Job Object when Picocrypt NG can verify sufficient memory.
+- On Windows, Picocrypt NG asks you to restart the app if it cannot confirm that reserved memory was released. The warning stays visible after cancellation or a language change.
 - ZIP extraction uses private staging on Linux and macOS. ZIP and PCV3 journal recovery preserve files when safe cleanup cannot be verified.
 - Legacy file decryption verifies private staging before writing temporary plaintext, including for shared output directories on Linux and macOS.
 - Legacy auto-unzip can recover an authenticated, malformed ZIP in a shared output directory and report its recovery path.
@@ -22,6 +24,9 @@
 - Desktop recursive batches show individual file results and let you select failed files again when the previous operation safely ruled out publication.
 - The CLI can emit a single non-interactive JSON result with `--json` for `encrypt`, `decrypt` and `verify`.
 - Split-by-count creates the requested number of nonempty parts. The CLI can reassemble a volume from its base name when only numbered parts remain.
+- Picocrypt NG rechecks the parts of a PCV3 volume before and after removing the complete encrypted file. If either check fails, the app keeps the original files.
+- If splitting fails while the complete encrypted file is safely stored, the CLI returns `1`. Keep that file and the originals. If the final check fails or is cancelled after the complete file was removed, the CLI returns `4`. Keep the originals and all remaining parts unchanged.
+- Free space estimates for split archives now include the temporary space needed while each part is copied to its destination.
 - The CLI reports failed stdout delivery and invalid commands as errors. D1 comments can be read from a file and suppressed when decrypting.
 - The desktop app masks both password fields after a new selection and keeps the selected output name when toggling compression. Android recognizes uppercase `.PCV` files and resets compression when the input changes.
 - The AppStream history lists 3.0 as a stable release.

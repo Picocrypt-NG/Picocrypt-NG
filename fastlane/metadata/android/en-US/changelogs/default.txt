@@ -1,4 +1,5 @@
 v3.1
 - Android shows the password and keyfile controls directly when opening a Normal PCV3 volume. For volumes that use keyfiles, it shows the expected count and indicates when order matters.
+- Android rejects keyfiles if the provider marks them as incomplete, reports a conflicting size or stops reporting the size.
 - Android release builds stabilize R8 output to improve APK reproducibility.
 - Interrupted PCV3 cleanup checks its private stage and journal before removing files.
