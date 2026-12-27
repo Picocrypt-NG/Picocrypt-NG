@@ -529,14 +529,17 @@ class MainViewModel(
         }
     }
 
-    private fun FormData.sameCreationSession(displayed: FormData): Boolean =
-        isPcv3Creation && selectionGeneration == displayed.selectionGeneration &&
-            commentSession == displayed.commentSession && deniability == displayed.deniability
+    private fun FormData.acceptsCreationEdit(displayed: FormData, allowOneModeSwitch: Boolean = false): Boolean {
+        if (!isPcv3Creation || selectionGeneration != displayed.selectionGeneration) return false
+        if (deniability == displayed.deniability) return commentSession == displayed.commentSession
+        // Independent clicks can straddle one mode switch before recomposition, never a round trip.
+        return allowOneModeSwitch && commentSession == displayed.commentSession + 1
+    }
 
     @Synchronized
     internal fun updateComments(editor: FormData, text: String) {
         val current = _formState.value
-        if (!current.sameCreationSession(editor)) return
+        if (!current.acceptsCreationEdit(editor)) return
         val next = current.copy(comments = text)
         _formState.value = next
         persistFormData(next)
@@ -549,7 +552,7 @@ class MainViewModel(
     @Synchronized
     internal fun setCreationOption(displayed: FormData, option: CreationOption, enabled: Boolean): D1CommentClearRequest? {
         val current = _formState.value
-        if (!current.sameCreationSession(displayed)) return null
+        if (!current.acceptsCreationEdit(displayed, allowOneModeSwitch = option != CreationOption.DENIABILITY)) return null
         val next = when (option) {
             CreationOption.REED_SOLOMON -> current.copy(reedSolomon = enabled)
             CreationOption.PARANOID -> current.copy(paranoid = enabled)

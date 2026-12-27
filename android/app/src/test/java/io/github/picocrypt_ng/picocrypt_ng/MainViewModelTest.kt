@@ -926,6 +926,10 @@ class MainViewModelTest {
         viewModel.updateComments(privateForm, "late")
         viewModel.updateComments(normal, "stale")
         assertSame(cleared, viewModel.formState.value)
+        viewModel.setCreationOption(cleared, CreationOption.DENIABILITY, true)
+        val reentered = viewModel.formState.value
+        viewModel.setCreationOption(normal, CreationOption.PARANOID, true)
+        assertSame(reentered, viewModel.formState.value)
     }
 
     @Test
@@ -961,6 +965,43 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `a D1 switch and independent checkbox clicks apply in either order before recomposition`() {
+        for (startInD1 in listOf(false, true)) {
+            for (switchFirst in listOf(true, false)) {
+                viewModel.resetFormToDefaults()
+                viewModel.updateFormData(TestDataBuilders.createEncryptFormData(
+                    deniability = startInD1,
+                    comments = if (startInD1) "" else "keep",
+                    keyfiles = listOf(KeyfileInfo("/app-private/key", "key")),
+                    paranoid = startInD1,
+                    reedSolomon = startInD1,
+                    compress = startInD1,
+                    keyfileOrdered = startInD1,
+                ))
+                val displayed = viewModel.formState.value
+                val enabled = !startInD1
+                fun switchMode() = viewModel.setCreationOption(displayed, CreationOption.DENIABILITY, enabled)
+                if (switchFirst) assertNull(switchMode())
+                viewModel.setCreationOption(displayed, CreationOption.PARANOID, enabled)
+                viewModel.setCreationOption(displayed, CreationOption.REED_SOLOMON, enabled)
+                viewModel.setCreationOption(displayed, CreationOption.COMPRESS, enabled)
+                viewModel.setCreationOption(displayed, CreationOption.KEYFILE_ORDER, enabled)
+                if (!switchFirst) assertNull(switchMode())
+                val current = viewModel.formState.value
+                assertEquals(enabled, current.deniability)
+                assertEquals(enabled, current.paranoid)
+                assertEquals(enabled, current.reedSolomon)
+                assertEquals(enabled, current.compress)
+                assertEquals(enabled, current.keyfileOrdered)
+                assertEquals(displayed.comments, current.comments)
+                viewModel.updateComments(displayed, "stale")
+                assertNull(viewModel.setCreationOption(displayed, CreationOption.DENIABILITY, startInD1))
+                assertSame(current, viewModel.formState.value)
+            }
+        }
+    }
+
+    @Test
     fun `D1 switch checks the latest comment even when the displayed editor was empty`() {
         viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true))
         val displayed = viewModel.formState.value
@@ -990,6 +1031,9 @@ class MainViewModelTest {
         assertEquals(listOf(newKey), viewModel.formState.value.keyfileFilenames)
         assertFalse(viewModel.formState.value.keyfileOrdered)
         val beforeReset = viewModel.formState.value
+        viewModel.setCreationOption(beforeReset, CreationOption.DENIABILITY, true)
+        viewModel.setCreationOption(displayed, CreationOption.KEYFILE_ORDER, true)
+        assertFalse(viewModel.formState.value.keyfileOrdered)
         viewModel.resetFormToDefaults()
         viewModel.updateFormData(TestDataBuilders.createEncryptFormData())
         val next = viewModel.formState.value
@@ -1019,10 +1063,12 @@ class MainViewModelTest {
         assertFalse(viewModel.formState.value.deniability)
         assertEquals("", viewModel.formState.value.comments)
         viewModel.updateComments(before, "late")
+        viewModel.setCreationOption(before, CreationOption.PARANOID, true)
         val transfer = requireNotNull(viewModel.takePcv3CreateOperation("/app-private/staging"))
         val request = transfer.request as Pcv3WriteRequest
         assertEquals("write-normal", request.mode)
         assertEquals("", request.comment)
+        assertEquals("paranoid", request.suite)
     }
 
     @Test
