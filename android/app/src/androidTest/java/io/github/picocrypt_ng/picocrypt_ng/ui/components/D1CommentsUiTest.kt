@@ -20,6 +20,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.picocrypt_ng.picocrypt_ng.CreationOption
 import io.github.picocrypt_ng.picocrypt_ng.KeyfileInfo
 import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
 import io.github.picocrypt_ng.picocrypt_ng.R
@@ -49,13 +50,19 @@ class D1CommentsUiTest {
         val toggle = compose.onNodeWithText(app.getString(R.string.deniability))
         val clear = compose.onNodeWithText(app.getString(R.string.comments_clear_switch))
         toggle.performClick()
-        val staleClear = requireNotNull(clear.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        clear.assertIsDisplayed()
+        val staleRequest = compose.runOnIdle {
+            requireNotNull(model.setCreationOption(model.formState.value, CreationOption.DENIABILITY, false))
+        }
         compose.runOnIdle { assertTrue(model.finishKeyfileMutation(selection, mutation, added = key)) }
         clear.assertDoesNotExist()
         assertTrue(model.formState.value.deniability)
         assertEquals("private text", model.formState.value.comments)
         toggle.performClick()
-        compose.runOnIdle { staleClear() }
+        // The original button has left composition. Deliver the stale form request directly.
+        compose.runOnIdle { model.clearCommentAndSwitchToNormal(staleRequest) }
+        assertTrue(model.formState.value.deniability)
+        assertEquals("private text", model.formState.value.comments)
         clear.assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertFalse(model.formState.value.deniability)
@@ -119,14 +126,23 @@ class D1CommentsUiTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("private text")
         toggle()
         compose.onNodeWithText(app.getString(R.string.comments_switch_warning)).assertIsDisplayed()
-        val staleClear = requireNotNull(compose.onNodeWithText(app.getString(R.string.comments_clear_switch))
-            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         pressBack()
         compose.onNodeWithText(app.getString(R.string.comments_switch_warning)).assertDoesNotExist()
         assertTrue(model.formState.value.deniability)
         assertEquals("private text", model.formState.value.comments)
+        val reopen = requireNotNull(compose.onNodeWithText(app.getString(R.string.deniability))
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         toggle()
-        compose.runOnIdle { staleClear() }
+        val stay = requireNotNull(compose.onNodeWithText(app.getString(R.string.comments_stay_d1))
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val staleClear = requireNotNull(compose.onNodeWithText(app.getString(R.string.comments_clear_switch))
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        // Deliver the queued click before recomposition detaches the old button.
+        compose.runOnIdle {
+            stay()
+            reopen()
+            staleClear()
+        }
         compose.onNodeWithText(app.getString(R.string.comments_stay_d1)).performClick()
         assertTrue(model.formState.value.deniability)
         assertEquals("private text", model.formState.value.comments)
