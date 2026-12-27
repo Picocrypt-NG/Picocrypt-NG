@@ -968,7 +968,8 @@ class MainViewModelTest {
         val confirm = requireNotNull(viewModel.setCreationOption(displayed, CreationOption.DENIABILITY, false))
         assertTrue(viewModel.formState.value.deniability)
         assertEquals(" \n", viewModel.formState.value.comments)
-        confirm()
+        assertTrue(confirm.matches(viewModel.formState.value))
+        viewModel.clearCommentAndSwitchToNormal(confirm)
         assertFalse(viewModel.formState.value.deniability)
         assertEquals("", viewModel.formState.value.comments)
     }
@@ -1013,7 +1014,8 @@ class MainViewModelTest {
         val before = viewModel.formState.value
         assertTrue(before.deniability)
         assertEquals(" \n", before.comments)
-        requireNotNull(viewModel.setCreationOption(before, CreationOption.DENIABILITY, false)).invoke()
+        val clear = requireNotNull(viewModel.setCreationOption(before, CreationOption.DENIABILITY, false))
+        viewModel.clearCommentAndSwitchToNormal(clear)
         assertFalse(viewModel.formState.value.deniability)
         assertEquals("", viewModel.formState.value.comments)
         viewModel.updateComments(before, "late")
@@ -1029,7 +1031,8 @@ class MainViewModelTest {
         val stale = viewModel.formState.value
         val confirmFirst = requireNotNull(viewModel.setCreationOption(stale, CreationOption.DENIABILITY, false))
         viewModel.updateComments(stale, "second")
-        confirmFirst()
+        assertFalse(confirmFirst.matches(viewModel.formState.value))
+        viewModel.clearCommentAndSwitchToNormal(confirmFirst)
         val edited = viewModel.formState.value
         assertTrue(edited.deniability)
         assertEquals("second", edited.comments)
@@ -1037,9 +1040,35 @@ class MainViewModelTest {
         viewModel.resetFormToDefaults()
         viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true, comments = "second"))
         val newSelection = viewModel.formState.value
-        confirmSecond()
+        assertFalse(confirmSecond.matches(newSelection))
+        viewModel.clearCommentAndSwitchToNormal(confirmSecond)
         viewModel.updateComments(edited, "old edit")
         assertSame(newSelection, viewModel.formState.value)
+    }
+
+    @Test
+    fun `a pending D1 clear is unique and expires when keyfile import completes`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true, comments = "private"))
+        val selection = viewModel.formState.value.selectionGeneration
+        val mutation = requireNotNull(viewModel.beginKeyfileMutation(selection))
+        fun requestExit() = requireNotNull(
+            viewModel.setCreationOption(viewModel.formState.value, CreationOption.DENIABILITY, false),
+        )
+        val first = requestExit()
+        assertNotSame(first, requestExit())
+        assertTrue(first.matches(viewModel.formState.value))
+        val key = KeyfileInfo("/app-private/key", "key")
+        assertTrue(viewModel.finishKeyfileMutation(selection, mutation, added = key))
+        val updated = viewModel.formState.value
+        assertFalse(first.matches(updated))
+        viewModel.clearCommentAndSwitchToNormal(first)
+        assertSame(updated, viewModel.formState.value)
+        val second = requestExit()
+        assertTrue(second.matches(updated))
+        viewModel.clearCommentAndSwitchToNormal(second)
+        assertFalse(viewModel.formState.value.deniability)
+        assertEquals("", viewModel.formState.value.comments)
+        assertEquals(listOf(key), viewModel.formState.value.keyfileFilenames)
     }
 
     @Test

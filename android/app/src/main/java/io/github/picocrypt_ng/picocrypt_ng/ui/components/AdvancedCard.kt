@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,11 +34,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import io.github.picocrypt_ng.picocrypt_ng.CreationOption
+import io.github.picocrypt_ng.picocrypt_ng.D1CommentClearRequest
 import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3AndroidPolicyState
 import io.github.picocrypt_ng.picocrypt_ng.R
 import io.github.picocrypt_ng.picocrypt_ng.SelectionKind
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.first
 
 
 @Composable
@@ -99,12 +102,17 @@ fun AdvancedCard(
     if (!formData.isEncrypt) {
         return
     }
-    var pendingClear by remember(formData.selectionGeneration, formData.commentSession) {
-        mutableStateOf<(() -> Unit)?>(null)
+    var pendingClear by remember(viewModel, formData.selectionGeneration, formData.commentSession) {
+        mutableStateOf<D1CommentClearRequest?>(null)
     }
     pendingClear?.let { request ->
-        val keepFocus = remember(request) { FocusRequester() }
         val keep = { if (pendingClear === request) pendingClear = null }
+        LaunchedEffect(request) {
+            // Compare against the live form. The rendered value can lag or conflate edits.
+            viewModel.formState.first { !request.matches(it) }
+            keep()
+        }
+        val keepFocus = remember(request) { FocusRequester() }
         AlertDialog(
             onDismissRequest = keep,
             text = { Text(stringResource(R.string.comments_switch_warning)) },
@@ -117,7 +125,7 @@ fun AdvancedCard(
                 TextButton(onClick = {
                     if (pendingClear === request) {
                         pendingClear = null
-                        request()
+                        viewModel.clearCommentAndSwitchToNormal(request)
                     }
                 }) {
                     Text(stringResource(R.string.comments_clear_switch))

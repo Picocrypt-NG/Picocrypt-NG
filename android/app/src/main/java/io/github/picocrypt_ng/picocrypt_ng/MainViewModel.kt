@@ -14,6 +14,10 @@ private val nextSelectionGeneration = AtomicLong(System.nanoTime())
 
 internal enum class CreationOption { REED_SOLOMON, PARANOID, DENIABILITY, COMPRESS, KEYFILE_ORDER }
 
+internal class D1CommentClearRequest(private val expected: FormData) {
+    fun matches(form: FormData): Boolean = form === expected
+}
+
 /**
  * ViewModel for managing form state and UI-related data.
  */
@@ -539,11 +543,11 @@ class MainViewModel(
     }
 
     /**
-     * Apply only the clicked option to the latest form. A non-null result must
-     * be invoked only after confirming the discard of the current D1 comment.
+     * Apply only the clicked option to the latest form. A non-null result
+     * requires confirmation before discarding the current D1 comment.
      */
     @Synchronized
-    internal fun setCreationOption(displayed: FormData, option: CreationOption, enabled: Boolean): (() -> Unit)? {
+    internal fun setCreationOption(displayed: FormData, option: CreationOption, enabled: Boolean): D1CommentClearRequest? {
         val current = _formState.value
         if (!current.sameCreationSession(displayed)) return null
         val next = when (option) {
@@ -558,7 +562,7 @@ class MainViewModel(
             }
             CreationOption.DENIABILITY -> {
                 if (!enabled && current.deniability && current.comments.isNotEmpty()) {
-                    return { clearCommentAndSwitchToNormal(current) }
+                    return D1CommentClearRequest(current)
                 }
                 current.copy(deniability = enabled)
             }
@@ -568,12 +572,13 @@ class MainViewModel(
     }
 
     @Synchronized
-    private fun clearCommentAndSwitchToNormal(expected: FormData) {
+    internal fun clearCommentAndSwitchToNormal(request: D1CommentClearRequest) {
         // Confirm only the exact form shown when the user requested the switch.
-        if (_formState.value !== expected || !expected.isPcv3Creation || !expected.deniability ||
-            expected.comments.isEmpty()
+        val current = _formState.value
+        if (!request.matches(current) || !current.isPcv3Creation || !current.deniability ||
+            current.comments.isEmpty()
         ) return
-        val next = expected.copy(deniability = false, comments = "", commentSession = expected.commentSession + 1)
+        val next = current.copy(deniability = false, comments = "", commentSession = current.commentSession + 1)
         _formState.value = next
         persistFormData(next)
     }
