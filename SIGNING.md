@@ -376,6 +376,50 @@ dispatch commit. In validation and staging it builds that commit and binds root
   This mode skips native builds and signing. A failed publication can be retried
   with the same receipt ID.
 
+### Publish complete platform sets as they become available
+
+Use this route when one platform would delay the others. Keep the same source
+commit on `main` for the whole release and confirm that GitHub immutable releases
+are disabled before the first publication. Each command below requires a
+separate operator decision. A receipt authorizes one exact inventory.
+
+1. Run the desired `build-*.yml` workflows independently on the reviewed
+   `main` commit with `publish_release=true`. These jobs sign and stage their
+   own files in the same draft. No other platform has to build. For Windows
+   use production signing with both test and dry-run options off.
+2. Run `release.yml` with `mode=ready`. Leave `platform=none` and the receipt
+   ID empty. It reads the current draft, checks each file and its Sigstore
+   bundle, verifies provenance and issues a ready receipt. Review the listed
+   files, commit, release ID and candidate digest in the job summary. An
+   empty draft, an unexpected file or a partial platform set blocks this step.
+3. Run `mode=publish` with the reviewed ready receipt's artifact ID as
+   `stage_receipt_id`. This opens the release once. The notes direct users to
+   **Assets** so unavailable files do not appear as download links. If another
+   platform changed the draft meanwhile, run `ready` again and review the new
+   inventory before publishing.
+4. To add a platform, explicitly run `mode=append` with its `platform` name
+   and the latest ready receipt ID. This authorizes a build, verification,
+   production signing and public attachment for that platform alone. The
+   workflow checks the existing release ID, tag, source, notes and inventory,
+   verifies the signed files before uploading, and uploads each bundle before
+   its binary. It never replaces existing assets. Use the new ready receipt
+   from the final verification for the next addition.
+
+The selectable sets are `linux` (both architectures and native packages),
+`macos`, `android` (all five APKs), `windows`, `windows-legacy`, `appimage`
+(including the update file) and `snapcraft`. The `early_publish` switch applies
+only to the original full `stage` route. Full and core receipts cannot authorize
+`append`. A successful `ready` on a public release can refresh a receipt for
+its current complete sets without uploading anything.
+
+GitHub uploads files individually. If an addition stops partway through,
+retry the failed jobs of that same run while the original signed generation
+is available. A partial set blocks a new ready receipt. Never substitute a
+rebuild or a different commit for retained signed bytes. A draft produced
+before this workflow was merged remains bound to its original commit.
+
+### Direct builds and publication controls
+
 The seven direct build workflows remain a fallback for platform validation and
 staging. Their existing `publish_release=true` input signs and stages only.
 Use `publish_release=false` for unsigned validation. On Windows also set
@@ -392,7 +436,7 @@ if the target commit differs from the default branch in workflow files. A change
 draft or different source requires a new verified receipt and approval before
 publication.
 
-Both modes require separate explicit authorization, including a signed staging
+Production signing, publication and additions require separate explicit authorization, including a signed staging
 rehearsal. Inspect the actual `release` environment branch policy, required
 reviewers and self-review settings before execution. Record the named approver
 and decision. The final stage verification uses the protected environment's

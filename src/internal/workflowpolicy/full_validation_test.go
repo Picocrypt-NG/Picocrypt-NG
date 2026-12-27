@@ -44,8 +44,8 @@ func TestFullValidationCoordinatorKeepsValidationReadOnlyAndProductionExplicit(t
 		t.Fatal(err)
 	}
 	mode := workflow.On.WorkflowDispatch.Inputs["mode"]
-	if len(workflow.On.WorkflowDispatch.Inputs) != 5 || mode.Type != "choice" || mode.Default != "validation" ||
-		!reflect.DeepEqual(choices.On.Dispatch.Inputs["mode"].Options, []string{"validation", "stage", "recover", "publish"}) || len(workflow.On.OtherEvents) != 0 {
+	if len(workflow.On.WorkflowDispatch.Inputs) != 6 || mode.Type != "choice" || mode.Default != "validation" ||
+		!reflect.DeepEqual(choices.On.Dispatch.Inputs["mode"].Options, []string{"validation", "stage", "recover", "ready", "publish", "append"}) || len(workflow.On.OtherEvents) != 0 {
 		t.Fatal("the full coordinator must remain manual and validation-only by default, with explicit stage/publish choices")
 	}
 	receipt := workflow.On.WorkflowDispatch.Inputs["stage_receipt_id"]
@@ -60,12 +60,12 @@ func TestFullValidationCoordinatorKeepsValidationReadOnlyAndProductionExplicit(t
 		wantJobs[producer.job] = true
 	}
 	owners := []string{"linux", "macos", "snapcraft", "android", "windows", "windows-legacy", "appimage"}
-	if len(workflow.Jobs) != len(wantJobs)+len(owners)+5 {
+	if len(workflow.Jobs) != len(wantJobs)+len(owners)+6 {
 		t.Fatal("the coordinator requires validation, seven staging owners, draft verification, receipt resolution, publication and read-only outcome reporting")
 	}
 	for name, job := range workflow.Jobs {
 		if !wantJobs[name] && name != "result" {
-			if name == "publish" || name == "verify-staged" || name == "verify-staged-core" || name == "verify-staged-recovery" {
+			if name == "publish" || name == "verify-staged" || name == "verify-staged-core" || name == "verify-staged-recovery" || name == "verify-staged-ready" {
 				continue
 			}
 			matched := false
@@ -74,14 +74,21 @@ func TestFullValidationCoordinatorKeepsValidationReadOnlyAndProductionExplicit(t
 					continue
 				}
 				matched = true
-				guard := "${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' }}"
+				stage := "inputs.mode == 'stage' && needs.validation.result == 'success'"
 				if owner == "windows" || owner == "windows-legacy" {
-					guard = "${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' && (!inputs.early_publish || needs.verify-staged-core.result == 'success') }}"
+					stage += " && (!inputs.early_publish || needs.verify-staged-core.result == 'success')"
 				}
-				if job.Uses != "./.github/workflows/build-"+owner+".yml" || job.If != guard ||
+				build := "needs.build-" + owner + ".result == 'success'"
+				if owner == "linux" {
+					build = "needs.build-amd64.result == 'success' && needs.build-arm64.result == 'success' && needs.verify-linux.result == 'success'"
+				}
+				guard := "${{ !cancelled() && needs.prepare.result == 'success' && ((" + stage + ") || " +
+					"(inputs.mode == 'append' && inputs.platform == '" + owner + "' && needs.resolve-stage.result == 'success' && " +
+					"needs.resolve-stage.outputs.append-approval != '' && " + build + ")) }}"
+				if job.Uses != "./.github/workflows/build-"+owner+".yml" || strings.Join(strings.Fields(job.If), " ") != guard ||
 					job.Environment != nil || job.Steps != nil || !strings.Contains(fmt.Sprint(job.Needs), "prepare") || !strings.Contains(fmt.Sprint(job.Needs), "validation") ||
 					!reflect.DeepEqual(job.Permissions, map[string]string{"contents": "write", "actions": "read", "id-token": "write", "attestations": "write"}) {
-					t.Fatalf("%s must call the same-commit real owner only after protected preparation and the full19 validation barrier", name)
+					t.Fatalf("%s requires full stage validation or a verified, explicit addition of this owner", name)
 				}
 			}
 			if !matched {
@@ -92,7 +99,7 @@ func TestFullValidationCoordinatorKeepsValidationReadOnlyAndProductionExplicit(t
 		if job.Environment != nil || job.Uses != "" {
 			t.Fatalf("validation/reporting job %q must not have publication authority", name)
 		}
-		if name == "result" && job.If != "${{ always() && !cancelled() && inputs.mode != 'recover' }}" {
+		if name == "result" && job.If != "${{ always() && !cancelled() && inputs.mode != 'recover' && inputs.mode != 'ready' && inputs.mode != 'append' }}" {
 			t.Fatal("readonly outcome reporting must run after failed dependencies without ignoring cancellation")
 		}
 		mustEffectivePermission(t, workflow, job, "contents", "read")
@@ -135,7 +142,7 @@ func TestFullValidationCoordinatorKeepsValidationReadOnlyAndProductionExplicit(t
 	mustContain(t, raw, "name: release-coordinator\n")
 	prepare := mustStepNamed(t, mustJob(t, workflow, "prepare"), "Bind source and canonical manifest")
 	for _, guard := range []string{
-		`case "$MODE" in`, `validation) ;;`, `stage|recover|publish)`,
+		`case "$MODE" in`, `validation) ;;`, `stage|recover|ready|publish|append)`,
 		`test "$GITHUB_REPOSITORY" = Picocrypt-NG/Picocrypt-NG`, `test "$GITHUB_REF" = refs/heads/main`,
 		`test "$GITHUB_EVENT_NAME" = workflow_dispatch`, `test "$GITHUB_WORKFLOW_REF" = Picocrypt-NG/Picocrypt-NG/.github/workflows/release.yml@refs/heads/main`,
 		`test "$GITHUB_WORKFLOW_SHA" = "$SOURCE_SHA"`, `test "$(git rev-parse HEAD)" = "$SOURCE_SHA"`, `version=$(cat VERSION)`, `release-manifest.sh "$version"`,
@@ -150,9 +157,11 @@ func TestFullValidationProducersMatchNativeOwnersAndCanonicalOutputs(t *testing.
 		t.Run(tc.job, func(t *testing.T) {
 			job := mustJob(t, workflow, tc.job)
 			owner := mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/"+tc.owner+".yml"), tc.ownerJob)
-			if job.Needs != "prepare" || job.If != "${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}" ||
+			guard := "${{ !cancelled() && needs.prepare.result == 'success' && (inputs.mode == 'validation' || inputs.mode == 'stage' || " +
+				"(inputs.mode == 'append' && inputs.platform == '" + strings.TrimPrefix(tc.owner, "build-") + "' && needs.resolve-stage.result == 'success')) }}"
+			if fmt.Sprint(job.Needs) != "[prepare resolve-stage]" || strings.Join(strings.Fields(job.If), " ") != guard ||
 				job.RunsOn != owner.RunsOn || job.TimeoutMinutes != owner.TimeoutMinutes || !reflect.DeepEqual(job.Env, owner.Env) {
-				t.Fatal("producer must retain its owner's native runner, timeout and public environment, and run only for validation or stage")
+				t.Fatal("producer must retain its native runner and run only for validation, stage or its own authenticated addition")
 			}
 			wantOutputs := map[string]string{
 				"artifact-id": "${{ steps.build.outputs.artifact-id }}", "artifact-digest": "${{ steps.build.outputs.artifact-digest }}", "run-attempt": "${{ steps.build.outputs.run-attempt }}",
@@ -183,7 +192,7 @@ func TestFullValidationProducersMatchNativeOwnersAndCanonicalOutputs(t *testing.
 			if tc.action != "build-linux" {
 				wantInputs := map[string]any{"source-sha": "${{ needs.prepare.outputs.source-sha }}", "version": "${{ needs.prepare.outputs.version }}", "manifest-digest": "${{ needs.prepare.outputs.manifest-digest }}"}
 				if tc.action == "build-appimage" {
-					wantInputs["retain-signing-input"] = "${{ inputs.mode == 'stage' }}"
+					wantInputs["retain-signing-input"] = "${{ inputs.mode == 'stage' || inputs.mode == 'append' }}"
 				}
 				if !reflect.DeepEqual(call.With, wantInputs) {
 					t.Fatal("native producers may receive only prepared source and the explicit AppImage carrier retention switch")
@@ -246,7 +255,11 @@ func TestFullValidationUsesExactIDsBeforeTheCompleteNineteenFileGate(t *testing.
 	}
 	for _, name := range []string{"verify-linux", "verify-platforms"} {
 		job := mustJob(t, workflow, name)
-		if job.If != verifyBuildsOnly {
+		want := verifyBuildsOnly
+		if name == "verify-linux" {
+			want = "${{ !cancelled() && (inputs.mode == 'validation' || inputs.mode == 'stage' || (inputs.mode == 'append' && inputs.platform == 'linux')) }}"
+		}
+		if job.If != want {
 			t.Fatalf("%s must not start for promotion of a staged candidate", name)
 		}
 		for _, output := range []string{"artifact-id", "artifact-digest"} {

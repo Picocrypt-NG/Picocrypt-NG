@@ -49,6 +49,12 @@ func TestStageReceiptResolver(t *testing.T) {
 		{"recovery wrong original source", 6},
 		{"recovery prior verification failed", 6},
 		{"recovery payload under ordinary name", 4},
+		{"ready complete platform sets", 4},
+		{"ready run incomplete", 2},
+		{"ready job did not verify assets", 3},
+		{"ready receipt uploaded before verification", 3},
+		{"ready receipt from full result job", 3},
+		{"ready receipt with full payload", 4},
 		{"core receipt while Windows is pending", 4},
 		{"core receipt after Windows failed", 4},
 		{"core job still running", 3},
@@ -119,17 +125,20 @@ func TestStageReceiptResolver(t *testing.T) {
 				"source_sha": source, "release_id": releaseID, "candidate_digest": candidateDigest,
 				"run_id": strconv.FormatInt(runID, 10), "run_attempt": strconv.Itoa(attempt),
 			}
-			core := strings.HasPrefix(tc.defect, "core ")
 			scope := "full"
-			if core {
+			if strings.HasPrefix(tc.defect, "core ") {
 				scope = "core"
-				artifact["name"] = fmt.Sprintf("release-stage-core-receipt-attempt-%d", attempt)
-				receipt["mode"] = "stage-core"
-				resultJob["name"] = "verify-staged-core"
-				upload["name"] = "Upload core stage receipt"
+			} else if strings.HasPrefix(tc.defect, "ready ") {
+				scope = "ready"
+			}
+			if scope != "full" {
+				artifact["name"] = fmt.Sprintf("release-stage-%s-receipt-attempt-%d", scope, attempt)
+				receipt["mode"] = "stage-" + scope
+				resultJob["name"] = "verify-staged-" + scope
+				upload["name"] = "Upload " + scope + " stage receipt"
 				upload["number"] = 7
 				resultJob["steps"] = []any{map[string]any{
-					"name": "Verify staged core candidate", "status": "completed", "conclusion": "success", "number": 4,
+					"name": "Verify staged " + scope + " candidate", "status": "completed", "conclusion": "success", "number": 4,
 				}, upload}
 			}
 			recoveredSource := strings.Repeat("c", 40)
@@ -165,7 +174,7 @@ func TestStageReceiptResolver(t *testing.T) {
 				writeOriginalStage(t, dir, recoveredSource, defect)
 			}
 			switch tc.defect {
-			case "core receipt while Windows is pending":
+			case "core receipt while Windows is pending", "ready run incomplete":
 				run["status"] = "in_progress"
 				run["conclusion"] = nil
 			case "core receipt after Windows failed":
@@ -175,15 +184,15 @@ func TestStageReceiptResolver(t *testing.T) {
 				resultJob["conclusion"] = nil
 			case "core job failed":
 				resultJob["conclusion"] = "failure"
-			case "core job did not verify assets":
+			case "core job did not verify assets", "ready job did not verify assets":
 				resultJob["steps"] = []any{upload}
-			case "core receipt uploaded before verification":
+			case "core receipt uploaded before verification", "ready receipt uploaded before verification":
 				upload["number"] = 3
 			case "core job wrong attempt":
 				resultJob["run_attempt"] = attempt + 1
-			case "core receipt from full result job":
+			case "core receipt from full result job", "ready receipt from full result job":
 				resultJob["name"] = "result"
-			case "core receipt with full payload":
+			case "core receipt with full payload", "ready receipt with full payload":
 				receipt["mode"] = "stage"
 			case "full receipt with core payload":
 				receipt["mode"] = "stage-core"
@@ -317,7 +326,8 @@ esac
 				"GITHUB_OUTPUT=" + outputPath,
 			}
 			diagnostic, err := command.CombinedOutput()
-			accepted := tc.defect == "valid receipt from an exact successful attempt" || tc.defect == "recovery from an authenticated prior stage" ||
+			accepted := tc.defect == "valid receipt from an exact successful attempt" || tc.defect == "ready complete platform sets" ||
+				tc.defect == "recovery from an authenticated prior stage" ||
 				tc.defect == "core receipt while Windows is pending" || tc.defect == "core receipt after Windows failed"
 			if (err == nil) != accepted {
 				t.Fatalf("receipt resolver returned %v: %s", err, diagnostic)

@@ -31,7 +31,7 @@ func TestWindowsReusableOwnerSeparatesDirectSigningAttestationAndStaging(t *test
 				t.Fatal(err)
 			}
 			wantInputs := []string{"source_sha", "version", "canonical_manifest_sha256", "raw_artifact_id", "raw_artifact_digest", "raw_producing_attempt", "signing_input_id", "signing_input_digest", "signing_input_attempt"}
-			optional := map[string]string{"publish_core_first": "boolean", "core_release_id": "string", "core_candidate_digest": "string"}
+			optional := map[string]string{"append_approval": "string", "publish_core_first": "boolean", "core_release_id": "string", "core_candidate_digest": "string"}
 			if owner == "build-windows" {
 				optional["batch_windows_components"] = "boolean"
 			}

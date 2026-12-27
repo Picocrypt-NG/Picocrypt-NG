@@ -34,7 +34,7 @@ func TestLinuxReusableOwnerKeepsDirectAndSeparatesAuthority(t *testing.T) {
 		t.Fatal("callee concurrency must not inherit the caller workflow name")
 	}
 	inputs := []string{"source_sha", "version", "canonical_manifest_sha256", "amd64_artifact_id", "amd64_artifact_digest", "amd64_producing_attempt", "arm64_artifact_id", "arm64_artifact_digest", "arm64_producing_attempt"}
-	if len(document.On.WorkflowCall.Inputs) != len(inputs) {
+	if len(document.On.WorkflowCall.Inputs) != len(inputs)+1 || !optionalAppendApproval(document.On.WorkflowCall.Inputs) {
 		t.Fatal("reusable owner requires the agreed source and two immutable raw artifact tuples")
 	}
 	for _, name := range inputs {

@@ -8,15 +8,30 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Validate by default. Stage, recover and publish require separate authorization.
+        description: "Validate all, stage all, recover a full draft, verify ready sets, publish a receipt, or explicitly append one platform."
         required: false
         type: choice
         options:
           - validation
           - stage
           - recover
+          - ready
           - publish
+          - append
         default: validation
+      platform:
+        description: Platform to build, sign and attach to an approved public release (append only).
+        type: choice
+        default: none
+        options:
+          - none
+          - linux
+          - macos
+          - android
+          - windows
+          - windows-legacy
+          - appimage
+          - snapcraft
       early_publish:
         description: Allow publication of the staged core platforms before Windows signing finishes (stage only).
         required: false
@@ -32,12 +47,12 @@ on:
         required: false
         type: string
       stage_receipt_id:
-        description: Artifact ID of the approved core, full or recovered receipt (publish only).
+        description: Artifact ID of the approved receipt (publish or append). Append requires the latest ready receipt.
         required: false
         type: string
 
 concurrency:
-  group: release-${{ inputs.mode == 'publish' && 'publish' || 'validation' }}-${{ github.ref }}
+  group: release-${{ inputs.mode == 'publish' && 'publish' || inputs.mode == 'ready' && 'ready' || inputs.mode == 'append' && 'append' || 'validation' }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -61,12 +76,13 @@ jobs:
         SOURCE_SHA: ${{ github.sha }}
         MODE: ${{ inputs.mode }}
         RECOVERY: ${{ inputs.recovery }}
+        PLATFORM: ${{ inputs.platform }}
         STAGE_RECEIPT_ID: ${{ inputs.stage_receipt_id }}
       run: |
         set -euo pipefail
         case "$MODE" in
           validation) ;;
-          stage|recover|publish)
+          stage|recover|ready|publish|append)
             test "$GITHUB_REPOSITORY" = Picocrypt-NG/Picocrypt-NG
             test "$GITHUB_REF" = refs/heads/main
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
@@ -84,13 +100,22 @@ jobs:
           echo 'Only recover accepts a prior stage attempt and candidate digest' >&2
           exit 2
         fi
-        if [[ $MODE == publish ]]; then
+        if [[ $MODE == append ]]; then
+          case "$PLATFORM" in
+            linux|macos|android|windows|windows-legacy|appimage|snapcraft) ;;
+            *) echo 'Append requires one named platform' >&2; exit 2 ;;
+          esac
+        elif [[ ${PLATFORM:-none} != none ]]; then
+          echo 'Only append accepts a platform' >&2
+          exit 2
+        fi
+        if [[ $MODE == publish || $MODE == append ]]; then
           if ! [[ $STAGE_RECEIPT_ID =~ ^[1-9][0-9]*$ ]]; then
-            echo 'Publish requires the numeric stage receipt artifact ID' >&2
+            echo 'Publish and append require a numeric stage receipt artifact ID' >&2
             exit 2
           fi
         elif [[ -n $STAGE_RECEIPT_ID ]]; then
-          echo 'A stage receipt ID is accepted only in publish mode' >&2
+          echo 'Only publish and append accept a stage receipt ID' >&2
           exit 2
         fi
         test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
@@ -103,8 +128,11 @@ jobs:
         } >> "$GITHUB_OUTPUT"
 
   build-amd64:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'linux' && needs.resolve-stage.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     outputs:
@@ -132,8 +160,11 @@ jobs:
         manifest-digest: ${{ needs.prepare.outputs.manifest-digest }}
 
   build-arm64:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'linux' && needs.resolve-stage.result == 'success')) }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     outputs:
@@ -161,8 +192,11 @@ jobs:
         manifest-digest: ${{ needs.prepare.outputs.manifest-digest }}
 
   build-appimage:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'appimage' && needs.resolve-stage.result == 'success')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     permissions:
@@ -189,11 +223,14 @@ jobs:
         source-sha: ${{ needs.prepare.outputs.source-sha }}
         version: ${{ needs.prepare.outputs.version }}
         manifest-digest: ${{ needs.prepare.outputs.manifest-digest }}
-        retain-signing-input: ${{ inputs.mode == 'stage' }}
+        retain-signing-input: ${{ inputs.mode == 'stage' || inputs.mode == 'append' }}
 
   build-snapcraft:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'snapcraft' && needs.resolve-stage.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -217,8 +254,11 @@ jobs:
         manifest-digest: ${{ needs.prepare.outputs.manifest-digest }}
 
   build-macos:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'macos' && needs.resolve-stage.result == 'success')) }}
     runs-on: macos-26
     timeout-minutes: 180
     permissions:
@@ -246,8 +286,11 @@ jobs:
         manifest-digest: ${{ needs.prepare.outputs.manifest-digest }}
 
   build-android:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'android' && needs.resolve-stage.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -274,8 +317,11 @@ jobs:
         manifest-digest: ${{ needs.prepare.outputs.manifest-digest }}
 
   build-windows:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'windows' && needs.resolve-stage.result == 'success')) }}
     runs-on: windows-2025
     timeout-minutes: 120
     permissions:
@@ -304,8 +350,11 @@ jobs:
         manifest-digest: ${{ needs.prepare.outputs.manifest-digest }}
 
   build-windows-legacy:
-    needs: prepare
-    if: ${{ inputs.mode == 'validation' || inputs.mode == 'stage' }}
+    needs: [prepare, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (inputs.mode == 'validation' || inputs.mode == 'stage' ||
+           (inputs.mode == 'append' && inputs.platform == 'windows-legacy' && needs.resolve-stage.result == 'success')) }}
     runs-on: windows-2022
     timeout-minutes: 120
     permissions:
@@ -338,7 +387,7 @@ jobs:
 
   verify-linux:
     needs: [prepare, build-amd64, build-arm64]
-    if: ${{ !cancelled() && (inputs.mode == 'validation' || inputs.mode == 'stage') }}
+    if: ${{ !cancelled() && (inputs.mode == 'validation' || inputs.mode == 'stage' || (inputs.mode == 'append' && inputs.platform == 'linux')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -711,8 +760,13 @@ jobs:
       run: bash .github/scripts/check-appimage-dependency-updates.sh --advisory
 
   owner-linux:
-    needs: [prepare, validation, build-amd64, build-arm64]
-    if: ${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' }}
+    needs: [prepare, validation, build-amd64, build-arm64, resolve-stage, verify-linux]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          ((inputs.mode == 'stage' && needs.validation.result == 'success') ||
+           (inputs.mode == 'append' && inputs.platform == 'linux' &&
+            needs.resolve-stage.result == 'success' && needs.resolve-stage.outputs.append-approval != '' &&
+            needs.build-amd64.result == 'success' && needs.build-arm64.result == 'success' && needs.verify-linux.result == 'success')) }}
     permissions:
       contents: write
       actions: read
@@ -720,6 +774,7 @@ jobs:
       attestations: write
     uses: ./.github/workflows/build-linux.yml
     with:
+      append_approval: ${{ needs.resolve-stage.outputs.append-approval }}
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
@@ -731,8 +786,13 @@ jobs:
       arm64_producing_attempt: ${{ needs.build-arm64.outputs.run-attempt }}
 
   owner-macos:
-    needs: [prepare, validation, build-macos]
-    if: ${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' }}
+    needs: [prepare, validation, build-macos, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          ((inputs.mode == 'stage' && needs.validation.result == 'success') ||
+           (inputs.mode == 'append' && inputs.platform == 'macos' &&
+            needs.resolve-stage.result == 'success' && needs.resolve-stage.outputs.append-approval != '' &&
+            needs.build-macos.result == 'success')) }}
     permissions:
       contents: write
       actions: read
@@ -740,6 +800,7 @@ jobs:
       attestations: write
     uses: ./.github/workflows/build-macos.yml
     with:
+      append_approval: ${{ needs.resolve-stage.outputs.append-approval }}
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
@@ -748,8 +809,13 @@ jobs:
       raw_producing_attempt: ${{ needs.build-macos.outputs.run-attempt }}
 
   owner-snapcraft:
-    needs: [prepare, validation, build-snapcraft]
-    if: ${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' }}
+    needs: [prepare, validation, build-snapcraft, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          ((inputs.mode == 'stage' && needs.validation.result == 'success') ||
+           (inputs.mode == 'append' && inputs.platform == 'snapcraft' &&
+            needs.resolve-stage.result == 'success' && needs.resolve-stage.outputs.append-approval != '' &&
+            needs.build-snapcraft.result == 'success')) }}
     permissions:
       contents: write
       actions: read
@@ -757,6 +823,7 @@ jobs:
       attestations: write
     uses: ./.github/workflows/build-snapcraft.yml
     with:
+      append_approval: ${{ needs.resolve-stage.outputs.append-approval }}
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
@@ -765,8 +832,13 @@ jobs:
       raw_producing_attempt: ${{ needs.build-snapcraft.outputs.run-attempt }}
 
   owner-android:
-    needs: [prepare, validation, build-android]
-    if: ${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' }}
+    needs: [prepare, validation, build-android, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          ((inputs.mode == 'stage' && needs.validation.result == 'success') ||
+           (inputs.mode == 'append' && inputs.platform == 'android' &&
+            needs.resolve-stage.result == 'success' && needs.resolve-stage.outputs.append-approval != '' &&
+            needs.build-android.result == 'success')) }}
     permissions:
       contents: write
       actions: read
@@ -774,6 +846,7 @@ jobs:
       attestations: write
     uses: ./.github/workflows/build-android.yml
     with:
+      append_approval: ${{ needs.resolve-stage.outputs.append-approval }}
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
@@ -790,8 +863,13 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   owner-windows:
-    needs: [prepare, validation, build-windows, verify-staged-core]
-    if: ${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' && (!inputs.early_publish || needs.verify-staged-core.result == 'success') }}
+    needs: [prepare, validation, build-windows, verify-staged-core, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          ((inputs.mode == 'stage' && needs.validation.result == 'success' && (!inputs.early_publish || needs.verify-staged-core.result == 'success')) ||
+           (inputs.mode == 'append' && inputs.platform == 'windows' &&
+            needs.resolve-stage.result == 'success' && needs.resolve-stage.outputs.append-approval != '' &&
+            needs.build-windows.result == 'success')) }}
     permissions:
       contents: write
       actions: read
@@ -799,6 +877,7 @@ jobs:
       attestations: write
     uses: ./.github/workflows/build-windows.yml
     with:
+      append_approval: ${{ needs.resolve-stage.outputs.append-approval }}
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
@@ -809,15 +888,20 @@ jobs:
       signing_input_id: ${{ needs.build-windows.outputs.signing-input-id }}
       signing_input_digest: ${{ needs.build-windows.outputs.signing-input-digest }}
       signing_input_attempt: ${{ needs.build-windows.outputs.signing-input-attempt }}
-      publish_core_first: ${{ inputs.early_publish }}
-      core_release_id: ${{ inputs.early_publish && needs.verify-staged-core.outputs.release-id || '' }}
-      core_candidate_digest: ${{ inputs.early_publish && needs.verify-staged-core.outputs.candidate-digest || '' }}
+      publish_core_first: ${{ inputs.mode == 'stage' && inputs.early_publish }}
+      core_release_id: ${{ inputs.mode == 'stage' && inputs.early_publish && needs.verify-staged-core.outputs.release-id || '' }}
+      core_candidate_digest: ${{ inputs.mode == 'stage' && inputs.early_publish && needs.verify-staged-core.outputs.candidate-digest || '' }}
     secrets:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
   owner-windows-legacy:
-    needs: [prepare, validation, build-windows-legacy, verify-staged-core]
-    if: ${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' && (!inputs.early_publish || needs.verify-staged-core.result == 'success') }}
+    needs: [prepare, validation, build-windows-legacy, verify-staged-core, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          ((inputs.mode == 'stage' && needs.validation.result == 'success' && (!inputs.early_publish || needs.verify-staged-core.result == 'success')) ||
+           (inputs.mode == 'append' && inputs.platform == 'windows-legacy' &&
+            needs.resolve-stage.result == 'success' && needs.resolve-stage.outputs.append-approval != '' &&
+            needs.build-windows-legacy.result == 'success')) }}
     permissions:
       contents: write
       actions: read
@@ -825,6 +909,7 @@ jobs:
       attestations: write
     uses: ./.github/workflows/build-windows-legacy.yml
     with:
+      append_approval: ${{ needs.resolve-stage.outputs.append-approval }}
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
@@ -834,15 +919,20 @@ jobs:
       signing_input_id: ${{ needs.build-windows-legacy.outputs.signing-input-id }}
       signing_input_digest: ${{ needs.build-windows-legacy.outputs.signing-input-digest }}
       signing_input_attempt: ${{ needs.build-windows-legacy.outputs.signing-input-attempt }}
-      publish_core_first: ${{ inputs.early_publish }}
-      core_release_id: ${{ inputs.early_publish && needs.verify-staged-core.outputs.release-id || '' }}
-      core_candidate_digest: ${{ inputs.early_publish && needs.verify-staged-core.outputs.candidate-digest || '' }}
+      publish_core_first: ${{ inputs.mode == 'stage' && inputs.early_publish }}
+      core_release_id: ${{ inputs.mode == 'stage' && inputs.early_publish && needs.verify-staged-core.outputs.release-id || '' }}
+      core_candidate_digest: ${{ inputs.mode == 'stage' && inputs.early_publish && needs.verify-staged-core.outputs.candidate-digest || '' }}
     secrets:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
   owner-appimage:
-    needs: [prepare, validation, build-appimage]
-    if: ${{ !cancelled() && inputs.mode == 'stage' && needs.validation.result == 'success' }}
+    needs: [prepare, validation, build-appimage, resolve-stage]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          ((inputs.mode == 'stage' && needs.validation.result == 'success') ||
+           (inputs.mode == 'append' && inputs.platform == 'appimage' &&
+            needs.resolve-stage.result == 'success' && needs.resolve-stage.outputs.append-approval != '' &&
+            needs.build-appimage.result == 'success')) }}
     permissions:
       contents: write
       actions: read
@@ -850,6 +940,7 @@ jobs:
       attestations: write
     uses: ./.github/workflows/build-appimage.yml
     with:
+      append_approval: ${{ needs.resolve-stage.outputs.append-approval }}
       source_sha: ${{ needs.prepare.outputs.source-sha }}
       version: ${{ needs.prepare.outputs.version }}
       canonical_manifest_sha256: ${{ needs.prepare.outputs.manifest-digest }}
@@ -1088,9 +1179,120 @@ jobs:
         [[ $RECEIPT_ID =~ ^[1-9][0-9]*$ ]]
         printf 'Verified full draft. For a separately authorized publish, use stage_receipt_id = %s\n' "$RECEIPT_ID" >> "$GITHUB_STEP_SUMMARY"
 
+  verify-staged-ready:
+    needs: [prepare, resolve-stage, owner-linux, owner-macos, owner-snapcraft, owner-android, owner-windows, owner-windows-legacy, owner-appimage]
+    if: ${{ !cancelled() && (inputs.mode == 'ready' || inputs.mode == 'append') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      # GitHub requires push access to read draft releases.
+      contents: write
+      attestations: read
+    concurrency:
+      group: ${{ github.repository }}-release-publication
+      queue: max
+    env:
+      MODE: ${{ inputs.mode }}
+      PLATFORM: ${{ inputs.platform }}
+      SOURCE_SHA: ${{ needs.prepare.outputs.source-sha }}
+      SOURCE_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+    - name: Require only the requested operation
+      shell: bash
+      env:
+        PREPARED: ${{ needs.prepare.result }}
+        RESOLVED: ${{ needs.resolve-stage.result }}
+        APPROVAL: ${{ needs.resolve-stage.outputs.append-approval }}
+        OWNERS: >-
+          [
+            {"name":"linux","result":"${{ needs.owner-linux.result }}","staged":"${{ needs.owner-linux.outputs.staged }}"},
+            {"name":"macos","result":"${{ needs.owner-macos.result }}","staged":"${{ needs.owner-macos.outputs.staged }}"},
+            {"name":"snapcraft","result":"${{ needs.owner-snapcraft.result }}","staged":"${{ needs.owner-snapcraft.outputs.staged }}"},
+            {"name":"android","result":"${{ needs.owner-android.result }}","staged":"${{ needs.owner-android.outputs.staged }}"},
+            {"name":"windows","result":"${{ needs.owner-windows.result }}","staged":"${{ needs.owner-windows.outputs.staged }}"},
+            {"name":"windows-legacy","result":"${{ needs.owner-windows-legacy.result }}","staged":"${{ needs.owner-windows-legacy.outputs.staged }}"},
+            {"name":"appimage","result":"${{ needs.owner-appimage.result }}","staged":"${{ needs.owner-appimage.outputs.staged }}"}
+          ]
+      run: |
+        set -euo pipefail
+        test "$PREPARED" = success
+        if [[ $MODE == ready ]]; then
+          [[ $RESOLVED == skipped && -z $APPROVAL ]]
+          jq -e 'all(.[]; .result == "skipped")' <<< "$OWNERS" >/dev/null
+        else
+          [[ $MODE == append && $RESOLVED == success && $APPROVAL == "$PLATFORM:"* ]]
+          jq -e --arg owner "$PLATFORM" '
+            [.[] | select(.result != "skipped")] ==
+              [{name:$owner, result:"success", staged:"true"}]
+          ' <<< "$OWNERS" >/dev/null
+        fi
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        persist-credentials: false
+
+    - name: Setup pinned GitHub CLI
+      uses: ./.github/actions/setup-gh
+
+    - name: Install cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        cosign-release: v3.1.6
+
+    - name: Verify staged ready candidate
+      id: verify
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_SCOPE: ready
+        RELEASE_APPEND_APPROVAL: ${{ needs.resolve-stage.outputs.append-approval }}
+      run: bash .github/actions/stage-release/release-gate.sh verify-staged "$SOURCE_VERSION"
+
+    - name: Write ready stage receipt
+      shell: bash
+      env:
+        CANDIDATE_DIGEST: ${{ steps.verify.outputs.candidate-digest }}
+        RELEASE_ID: ${{ steps.verify.outputs.release-id }}
+      run: |
+        set -euo pipefail
+        [[ $MODE == ready || $MODE == append ]]
+        [[ $SOURCE_VERSION =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ ]]
+        [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ && $CANDIDATE_DIGEST =~ ^[0-9a-f]{64}$ ]]
+        [[ $RELEASE_ID =~ ^[1-9][0-9]*$ && $GITHUB_RUN_ID =~ ^[1-9][0-9]*$ && $GITHUB_RUN_ATTEMPT =~ ^[1-9][0-9]*$ ]]
+        mkdir -- "$RUNNER_TEMP/stage-ready-receipt"
+        jq -cn --arg repository "$GITHUB_REPOSITORY" --arg version "$SOURCE_VERSION" \
+          --arg source "$SOURCE_SHA" --arg release_id "$RELEASE_ID" --arg digest "$CANDIDATE_DIGEST" \
+          --arg run_id "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+          '{schema:1,mode:"stage-ready",repository:$repository,version:$version,source_sha:$source,
+            release_id:$release_id,candidate_digest:$digest,run_id:$run_id,run_attempt:$attempt}' \
+          > "$RUNNER_TEMP/stage-ready-receipt/receipt.json"
+
+    - name: Upload ready stage receipt
+      id: ready-receipt
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-stage-ready-receipt-attempt-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/stage-ready-receipt/receipt.json
+        if-no-files-found: error
+        overwrite: false
+
+    - name: Report ready stage receipt
+      shell: bash
+      env:
+        RECEIPT_ID: ${{ steps.ready-receipt.outputs.artifact-id }}
+        RELEASE_ID: ${{ steps.verify.outputs.release-id }}
+        DIGEST: ${{ steps.verify.outputs.candidate-digest }}
+      run: |
+        set -euo pipefail
+        [[ $RECEIPT_ID =~ ^[1-9][0-9]*$ ]]
+        printf 'Verified release %s at %s. Inventory SHA-256 %s. Ready receipt ID %s.\n' \
+          "$RELEASE_ID" "$SOURCE_SHA" "$DIGEST" "$RECEIPT_ID" >> "$GITHUB_STEP_SUMMARY"
+
   resolve-stage:
     needs: prepare
-    if: ${{ inputs.mode == 'publish' }}
+    if: ${{ inputs.mode == 'publish' || inputs.mode == 'append' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1101,6 +1303,7 @@ jobs:
       candidate-digest: ${{ steps.receipt.outputs.candidate-digest }}
       release-id: ${{ steps.receipt.outputs.release-id }}
       release-scope: ${{ steps.receipt.outputs.release-scope }}
+      append-approval: ${{ steps.addition.outputs.approval }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -1118,6 +1321,42 @@ jobs:
         STAGE_RECEIPT_ID: ${{ inputs.stage_receipt_id }}
         SOURCE_VERSION: ${{ needs.prepare.outputs.version }}
       run: bash .github/actions/stage-release/stage-receipt.sh "$STAGE_RECEIPT_ID" "$SOURCE_VERSION"
+
+    - name: Bind addition to the selected owner and verified public inventory
+      id: addition
+      if: ${{ inputs.mode == 'append' }}
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        SCOPE: ${{ steps.receipt.outputs.release-scope }}
+        SOURCE_SHA: ${{ steps.receipt.outputs.source-sha }}
+        RELEASE_ID: ${{ steps.receipt.outputs.release-id }}
+        DIGEST: ${{ steps.receipt.outputs.candidate-digest }}
+      run: |
+        set -euo pipefail
+        [[ $SCOPE == ready && $SOURCE_SHA == "$GITHUB_SHA" ]]
+        [[ $RELEASE_ID =~ ^[1-9][0-9]*$ && $DIGEST =~ ^[0-9a-f]{64}$ ]]
+        printf 'approval=%s:%s:%s\n' "$PLATFORM" "$RELEASE_ID" "$DIGEST" >> "$GITHUB_OUTPUT"
+
+    - name: Install cosign for public inventory inspection
+      if: ${{ inputs.mode == 'append' }}
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        cosign-release: v3.1.6
+
+    - name: Reject stale inventory before allocating a platform runner
+      if: ${{ inputs.mode == 'append' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SOURCE_VERSION: ${{ needs.prepare.outputs.version }}
+        RELEASE_APPEND_APPROVAL: ${{ steps.addition.outputs.approval }}
+        OWNER_WORKFLOW: build-${{ inputs.platform }}.yml
+      run: |
+        set -euo pipefail
+        test -n "$RELEASE_APPEND_APPROVAL"
+        GITHUB_OUTPUT='' bash .github/actions/stage-release/release-gate.sh inspect-owner "$SOURCE_VERSION" |
+          jq -e '.status == "missing"' >/dev/null
 
     - name: Show authenticated candidate for release approval
       shell: bash
@@ -1185,7 +1424,7 @@ jobs:
 
   result:
     needs: [prepare, build-amd64, build-arm64, build-appimage, build-snapcraft, build-macos, build-android, build-windows, build-windows-legacy, verify-linux, verify-platforms, validation, owner-linux, owner-macos, owner-snapcraft, owner-android, owner-windows, owner-windows-legacy, owner-appimage, verify-staged, resolve-stage, publish]
-    if: ${{ always() && !cancelled() && inputs.mode != 'recover' }}
+    if: ${{ always() && !cancelled() && inputs.mode != 'recover' && inputs.mode != 'ready' && inputs.mode != 'append' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
