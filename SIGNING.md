@@ -366,15 +366,17 @@ dispatch commit. In validation and staging it builds that commit and binds root
   seven staging jobs succeeded but GitHub skipped the final verifier. It runs
   on Linux without building, signing, uploading release assets or creating a tag.
 - `publish` takes the approved `stage_receipt_id`. It authenticates the receipt
-  against its originating run and attempt, verifies the corresponding inventory
-  again and marks the release latest. A core receipt lets the five ready owners
-  publish first. Windows owners bind to that release ID and core digest from
+  against its originating run and attempt and verifies the inventory again.
+  Only a receipt covering all 21 primary files and 21 bundles can move **Latest**.
+  A core receipt lets the five ready owners publish first at the version URL.
+  Windows owners bind to that release ID and core digest from
   the same stage run, then append verified pairs from the original source SHA.
   If Windows reaches upload before the core is public, rerun the failed jobs
   in that same stage after publishing the core. Publication of the core requires GitHub
   immutable releases to be disabled so Windows assets can be added later.
-  This mode skips native builds and signing. A failed publication can be retried
-  with the same receipt ID.
+  After Windows finishes, run `publish` separately with the full stage receipt
+  to promote the same release. Publication skips native builds and signing.
+  A failed publication can be retried with the same receipt ID.
 
 ### Publish complete platform sets as they become available
 
@@ -393,8 +395,10 @@ separate operator decision. A receipt authorizes one exact inventory.
    files, commit, release ID and candidate digest in the job summary. An
    empty draft, an unexpected file or a partial platform set blocks this step.
 3. Run `mode=publish` with the reviewed ready receipt's artifact ID as
-   `stage_receipt_id`. This opens the release once. The notes direct users to
-   **Assets** so unavailable files do not appear as download links. If another
+   `stage_receipt_id`. The version URL is public immediately. For a partial
+   release, share `https://github.com/Picocrypt-NG/Picocrypt-NG/releases/tag/<version>`. The previous **Latest** keeps
+   serving AppImageUpdate and the download links in the README. The new
+   release notes direct users to **Assets**. If another
    platform changed the draft meanwhile, run `ready` again and review the new
    inventory before publishing.
 4. To add a platform, explicitly run `mode=append` with its `platform` name
@@ -404,6 +408,11 @@ separate operator decision. A receipt authorizes one exact inventory.
    verifies the signed files before uploading, and uploads each bundle before
    its binary. It never replaces existing assets. Use the new ready receipt
    from the final verification for the next addition.
+5. After the last `append`, review the new receipt for **all 42 files**.
+   Run `publish` again with that receipt to move **Latest**. This changes
+   only the designation of the verified public release. No rebuild or
+   second release is needed. A repeated `publish` of the current Latest is
+   read-only. Check both the version URL and `/releases/latest`.
 
 The selectable sets are `linux` (both architectures and native packages),
 `macos`, `android` (all five APKs), `windows`, `windows-legacy`, `appimage`
@@ -417,6 +426,85 @@ retry the failed jobs of that same run while the original signed generation
 is available. A partial set blocks a new ready receipt. Never substitute a
 rebuild or a different commit for retained signed bytes. A draft produced
 before this workflow was merged remains bound to its original commit.
+
+### Recover an interrupted platform addition
+
+Record the **pre-append** ready receipt's ID, release ID, source SHA and
+inventory digest. Save the original `signed-build-<platform>-attempt-<n>`
+artifact while it exists (normally seven days). Use the artifact ID from the
+signing run. Set `PLATFORM`, `RUN_ID`, `ATTEMPT`, `SOURCE_SHA` and `ARTIFACT_ID`
+from the reviewed run. In Bash with authenticated `gh` and `jq`, save the
+ZIP and its evidence outside the checkout.
+
+```bash
+set -euo pipefail
+repo=Picocrypt-NG/Picocrypt-NG
+[[ $ARTIFACT_ID =~ ^[1-9][0-9]*$ ]]
+backup=$(mktemp -d "$HOME/pcng-backup.XXXXXXXX")
+api="repos/$repo/actions/artifacts/$ARTIFACT_ID"
+gh api "$api" | jq -e --arg name "signed-build-$PLATFORM-attempt-$ATTEMPT" \
+  --arg run "$RUN_ID" --arg source "$SOURCE_SHA" --arg id "$ARTIFACT_ID" '
+  select((.id|tostring) == $id and .name == $name and .expired == false and
+         (.workflow_run.id|tostring) == $run and .workflow_run.head_sha == $source and
+         (.digest | test("\\Asha256:[0-9a-f]{64}\\z"))) |
+  {id,name,digest,run_id:.workflow_run.id,source_sha:.workflow_run.head_sha}
+' > "$backup/artifact.json"
+ARCHIVE_SHA256=$(jq -er '.digest | ltrimstr("sha256:")' "$backup/artifact.json")
+gh api --allow-escape-sequences "$api/zip" > "$backup/signed.zip"
+printf '%s  %s\n' "$ARCHIVE_SHA256" "$backup/signed.zip" | sha256sum --check
+```
+
+Keep the verified ZIP in durable storage and the original digest in the
+approval record. If the Actions artifact has expired, pause all writers.
+Use a clean checkout of the original source with `gh`, `cosign`, `bash` and
+Python 3. Set `RELEASE_ID` and `READY_DIGEST` from the approved pre-append
+receipt, and `ARCHIVE_SHA256` from the independent record. Point `backup`
+at the saved directory. Never derive an expected digest from untrusted input.
+
+```bash
+pcng_check_saved_append() {
+  python3 -I .github/actions/signed-generation/check-saved-append.py \
+    --platform "$PLATFORM" --release-id "$RELEASE_ID" --ready-digest "$READY_DIGEST" \
+    --run-id "$RUN_ID" --attempt "$ATTEMPT" --archive-sha256 "$ARCHIVE_SHA256" \
+    "$backup/signed.zip"
+}
+pcng_check_saved_append
+```
+
+The checker verifies the ZIP, signed pairs, public tag and approved base.
+For already attached files it compares the sizes and digests reported by
+GitHub with the verified ZIP. It prints only missing SHA-256 values and
+names, bundle before binary, and never uploads or deletes anything. If the
+original ZIP or trusted evidence is missing, or any check fails, **stop for
+an explicit recovery decision**. Do not delete, replace, rebuild or re-sign.
+
+**Only after separate authorization**, run the following Bash block once
+per missing file. It repeats the checks, extracts the next approved name,
+verifies those exact bytes and uploads them by release ID. It cannot
+overwrite an existing asset.
+
+```bash
+(
+  set -euo pipefail
+  plan=$(pcng_check_saved_append)
+  [[ -n $plan ]] || exit 0
+  read -r hash file <<< "$plan"
+  [[ $hash =~ ^[0-9a-f]{64}$ && $file =~ ^[A-Za-z0-9][A-Za-z0-9._-]+$ ]]
+  payload=$(mktemp)
+  trap 'rm -f -- "$payload"' EXIT
+  unzip -p "$backup/signed.zip" "$file" > "$payload"
+  printf '%s  %s\n' "$hash" "$payload" | sha256sum --check
+  url="https://uploads.github.com/repos/Picocrypt-NG/Picocrypt-NG/releases/$RELEASE_ID/assets"
+  gh api --method POST -H 'Content-Type: application/octet-stream' \
+    "$url?name=$file" --input "$payload" |
+    jq -e --arg name "$file" --arg digest "sha256:$hash" \
+      'select(.name == $name and .state == "uploaded" and .digest == $digest) | .id'
+)
+```
+
+Stop on any error and check the actual release before retrying. When the
+checker lists no missing files, run `ready` to download and verify the full
+public inventory and issue a new receipt before any further operation.
 
 ### Direct builds and publication controls
 

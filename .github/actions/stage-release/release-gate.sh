@@ -582,6 +582,12 @@ require_assets() {
   fi
 }
 
+latest_release_id() {
+  gh api "repos/$repo/releases/latest" | jq -er '
+    select(.draft == false and .prerelease == false) |
+    .id | select(type == "number" and . > 0 and floor == .)'
+}
+
 require_release_body() {
   local expected="$body_path"
   if [[ $release_draft == false && -n ${ready_body:-} ]]; then expected="$ready_body"; fi
@@ -1053,11 +1059,6 @@ fi
 if [ "$already_published" = "true" ]; then
   require_verified_release false
   validate_tag false
-  if [ "$mode" = "strict-finalize" ]; then
-    set_gate_output published true
-    echo "release gate: verified already-published $scope release $version"
-    exit 0
-  fi
 else
   require_verified_release true
 fi
@@ -1076,6 +1077,29 @@ if [ "$mode" = "verify-staged" ]; then
   fi
   echo "release gate: verified $scope $version candidate $candidate_digest"
   exit 0
+fi
+
+# Existing AppImages and download links follow Latest. Only an explicit
+# publish covering every pair can move it, even after the last append.
+make_latest=false
+if [[ $scope != core ]] && cmp -s "$work/actual-assets.txt" "$work/expected-assets.txt"; then
+  make_latest=true
+fi
+expected_latest=$release_id
+if [[ $make_latest == false || $already_published == true ]]; then
+  current_latest=$(latest_release_id)
+  if [[ $make_latest == false ]]; then
+    expected_latest=$current_latest
+    if [[ $current_latest == "$release_id" ]] && ! cmp -s "$work/actual-assets.txt" "$work/expected-assets.txt"; then
+      echo "release gate: an incomplete release is already Latest" >&2
+      exit 1
+    fi
+  fi
+  if [[ $already_published == true && ( $make_latest == false || $current_latest == "$release_id" ) ]]; then
+    set_gate_output published true
+    echo "release gate: verified already-published $scope release $version"
+    exit 0
+  fi
 fi
 
 gh api "repos/$repo/compare/$source_sha...main" > "$work/compare.json"
@@ -1102,12 +1126,18 @@ if [ "$main_version" != "$version" ]; then
   exit 1
 fi
 
-ensure_tag
-require_verified_release true
-body_path="${ready_body:-$body_path}"
-jq -n --rawfile body "$body_path" \
-  '{draft: false, make_latest: "true", body: $body}' \
-  > "$work/publish.json"
+published_body="${ready_body:-$body_path}"
+if [[ $already_published == true ]]; then
+  validate_tag false
+  require_verified_release false
+  printf '%s\n' '{"make_latest":"true"}' > "$work/publish.json"
+else
+  ensure_tag
+  require_verified_release true
+  jq -n --rawfile body "$published_body" --arg latest "$make_latest" \
+    '{draft: false, make_latest: $latest, body: $body}' \
+    > "$work/publish.json"
+fi
 gh api --method PATCH "repos/$repo/releases/$release_id" \
   --input "$work/publish.json" \
   > "$work/published-release.json"
@@ -1124,11 +1154,16 @@ if [ "$published_id" != "$release_id" ] \
   echo "release gate: GitHub returned an unexpected state after publication" >&2
   exit 1
 fi
-if ! jq -e --rawfile body "$body_path" '.body == $body' "$work/published-release.json" >/dev/null; then
+if ! jq -e --rawfile body "$published_body" '.body == $body' "$work/published-release.json" >/dev/null; then
   echo "release gate: published response body does not match the validated source body" >&2
   exit 1
 fi
 require_verified_release false
 validate_tag false
+actual_latest=$(latest_release_id)
+if [[ $actual_latest != "$expected_latest" ]]; then
+  echo "release gate: unexpected Latest release after publication" >&2
+  exit 1
+fi
 set_gate_output published true
 echo "release gate: published $scope release $version with $(wc -l < "$work/actual-assets.txt") verified assets"
