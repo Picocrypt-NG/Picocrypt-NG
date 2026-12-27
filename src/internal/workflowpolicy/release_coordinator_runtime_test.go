@@ -25,6 +25,14 @@ func TestReleaseCoordinatorPrepareRejectsUntrustedProductionModes(t *testing.T) 
 	}{
 		{"validation on review ref", "validation", "review", true},
 		{"stage on main", "stage", "", true},
+		{"recover reviewed draft on main", "recover", "", true},
+		{"recovery from review ref", "recover", "review", false},
+		{"recovery with missing evidence", "recover", "no recovery", false},
+		{"recovery with extra input line", "recover", "bad recovery", false},
+		{"recovery cannot authorize publication", "recover", "unexpected receipt", false},
+		{"publication cannot accept a recovery request", "publish", "extra recovery", false},
+		{"validation cannot use production evidence", "validation", "extra recovery", false},
+		{"stage cannot substitute previous evidence", "stage", "extra recovery", false},
 		{"publish on main", "publish", "", true},
 		{"unsupported mode", "other", "", false},
 		{"stage on review ref", "stage", "review", false},
@@ -69,7 +77,14 @@ func TestReleaseCoordinatorPrepareRejectsUntrustedProductionModes(t *testing.T) 
 			if tc.mode == "publish" {
 				env["STAGE_RECEIPT_ID"] = "1234"
 			}
+			if tc.mode == "recover" || tc.defect == "extra recovery" {
+				env["RECOVERY"] = "101:3:" + strings.Repeat("c", 64)
+			}
 			switch tc.defect {
+			case "no recovery":
+				env["RECOVERY"] = ""
+			case "bad recovery":
+				env["RECOVERY"] += "\nsource-sha=other"
 			case "review":
 				env["GITHUB_REF"] = "refs/pull/312/merge"
 				env["GITHUB_WORKFLOW_REF"] = "Picocrypt-NG/Picocrypt-NG/.github/workflows/release.yml@refs/pull/312/merge"

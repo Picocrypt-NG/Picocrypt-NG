@@ -51,6 +51,8 @@ type releaseLocalFixture struct {
 }
 
 type releaseGateOptions struct {
+	recovery                string
+	recoveryDefect          string
 	localAssets             []releaseLocalFixture
 	workflow                string
 	releaseScope            string
@@ -1832,7 +1834,7 @@ func runReleaseGateWithOptions(
 	if err := os.MkdirAll(localDir, 0o700); err != nil {
 		t.Fatalf("create local fixture directory: %v", err)
 	}
-	for _, path := range []string{releaseGateScriptPath, releaseManifestScriptPath, releaseBodyScriptPath, releaseCertificatePolicyPath, ".github/actions/sign-and-attest/verify-primary.sh"} {
+	for _, path := range []string{releaseGateScriptPath, releaseManifestScriptPath, releaseBodyScriptPath, releaseCertificatePolicyPath, ".github/actions/sign-and-attest/verify-primary.sh", ".github/actions/stage-release/recovery-source.sh"} {
 		content, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
 			t.Fatalf("read frozen release helper %s: %v", path, err)
@@ -1982,6 +1984,9 @@ func runReleaseGateWithOptions(
 		writeJSONFixture(t, filepath.Join(temp, "attestation-"+owner+".json"), rows)
 	}
 	ghPath := filepath.Join(temp, "gh")
+	if options.recovery != "" {
+		writeOriginalStage(t, temp, releaseTestSHA, options.recoveryDefect)
+	}
 	const fakeGH = `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s' "$1" >> "$GH_CALLS"
@@ -1989,6 +1994,8 @@ shift
 printf ' %s' "$@" >> "$GH_CALLS"
 printf '\n' >> "$GH_CALLS"
 case "$*" in
+  "repos/Picocrypt-NG/Picocrypt-NG/actions/runs/101/attempts/3") cat "$GH_ATTESTATIONS/original.json" ;;
+  "--paginate repos/Picocrypt-NG/Picocrypt-NG/actions/runs/101/attempts/3/jobs?per_page=100") cat "$GH_ATTESTATIONS/original-jobs.json" ;;
   "--paginate repos/Picocrypt-NG/Picocrypt-NG/releases?per_page=100")
     if [ "$GH_RELEASE_LISTING_FAILURE" = "true" ]; then
       echo 'fixture release listing failed' >&2
@@ -2286,6 +2293,8 @@ esac
 		"BODY_PATH="+bodyPath,
 		"OWNER_WORKFLOW="+options.ownerWorkflow,
 		"RELEASE_SCOPE="+options.releaseScope,
+		"RELEASE_RECOVERY="+options.recovery,
+		"GITHUB_REPOSITORY_ID=1000000789",
 		"RELEASE_WINDOWS_AFTER_CORE="+strconv.FormatBool(options.windowsAfterCore),
 		"RELEASE_CORE_ID="+coreReleaseID,
 		"RELEASE_CORE_DIGEST="+coreDigest,

@@ -362,6 +362,9 @@ dispatch commit. In validation and staging it builds that commit and binds root
   assets and 21 bundles and records a full receipt. Each receipt binds the
   release ID, original source SHA and candidate digest. Set `early_publish`
   to false to stage the complete release before publishing.
+- `recover` rechecks a complete, unpublished draft when validation and all
+  seven staging jobs succeeded but GitHub skipped the final verifier. It runs
+  on Linux without building, signing, uploading release assets or creating a tag.
 - `publish` takes the approved `stage_receipt_id`. It authenticates the receipt
   against its originating run and attempt, verifies the corresponding inventory
   again and marks the release latest. A core receipt lets the five ready owners
@@ -424,7 +427,54 @@ name, state `starter`, and size zero. Obtain separate approval to delete only
 that asset by ID. Preserve all uploaded binaries and their sidecars.
 [GitHub release asset uploads](https://docs.github.com/en/rest/releases/assets#upload-a-release-asset)
 
-For staging recovery, first verify the original staged artifact/bundle pairs by
+If both stage verifiers were skipped and only the result job failed, inspect the
+original `main` attempt and independently verify the complete draft. Use Bash
+from the reviewed coordinator checkout with `gh` authenticated for draft access.
+Set `RELEASE_ID` to the numeric draft ID and `SOURCE_SHA` to the original
+stage commit (40 lowercase hex digits). This read-only command computes the
+full candidate digest from the manifest, exact release notes and 42 asset
+records. It preserves the canonical JSON's final newline.
+
+```bash
+(
+  set -euo pipefail
+  [[ $RELEASE_ID =~ ^[1-9][0-9]*$ && $SOURCE_SHA =~ ^[0-9a-f]{40}$ ]]
+  repo=Picocrypt-NG/Picocrypt-NG
+  version=$(cat VERSION)
+  draft=$(gh api "repos/$repo/releases/$RELEASE_ID")
+  manifest=$(bash .github/actions/stage-release/release-manifest.sh "$version" | sha256sum)
+  notes=$(jq -je '.body | strings | select(length > 0)' <<< "$draft" | sha256sum)
+  candidate=$(jq -ceS --arg repo "$repo" --arg version "$version" \
+    --arg id "$RELEASE_ID" --arg source "$SOURCE_SHA" \
+    --arg manifest "${manifest%% *}" --arg notes "${notes%% *}" '
+    select(.draft == true and .prerelease == false and (.id | tostring) == $id and
+      .target_commitish == $source and .tag_name == $version and
+      (.assets | length) == 42 and (.assets | unique_by(.name) | length) == 42 and
+      all(.assets[]; .state == "uploaded" and .size > 0 and
+        (.digest | test("\\Asha256:[0-9a-f]{64}\\z")))) |
+    {schema:1,repository:$repo,version:$version,source_sha:$source,release_id:.id,
+     manifest_sha256:$manifest,notes_sha256:$notes,
+     assets:(.assets | map({id,name,state,size,digest}) | sort_by(.name))}
+  ' <<< "$draft")
+  snapshot=$(mktemp)
+  printf '%s\n' "$candidate" > "$snapshot"
+  sha256sum "$snapshot"
+)
+```
+
+Compare the temporary JSON file named in the output with the independently
+verified inventory. Retain the file with the release evidence and use the
+first field of the output as `FULL_CANDIDATE_SHA256`. Keep the original
+attempt records available through publication and retries.
+Dispatch `recover` from reviewed `main` with `recovery` set to
+`RUN_ID:ATTEMPT:FULL_CANDIDATE_SHA256` and leave `stage_receipt_id` empty.
+The coordinator authenticates the original attempt, checks its ancestry and
+version, verifies each pair against that original commit and rereads the draft.
+It issues a full recovery receipt bound to both commits. Use its artifact ID
+only in a separately authorized `publish` dispatch. A failed verification,
+incomplete inventory or changed digest must stop recovery.
+
+For other staging failures, first verify the original staged artifact/bundle pairs by
 ID, digest, source and provenance. Then use **Re-run failed jobs** in the original
 `stage` run.
 Successful signing jobs' retained full-owner generations let staging retry

@@ -30,7 +30,8 @@ func TestStageReceiptResolver(t *testing.T) {
 	artifactRoute := fmt.Sprintf("repos/%s/actions/artifacts/%d", repo, artifactID)
 	attemptRoute := fmt.Sprintf("repos/%s/actions/runs/%d/attempts/%d", repo, runID, attempt)
 	jobsRoute := attemptRoute + "/jobs?per_page=100"
-	routes := []string{artifactRoute, attemptRoute, jobsRoute, artifactRoute + "/zip"}
+	originalRoute := "repos/" + repo + "/actions/runs/101/attempts/3"
+	routes := []string{artifactRoute, attemptRoute, jobsRoute, artifactRoute + "/zip", originalRoute, originalRoute + "/jobs?per_page=100"}
 	wantOutput := fmt.Sprintf("source-sha=%s\ncandidate-digest=%s\nrelease-id=%s\nstage-run-id=%d\nstage-run-attempt=%d\n",
 		source, candidateDigest, releaseID, runID, attempt)
 
@@ -39,6 +40,15 @@ func TestStageReceiptResolver(t *testing.T) {
 		reads  int
 	}{
 		{"valid receipt from an exact successful attempt", 4},
+		{"recovery from an authenticated prior stage", 6},
+		{"recovery failed coordinator", 2},
+		{"recovery missing verifier", 3},
+		{"recovery wrong coordinator SHA", 4},
+		{"recovery changed reviewed digest", 4},
+		{"recovery foreign original stage", 5},
+		{"recovery wrong original source", 6},
+		{"recovery prior verification failed", 6},
+		{"recovery payload under ordinary name", 4},
 		{"core receipt while Windows is pending", 4},
 		{"core receipt after Windows failed", 4},
 		{"core job still running", 3},
@@ -121,6 +131,38 @@ func TestStageReceiptResolver(t *testing.T) {
 				resultJob["steps"] = []any{map[string]any{
 					"name": "Verify staged core candidate", "status": "completed", "conclusion": "success", "number": 4,
 				}, upload}
+			}
+			recoveredSource := strings.Repeat("c", 40)
+			if strings.HasPrefix(tc.defect, "recovery ") {
+				receipt["schema"], receipt["mode"] = 2, "stage-recovery"
+				receipt["source_sha"], receipt["coordinator_sha"] = recoveredSource, source
+				receipt["recovery"] = "101:3:" + candidateDigest
+				if tc.defect != "recovery payload under ordinary name" {
+					artifact["name"] = fmt.Sprintf("release-stage-recovery-receipt-attempt-%d", attempt)
+					resultJob["name"] = "verify-staged-recovery"
+					upload["name"], upload["number"] = "Upload recovery stage receipt", 7
+					resultJob["steps"] = []any{map[string]any{
+						"name": "Verify staged recovery candidate", "status": "completed", "conclusion": "success", "number": 4,
+					}, upload}
+				}
+				defect := ""
+				switch tc.defect {
+				case "recovery failed coordinator":
+					run["conclusion"] = "failure"
+				case "recovery missing verifier":
+					resultJob["steps"] = []any{upload}
+				case "recovery wrong coordinator SHA":
+					receipt["coordinator_sha"] = recoveredSource
+				case "recovery changed reviewed digest":
+					receipt["candidate_digest"] = strings.Repeat("e", 64)
+				case "recovery foreign original stage":
+					defect = "fork"
+				case "recovery wrong original source":
+					receipt["source_sha"] = source
+				case "recovery prior verification failed":
+					defect = "verification failed"
+				}
+				writeOriginalStage(t, dir, recoveredSource, defect)
 			}
 			switch tc.defect {
 			case "core receipt while Windows is pending":
@@ -256,9 +298,11 @@ case "$1" in
   %s) cat attempt.json ;;
   "%s") [[ $option == --paginate ]]; cat jobs.json ;;
   %s/zip) [[ $option == --allow-escape-sequences ]]; cat archive.zip ;;
+  %s) cat original.json ;;
+  "%s/jobs?per_page=100") [[ $option == --paginate ]]; cat original-jobs.json ;;
   *) exit 9 ;;
 esac
-`, artifactRoute, attemptRoute, jobsRoute, artifactRoute)
+`, artifactRoute, attemptRoute, jobsRoute, artifactRoute, originalRoute, originalRoute)
 			if err = os.WriteFile(filepath.Join(dir, "gh"), []byte(fakeGH), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -273,13 +317,16 @@ esac
 				"GITHUB_OUTPUT=" + outputPath,
 			}
 			diagnostic, err := command.CombinedOutput()
-			accepted := tc.defect == "valid receipt from an exact successful attempt" ||
+			accepted := tc.defect == "valid receipt from an exact successful attempt" || tc.defect == "recovery from an authenticated prior stage" ||
 				tc.defect == "core receipt while Windows is pending" || tc.defect == "core receipt after Windows failed"
 			if (err == nil) != accepted {
 				t.Fatalf("receipt resolver returned %v: %s", err, diagnostic)
 			}
 			output, outputErr := os.ReadFile(outputPath)
 			expected := wantOutput + "release-scope=" + scope + "\n"
+			if tc.defect == "recovery from an authenticated prior stage" {
+				expected = strings.Replace(expected, source, recoveredSource, 1)
+			}
 			if accepted && (outputErr != nil || string(output) != expected) {
 				t.Fatalf("candidate outputs = %q, err = %v; want %q", output, outputErr, expected)
 			}
