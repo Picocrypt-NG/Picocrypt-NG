@@ -35,7 +35,10 @@
     <!-- Comments Card -->
     <string name="comments">Comments</string>
     <string name="comments_not_readable">Comments cannot be previewed in deniability mode</string>
-    <string name="comments_disabled_deniability">Disabled in deniability mode</string>
+    <string name="comments_encrypted">Encrypted comments (D1)</string>
+    <string name="comments_switch_warning">Normal mode stores comments in plaintext. Clear this comment and switch to Normal?</string>
+    <string name="comments_stay_d1">Stay in D1</string>
+    <string name="comments_clear_switch">Clear and switch to Normal</string>
     <string name="comments_plaintext_warning">Comments are plaintext metadata. Do not put secrets here.</string>
     
     <!-- Keyfile Card -->

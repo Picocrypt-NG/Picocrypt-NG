@@ -359,7 +359,6 @@ class MainViewModel(
         val factorPolicyCode = intent.factorPolicyCodeOrNull() ?: return null
         val keyfileOrderCode = intent.keyfileOrderCodeOrNull() ?: return null
 
-        // A D1 volume carries no plaintext comment, including stale form values.
         val request = Pcv3WriteRequest(
             mode = mode,
             factorPolicy = factorPolicyCode,
@@ -367,7 +366,7 @@ class MainViewModel(
             source = current.copiedFilePath.ifEmpty { current.inputFiles.firstOrNull() ?: return null },
             target = target,
             keyfiles = current.keyfileFilenames.map(KeyfileInfo::internalPath),
-            comment = if (current.deniability) "" else current.comments,
+            comment = current.comments,
             suite = if (current.paranoid) "paranoid" else "standard",
             payloadRS = current.reedSolomon,
             inputFiles = current.inputFiles, onlyFiles = current.onlyFiles, onlyFolders = current.onlyFolders, compress = current.compress,
@@ -524,6 +523,28 @@ class MainViewModel(
         }
     }
 
+    @Synchronized
+    internal fun updateComments(editor: FormData, text: String) {
+        val current = _formState.value
+        if (!current.isPcv3Creation || current.selectionGeneration != editor.selectionGeneration ||
+            current.commentSession != editor.commentSession || current.deniability != editor.deniability
+        ) return
+        val next = current.copy(comments = text)
+        _formState.value = next
+        persistFormData(next)
+    }
+
+    @Synchronized
+    internal fun clearCommentAndSwitchToNormal(expected: FormData) {
+        // Confirm only the exact form shown when the user requested the switch.
+        if (_formState.value !== expected || !expected.isPcv3Creation || !expected.deniability ||
+            expected.comments.isEmpty()
+        ) return
+        val next = expected.copy(deniability = false, comments = "", commentSession = expected.commentSession + 1)
+        _formState.value = next
+        persistFormData(next)
+    }
+
     /**
      * Updates the form data with new values.
      * Only saves minimal fields to SavedStateHandle for process recreation.
@@ -533,6 +554,12 @@ class MainViewModel(
     fun updateFormData(newData: FormData) {
         val current = _formState.value
         if (newData.selectionGeneration != 0L && newData.selectionGeneration != current.selectionGeneration) return
+        // A callback from before a mode switch must never restore discarded text,
+        // even after a round trip back to the same mode on the same input.
+        if (current.isPcv3Creation) {
+            if (newData.commentSession != current.commentSession || newData.comments != current.comments) return
+            if (current.deniability && !newData.deniability && current.comments.isNotEmpty()) return
+        }
         if (providerSelection != null && (newData.selectedFilename != current.selectedFilename ||
                 newData.copiedFilePath != current.copiedFilePath || newData.inputFiles != current.inputFiles ||
                 newData.onlyFiles != current.onlyFiles || newData.onlyFolders != current.onlyFolders ||
@@ -563,7 +590,11 @@ class MainViewModel(
                 selectionGeneration = nextSelectionGeneration.incrementAndGet(),
                 keyfileMutationPending = false,
             )
-        } else newData.copy(selectionGeneration = current.selectionGeneration)
+        } else newData.copy(
+            selectionGeneration = current.selectionGeneration,
+            commentSession = if (current.deniability == newData.deniability) current.commentSession
+                else current.commentSession + 1,
+        )
         _formState.value = next
         persistFormData(next)
         // Note: passwordInput, confirmPasswordInput, decryptionInfo, advanced settings, 
@@ -730,7 +761,8 @@ class MainViewModel(
         // keyfiles, source ownership, and advanced options never do.
         savedStateHandle[KEY_SELECTED_FILENAME] = data.selectedFilename
         savedStateHandle[KEY_COPIED_FILE_PATH] = data.copiedFilePath
-        savedStateHandle[KEY_COMMENTS] = data.comments
+        if (data.deniability) savedStateHandle.remove<String>(KEY_COMMENTS)
+        else savedStateHandle[KEY_COMMENTS] = data.comments
     }
 
     private fun clearSavedForm() {

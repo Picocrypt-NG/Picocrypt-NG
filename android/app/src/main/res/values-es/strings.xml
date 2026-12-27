@@ -32,7 +32,10 @@
     <!-- Comments Card -->
     <string name="comments">Comentarios</string>
     <string name="comments_not_readable">Los comentarios no se pueden previsualizar en el modo de negación plausible</string>
-    <string name="comments_disabled_deniability">Desactivado en el modo de negación plausible</string>
+    <string name="comments_encrypted">Comentarios cifrados (D1)</string>
+    <string name="comments_switch_warning">En el modo normal, los comentarios se guardan en texto claro. ¿Quieres borrar este comentario y cambiar al modo normal?</string>
+    <string name="comments_stay_d1">Seguir en D1</string>
+    <string name="comments_clear_switch">Borrar y cambiar al modo normal</string>
     <string name="comments_plaintext_warning">Los comentarios son metadatos en texto claro. No introduzca secretos aquí.</string>
     <!-- Keyfile Card -->
     <string name="keyfiles">Archivos de clave</string>

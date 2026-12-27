@@ -291,6 +291,12 @@ that files may differ and tells the user to keep the encrypted archive.
 
 ### PCV3 request and retained-output limits
 
+D1 encrypts comments inside the volume. Enabling D1 keeps any text already
+entered. Switching back to Normal with a nonempty comment requires clearing
+the comment or staying in D1. Dismissing the prompt keeps D1 and the text.
+D1 comments are excluded from Android saved state and cannot be previewed
+before authentication. Normal and legacy comments are plaintext metadata.
+
 D1 creation preserves the separately selected Paranoid option. Both payload
 suites use the [fixed D1C KDF construction](../Internals.md#pcv3-d1c); cipher
 choice does not reduce its cost. The bridge shares the

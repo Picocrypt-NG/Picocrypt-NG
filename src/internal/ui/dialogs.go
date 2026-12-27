@@ -169,6 +169,37 @@ func (a *App) showPassgenModal() {
 	a.passgenModal.Show()
 }
 
+func (a *App) showD1CommentConfirmation() {
+	if a.Window == nil || a.d1CommentModal != nil {
+		return
+	}
+	generation := a.operationGeneration.Load()
+	var prompt *dialog.ConfirmDialog
+	prompt = dialog.NewConfirm(
+		tr("dialog.d1_comment.title", "Turn off Deniability?"),
+		tr("dialog.d1_comment.message", "Normal mode stores comments in plaintext. Clear this comment and switch to Normal?"),
+		func(discard bool) {
+			if a.d1CommentModal != prompt {
+				return
+			}
+			a.d1CommentModal = nil
+			if !discard || generation != a.operationGeneration.Load() {
+				return
+			}
+			snap := a.State.UISnapshot()
+			if snap.Mode != "encrypt" || !snap.Deniability || snap.Working || snap.Scanning {
+				return
+			}
+			a.State.SetComments("")
+			a.deniabilityCheck.SetChecked(false)
+		}, a.Window)
+	prompt.SetConfirmText(tr("dialog.d1_comment.clear", "Clear and switch"))
+	prompt.SetDismissText(tr("dialog.d1_comment.stay", "Stay in D1"))
+	a.d1CommentModal = prompt
+	a.State.ModalID++
+	prompt.Show()
+}
+
 // showOverwriteModal shows the overwrite confirmation dialog.
 func (a *App) showOverwriteModal() {
 	selected := a.State.UISnapshot()

@@ -5,6 +5,7 @@ import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -842,7 +843,8 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `create transfer captures each D1 payload suite and blanks the comment`() {
+    fun `D1 transfer sends the exact edited comment for encryption by both suites`() {
+        val comment = "  Комментарий\n🔒  "
         listOf(false to "standard", true to "paranoid").forEach { (paranoid, suite) ->
             val owner = mockk<Pcv3ProviderSelection>()
             every { owner.isReady() } returns true
@@ -850,14 +852,14 @@ class MainViewModelTest {
                 viewModel.formState.value.copy(
                     selectedFilename = "outer.bin",
                     copiedFilePath = "/app-private/outer.bin",
-                    comments = "stale comment",
-                    deniability = true,
                     paranoid = paranoid,
                     keyfileFilenames = listOf(KeyfileInfo("/app-private/key", "key")),
                 ),
                 owner,
             ))
 
+            viewModel.updateFormData(viewModel.formState.value.copy(deniability = true))
+            viewModel.updateComments(viewModel.formState.value, comment)
             val transfer = requireNotNull(viewModel.takePcv3CreateOperation("/app-private/staging"))
             assertSame(owner, transfer.providerSelection)
 
@@ -865,11 +867,124 @@ class MainViewModelTest {
             val request = transfer.request as Pcv3WriteRequest
             assertEquals("write-d1", request.mode)
             assertEquals(suite, request.suite)
-            assertEquals("", request.comment)
+            val json = JSONObject(requireNotNull(GoBridge.buildPcv3WriteRequestJson(request, providerPaths = true)))
+            assertEquals("write-d1", json.getString("mode"))
+            assertEquals(comment, json.getString("comment"))
+            assertEquals("", viewModel.formState.value.comments)
             assertEquals("keyfiles", request.factorPolicy)
             assertEquals("unordered", request.keyfileOrder)
             assertEquals("outer.bin", transfer.createName)
         }
+    }
+
+    @Test
+    fun `a recreated form cannot restore D1 text into Normal mode`() {
+        val root = createTempDirectory("viewmodel-d1-restore-").toFile()
+        try {
+            val input = File(root, "picocrypt_files/input_file.txt").apply {
+                parentFile!!.mkdirs()
+                writeText("owned copied input")
+            }
+            every { mockApplication.filesDir } returns root
+            viewModel.updateFormData(TestDataBuilders.createEncryptFormData(copiedFilePath = input.path))
+            viewModel.updateComments(viewModel.formState.value, "normal")
+            assertEquals("normal", savedStateHandle.get<String>("comments"))
+            viewModel.updateFormData(viewModel.formState.value.copy(deniability = true))
+            assertEquals("normal", viewModel.formState.value.comments)
+            assertNull(savedStateHandle.get<String>("comments"))
+            viewModel.updateComments(viewModel.formState.value, "private")
+            assertEquals("private", viewModel.formState.value.comments)
+            assertNull(savedStateHandle.get<String>("comments"))
+            val restored = MainViewModel(mockApplication, savedStateHandle).formState.value
+            assertEquals(input.path, restored.copiedFilePath)
+            assertFalse(restored.deniability)
+            assertEquals("", restored.comments)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun `a form update cannot turn D1 text into a plaintext comment`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true, comments = " \n"))
+        val before = viewModel.formState.value
+        viewModel.updateFormData(before.copy(deniability = false))
+        assertSame(before, viewModel.formState.value)
+    }
+
+    @Test
+    fun `callbacks from an earlier mode cannot restore text after returning to Normal`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(comments = "old"))
+        val normal = viewModel.formState.value
+        viewModel.updateFormData(normal.copy(deniability = true))
+        val privateForm = viewModel.formState.value
+        assertTrue(privateForm.deniability)
+        viewModel.updateComments(privateForm, "")
+        viewModel.updateFormData(viewModel.formState.value.copy(deniability = false))
+        val cleared = viewModel.formState.value
+        assertFalse(cleared.deniability)
+        assertEquals("", cleared.comments)
+        viewModel.updateFormData(normal.copy(paranoid = true))
+        viewModel.updateComments(privateForm, "late")
+        viewModel.updateComments(normal, "stale")
+        assertSame(cleared, viewModel.formState.value)
+    }
+
+    @Test
+    fun `a delayed settings callback cannot drop text entered in D1`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true))
+        val beforeEdit = viewModel.formState.value
+        viewModel.updateComments(beforeEdit, "new text")
+        viewModel.updateFormData(beforeEdit.copy(paranoid = true))
+        assertEquals("new text", viewModel.formState.value.comments)
+    }
+
+    @Test
+    fun `discarding a D1 comment clears it before creating a Normal request`() {
+        val owner = mockk<Pcv3ProviderSelection>()
+        every { owner.isReady() } returns true
+        assertTrue(viewModel.adoptProviderSelection(
+            viewModel.formState.value.copy(
+                selectedFilename = "source.bin",
+                copiedFilePath = "/app-private/source.bin",
+                keyfileFilenames = listOf(KeyfileInfo("/app-private/key", "key")),
+            ),
+            owner,
+        ))
+        viewModel.updateComments(viewModel.formState.value, " \n")
+        viewModel.updateFormData(viewModel.formState.value.copy(deniability = true))
+        val before = viewModel.formState.value
+        assertTrue(before.deniability)
+        assertEquals(" \n", before.comments)
+        viewModel.clearCommentAndSwitchToNormal(before)
+        assertFalse(viewModel.formState.value.deniability)
+        assertEquals("", viewModel.formState.value.comments)
+        viewModel.updateComments(before, "late")
+        val transfer = requireNotNull(viewModel.takePcv3CreateOperation("/app-private/staging"))
+        val request = transfer.request as Pcv3WriteRequest
+        assertEquals("write-normal", request.mode)
+        assertEquals("", request.comment)
+    }
+
+    @Test
+    fun `a discard confirmation cannot clear newer D1 text or a new selection`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true, comments = "first"))
+        val stale = viewModel.formState.value
+        viewModel.updateComments(stale, "second")
+        viewModel.clearCommentAndSwitchToNormal(stale)
+        val edited = viewModel.formState.value
+        assertTrue(edited.deniability)
+        assertEquals("second", edited.comments)
+        viewModel.resetFormToDefaults()
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true, comments = "second"))
+        val newSelection = viewModel.formState.value
+        viewModel.clearCommentAndSwitchToNormal(edited)
+        viewModel.updateComments(edited, "old edit")
+        assertSame(newSelection, viewModel.formState.value)
+    }
+
+    @Test
+    fun `D1 form diagnostics omit comment text`() {
+        val form = TestDataBuilders.createEncryptFormData(deniability = true, comments = "sensitive fixture")
+        assertFalse(form.toString().contains("sensitive fixture"))
     }
 
     @Test

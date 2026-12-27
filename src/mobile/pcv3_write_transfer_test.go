@@ -240,6 +240,7 @@ func TestPCV3MobileWriteNormalRoundTrip(t *testing.T) {
 // Protects D1 creation parity and the keyfile-only D1 policy.
 func TestPCV3MobileWriteD1KeyfilesOnlyRoundTrip(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		const note = "private D1 bridge note"
 		temp := t.TempDir()
 		payload := []byte("d1 keyfile-only bridge payload")
 		source := filepath.Join(temp, "plain.bin")
@@ -254,7 +255,7 @@ func TestPCV3MobileWriteD1KeyfilesOnlyRoundTrip(t *testing.T) {
 		start := StartPCV3(
 			pcv3WriteTestEnvelope(
 				"write-d1", "keyfiles", "ordered", "paranoid", false,
-				"", source, target, []string{keyA, keyB},
+				note, source, target, []string{keyA, keyB},
 			),
 			[]byte{},
 		)
@@ -292,6 +293,9 @@ func TestPCV3MobileWriteD1KeyfilesOnlyRoundTrip(t *testing.T) {
 		readSnapshot := readOperation.Snapshot()
 		if readSnapshot.Outcome() != "success" || readSnapshot.CompletionClass() != "clean" {
 			t.Fatalf("d1 round-trip read snapshot = %s", pcv3MobileSnapshotText(readSnapshot))
+		}
+		if readSnapshot.AuthenticatedComment() != note {
+			t.Fatal("D1 bridge lost the encrypted comment during transfer or retry")
 		}
 		plaintext, err := os.ReadFile(readTarget)
 		if err != nil {

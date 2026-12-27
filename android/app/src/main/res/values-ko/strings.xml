@@ -32,7 +32,10 @@
     <!-- Comments Card -->
     <string name="comments">메모</string>
     <string name="comments_not_readable">부인 가능 모드에서는 복호화 전에 메모를 미리 볼 수 없습니다</string>
-    <string name="comments_disabled_deniability">부인 가능 모드에서는 사용할 수 없음</string>
+    <string name="comments_encrypted">암호화된 메모 (D1)</string>
+    <string name="comments_switch_warning">일반 모드에서는 메모가 평문으로 저장됩니다. 이 메모를 지우고 일반 모드로 전환할까요?</string>
+    <string name="comments_stay_d1">D1 유지</string>
+    <string name="comments_clear_switch">지우고 일반 모드로 전환</string>
     <string name="comments_plaintext_warning">메모는 평문 메타데이터입니다. 비밀 정보를 입력하지 마세요.</string>
 
     <!-- Keyfile Card -->

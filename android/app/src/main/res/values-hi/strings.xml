@@ -31,7 +31,10 @@
     <!-- Comments Card -->
     <string name="comments">टिप्पणियाँ</string>
     <string name="comments_not_readable">विश्वसनीय इनकार मोड में टिप्पणियों का पूर्वावलोकन नहीं किया जा सकता</string>
-    <string name="comments_disabled_deniability">विश्वसनीय इनकार मोड में अक्षम</string>
+    <string name="comments_encrypted">एन्क्रिप्ट की गई टिप्पणियाँ (D1)</string>
+    <string name="comments_switch_warning">सामान्य मोड में टिप्पणियाँ सादे पाठ में सहेजी जाती हैं। क्या आप यह टिप्पणी मिटाकर सामान्य मोड में जाना चाहते हैं?</string>
+    <string name="comments_stay_d1">D1 में रहें</string>
+    <string name="comments_clear_switch">मिटाकर सामान्य मोड में जाएँ</string>
     <string name="comments_plaintext_warning">टिप्पणियाँ सादा-पाठ मेटाडेटा हैं। यहाँ कोई गुप्त जानकारी न डालें।</string>
     <!-- Keyfile Card -->
     <string name="keyfiles">कुंजी फ़ाइलें</string>

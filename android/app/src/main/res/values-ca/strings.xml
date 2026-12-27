@@ -32,7 +32,10 @@
     <!-- Comments Card -->
     <string name="comments">Comentaris</string>
     <string name="comments_not_readable">Els comentaris no es poden previsualitzar en mode de negació plausible</string>
-    <string name="comments_disabled_deniability">Desactivat en mode de negació plausible</string>
+    <string name="comments_encrypted">Comentaris xifrats (D1)</string>
+    <string name="comments_switch_warning">En mode normal, els comentaris es desen en text clar. Voleu esborrar aquest comentari i passar al mode normal?</string>
+    <string name="comments_stay_d1">Continua en D1</string>
+    <string name="comments_clear_switch">Esborra i passa al mode normal</string>
     <string name="comments_plaintext_warning">Els comentaris són metadades en text clar. No hi inclogueu secrets.</string>
     <!-- Keyfile Card -->
     <string name="keyfiles">Fitxers de clau</string>

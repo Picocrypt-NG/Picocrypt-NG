@@ -10,7 +10,7 @@ Features:
 - Reed-Solomon error correction to recover volumes from limited corruption
 - D1 deniability mode creates a random-looking container with Standard or Paranoid encryption; filenames and sizes remain visible
 - Optional compression
-- Normal and legacy comments are plaintext; never put secrets in them. D1 encrypts its metadata, but the Android app disables D1 comment entry
+- Normal and legacy comments are public. D1 encrypts comments and shows them only after verification. To switch to Normal, clear the D1 comment when prompted.
 - Long operations continue in a foreground service when the app is backgrounded
 
 PCV3 volumes work with the desktop and CLI apps (Windows, macOS, Linux). New archives with an integrity registry require Picocrypt NG 3.1 or newer. The app can verify restored files on supported storage providers. A failed ciphertext save keeps the encrypted result available for retry.

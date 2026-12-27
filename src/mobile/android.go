@@ -591,8 +591,8 @@ func decodePCV3Envelope(input string) (pcv3Envelope, error) {
 	return envelope, nil
 }
 
-// decodePCV3WriteComment decodes the public, plaintext creation comment. It
-// may be empty but stays within the shared header bound and valid UTF-8.
+// decodePCV3WriteComment accepts UTF-8 within the shared header limit.
+// Normal stores the comment in plaintext. D1 encrypts it.
 func decodePCV3WriteComment(raw json.RawMessage) (string, error) {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return "", errors.New("invalid PCV3 envelope")

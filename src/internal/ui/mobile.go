@@ -665,10 +665,7 @@ func (a *App) buildMobileEncryptOptions() {
 	})
 	a.deleteCheck.SetChecked(a.State.Delete)
 
-	a.deniabilityCheck = ttwidget.NewCheck(tr("advanced.deniability.label", "Deniability"), func(checked bool) {
-		a.State.Deniability = checked
-		a.updateUIState()
-	})
+	a.deniabilityCheck = ttwidget.NewCheck(tr("advanced.deniability.label", "Deniability"), a.onDeniabilityChanged)
 	a.deniabilityCheck.SetChecked(a.State.Deniability)
 
 	a.recursivelyCheck = ttwidget.NewCheck(tr("advanced.recursively.label", "Recursively"), func(checked bool) {

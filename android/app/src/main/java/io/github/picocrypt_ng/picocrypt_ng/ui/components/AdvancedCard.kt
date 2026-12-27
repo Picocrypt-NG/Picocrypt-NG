@@ -12,20 +12,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
@@ -90,9 +94,33 @@ fun AdvancedCard(
     modifier: Modifier = Modifier,
     pcv3AndroidPolicyState: Pcv3AndroidPolicyState = Pcv3AndroidPolicyState.UNCONFIGURED,
 ) {
-    val formData by viewModel.formState.collectAsState()
+    val formData = viewModel.formState.collectAsState().value
     if (!formData.isEncrypt) {
         return
+    }
+    var pendingClear by remember(formData) { mutableStateOf<Any?>(null) }
+    pendingClear?.let { request ->
+        val keepFocus = remember(request) { FocusRequester() }
+        val keep = { if (pendingClear === request) pendingClear = null }
+        AlertDialog(
+            onDismissRequest = keep,
+            text = { Text(stringResource(R.string.comments_switch_warning)) },
+            dismissButton = {
+                TextButton(onClick = keep, modifier = Modifier.safeDefaultDialogFocus(keepFocus)) {
+                    Text(stringResource(R.string.comments_stay_d1))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pendingClear === request) {
+                        pendingClear = null
+                        viewModel.clearCommentAndSwitchToNormal(formData)
+                    }
+                }) {
+                    Text(stringResource(R.string.comments_clear_switch))
+                }
+            },
+        )
     }
     val count =
         (if (formData.reedSolomon) 1 else 0) + (if (formData.deniability) 1 else 0) +
@@ -106,11 +134,8 @@ fun AdvancedCard(
                 viewModel.updateFormData(formData.copy(paranoid = it))
             }
             LabeledCheckbox(stringResource(R.string.deniability), formData.deniability) {
-                viewModel.updateFormData(
-                    formData.copy(
-                        deniability = it,
-                    )
-                )
+                if (!it && formData.comments.isNotEmpty()) pendingClear = Any()
+                else viewModel.updateFormData(formData.copy(deniability = it))
             }
             LabeledCheckbox(stringResource(R.string.compress), formData.compress) {
                 viewModel.updateFormData(formData.copy(compress = it))

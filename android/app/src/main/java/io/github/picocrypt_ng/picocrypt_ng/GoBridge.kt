@@ -134,7 +134,9 @@ data class Pcv3WriteRequest(
     val onlyFiles: List<String> = emptyList(),
     val onlyFolders: List<String> = emptyList(),
     val compress: Boolean = false,
-) : Pcv3StartRequest
+) : Pcv3StartRequest {
+    override fun toString(): String = "Pcv3WriteRequest([REDACTED])"
+}
 
 enum class Pcv3Route {
     LEGACY,
