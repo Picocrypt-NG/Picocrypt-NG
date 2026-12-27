@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -18,7 +19,11 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.espresso.Espresso.pressBack
+import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.pressBack
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.picocrypt_ng.picocrypt_ng.CreationOption
 import io.github.picocrypt_ng.picocrypt_ng.KeyfileInfo
@@ -124,10 +129,14 @@ class D1CommentsUiTest {
         compose.onNodeWithText(app.getString(R.string.comments_encrypted)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("before D1").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextReplacement("private text")
+        // Back must target the focused dialog, not the editor's input method.
+        closeSoftKeyboard()
         toggle()
-        compose.onNodeWithText(app.getString(R.string.comments_switch_warning)).assertIsDisplayed()
-        pressBack()
-        compose.onNodeWithText(app.getString(R.string.comments_switch_warning)).assertDoesNotExist()
+        val warning = app.getString(R.string.comments_switch_warning)
+        compose.onNodeWithText(warning).assertIsDisplayed()
+        onView(isRoot()).inRoot(isDialog()).perform(pressBack())
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(warning).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText(warning).assertDoesNotExist()
         assertTrue(model.formState.value.deniability)
         assertEquals("private text", model.formState.value.comments)
         val reopen = requireNotNull(compose.onNodeWithText(app.getString(R.string.deniability))
