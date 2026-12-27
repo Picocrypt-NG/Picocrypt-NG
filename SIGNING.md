@@ -362,6 +362,9 @@ dispatch commit. In validation and staging it builds that commit and binds root
   assets and 21 bundles and records a full receipt. Each receipt binds the
   release ID, original source SHA and candidate digest. Set `early_publish`
   to false to stage the complete release before publishing.
+- `recover` rechecks a complete, unpublished draft when validation and all
+  seven staging jobs succeeded but GitHub skipped the final verifier. It runs
+  on Linux without building, signing, uploading release assets or creating a tag.
 - `publish` takes the approved `stage_receipt_id`. It authenticates the receipt
   against its originating run and attempt, verifies the corresponding inventory
   again and marks the release latest. A core receipt lets the five ready owners
@@ -424,7 +427,20 @@ name, state `starter`, and size zero. Obtain separate approval to delete only
 that asset by ID. Preserve all uploaded binaries and their sidecars.
 [GitHub release asset uploads](https://docs.github.com/en/rest/releases/assets#upload-a-release-asset)
 
-For staging recovery, first verify the original staged artifact/bundle pairs by
+If both stage verifiers were skipped and only the result job failed, inspect the
+original `main` attempt and independently verify the complete draft. Record the
+SHA-256 of the full candidate using the canonical JSON and trailing newline
+from `release_candidate_digest full`. The digest covers the source commit, release
+ID, manifest, notes and all 42 asset records, including IDs and digests.
+Dispatch `recover` from reviewed `main` with `recovery` set to
+`RUN_ID:ATTEMPT:FULL_CANDIDATE_SHA256` and leave `stage_receipt_id` empty.
+The coordinator authenticates the original attempt, checks its ancestry and
+version, verifies each pair against that original commit and rereads the draft.
+It issues a full recovery receipt bound to both commits. Use its artifact ID
+only in a separately authorized `publish` dispatch. A failed verification,
+incomplete inventory or changed digest must stop recovery.
+
+For other staging failures, first verify the original staged artifact/bundle pairs by
 ID, digest, source and provenance. Then use **Re-run failed jobs** in the original
 `stage` run.
 Successful signing jobs' retained full-owner generations let staging retry

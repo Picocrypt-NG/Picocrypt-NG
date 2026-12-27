@@ -8,12 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Validate by default; stage or publish only with separately authorized production execution."
+        description: Validate by default. Stage, recover and publish require separate authorization.
         required: false
         type: choice
         options:
           - validation
           - stage
+          - recover
           - publish
         default: validation
       early_publish:
@@ -26,8 +27,12 @@ on:
         required: false
         type: boolean
         default: false
+      recovery:
+        description: "Original stage run ID, attempt and reviewed full candidate SHA-256 as run:attempt:digest (recover only)."
+        required: false
+        type: string
       stage_receipt_id:
-        description: Artifact ID of the approved core or full stage receipt (publish only).
+        description: Artifact ID of the approved core, full or recovered receipt (publish only).
         required: false
         type: string
 
@@ -55,12 +60,13 @@ jobs:
       env:
         SOURCE_SHA: ${{ github.sha }}
         MODE: ${{ inputs.mode }}
+        RECOVERY: ${{ inputs.recovery }}
         STAGE_RECEIPT_ID: ${{ inputs.stage_receipt_id }}
       run: |
         set -euo pipefail
         case "$MODE" in
           validation) ;;
-          stage|publish)
+          stage|recover|publish)
             test "$GITHUB_REPOSITORY" = Picocrypt-NG/Picocrypt-NG
             test "$GITHUB_REF" = refs/heads/main
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
@@ -69,6 +75,15 @@ jobs:
             ;;
           *) echo 'Unsupported coordinator mode' >&2; exit 2 ;;
         esac
+        if [[ $MODE == recover ]]; then
+          [[ $RECOVERY =~ ^[1-9][0-9]*:[1-9][0-9]*:[0-9a-f]{64}$ ]] || {
+            echo 'Recovery requires the original run ID, attempt and full candidate digest' >&2
+            exit 2
+          }
+        elif [[ -n ${RECOVERY:-} ]]; then
+          echo 'Only recover accepts a prior stage attempt and candidate digest' >&2
+          exit 2
+        fi
         if [[ $MODE == publish ]]; then
           if ! [[ $STAGE_RECEIPT_ID =~ ^[1-9][0-9]*$ ]]; then
             echo 'Publish requires the numeric stage receipt artifact ID' >&2
@@ -851,7 +866,13 @@ jobs:
 
   verify-staged:
     needs: [prepare, owner-linux, owner-macos, owner-snapcraft, owner-android, owner-windows, owner-windows-legacy, owner-appimage]
-    if: ${{ !cancelled() && success() && inputs.mode == 'stage' }}
+    # Optional ancestors can be skipped. Require all direct owners explicitly.
+    if: >-
+      ${{ !cancelled() && inputs.mode == 'stage' && needs.prepare.result == 'success' &&
+          needs.owner-linux.result == 'success' && needs.owner-macos.result == 'success' &&
+          needs.owner-snapcraft.result == 'success' && needs.owner-android.result == 'success' &&
+          needs.owner-windows.result == 'success' && needs.owner-windows-legacy.result == 'success' &&
+          needs.owner-appimage.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
@@ -902,7 +923,11 @@ jobs:
 
   verify-staged-core:
     needs: [prepare, owner-linux, owner-macos, owner-snapcraft, owner-android, owner-appimage]
-    if: ${{ !cancelled() && success() && inputs.mode == 'stage' && inputs.early_publish }}
+    if: >-
+      ${{ !cancelled() && inputs.mode == 'stage' && inputs.early_publish && needs.prepare.result == 'success' &&
+          needs.owner-linux.result == 'success' && needs.owner-macos.result == 'success' &&
+          needs.owner-snapcraft.result == 'success' && needs.owner-android.result == 'success' &&
+          needs.owner-appimage.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
@@ -989,6 +1014,79 @@ jobs:
         [[ $RECEIPT_ARTIFACT_ID =~ ^[1-9][0-9]*$ ]]
         printf 'Linux, macOS, Android, AppImage and Snap are verified for release.\n\n' >> "$GITHUB_STEP_SUMMARY"
         printf "Use \`stage_receipt_id\` = \`%s\` for a separately authorized publish dispatch while Windows signing continues.\n" "$RECEIPT_ARTIFACT_ID" >> "$GITHUB_STEP_SUMMARY"
+
+  verify-staged-recovery:
+    needs: prepare
+    if: ${{ inputs.mode == 'recover' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      # Draft visibility requires push access. Verification makes only GET requests.
+      contents: write
+      actions: read
+      attestations: read
+    concurrency:
+      group: ${{ github.repository }}-release-publication
+      queue: max
+    env:
+      SOURCE_VERSION: ${{ needs.prepare.outputs.version }}
+      RECOVERY: ${{ inputs.recovery }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Setup pinned GitHub CLI
+      uses: ./.github/actions/setup-gh
+    - name: Install cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        cosign-release: v3.1.6
+    - name: Verify staged recovery candidate
+      id: verify
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_RECOVERY: ${{ inputs.recovery }}
+      run: bash .github/actions/stage-release/release-gate.sh verify-staged "$SOURCE_VERSION"
+    - name: Write recovery stage receipt
+      shell: bash
+      env:
+        SOURCE_SHA: ${{ steps.verify.outputs.source-sha }}
+        CANDIDATE_DIGEST: ${{ steps.verify.outputs.candidate-digest }}
+        RELEASE_ID: ${{ steps.verify.outputs.release-id }}
+      run: |
+        set -euo pipefail
+        [[ $SOURCE_VERSION =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ && $RELEASE_ID =~ ^[1-9][0-9]*$ ]]
+        [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ && $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]]
+        [[ $GITHUB_RUN_ID =~ ^[1-9][0-9]*$ && $GITHUB_RUN_ATTEMPT =~ ^[1-9][0-9]*$ ]]
+        [[ $RECOVERY =~ ^[1-9][0-9]*:[1-9][0-9]*:[0-9a-f]{64}$ && $CANDIDATE_DIGEST == "${RECOVERY##*:}" ]]
+        mkdir -- "$RUNNER_TEMP/stage-recovery-receipt"
+        jq -cn --arg repository "$GITHUB_REPOSITORY" --arg version "$SOURCE_VERSION" \
+          --arg source "$SOURCE_SHA" --arg release_id "$RELEASE_ID" --arg digest "$CANDIDATE_DIGEST" \
+          --arg run_id "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+          --arg coordinator "$GITHUB_SHA" --arg recovery "$RECOVERY" \
+          '{schema:2,mode:"stage-recovery",repository:$repository,version:$version,source_sha:$source,
+            release_id:$release_id,candidate_digest:$digest,run_id:$run_id,run_attempt:$attempt,
+            coordinator_sha:$coordinator,recovery:$recovery}' > "$RUNNER_TEMP/stage-recovery-receipt/receipt.json"
+    - name: Upload recovery stage receipt
+      id: receipt
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-stage-recovery-receipt-attempt-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/stage-recovery-receipt/receipt.json
+        if-no-files-found: error
+        overwrite: false
+    - name: Report recovery stage receipt
+      shell: bash
+      env:
+        RECEIPT_ID: ${{ steps.receipt.outputs.artifact-id }}
+      run: |
+        set -euo pipefail
+        [[ $RECEIPT_ID =~ ^[1-9][0-9]*$ ]]
+        printf 'Verified full draft. For a separately authorized publish, use stage_receipt_id = %s\n' "$RECEIPT_ID" >> "$GITHUB_STEP_SUMMARY"
 
   resolve-stage:
     needs: prepare
@@ -1087,7 +1185,7 @@ jobs:
 
   result:
     needs: [prepare, build-amd64, build-arm64, build-appimage, build-snapcraft, build-macos, build-android, build-windows, build-windows-legacy, verify-linux, verify-platforms, validation, owner-linux, owner-macos, owner-snapcraft, owner-android, owner-windows, owner-windows-legacy, owner-appimage, verify-staged, resolve-stage, publish]
-    if: ${{ always() && !cancelled() }}
+    if: ${{ always() && !cancelled() && inputs.mode != 'recover' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

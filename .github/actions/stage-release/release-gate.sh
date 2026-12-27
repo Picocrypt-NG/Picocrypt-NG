@@ -95,7 +95,15 @@ if [ "$mode" = "verify-staged" ] || [ "$mode" = "strict-finalize" ]; then
     exit 2
   fi
 fi
-if [ "$mode" = "strict-finalize" ]; then
+recovery="${RELEASE_RECOVERY:-}"
+if [[ -n $recovery ]]; then
+  if [[ $mode != verify-staged || $scope != full ]]; then
+    echo "release gate: recovery can only verify a complete draft" >&2
+    exit 2
+  fi
+  source_sha=$(bash "$(dirname -- "${BASH_SOURCE[0]}")/recovery-source.sh" "$recovery")
+  approved_digest=${recovery##*:}
+elif [ "$mode" = "strict-finalize" ]; then
   source_sha="${RELEASE_SOURCE_SHA:-}"
   approved_digest="${RELEASE_CANDIDATE_DIGEST:-}"
   approved_release_id="${RELEASE_DRAFT_ID:-}"
@@ -104,6 +112,8 @@ if [ "$mode" = "strict-finalize" ]; then
     echo "release gate: publication requires the staged source SHA, candidate digest and release ID" >&2
     exit 2
   fi
+fi
+if [[ $mode == strict-finalize || -n $recovery ]]; then
   if ! git -C "$workspace" merge-base --is-ancestor "$source_sha" "$driver_sha"; then
     echo "release gate: candidate is not an ancestor of the trusted workflow checkout" >&2
     exit 2
@@ -687,6 +697,10 @@ fi
 already_published=false
 published_windows=false
 if [ "$release_draft" != "true" ]; then
+  if [[ -n $recovery ]]; then
+    echo "release gate: only an unpublished draft can be recovered" >&2
+    exit 1
+  fi
   if [ "$release_draft" = "false" ] &&
     { [ "$mode" = "strict-finalize" ] || { [ "$mode" = "verify-staged" ] && [ "$scope" = "full" ]; }; }; then
     already_published=true
@@ -916,7 +930,7 @@ verified_release_id="$release_id"
 jq -cS '[.[] | {id,name,state,size,digest}] | sort_by(.name)' \
   "$work/assets.json" > "$work/verified-assets.json"
 candidate_digest=$(release_candidate_digest "$scope")
-if [ "$mode" = "strict-finalize" ] && [ "$candidate_digest" != "$approved_digest" ]; then
+if [[ ( $mode == strict-finalize || -n $recovery ) && $candidate_digest != "$approved_digest" ]]; then
   echo "release gate: remote candidate does not match the approved staged digest" >&2
   exit 1
 fi
@@ -946,6 +960,7 @@ fi
 
 if [ "$mode" = "verify-staged" ]; then
   validate_tag true
+  if [[ -n $recovery ]]; then set_gate_output source-sha "$source_sha"; fi
   set_gate_output candidate-digest "$candidate_digest"
   set_gate_output release-id "$release_id"
   echo "release gate: verified $scope $version candidate $candidate_digest"

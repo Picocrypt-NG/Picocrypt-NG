@@ -27,7 +27,7 @@ func TestReleaseCoordinatorModesAndRealOwnerCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	mode := document.On.Dispatch.Inputs["mode"]
-	if mode.Default != "validation" || !reflect.DeepEqual(mode.Options, []string{"validation", "stage", "publish"}) {
+	if mode.Default != "validation" || !reflect.DeepEqual(mode.Options, []string{"validation", "stage", "recover", "publish"}) {
 		t.Fatal("coordinator must default to validation and expose separately authorized stage/publish")
 	}
 	if document.Concurrency.Group == "${{ github.repository }}-release-publication" || document.Concurrency.CancelInProgress != false {
@@ -132,12 +132,27 @@ func TestReleaseCoordinatorUsesRealRawAndSigningCarriers(t *testing.T) {
 	}
 }
 
+// A skipped optional ancestor (e.g. verify-staged-core with early_publish off)
+// must not suppress the full verification. Every direct dependency is mandatory.
+func requireStageGuard(t *testing.T, job workflowJob, early bool, dependencies []any) {
+	t.Helper()
+	checks := []string{"!cancelled()", "inputs.mode == 'stage'"}
+	if early {
+		checks = append(checks, "inputs.early_publish")
+	}
+	for _, name := range dependencies {
+		checks = append(checks, fmt.Sprintf("needs.%s.result == 'success'", name))
+	}
+	guard := "${{ " + strings.Join(checks, " && ") + " }}"
+	if !reflect.DeepEqual(job.Needs, dependencies) || strings.Join(strings.Fields(job.If), " ") != guard {
+		t.Fatal("gate must require every direct dependency without testing skipped optional ancestors")
+	}
+}
+
 func TestReleaseCoordinatorVerifiesStagedOwnersBeforeIssuingReceipt(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
 	job := mustJob(t, workflow, "verify-staged")
-	if job.If != "${{ !cancelled() && success() && inputs.mode == 'stage' }}" {
-		t.Fatal("stage verification needs a successful staging run")
-	}
+	requireStageGuard(t, job, false, []any{"prepare", "owner-linux", "owner-macos", "owner-snapcraft", "owner-android", "owner-windows", "owner-windows-legacy", "owner-appimage"})
 	if job.Environment != "release" || !reflect.DeepEqual(job.Permissions, map[string]string{"contents": "write", "attestations": "read"}) {
 		t.Fatal("stage verification needs draft access and read-only provenance, without signing authority")
 	}
@@ -165,11 +180,8 @@ func TestReleaseCoordinatorCoreReceiptDoesNotDependOnWindowsSigning(t *testing.T
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
 	job := mustJob(t, workflow, "verify-staged-core")
 	dependencies := []any{"prepare", "owner-linux", "owner-macos", "owner-snapcraft", "owner-android", "owner-appimage"}
-	if !reflect.DeepEqual(job.Needs, dependencies) {
-		t.Fatalf("core receipt must wait for exactly the core owners, got %v", job.Needs)
-	}
-	if job.If != "${{ !cancelled() && success() && inputs.mode == 'stage' && inputs.early_publish }}" ||
-		job.Environment != "release" || !reflect.DeepEqual(job.Permissions, map[string]string{"contents": "write", "attestations": "read"}) {
+	requireStageGuard(t, job, true, dependencies)
+	if job.Environment != "release" || !reflect.DeepEqual(job.Permissions, map[string]string{"contents": "write", "attestations": "read"}) {
 		t.Fatal("core receipt requires successful staging and the protected release environment")
 	}
 	if !reflect.DeepEqual(job.Outputs, map[string]string{
@@ -300,9 +312,38 @@ func TestReleaseCoordinatorUploadsImmutableReceiptOnlyAfterStageSuccess(t *testi
 	}
 }
 
+func TestRecoveryOnlyVerifiesTheReviewedDraft(t *testing.T) {
+	workflow := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
+	input := workflow.On.WorkflowDispatch.Inputs["recovery"]
+	job := mustJob(t, workflow, "verify-staged-recovery")
+	if input.Type != "string" || input.Required || input.Default != nil ||
+		job.Needs != "prepare" || job.If != "${{ inputs.mode == 'recover' }}" ||
+		job.Environment != "release" || job.RunsOn != "ubuntu-24.04" ||
+		!reflect.DeepEqual(job.Permissions, map[string]string{"contents": "write", "actions": "read", "attestations": "read"}) {
+		t.Fatal("only an explicit dispatch can recheck a private draft without build or signing authority")
+	}
+	checkout := mustHaveStepUsingPrefix(t, job, "actions/checkout@")
+	if checkout.With["ref"] != "${{ github.sha }}" || fmt.Sprint(checkout.With["fetch-depth"]) != "0" || checkout.With["persist-credentials"] != false {
+		t.Fatal("run the trusted coordinator with history for the ancestry check")
+	}
+	verify := mustStepNamed(t, job, "Verify staged recovery candidate")
+	if job.Env["RECOVERY"] != "${{ inputs.recovery }}" || job.Env["SOURCE_VERSION"] != "${{ needs.prepare.outputs.version }}" ||
+		verify.ID != "verify" || verify.If != "" || verify.ContinueOnError != nil ||
+		verify.Run != "bash .github/actions/stage-release/release-gate.sh verify-staged \"$SOURCE_VERSION\"" ||
+		verify.Env["RELEASE_RECOVERY"] != "${{ inputs.recovery }}" || verify.Env["GH_TOKEN"] != "${{ github.token }}" {
+		t.Fatal("recovery requires the full source-bound verifier before issuing a receipt")
+	}
+	upload := mustStepNamed(t, job, "Upload recovery stage receipt")
+	if !strings.HasPrefix(upload.Uses, "actions/upload-artifact@") || upload.With["overwrite"] != false ||
+		upload.With["name"] != "release-stage-recovery-receipt-attempt-${{ github.run_attempt }}" ||
+		upload.With["path"] != "${{ runner.temp }}/stage-recovery-receipt/receipt.json" {
+		t.Fatal("the recovery receipt must be unique to this attempt and contain only the verified payload")
+	}
+}
+
 func TestReleaseCoordinatorCandidateChecksShareOwnerPublicationQueue(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
-	for _, name := range []string{"verify-staged", "verify-staged-core", "publish"} {
+	for _, name := range []string{"verify-staged", "verify-staged-core", "verify-staged-recovery", "publish"} {
 		job := mustJob(t, workflow, name)
 		if job.Concurrency.Group != "${{ github.repository }}-release-publication" || job.Concurrency.Queue != "max" || job.Concurrency.CancelInProgress != nil {
 			t.Fatalf("%s must serialize with owner staging and direct dispatches", name)

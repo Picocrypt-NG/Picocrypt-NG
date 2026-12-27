@@ -32,13 +32,14 @@ artifact_fields=$(
     select((.id | tostring) == $artifact and .expired == false and
       (.size_in_bytes | type == "number" and . > 0 and . <= $limit) and
       (.digest | test("\\Asha256:[0-9a-f]{64}\\z")) and
-      (.name | test("\\Arelease-stage-(core-)?receipt-attempt-[1-9][0-9]*\\z")) and
+      (.name | test("\\Arelease-stage-((core|recovery)-)?receipt-attempt-[1-9][0-9]*\\z")) and
       ($run.id | tostring | test("\\A[1-9][0-9]*\\z")) and
       ($run.repository_id | tostring) == $repository and
       ($run.head_repository_id | tostring) == $repository and
       $run.head_branch == "main" and ($run.head_sha | test("\\A[0-9a-f]{40}\\z"))) |
     [$run.id, (.name | split("-") | last), $run.head_sha, .digest,
-      (if (.name | startswith("release-stage-core-")) then "core" else "full" end)] | @tsv
+      (if (.name | startswith("release-stage-core-")) then "core"
+       elif (.name | startswith("release-stage-recovery-")) then "recovery" else "full" end)] | @tsv
   ' "$work/artifact.json"
 ) || fail 'invalid, expired or foreign stage receipt artifact'
 IFS=$'\t' read -r run_id attempt source_sha archive_digest scope <<< "$artifact_fields"
@@ -59,10 +60,10 @@ jq -se --arg run "$run_id" --arg attempt "$attempt" --arg source "$source_sha" -
     (.head_repository.id | tostring) == $repository)
 ' "$work/attempt.json" >/dev/null || fail 'receipt did not come from an eligible main coordinator attempt'
 
-if [[ $scope == core ]]; then
-  job=verify-staged-core
-  upload='Upload core stage receipt'
-  mode=stage-core
+if [[ $scope != full ]]; then
+  job="verify-staged-$scope"
+  upload="Upload $scope stage receipt"
+  mode="stage-$scope"
 else
   job=result
   upload='Upload staged candidate receipt'
@@ -78,8 +79,8 @@ if ! gh api --paginate "$attempt_api/jobs?per_page=100" |
       (.run_attempt == null or (.run_attempt | tostring) == $attempt) and
       ([.steps[] | select(.name == $upload)] as $uploads |
         ($uploads | length) == 1 and ($uploads[0] | .status == "completed" and .conclusion == "success") and
-        (if $scope == "core" then
-           [.steps[] | select(.name == "Verify staged core candidate")] as $verifiers |
+        (if $scope != "full" then
+           [.steps[] | select(.name == ("Verify staged " + $scope + " candidate"))] as $verifiers |
            ($verifiers | length) == 1 and
            ($verifiers[0] | .status == "completed" and .conclusion == "success" and
              (.number | type) == "number" and ($uploads[0].number | type) == "number" and .number < $uploads[0].number)
@@ -134,12 +135,25 @@ except (OSError, ValueError, EOFError, RuntimeError, zipfile.BadZipFile):
     sys.exit(1)
 PY
 
+if [[ $scope == recovery ]]; then
+  # Authenticate both commits. Only this receipt type has a separate coordinator.
+  recovery=$(jq -er --arg driver "$source_sha" '
+    select(.schema == 2 and .mode == "stage-recovery" and .coordinator_sha == $driver and
+      (.recovery | test("\\A[1-9][0-9]*:[1-9][0-9]*:[0-9a-f]{64}\\z")) and
+      (.recovery | split(":") | last) == .candidate_digest) | .recovery
+  ' "$work/receipt.json") || fail 'invalid recovery origin or reviewed digest'
+  source_sha=$(bash "$(dirname -- "${BASH_SOURCE[0]}")/recovery-source.sh" "$recovery") ||
+    fail 'could not authenticate the original stage'
+  scope=full
+fi
+
 receipt_fields=$(
   jq -er --arg repo "$repo" --arg version "$version" --arg source "$source_sha" \
     --arg run "$run_id" --arg attempt "$attempt" --arg mode "$mode" '
+    (if $mode == "stage-recovery" then del(.coordinator_sha,.recovery) else . end) |
     select(keys == ["candidate_digest","mode","release_id","repository","run_attempt",
                     "run_id","schema","source_sha","version"] and
-      .schema == 1 and .mode == $mode and .repository == $repo and
+      .schema == (if $mode == "stage-recovery" then 2 else 1 end) and .mode == $mode and .repository == $repo and
       .version == $version and .source_sha == $source and
       .run_id == $run and .run_attempt == $attempt and
       (.release_id | test("\\A[1-9][0-9]*\\z")) and (.candidate_digest | test("\\A[0-9a-f]{64}\\z"))) |
