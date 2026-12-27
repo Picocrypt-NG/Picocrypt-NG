@@ -34,7 +34,7 @@ func TestMacosSnapReusableOwnersSeparateRawAttestAndRetainedStage(t *testing.T) 
 				t.Fatal("owner concurrency must be static and preserve retained outputs")
 			}
 			inputs := []string{"source_sha", "version", "canonical_manifest_sha256", "raw_artifact_id", "raw_artifact_digest", "raw_producing_attempt"}
-			if len(document.On.Call.Inputs) != len(inputs) || len(document.On.Call.Outputs) != 5 {
+			if len(document.On.Call.Inputs) != len(inputs)+1 || !optionalAppendApproval(document.On.Call.Inputs) || len(document.On.Call.Outputs) != 5 {
 				t.Fatal("single-carrier owner must expose only the agreed reusable interface")
 			}
 			for _, name := range inputs {

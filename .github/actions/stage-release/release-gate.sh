@@ -7,6 +7,7 @@ mode="${1:?$usage}"
 version="${2:?$usage}"
 scope="${RELEASE_SCOPE:-full}"
 windows_after_core="${RELEASE_WINDOWS_AFTER_CORE:-false}"
+append_approval="${RELEASE_APPEND_APPROVAL:-}"
 repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 driver_sha="${GITHUB_SHA:?GITHUB_SHA is required}"
 source_sha="$driver_sha"
@@ -28,7 +29,7 @@ case "$mode" in
     ;;
 esac
 case "$scope:$mode" in
-  full:*|core:verify-staged|core:strict-finalize) ;;
+  full:*|core:verify-staged|core:strict-finalize|ready:verify-staged|ready:strict-finalize) ;;
   *) echo "release gate: invalid release scope for $mode" >&2; exit 2 ;;
 esac
 case "$windows_after_core:$mode" in
@@ -243,6 +244,30 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
   done
 fi
 
+if [[ -n $append_approval ]]; then
+  # Only the manual coordinator can pass a resolved ready receipt to one owner.
+  selected_owner="${local_owner:-${owner_workflow:-}}"
+  if [[ $windows_after_core != false ||
+    ( $mode != preflight && $mode != upload && $mode != inspect-owner &&
+      ( $mode != verify-staged || $scope != ready ) ) ||
+    $workflow_ref != "$repo/.github/workflows/release.yml@refs/heads/main" ||
+    ${GITHUB_EVENT_NAME:-} != workflow_dispatch || ${GITHUB_REF:-} != refs/heads/main ||
+    ! $append_approval =~ ^([a-z-]+):([1-9][0-9]*):([0-9a-f]{64})$ ]]; then
+    echo "release gate: invalid coordinator approval for platform addition" >&2
+    exit 2
+  fi
+  approved_owner="build-${BASH_REMATCH[1]}.yml"
+  approved_release_id=${BASH_REMATCH[2]}
+  approved_digest=${BASH_REMATCH[3]}
+  if [[ $mode == verify-staged ]]; then selected_owner=$approved_owner; fi
+  if [[ $selected_owner != "$approved_owner" ]]; then
+    echo "release gate: platform does not match the approved owner" >&2
+    exit 2
+  fi
+  awk -v owner="$approved_owner" '$2 == owner' "$work/primary-assets.txt" > "$work/addition.txt"
+  test -s "$work/addition.txt"
+fi
+
 if [ "$windows_after_core" = "true" ]; then
   selected_owner="$local_owner"
   if [ "$mode" = "inspect-owner" ]; then selected_owner="$owner_workflow"; fi
@@ -285,6 +310,11 @@ generate_expected_body() {
   git -C "$workspace" show "$source_sha:Changelog.md" > "$work/source-changelog.md"
   GITHUB_SHA="$source_sha" bash "$(dirname -- "${BASH_SOURCE[0]}")/../release-body/gen-release-body.sh" \
     "$version" "$work/source-changelog.md" "$body_path"
+  if [[ $scope == ready || -n $append_approval ]]; then
+    ready_body="$work/ready-release-body.md"
+    GITHUB_SHA="$source_sha" bash "$(dirname -- "${BASH_SOURCE[0]}")/../release-body/gen-release-body.sh" \
+      "$version" "$work/source-changelog.md" "$ready_body" ready
+  fi
 }
 if [ "$mode" = "verify-staged" ] || [ "$mode" = "strict-finalize" ]; then
   generate_expected_body
@@ -404,6 +434,11 @@ load_release() {
   fi
   if [ "$release_prerelease" != "false" ]; then
     echo "release gate: release $version has invalid prerelease state '$release_prerelease'" >&2
+    exit 1
+  fi
+  if [[ $scope == ready || -n $append_approval ]] &&
+    ! jq -e '.immutable == false' "$work/release.json" >/dev/null; then
+    echo "release gate: immutable releases cannot accept later additions" >&2
     exit 1
   fi
   return 0
@@ -547,8 +582,23 @@ require_assets() {
   fi
 }
 
+latest_release_id() {
+  gh api "repos/$repo/releases/latest" | jq -er '
+    select(.draft == false and .prerelease == false) |
+    .id | select(type == "number" and . > 0 and floor == .)'
+}
+
+require_current_append_source() {
+  if ! gh api "repos/$repo/compare/$source_sha...main" | jq -e '.status == "identical"' >/dev/null; then
+    echo "release gate: main must still match the approved source before starting a platform addition" >&2
+    exit 1
+  fi
+}
+
 require_release_body() {
-  if ! jq -e --rawfile body "$body_path" '.body == $body' "$work/release.json" >/dev/null; then
+  local expected="$body_path"
+  if [[ $release_draft == false && -n ${ready_body:-} ]]; then expected="$ready_body"; fi
+  if ! jq -e --rawfile body "$expected" '.body == $body' "$work/release.json" >/dev/null; then
     echo "release gate: release notes do not match the verified source" >&2
     exit 1
   fi
@@ -557,10 +607,10 @@ require_release_body() {
 release_candidate_digest() {
   local profile="$1" manifest_digest body_digest
   manifest_digest=$(sha256sum "$work/primary-assets.txt")
-  body_digest=$(sha256sum "$body_path")
+  body_digest=$(sha256sum "${ready_body:-$body_path}")
   jq -ncS --arg repo "$repo" --arg version "$version" --arg source "$source_sha" \
     --argjson id "$release_id" --arg manifest "${manifest_digest%% *}" --arg notes "${body_digest%% *}" \
-    --arg scope "$profile" --rawfile core_names "$work/core-assets.txt" --slurpfile raw "$work/assets.json" '
+    --arg scope "$profile" --rawfile core_names "$work/core-assets.txt" --slurpfile raw "${2:-$work/assets.json}" '
       ($core_names | split("\n")) as $required |
       ($raw[0] | [
         .[] | select($scope != "core" or (.name as $name | $required | index($name) != null))
@@ -568,11 +618,32 @@ release_candidate_digest() {
       ] | sort_by(.name)) as $assets |
       {schema:1,repository:$repo,version:$version,source_sha:$source,release_id:$id,
         manifest_sha256:$manifest,notes_sha256:$notes,assets:$assets}
-      + (if $scope == "core" then {scope:$scope} else {} end)
+      + (if $scope == "full" then {} else {scope:$scope} end)
     ' | sha256sum | awk '{print $1}'
 }
 
-verify_present_windows_pairs() {
+select_ready_primary() {
+  # A single file selects its entire owner, including every ABI and sidecar.
+  # Derive paths and signer identities exclusively from the canonical manifest.
+  jq -er --rawfile manifest "$work/primary-assets.txt" '
+    (map(.name) | sort) as $names |
+    ($manifest | split("\n") | map(select(length > 0) | split(" "))) as $rows |
+    [$rows | group_by(.[1])[] |
+      select(any(.[]; .[0] as $name | $names | index($name) != null)) | .[]] as $selected |
+    select(($selected | length) > 0 and
+      ([.[].id] | unique | length) == length and
+      ([$selected[] | .[0], (.[0] + ".sigstore.json")] | sort) == $names) |
+    $selected[] | join(" ")
+  ' "$1" || {
+    echo "release gate: expected one or more complete owner sets with their signatures" >&2
+    exit 1
+  }
+}
+
+addition_manifest="$work/windows-primary.txt"
+if [[ -n $append_approval ]]; then addition_manifest="$work/addition.txt"; fi
+
+verify_present_addition_pairs() {
   local recover_owner="${1:-}" allow_pending_sidecar="${2:-false}" name workflow primary bundle
   while read -r name workflow _; do
     primary=false
@@ -584,19 +655,23 @@ verify_present_windows_pairs() {
     elif [ "$primary" = "false" ] && [ "$bundle" = "true" ] && [ "$workflow" = "$recover_owner" ]; then
       download_asset "$name.sigstore.json"
       if ! cmp -s "${local_paths[$name.sigstore.json]}" "$download_dir/$name.sigstore.json"; then
-        echo "release gate: Windows sidecar for '$name' does not match the original signed generation" >&2
+        echo "release gate: sidecar for '$name' does not match the original signed generation" >&2
         exit 1
       fi
     elif [ "$primary" = "false" ] && [ "$bundle" = "true" ] && [ "$allow_pending_sidecar" = "true" ]; then
       echo "release gate: Windows attachment for '$name' is pending"
     elif [ "$primary" != "$bundle" ]; then
-      echo "release gate: incomplete Windows pair for '$name'" >&2
+      if [[ -n $append_approval ]]; then
+        echo "release gate: incomplete platform pair for '$name'" >&2
+      else
+        echo "release gate: incomplete Windows pair for '$name'" >&2
+      fi
       exit 1
     fi
-  done < "$work/windows-primary.txt"
+  done < "$addition_manifest"
 }
 
-freeze_windows_lane() {
+freeze_addition_lane() {
   local name workflow
   mkdir "$work/local"
   for name in "${!local_paths[@]}"; do
@@ -608,7 +683,7 @@ freeze_windows_lane() {
       bash "$(dirname -- "${BASH_SOURCE[0]}")/../sign-and-attest/verify-primary.sh" \
         "${local_paths[$name]}" "$workflow" "$source_sha"
     fi
-  done < "$work/windows-primary.txt"
+  done < "$addition_manifest"
 }
 
 upload_asset() {
@@ -652,6 +727,10 @@ else
   validate_tag true
 fi
 if ! load_release; then
+  if [[ -n $append_approval ]]; then
+    echo "release gate: a public release is required for an addition" >&2
+    exit 1
+  fi
   if [ "$mode" = "inspect-owner" ] &&
     { [ "$windows_after_core" = "false" ] || [ "$tag_present" = "false" ]; }; then
     # Read-only inspection may not see the core draft already verified by
@@ -694,24 +773,29 @@ if [ "$mode" = "strict-finalize" ] && [ "$release_id" != "$approved_release_id" 
   echo "release gate: release $release_id does not match the staged receipt ID $approved_release_id" >&2
   exit 1
 fi
+if [[ -n $append_approval && ( $release_id != "$approved_release_id" || $release_draft != false ) ]]; then
+  echo "release gate: expected the approved public release" >&2
+  exit 1
+fi
+
 already_published=false
-published_windows=false
+published_append=false
 if [ "$release_draft" != "true" ]; then
   if [[ -n $recovery ]]; then
     echo "release gate: only an unpublished draft can be recovered" >&2
     exit 1
   fi
   if [ "$release_draft" = "false" ] &&
-    { [ "$mode" = "strict-finalize" ] || { [ "$mode" = "verify-staged" ] && [ "$scope" = "full" ]; }; }; then
+    { [ "$mode" = "strict-finalize" ] || { [ "$mode" = "verify-staged" ] && [ "$scope" != "core" ]; }; }; then
     already_published=true
     validate_tag false
-  elif [ "$release_draft" = "false" ] && [ "$windows_after_core" = "true" ]; then
+  elif [[ $release_draft == false && ( $windows_after_core == true || -n $append_approval ) ]]; then
     if [ "$mode" != "inspect-owner" ] &&
-      [ "${#local_paths[@]}" -ne "$(awk -v owner="$selected_owner" '$2 == owner {count += 2} END {print count}' "$work/windows-primary.txt")" ]; then
-      echo "release gate: Windows attachment requires the complete signed owner lane" >&2
+      [ "${#local_paths[@]}" -ne "$(awk -v owner="$selected_owner" '$2 == owner {count += 2} END {print count}' "$addition_manifest")" ]; then
+      echo "release gate: attachment requires the complete signed owner lane" >&2
       exit 1
     fi
-    published_windows=true
+    published_append=true
     validate_tag false
   else
     echo "release gate: release $version is already published; refusing to mutate or accept it" >&2
@@ -721,7 +805,35 @@ fi
 
 load_assets
 validate_assets
-if [ "$windows_after_core" = "true" ]; then
+if [[ -n $append_approval ]]; then
+  generate_expected_body
+  require_release_body
+  # Only the selected owner may have changed since approval. Ignore its files
+  # here so a retry can finish an interrupted, sidecar-first attachment.
+  jq --rawfile addition "$addition_manifest" '
+    ($addition | split("\n") | map(select(length > 0) | split(" ")[0])) as $names |
+    [.[] | select((.name | rtrimstr(".sigstore.json")) as $name | $names | index($name) == null)]
+  ' "$work/assets.json" > "$work/base.json"
+  select_ready_primary "$work/base.json" > "$work/base-primary.txt"
+  if [[ $(release_candidate_digest ready "$work/base.json") != "$approved_digest" ]]; then
+    echo "release gate: published inventory changed since approval" >&2
+    exit 1
+  fi
+  if [[ $mode == verify-staged ]]; then
+    awk '{print $1; print $1 ".sigstore.json"}' "$work/addition.txt" | LC_ALL=C sort > "$work/added-assets.txt"
+    require_assets "$work/added-assets.txt"
+  fi
+  if [[ $mode == upload ]]; then
+    freeze_addition_lane
+    while read -r name workflow _; do
+      verify_remote_pair "$name" "$workflow"
+    done < "$work/base-primary.txt"
+  fi
+  # Both phases compare the retained bytes before resuming a partial upload.
+  if [[ $mode == preflight || $mode == upload ]]; then
+    verify_present_addition_pairs "$local_owner"
+  fi
+elif [ "$windows_after_core" = "true" ]; then
   generate_expected_body
   require_release_body
   require_assets "$work/core-assets.txt"
@@ -735,11 +847,11 @@ if [ "$windows_after_core" = "true" ]; then
     exit 0
   fi
   if [ "$mode" = "upload" ]; then
-    freeze_windows_lane
+    freeze_addition_lane
     while read -r name workflow _; do
       verify_remote_pair "$name" "$workflow"
     done < "$work/core-primary.txt"
-    verify_present_windows_pairs "$local_owner"
+    verify_present_addition_pairs "$local_owner"
   fi
 fi
 
@@ -771,7 +883,7 @@ if [ "$mode" = "inspect-owner" ]; then
     echo "release gate: release changed during owner inspection" >&2
     exit 1
   fi
-  if [ "$windows_after_core" = "true" ]; then
+  if [ "$published_append" = "true" ]; then
     require_release_body >&2
     validate_tag "$inspected_release_draft" >&2
   fi
@@ -785,6 +897,9 @@ if [ "$mode" = "inspect-owner" ]; then
   status=partial
   if [ ! -s "$work/owner-pairs.jsonl" ]; then status=missing
   elif [ ! -s "$work/owner-missing.txt" ]; then status=complete
+  fi
+  if [[ -n $append_approval && $status == missing ]]; then
+    require_current_append_source
   fi
   emit_owner_inspection "$status"
   exit 0
@@ -804,7 +919,7 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
         '[.[] | select(.name == $name)] | length' \
         "$work/assets.json"
     )"
-    if [ "$published_windows" = "true" ] && [ "$primary_count" -eq 0 ] && [ "$bundle_count" -eq 1 ]; then
+    if [ "$published_append" = "true" ] && [ "$primary_count" -eq 0 ] && [ "$bundle_count" -eq 1 ]; then
       # The published-lane checks already authenticated and matched this
       # sidecar against the local signed generation.
       retained_sidecars["$name"]=true
@@ -813,7 +928,7 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
       exit 1
     fi
     if [ "$primary_count" -eq 1 ]; then
-      if [ "$published_windows" != "true" ]; then
+      if [ "$published_append" != "true" ]; then
         verify_remote_pair "$name" "$workflow"
       fi
       reused_pairs+=("$name")
@@ -828,9 +943,9 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
         echo "release gate: partially staged lane requires the original signed artifact set; '$name' differs from staged bytes" >&2
         exit 1
       fi
-      if [ "$published_windows" = "true" ] &&
+      if [ "$published_append" = "true" ] &&
         ! cmp -s "${local_paths[$name.sigstore.json]}" "$download_dir/$name.sigstore.json"; then
-        echo "release gate: existing Windows sidecar for '$name' differs from the original generation" >&2
+        echo "release gate: existing sidecar for '$name' differs from the original generation" >&2
         exit 1
       fi
     done
@@ -844,7 +959,7 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
       echo "release gate: release $version changed or was published during staging" >&2
       exit 1
     fi
-    if [ "$published_windows" = "true" ]; then
+    if [ "$published_append" = "true" ]; then
       require_release_body
       validate_tag false
     fi
@@ -856,9 +971,16 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
       echo "release gate: release assets changed during staging" >&2
       exit 1
     fi
+  fi
+  # Check again immediately before the first public write. A retained pair
+  # or matching sidecar proves this is a resume of the signed generation.
+  if [[ -n $append_approval && ${#reused_pairs[@]} == 0 && ${#retained_sidecars[@]} == 0 ]]; then
+    require_current_append_source
+  fi
+  if [ "$mode" = "upload" ]; then
     for pair in "${missing_pairs[@]}"; do
       read -r name workflow <<< "$pair"
-      if [ "$published_windows" = "true" ]; then
+      if [ "$published_append" = "true" ]; then
         if [[ -z "${retained_sidecars[$name]+present}" ]]; then
           upload_asset "$name.sigstore.json"
           download_asset "$name.sigstore.json"
@@ -876,7 +998,7 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
       echo "release gate: release $version changed or was published during staging" >&2
       exit 1
     fi
-    if [ "$published_windows" = "true" ]; then
+    if [ "$published_append" = "true" ]; then
       require_release_body
       validate_tag false
     fi
@@ -889,8 +1011,8 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
       exit 1
     fi
     set_gate_output staged true
-    if [ "$published_windows" = "true" ]; then
-      echo "release gate: appended or retained verified Windows lane pairs in published $version"
+    if [ "$published_append" = "true" ]; then
+      echo "release gate: appended or retained verified owner pairs in published $version"
     else
       echo "release gate: staged verified lane pairs in draft $version"
     fi
@@ -905,6 +1027,11 @@ required_assets="$work/expected-assets.txt"
 if [ "$scope" = "core" ]; then
   required_primary="$work/core-primary.txt"
   required_assets="$work/core-assets.txt"
+elif [ "$scope" = "ready" ]; then
+  required_primary="$work/ready-primary.txt"
+  required_assets="$work/ready-assets.txt"
+  select_ready_primary "$work/assets.json" > "$required_primary"
+  awk '{print $1; print $1 ".sigstore.json"}' "$required_primary" | LC_ALL=C sort > "$required_assets"
 fi
 require_assets "$required_assets"
 
@@ -943,17 +1070,12 @@ while read -r name workflow _; do
   verify_primary "$name" "$workflow"
 done < "$required_primary"
 if [ "$scope" = "core" ]; then
-  verify_present_windows_pairs "" "$already_published"
+  verify_present_addition_pairs "" "$already_published"
 fi
 
 if [ "$already_published" = "true" ]; then
   require_verified_release false
   validate_tag false
-  if [ "$mode" = "strict-finalize" ]; then
-    set_gate_output published true
-    echo "release gate: verified already-published $scope release $version"
-    exit 0
-  fi
 else
   require_verified_release true
 fi
@@ -963,12 +1085,49 @@ if [ "$mode" = "verify-staged" ]; then
   if [[ -n $recovery ]]; then set_gate_output source-sha "$source_sha"; fi
   set_gate_output candidate-digest "$candidate_digest"
   set_gate_output release-id "$release_id"
+  if [[ $scope == ready ]]; then
+    echo "Verified release assets and signing workflows:"
+    awk '{print $1, $2}' "$required_primary"
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+      awk '{print "- `" $1 "` (" $2 ")"}' "$required_primary" >> "$GITHUB_STEP_SUMMARY"
+    fi
+  fi
   echo "release gate: verified $scope $version candidate $candidate_digest"
   exit 0
 fi
 
+# Existing AppImages and download links follow Latest. Only an explicit
+# publish covering every pair can move it, even after the last append.
+make_latest=false
+if [[ $scope != core ]] && cmp -s "$work/actual-assets.txt" "$work/expected-assets.txt"; then
+  make_latest=true
+fi
+expected_latest=$release_id
+if [[ $make_latest == false || $already_published == true ]]; then
+  current_latest=$(latest_release_id)
+  if [[ $make_latest == false ]]; then
+    expected_latest=$current_latest
+    if [[ $current_latest == "$release_id" ]] && ! cmp -s "$work/actual-assets.txt" "$work/expected-assets.txt"; then
+      echo "release gate: an incomplete release is already Latest" >&2
+      exit 1
+    fi
+  fi
+  if [[ $already_published == true && ( $make_latest == false || $current_latest == "$release_id" ) ]]; then
+    set_gate_output published true
+    echo "release gate: verified already-published $scope release $version"
+    exit 0
+  fi
+fi
+
 gh api "repos/$repo/compare/$source_sha...main" > "$work/compare.json"
 compare_status="$(jq -r '.status' "$work/compare.json")"
+# A new draft needs the original main for future additions. An already-public
+# complete set can be promoted from a descendant after the version check.
+if [[ $scope == ready && $already_published != true &&
+  ( $source_sha != "$driver_sha" || $compare_status != identical ) ]]; then
+  echo "release gate: keep main at the approved source for platform additions" >&2
+  exit 1
+fi
 case "$compare_status" in
   identical|ahead) ;;
   *)
@@ -985,11 +1144,18 @@ if [ "$main_version" != "$version" ]; then
   exit 1
 fi
 
-ensure_tag
-require_verified_release true
-jq -n --rawfile body "$body_path" \
-  '{draft: false, make_latest: "true", body: $body}' \
-  > "$work/publish.json"
+published_body="${ready_body:-$body_path}"
+if [[ $already_published == true ]]; then
+  validate_tag false
+  require_verified_release false
+  printf '%s\n' '{"make_latest":"true"}' > "$work/publish.json"
+else
+  ensure_tag
+  require_verified_release true
+  jq -n --rawfile body "$published_body" --arg latest "$make_latest" \
+    '{draft: false, make_latest: $latest, body: $body}' \
+    > "$work/publish.json"
+fi
 gh api --method PATCH "repos/$repo/releases/$release_id" \
   --input "$work/publish.json" \
   > "$work/published-release.json"
@@ -1006,11 +1172,16 @@ if [ "$published_id" != "$release_id" ] \
   echo "release gate: GitHub returned an unexpected state after publication" >&2
   exit 1
 fi
-if ! jq -e --rawfile body "$body_path" '.body == $body' "$work/published-release.json" >/dev/null; then
+if ! jq -e --rawfile body "$published_body" '.body == $body' "$work/published-release.json" >/dev/null; then
   echo "release gate: published response body does not match the validated source body" >&2
   exit 1
 fi
 require_verified_release false
 validate_tag false
+actual_latest=$(latest_release_id)
+if [[ $actual_latest != "$expected_latest" ]]; then
+  echo "release gate: unexpected Latest release after publication" >&2
+  exit 1
+fi
 set_gate_output published true
 echo "release gate: published $scope release $version with $(wc -l < "$work/actual-assets.txt") verified assets"

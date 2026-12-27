@@ -33,7 +33,7 @@ func TestAppImageRetainedCarrierRequiresBuilderProvenance(t *testing.T) {
 	}
 	for _, caller := range []struct{ file, job, retention string }{
 		{".github/workflows/build-appimage.yml", "build", "${{ inputs.publish_release }}"},
-		{".github/workflows/release.yml", "build-appimage", "${{ inputs.mode == 'stage' }}"},
+		{".github/workflows/release.yml", "build-appimage", "${{ inputs.mode == 'stage' || inputs.mode == 'append' }}"},
 		{".github/workflows/pr-test-build-appimage.yml", "pr-test-build-appimage", "false"},
 		{".github/workflows/publish-appimage-builder.yml", "build", "false"},
 	} {

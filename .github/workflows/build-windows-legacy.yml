@@ -24,6 +24,11 @@ on:
 
   workflow_call:
     inputs:
+      append_approval:
+        description: Coordinator-authenticated platform, public release ID and ready inventory digest.
+        type: string
+        required: false
+        default: ""
       source_sha:
         required: true
         type: string
@@ -82,6 +87,9 @@ on:
       generation_attempt:
         description: Producing attempt of the retained signed generation.
         value: ${{ jobs.attest.outputs.generation-attempt }}
+
+env:
+  RELEASE_APPEND_APPROVAL: ${{ inputs.append_approval }}
 
 concurrency:
   group: build-windows-legacy-${{ github.ref }}

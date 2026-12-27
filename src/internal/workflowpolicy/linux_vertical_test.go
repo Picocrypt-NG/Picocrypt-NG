@@ -167,7 +167,11 @@ func TestValidationKeepsReadOnlyCeilingAndNativeLinuxSubgraph(t *testing.T) {
 		w := mustReadWorkflowDoc(t, path)
 		for arch, runner := range map[string]string{"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"} {
 			job := mustJob(t, w, "build-"+arch)
-			if job.RunsOn != runner || job.Needs != "prepare" || len(job.Strategy.Matrix.Include) != 0 {
+			wantNeeds := "prepare"
+			if path == ".github/workflows/release.yml" {
+				wantNeeds = "[prepare resolve-stage]"
+			}
+			if job.RunsOn != runner || fmt.Sprint(job.Needs) != wantNeeds || len(job.Strategy.Matrix.Include) != 0 {
 				t.Fatalf("%s %s must expose one native producer", path, arch)
 			}
 			build := mustHaveStepUsingPrefix(t, job, "./.github/actions/build-linux")
@@ -196,7 +200,7 @@ func TestValidationKeepsReadOnlyCeilingAndNativeLinuxSubgraph(t *testing.T) {
 	mustContain(t, bind.Run, `case "$MODE" in`)
 	mustContain(t, bind.Run, `validation) ;;`)
 	verify := mustJob(t, workflow, "verify-linux")
-	if verify.If != "${{ !cancelled() && (inputs.mode == 'validation' || inputs.mode == 'stage') }}" {
+	if verify.If != "${{ !cancelled() && (inputs.mode == 'validation' || inputs.mode == 'stage' || (inputs.mode == 'append' && inputs.platform == 'linux')) }}" {
 		t.Fatal("Linux verification must handle producer failures in validation and stage while skipping cancelled runs and publication")
 	}
 	requireBuilds := mustStepNamed(t, verify, "Require both Linux producers")

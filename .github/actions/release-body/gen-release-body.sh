@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generate the GitHub release body for a Picocrypt-NG release.
 #
-#   gen-release-body.sh <version> [changelog] [output]
+#   gen-release-body.sh <version> [changelog] [output] [full|ready]
 #
 # The body is fully deterministic from <version>, the source commit, and the changelog, so every
 # platform lane supplies identical text to the shared staged-publication gate.
@@ -53,8 +53,21 @@ whatsnew="$(
 )"
 [ -n "$whatsnew" ] || { echo "release-body: no '# v$VERSION' section in $CHANGELOG" >&2; exit 1; }
 
-# --- Assemble the body --------------------------------------------------------
-body="$(cat <<EOF
+# Ready releases grow over time. Do not promise absent binaries or let later
+# attachments change the source-bound notes that the operator already approved.
+case "${4:-full}" in
+ready)
+  downloads='## Downloads
+
+Open **Assets** below to see the builds available now. Other platforms may follow.
+Download the file for your platform and its matching Sigstore bundle.
+If the pair is incomplete, wait for the remaining file before installing.
+GitHub lists the SHA-256 digest next to each file.'
+  example=": \"\${file:?Set file to the name of a downloaded release asset}\""
+  ;;
+full)
+  example='file=Picocrypt-NG-android-arm64-v8a.apk'
+  downloads="$(cat <<EOF
 ## Downloads
 
 | Architecture | Windows | macOS | Linux | Android | Web |
@@ -70,6 +83,14 @@ To find the **SHA-256** digest, open **Assets**, choose **Show all assets** if n
 - **Android 8.0+** — [universal APK]($BASE/Picocrypt-NG-android-universal.apk); PCV3 operations require sufficient available memory for the fixed 1 GiB KDF.
 - **Windows 7/8 (legacy) CLI** (x86-64): [Download]($BASE/Picocrypt-NG-cli-Legacy.exe)
 - macOS builds are **Apple Silicon (ARM64)** only.
+EOF
+)"
+  ;;
+*) echo "release-body: invalid download scope" >&2; exit 2 ;;
+esac
+
+body="$(cat <<EOF
+$downloads
 
 ---
 
@@ -93,7 +114,7 @@ Set \`file\` to the downloaded artifact's filename, then run:
 
 \`\`\`sh
 set -eu
-file=Picocrypt-NG-android-arm64-v8a.apk
+$example
 case "\$file" in
 $verification_cases
   *) echo "Unknown release artifact" >&2; exit 1 ;;

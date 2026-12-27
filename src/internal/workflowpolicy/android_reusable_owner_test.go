@@ -31,7 +31,7 @@ func TestAndroidReusableOwnerSeparatesBuildSigningAttestationAndStage(t *testing
 		t.Fatal("owner scheduling must neither inherit caller concurrency nor cancel active signing")
 	}
 	inputs := []string{"source_sha", "version", "canonical_manifest_sha256", "raw_artifact_id", "raw_artifact_digest", "raw_producing_attempt", "signing_input_id", "signing_input_digest", "signing_input_attempt"}
-	if len(document.On.Call.Inputs) != len(inputs) {
+	if len(document.On.Call.Inputs) != len(inputs)+1 || !optionalAppendApproval(document.On.Call.Inputs) {
 		t.Fatal("require exact source, raw and signing carrier tuples")
 	}
 	for _, name := range inputs {

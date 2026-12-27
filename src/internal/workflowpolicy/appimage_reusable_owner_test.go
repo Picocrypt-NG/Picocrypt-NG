@@ -31,7 +31,7 @@ func TestAppImageReusableOwnerSeparatesNativeSigningAttestationAndStage(t *testi
 		t.Fatal("callee must neither share caller concurrency nor cancel an active signing generation")
 	}
 	inputs := []string{"source_sha", "version", "canonical_manifest_sha256", "raw_artifact_id", "raw_artifact_digest", "raw_producing_attempt", "signing_input_id", "signing_input_digest", "signing_input_attempt", "signing_input_sha256"}
-	if len(document.On.Call.Inputs) != len(inputs) {
+	if len(document.On.Call.Inputs) != len(inputs)+1 || !optionalAppendApproval(document.On.Call.Inputs) {
 		t.Fatal("require source, raw, signing-carrier tuples and independent tar hash")
 	}
 	for _, name := range inputs {

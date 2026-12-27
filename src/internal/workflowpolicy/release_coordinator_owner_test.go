@@ -9,6 +9,11 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func optionalAppendApproval(inputs map[string]workflowDispatchInput) bool {
+	approval, ok := inputs["append_approval"]
+	return ok && !approval.Required && approval.Type == "string" && approval.Default == ""
+}
+
 func TestReleaseCoordinatorModesAndRealOwnerCalls(t *testing.T) {
 	content := mustReadWorkflow(t, ".github/workflows/release.yml")
 	var document struct {
@@ -27,8 +32,12 @@ func TestReleaseCoordinatorModesAndRealOwnerCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	mode := document.On.Dispatch.Inputs["mode"]
-	if mode.Default != "validation" || !reflect.DeepEqual(mode.Options, []string{"validation", "stage", "recover", "publish"}) {
-		t.Fatal("coordinator must default to validation and expose separately authorized stage/publish")
+	if mode.Default != "validation" || !reflect.DeepEqual(mode.Options, []string{"validation", "stage", "recover", "ready", "publish", "append"}) {
+		t.Fatal("coordinator must default to validation and keep snapshot, publication and addition separate")
+	}
+	platform := document.On.Dispatch.Inputs["platform"]
+	if platform.Default != "none" || !reflect.DeepEqual(platform.Options, []string{"none", "linux", "macos", "android", "windows", "windows-legacy", "appimage", "snapcraft"}) {
+		t.Fatal("an addition must select exactly one known platform")
 	}
 	if document.Concurrency.Group == "${{ github.repository }}-release-publication" || document.Concurrency.CancelInProgress != false {
 		t.Fatal("parent workflow must not hold the callee publication lock or cancel retained work")
@@ -41,11 +50,14 @@ func TestReleaseCoordinatorModesAndRealOwnerCalls(t *testing.T) {
 			if job.Uses != "./.github/workflows/build-"+owner+".yml" {
 				t.Fatal("staging must call the real owner at the same commit")
 			}
-			for _, condition := range []string{"!cancelled()", "inputs.mode == 'stage'", "needs.validation.result == 'success'"} {
+			for _, condition := range []string{
+				"!cancelled()", "inputs.mode == 'stage' && needs.validation.result == 'success'",
+				"inputs.mode == 'append' && inputs.platform == '" + owner + "'", "needs.resolve-stage.result == 'success'", "needs.resolve-stage.outputs.append-approval != ''",
+			} {
 				mustContain(t, job.If, condition)
 			}
 			if !strings.Contains(fmt.Sprint(job.Needs), "prepare") || !strings.Contains(fmt.Sprint(job.Needs), "validation") {
-				t.Fatal("owner must wait for prepared source and the complete19 barrier")
+				t.Fatal("full stage must wait for prepared source and the complete validation barrier")
 			}
 			if !reflect.DeepEqual(job.Permissions, map[string]string{"contents": "write", "actions": "read", "id-token": "write", "attestations": "write"}) {
 				t.Fatal("only owner calls receive the exact required permission ceiling")
@@ -127,8 +139,8 @@ func TestReleaseCoordinatorUsesRealRawAndSigningCarriers(t *testing.T) {
 		t.Fatal("AppDir tar SHA must remain separate from official ZIP digest")
 	}
 	call := mustHaveStepUsingPrefix(t, mustJob(t, mustReadWorkflowDoc(t, ".github/workflows/release.yml"), "build-appimage"), "./.github/actions/build-appimage")
-	if call.With["retain-signing-input"] != "${{ inputs.mode == 'stage' }}" {
-		t.Fatal("AppImage must retain the existing native AppDir once, only for staging")
+	if call.With["retain-signing-input"] != "${{ inputs.mode == 'stage' || inputs.mode == 'append' }}" {
+		t.Fatal("AppImage must retain its native AppDir only for operations that sign")
 	}
 }
 
@@ -192,7 +204,7 @@ func TestReleaseCoordinatorCoreReceiptDoesNotDependOnWindowsSigning(t *testing.T
 	}
 	for _, owner := range []string{"windows", "windows-legacy"} {
 		windowsJob := mustJob(t, workflow, "owner-"+owner)
-		windowsDependencies := []any{"prepare", "validation", "build-" + owner, "verify-staged-core"}
+		windowsDependencies := []any{"prepare", "validation", "build-" + owner, "verify-staged-core", "resolve-stage"}
 		if !reflect.DeepEqual(windowsJob.Needs, windowsDependencies) ||
 			!strings.Contains(windowsJob.If, "(!inputs.early_publish || needs.verify-staged-core.result == 'success')") {
 			t.Fatalf("%s must wait for the core candidate only when early publication is requested", owner)
@@ -264,7 +276,7 @@ func TestReleaseCoordinatorPublishesReviewedCandidateWithoutBuilding(t *testing.
 func TestReleaseCoordinatorAuthenticatesStageReceiptBeforeProduction(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
 	resolver := mustJob(t, workflow, "resolve-stage")
-	if resolver.Needs != "prepare" || resolver.If != "${{ inputs.mode == 'publish' }}" ||
+	if resolver.Needs != "prepare" || resolver.If != "${{ inputs.mode == 'publish' || inputs.mode == 'append' }}" ||
 		resolver.Environment != nil || !reflect.DeepEqual(resolver.Permissions, map[string]string{"contents": "read", "actions": "read"}) {
 		t.Fatal("stage receipt authentication must be read-only and precede protected publication")
 	}
@@ -282,6 +294,14 @@ func TestReleaseCoordinatorAuthenticatesStageReceiptBeforeProduction(t *testing.
 			t.Fatalf("resolver output %s must come from the authenticated receipt", field)
 		}
 	}
+	inspect := mustStepNamed(t, resolver, "Reject stale inventory before allocating a platform runner")
+	if inspect.If != "${{ inputs.mode == 'append' }}" || inspect.ContinueOnError != nil ||
+		inspect.Env["RELEASE_APPEND_APPROVAL"] != "${{ steps.addition.outputs.approval }}" ||
+		inspect.Env["OWNER_WORKFLOW"] != "build-${{ inputs.platform }}.yml" ||
+		resolver.Outputs["append-approval"] != "${{ steps.addition.outputs.approval }}" {
+		t.Fatal("an addition must check its authenticated base before allocating a runner")
+	}
+	mustContainInOrder(t, inspect.Run, `test -n "$RELEASE_APPEND_APPROVAL"`, `release-gate.sh inspect-owner "$SOURCE_VERSION"`, `jq -e '.status == "missing"'`)
 	review := mustStepNamed(t, resolver, "Show authenticated candidate for release approval")
 	if review.Env["STAGE_RUN_ID"] != "${{ steps.receipt.outputs.stage-run-id }}" ||
 		review.Env["STAGE_RUN_ATTEMPT"] != "${{ steps.receipt.outputs.stage-run-attempt }}" {
@@ -343,7 +363,7 @@ func TestRecoveryOnlyVerifiesTheReviewedDraft(t *testing.T) {
 
 func TestReleaseCoordinatorCandidateChecksShareOwnerPublicationQueue(t *testing.T) {
 	workflow := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
-	for _, name := range []string{"verify-staged", "verify-staged-core", "verify-staged-recovery", "publish"} {
+	for _, name := range []string{"verify-staged", "verify-staged-core", "verify-staged-recovery", "verify-staged-ready", "publish"} {
 		job := mustJob(t, workflow, name)
 		if job.Concurrency.Group != "${{ github.repository }}-release-publication" || job.Concurrency.Queue != "max" || job.Concurrency.CancelInProgress != nil {
 			t.Fatalf("%s must serialize with owner staging and direct dispatches", name)
@@ -384,6 +404,12 @@ func TestReleaseCoordinatorCallsMatchDeclaredOwnerSchemas(t *testing.T) {
 				t.Fatal("caller must match the actual owner schema without dummy or omitted inputs/secrets")
 			}
 			for key, input := range callee.On.Call.Inputs {
+				if key == "append_approval" {
+					if input.Required || input.Type != "string" || call.With[key] != "${{ needs.resolve-stage.outputs.append-approval }}" {
+						t.Fatal("only the authenticated receipt can authorize a platform addition")
+					}
+					continue
+				}
 				if key == "batch_windows_components" && owner == "windows" {
 					if input.Required || input.Type != "boolean" || call.With[key] != "${{ inputs.batch_windows_components }}" {
 						t.Fatal("Windows signing recipe must be fixed by the original dispatch")
@@ -391,7 +417,7 @@ func TestReleaseCoordinatorCallsMatchDeclaredOwnerSchemas(t *testing.T) {
 					continue
 				}
 				if key == "publish_core_first" && (owner == "windows" || owner == "windows-legacy") {
-					if input.Required || input.Type != "boolean" || call.With[key] != "${{ inputs.early_publish }}" {
+					if input.Required || input.Type != "boolean" || call.With[key] != "${{ inputs.mode == 'stage' && inputs.early_publish }}" {
 						t.Fatal("Windows release appends must be selected by the original stage dispatch input")
 					}
 					continue
@@ -399,7 +425,7 @@ func TestReleaseCoordinatorCallsMatchDeclaredOwnerSchemas(t *testing.T) {
 				if (key == "core_release_id" || key == "core_candidate_digest") && (owner == "windows" || owner == "windows-legacy") {
 					output := strings.ReplaceAll(strings.TrimPrefix(key, "core_"), "_", "-")
 					if input.Required || input.Type != "string" ||
-						call.With[key] != "${{ inputs.early_publish && needs.verify-staged-core.outputs."+output+" || '' }}" {
+						call.With[key] != "${{ inputs.mode == 'stage' && inputs.early_publish && needs.verify-staged-core.outputs."+output+" || '' }}" {
 						t.Fatalf("%s must bind the verified core candidate or be empty during full staging", key)
 					}
 					continue

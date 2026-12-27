@@ -32,13 +32,14 @@ artifact_fields=$(
     select((.id | tostring) == $artifact and .expired == false and
       (.size_in_bytes | type == "number" and . > 0 and . <= $limit) and
       (.digest | test("\\Asha256:[0-9a-f]{64}\\z")) and
-      (.name | test("\\Arelease-stage-((core|recovery)-)?receipt-attempt-[1-9][0-9]*\\z")) and
+      (.name | test("\\Arelease-stage-((core|ready|recovery)-)?receipt-attempt-[1-9][0-9]*\\z")) and
       ($run.id | tostring | test("\\A[1-9][0-9]*\\z")) and
       ($run.repository_id | tostring) == $repository and
       ($run.head_repository_id | tostring) == $repository and
       $run.head_branch == "main" and ($run.head_sha | test("\\A[0-9a-f]{40}\\z"))) |
     [$run.id, (.name | split("-") | last), $run.head_sha, .digest,
       (if (.name | startswith("release-stage-core-")) then "core"
+       elif (.name | startswith("release-stage-ready-")) then "ready"
        elif (.name | startswith("release-stage-recovery-")) then "recovery" else "full" end)] | @tsv
   ' "$work/artifact.json"
 ) || fail 'invalid, expired or foreign stage receipt artifact'

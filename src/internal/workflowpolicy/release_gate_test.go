@@ -30,6 +30,7 @@ type releaseGateFixture struct {
 	TargetCommitish string                `json:"target_commitish"`
 	Draft           bool                  `json:"draft"`
 	Prerelease      bool                  `json:"prerelease"`
+	Immutable       bool                  `json:"immutable"`
 	Body            string                `json:"body"`
 	Assets          []releaseAssetFixture `json:"assets"`
 }
@@ -56,6 +57,7 @@ type releaseGateOptions struct {
 	localAssets             []releaseLocalFixture
 	workflow                string
 	releaseScope            string
+	appendApproval          string
 	windowsAfterCore        bool
 	coreReleaseID           string
 	coreDigest              string
@@ -89,6 +91,8 @@ type releaseGateOptions struct {
 	symlinkLocalParent      bool
 	invalidPatchResponse    bool
 	invalidPatchBody        bool
+	latestBefore            int64
+	latestAfter             int64
 	rootVersion             string
 	checkoutHEAD            string
 	modifiedBody            bool
@@ -1043,7 +1047,8 @@ func TestReleaseGateUploadRejectsUnsafeStateAndFailedVerification(t *testing.T) 
 }
 
 func TestReleaseGateUploadPreservesMatchingExistingPairAndAddsOnlyMissingPair(t *testing.T) {
-	local := append(defaultLocalLaneAssets(),
+	local := append(
+		defaultLocalLaneAssets(),
 		releaseLocalFixture{Name: "Picocrypt-NG-cli", Path: "artifacts/build-linux-amd64/Picocrypt-NG-cli", Content: "new CLI binary\n"},
 		releaseLocalFixture{Name: "Picocrypt-NG-cli.sigstore.json", Path: "artifacts/build-linux-amd64/Picocrypt-NG-cli.sigstore.json", Content: "CLI bundle\n"},
 	)
@@ -1235,6 +1240,368 @@ func TestReleaseGateUploadValidatesDraftCreationResponse(t *testing.T) {
 	}
 }
 
+func TestReleaseGateReadySnapshotRequiresWholeVerifiedOwners(t *testing.T) {
+	draft := []releaseGateFixture{{ID: 42, TagName: "2.19", TargetCommitish: releaseTestSHA, Draft: true}}
+	var ready, android []releaseAssetFixture
+	for _, file := range completeReleaseAssets("2.19") {
+		name := strings.TrimSuffix(file.Name, ".sigstore.json")
+		switch {
+		case name == "Picocrypt-NG.dmg", name == "Picocrypt-NG-cli-macos", strings.HasSuffix(name, ".snap"):
+			ready = append(ready, file)
+		case strings.HasSuffix(name, ".apk"):
+			android = append(android, file)
+		}
+	}
+	check := func(t *testing.T, files []releaseAssetFixture, opts releaseGateOptions) releaseGateResult {
+		t.Helper()
+		opts.releaseScope = "ready"
+		got := runReleaseGateWithOptions(t, "verify-staged", draft, files, opts)
+		mustNotContain(t, got.calls, "--method")
+		return got
+	}
+	t.Run("macOS and Snap without Linux packages, Windows or Android", func(t *testing.T) {
+		got := check(t, ready, releaseGateOptions{})
+		if got.err != nil {
+			t.Fatalf("complete owners rejected: %v\n%s", got.err, got.output)
+		}
+		mustContain(t, got.outputs, "candidate-digest=")
+		mustContain(t, got.outputs, "release-id=42")
+		for _, name := range []string{"Picocrypt-NG.dmg", "Picocrypt-NG-cli-macos", "picocrypt-ng_2.19_amd64.snap"} {
+			mustContainCallLine(t, got.calls, "cosign verify-blob", name)
+			mustContainCallLine(t, got.calls, "attestation verify", name)
+		}
+	})
+	t.Run("every owner can be the first complete platform set", func(t *testing.T) {
+		byOwner := map[string][]releaseAssetFixture{}
+		files := completeReleaseAssets("2.19")
+		for i, artifact := range releasePrimaryAssets("2.19") {
+			byOwner[artifact.Workflow] = append(byOwner[artifact.Workflow], files[2*i:2*i+2]...)
+		}
+		for owner, group := range byOwner {
+			got := check(t, group, releaseGateOptions{})
+			if got.err != nil {
+				t.Fatalf("rejected complete %s: %v %s", owner, got.err, got.output)
+			}
+			mustContain(t, got.outputs, "candidate-digest=")
+			for i := 0; i < len(group); i += 2 {
+				mustContainCallLine(t, got.calls, "attestation verify", owner, group[i].Name)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		files []releaseAssetFixture
+		opts  releaseGateOptions
+	}{
+		{"empty draft", nil, releaseGateOptions{}},
+		{"missing signature", ready[:len(ready)-1], releaseGateOptions{}},
+		{"orphan signature", ready[1:], releaseGateOptions{}},
+		{"only one Android ABI", append(ready, android[:2]...), releaseGateOptions{}},
+		{"failed signature", ready, releaseGateOptions{cosignFailure: "Picocrypt-NG.dmg"}},
+		{"failed provenance", ready, releaseGateOptions{attestationFailure: "Picocrypt-NG-cli-macos"}},
+		{"added owner during verification", ready, releaseGateOptions{assetsAfterVerify: append(ready, android...)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := check(t, tc.files, tc.opts)
+			if got.err == nil || strings.Contains(got.outputs, "candidate-digest=") {
+				t.Fatal("unsafe or changed release inventory produced an approval digest")
+			}
+		})
+	}
+}
+
+func TestReleaseGateReadyPublicationAndManualAddition(t *testing.T) {
+	draft := []releaseGateFixture{{ID: 42, TagName: "2.19", TargetCommitish: releaseTestSHA, Draft: true}}
+	const snap = "picocrypt-ng_2.19_amd64.snap"
+	assets := []releaseAssetFixture{newReleaseAsset(101, snap, "snap"), newReleaseAsset(102, snap+".sigstore.json", "bundle")}
+	ready := releaseGateOptions{releaseScope: "ready"}
+	proof := runReleaseGateWithOptions(t, "verify-staged", draft, assets, ready)
+	if proof.err != nil {
+		t.Fatal(proof.output)
+	}
+	_, tail, ok := strings.Cut(proof.outputs, "candidate-digest=")
+	digest, _, _ := strings.Cut(tail, "\n")
+	if !ok || len(digest) != 64 {
+		t.Fatal("no verified ready digest")
+	}
+	ready.candidateDigest = digest
+	publish := runReleaseGateWithOptions(t, "strict-finalize", draft, assets, ready)
+	if publish.err != nil {
+		t.Fatalf("cannot publish verified subset: %s", publish.output)
+	}
+	stagingRequireOutputs(t, publish, false, true)
+	mustContain(t, publish.patchInput, `"make_latest": "false"`)
+	var patch struct{ Body string }
+	if err := json.Unmarshal([]byte(publish.patchInput), &patch); err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, patch.Body, "Assets")
+	mustNotContain(t, patch.Body, "/releases/download/2.19/")
+	mustNotContain(t, patch.Body, "file=Picocrypt-NG-android")
+	public := []releaseGateFixture{{ID: 42, TagName: "2.19", TargetCommitish: releaseTestSHA, Body: patch.Body}}
+	t.Run("a partial release must not move existing update links", func(t *testing.T) {
+		bad := ready
+		bad.latestAfter = 42
+		result := runReleaseGateWithOptions(t, "strict-finalize", draft, assets, bad)
+		if result.err == nil {
+			t.Fatal("publication reported success after Latest moved to an incomplete release")
+		}
+		stagingRequireOutputs(t, result, false, false)
+		retry := ready
+		retry.latestBefore = 41
+		result = runReleaseGateWithOptions(t, "strict-finalize", public, assets, retry)
+		if result.err != nil {
+			t.Fatal(result.output)
+		}
+		stagingRequireReadOnly(t, result)
+	})
+	t.Run("only explicit publication of the complete verified inventory advances Latest", func(t *testing.T) {
+		all := completeReleaseAssets("2.19")
+		opts := releaseGateOptions{releaseScope: "ready", latestBefore: 41}
+		check := runReleaseGateWithOptions(t, "verify-staged", public, all, opts)
+		if check.err != nil {
+			t.Fatal(check.output)
+		}
+		stagingRequireReadOnly(t, check)
+		_, tail, _ := strings.Cut(check.outputs, "candidate-digest=")
+		opts.candidateDigest, _, _ = strings.Cut(tail, "\n")
+		if len(opts.candidateDigest) != 64 || opts.candidateDigest == digest {
+			t.Fatal("missing updated full inventory digest")
+		}
+		promoted := runReleaseGateWithOptions(t, "strict-finalize", public, all, opts)
+		if promoted.err != nil {
+			t.Fatal(promoted.output)
+		}
+		stagingRequireAllVerifications(t, promoted)
+		var update map[string]string
+		if json.Unmarshal([]byte(promoted.patchInput), &update) != nil || len(update) != 1 || update["make_latest"] != "true" {
+			t.Fatal("promotion must change only Latest and preserve the release notes")
+		}
+		mustNotContain(t, promoted.calls, "--method POST")
+		mustContainInOrder(t, promoted.calls, "attestation verify", "--method PATCH", "releases/latest")
+		// The last attachment may have completed from a retained run just
+		// after main advanced. The verified release is now self-contained.
+		newer := opts
+		newer.driverSHA, newer.compareStatus = strings.Repeat("c", 40), "ahead"
+		finished := runReleaseGateWithOptions(t, "strict-finalize", public, all, newer)
+		if finished.err != nil {
+			t.Fatalf("complete public inventory was stranded: %s", finished.output)
+		}
+		mustContain(t, finished.calls, "--method PATCH")
+		newer.mainVersion = "2.20"
+		refused := runReleaseGateWithOptions(t, "strict-finalize", public, all, newer)
+		if refused.err == nil {
+			t.Fatal("an old release cannot take Latest from a newer main version")
+		}
+		stagingRequireReadOnly(t, refused)
+		opts.latestAfter = 41
+		failed := runReleaseGateWithOptions(t, "strict-finalize", public, all, opts)
+		if failed.err == nil {
+			t.Fatal("unconfirmed promotion succeeded")
+		}
+		stagingRequireOutputs(t, failed, false, false)
+		opts.latestBefore, opts.latestAfter = 42, 0
+		retry := runReleaseGateWithOptions(t, "strict-finalize", public, all, opts)
+		if retry.err != nil {
+			t.Fatal(retry.output)
+		}
+		stagingRequireReadOnly(t, retry)
+	})
+	t.Run("moving main would strand later platform additions", func(t *testing.T) {
+		for _, change := range []releaseGateOptions{
+			{driverSHA: strings.Repeat("c", 40)},
+			{compareStatus: "ahead"},
+		} {
+			change.releaseScope, change.candidateDigest = "ready", digest
+			got := runReleaseGateWithOptions(t, "strict-finalize", draft, assets, change)
+			if got.err == nil {
+				t.Fatal("partial publication proceeded after main moved off the source commit")
+			}
+			mustNotContain(t, got.calls, "--method")
+		}
+	})
+	t.Run("a ready receipt cannot become a full release approval", func(t *testing.T) {
+		changed := runReleaseGateWithOptions(t, "strict-finalize", draft, completeReleaseAssets("2.19"), ready)
+		if changed.err == nil {
+			t.Fatal("publication accepted a changed candidate")
+		}
+		mustNotContain(t, changed.calls, "--method")
+	})
+	t.Run("published snapshot can be independently verified again", func(t *testing.T) {
+		check := runReleaseGateWithOptions(t, "verify-staged", public, assets, ready)
+		if check.err != nil || !strings.Contains(check.outputs, digest) {
+			t.Fatalf("public receipt changed: %s", check.output)
+		}
+		mustNotContain(t, check.calls, "--method")
+	})
+
+	const primary = "Picocrypt-NG-cli-macos"
+	var local []releaseLocalFixture
+	for _, file := range []string{primary, "Picocrypt-NG.dmg"} {
+		for _, suffix := range []string{"", ".sigstore.json"} {
+			name := file + suffix
+			local = append(local, releaseLocalFixture{Name: name, Path: "artifacts/build-macos/" + name, Content: name + "\n"})
+		}
+	}
+	approval := "macos:42:" + digest
+	options := releaseGateOptions{workflow: "release.yml", localAssets: local, appendApproval: approval}
+	t.Run("a new addition requires current main but a retained generation can finish", func(t *testing.T) {
+		moved := options
+		moved.compareStatus = "ahead"
+		for _, phase := range []string{"inspect-owner", "preflight", "upload"} {
+			opts := moved
+			if phase == "inspect-owner" {
+				opts.ownerWorkflow, opts.localAssets = "build-macos.yml", nil
+			}
+			blocked := runReleaseGateWithOptions(t, phase, public, assets, opts)
+			if blocked.err == nil {
+				t.Fatalf("%s authorized a new platform after main advanced", phase)
+			}
+			stagingRequireReadOnly(t, blocked)
+		}
+		waiting := append(append([]releaseAssetFixture(nil), assets...), newReleaseAsset(400, local[1].Name, local[1].Content))
+		for _, phase := range []string{"preflight", "upload"} {
+			resumed := runReleaseGateWithOptions(t, phase, public, waiting, moved)
+			if resumed.err != nil {
+				t.Fatalf("original upload could not resume after main moved: %v %s", resumed.err, resumed.output)
+			}
+			mustNotContain(t, resumed.calls, "assets?name="+local[1].Name)
+			if phase == "upload" {
+				mustContain(t, resumed.calls, "assets?name="+primary+" ")
+			}
+		}
+	})
+	t.Run("saved signed generation after Actions expiry", func(t *testing.T) {
+		checkSavedAppend(t, public[0], assets, local, digest)
+	})
+	t.Run("authorize only a published snapshot before signing", func(t *testing.T) {
+		inspect := releaseGateOptions{workflow: "release.yml", ownerWorkflow: "build-macos.yml", appendApproval: approval}
+		got := runReleaseGateWithOptions(t, "inspect-owner", public, assets, inspect)
+		if got.err != nil {
+			t.Fatalf("inspect approved base: %s", got.output)
+		}
+		var inventory struct {
+			Status string `json:"status"`
+			Owner  string `json:"owner_workflow"`
+		}
+		if err := json.Unmarshal([]byte(got.stdout), &inventory); err != nil ||
+			inventory.Status != "missing" || inventory.Owner != inspect.ownerWorkflow {
+			t.Fatalf("unexpected owner inventory: %v %+v", err, inventory)
+		}
+		mustNotContain(t, got.calls, "--method")
+		immutable := append([]releaseGateFixture(nil), public...)
+		immutable[0].Immutable = true
+		for _, invalid := range [][]releaseGateFixture{nil, draft, immutable} {
+			got = runReleaseGateWithOptions(t, "inspect-owner", invalid, assets, inspect)
+			if got.err == nil {
+				t.Fatal("addition without a mutable public release reached signing")
+			}
+			mustNotContain(t, got.calls, "--method")
+		}
+	})
+	t.Run("receipt advances only after the selected platform is complete", func(t *testing.T) {
+		final := releaseGateOptions{releaseScope: "ready", appendApproval: approval}
+		if got := runReleaseGateWithOptions(t, "verify-staged", public, assets, final); got.err == nil {
+			t.Fatal("addition verified without the new platform")
+		}
+		updated := append([]releaseAssetFixture(nil), assets...)
+		for i, file := range local {
+			updated = append(updated, newReleaseAsset(int64(300+i), file.Name, file.Content))
+		}
+		got := runReleaseGateWithOptions(t, "verify-staged", public, updated, final)
+		if got.err != nil || strings.Contains(got.outputs, digest) {
+			t.Fatalf("verified addition did not advance the receipt: %v %s", got.err, got.output)
+		}
+		mustContain(t, got.outputs, "candidate-digest=")
+		mustNotContain(t, got.calls, "--method")
+		again := runReleaseGateWithOptions(t, "upload", public, updated, options)
+		if again.err != nil {
+			t.Fatal(again.output)
+		}
+		mustNotContain(t, again.calls, "--method")
+	})
+	t.Run("resume after one of two macOS pairs through preflight and upload", func(t *testing.T) {
+		for _, change := range []string{"none", "binary", "bundle"} {
+			partial := append([]releaseAssetFixture(nil), assets...)
+			for i, file := range local[:2] {
+				if (i == 0 && change == "binary") || (i == 1 && change == "bundle") {
+					file.Content = "different signed generation"
+				}
+				partial = append(partial, newReleaseAsset(int64(300+i), file.Name, file.Content))
+			}
+			for _, phase := range []string{"preflight", "upload"} {
+				got := runReleaseGateWithOptions(t, phase, public, partial, options)
+				if (got.err == nil) != (change == "none") {
+					t.Fatalf("%s, changed %s: %v %s", phase, change, got.err, got.output)
+				}
+				if phase == "preflight" || got.err != nil {
+					stagingRequireReadOnly(t, got)
+					continue
+				}
+				stagingRequireOutputs(t, got, true, false)
+				mustNotContain(t, got.calls, "assets?name="+primary)
+				mustContainInOrder(t, got.calls, "assets?name=Picocrypt-NG.dmg.sigstore.json", "assets?name=Picocrypt-NG.dmg ")
+			}
+		}
+	})
+	t.Run("interrupted upload accepts only its original sidecar", func(t *testing.T) {
+		for _, content := range []string{local[1].Content, "different generation"} {
+			waiting := append(append([]releaseAssetFixture(nil), assets...), newReleaseAsset(400, local[1].Name, content))
+			got := runReleaseGateWithOptions(t, "upload", public, waiting, options)
+			if (got.err == nil) != (content == local[1].Content) {
+				t.Fatalf("wrong sidecar recovery decision: %v %s", got.err, got.output)
+			}
+			mustNotContain(t, got.calls, "/assets?name="+local[1].Name+" ")
+			if got.err != nil {
+				mustNotContain(t, got.calls, "--method")
+			}
+		}
+	})
+	t.Run("add only the approved platform and never replace the base", func(t *testing.T) {
+		got := runReleaseGateWithOptions(t, "upload", public, assets, options)
+		if got.err != nil {
+			t.Fatal(got.output)
+		}
+		stagingRequireOutputs(t, got, true, false)
+		mustContainCallLine(t, got.calls, "attestation verify", snap)
+		mustContainInOrder(t, got.calls, "cosign verify-blob", "assets?name="+primary+".sigstore.json", "assets?name="+primary+" ")
+		mustNotContain(t, got.calls, "assets?name="+snap)
+		mustNotContain(t, got.calls, "--method PATCH")
+		mustNotContain(t, got.calls, "--method DELETE")
+	})
+	for _, tc := range []struct {
+		name   string
+		change func(*releaseGateOptions)
+	}{
+		{"unapproved upload", func(o *releaseGateOptions) { o.appendApproval = "" }},
+		{"ambiguous approval", func(o *releaseGateOptions) { o.windowsAfterCore = true }},
+		{"missing tag", func(o *releaseGateOptions) { o.tagAbsent = true }},
+		{"changed notes", func(o *releaseGateOptions) { o.publishedBodyOverride = "different release" }},
+		{"base drift after verification", func(o *releaseGateOptions) {
+			o.assetsAfterVerify = append([]releaseAssetFixture(nil), assets...)
+			o.assetsAfterVerify[0].ID += 10
+		}},
+		{"wrong owner", func(o *releaseGateOptions) { o.appendApproval = "linux:42:" + digest }},
+		{"wrong release", func(o *releaseGateOptions) { o.appendApproval = "macos:43:" + digest }},
+		{"wrong digest", func(o *releaseGateOptions) { o.appendApproval = "macos:42:" + strings.Repeat("a", 64) }},
+		{"direct workflow", func(o *releaseGateOptions) { o.workflow = "build-macos.yml" }},
+		{"missing DMG", func(o *releaseGateOptions) { o.localAssets = local[:2] }},
+		{"signature failure", func(o *releaseGateOptions) { o.cosignFailure = primary }},
+		{"bad base provenance", func(o *releaseGateOptions) { o.attestationFailure = snap }},
+		{"wrong tag", func(o *releaseGateOptions) { o.tagTarget = strings.Repeat("f", 40) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := options
+			tc.change(&o)
+			got := runReleaseGateWithOptions(t, "upload", public, assets, o)
+			if got.err == nil {
+				t.Fatal("unsafe public addition accepted")
+			}
+			mustNotContain(t, got.calls, "--method")
+		})
+	}
+}
+
 func TestReleaseGatePublishesTheVerifiedCore(t *testing.T) {
 	draft := []releaseGateFixture{{ID: 42, TagName: "2.19", TargetCommitish: releaseTestSHA, Draft: true}}
 	core := phasedReleaseAssets(false)
@@ -1245,7 +1612,7 @@ func TestReleaseGatePublishesTheVerifiedCore(t *testing.T) {
 			t.Fatalf("core publication failed: %v\n%s", result.err, result.output)
 		}
 		stagingRequireOutputs(t, result, false, true)
-		mustContain(t, result.patchInput, `"make_latest": "true"`)
+		mustContain(t, result.patchInput, `"make_latest": "false"`)
 		mustNotContain(t, result.calls, ".exe")
 	})
 	t.Run("optional verified Windows pairs leave core approval intact", func(t *testing.T) {
@@ -1254,6 +1621,7 @@ func TestReleaseGatePublishesTheVerifiedCore(t *testing.T) {
 			t.Fatalf("valid Windows additions invalidated core approval: %v\n%s", result.err, result.output)
 		}
 		stagingRequireOutputs(t, result, false, true)
+		mustContain(t, result.patchInput, `"make_latest": "false"`)
 		mustContainCallLine(t, result.calls, "cosign verify-blob", "Picocrypt-NG-portable.exe")
 	})
 	t.Run("core may not omit any of its own assets", func(t *testing.T) {
@@ -1525,7 +1893,7 @@ func TestReleaseGateCoreConfirmToleratesOnlyPendingWindowsSidecars(t *testing.T)
 			pending := newReleaseAsset(999, tc.assetName, "standalone Windows attachment fixture\n")
 			assets = append(assets, pending)
 			result := runReleaseGateWithOptions(t, "strict-finalize", release, assets, releaseGateOptions{
-				releaseScope: "core", publishedBodyFromSource: true,
+				releaseScope: "core", publishedBodyFromSource: true, latestBefore: 41,
 			})
 			if tc.wantPublic {
 				if result.err != nil {
@@ -2021,7 +2389,7 @@ case "$*" in
       fi
     fi
     if [ -e "$GH_PUBLISHED_MARKER" ]; then
-      jq -s '[.[0][0] + {draft:false, body:.[1].body}]' "$GH_RELEASES_JSON" "$GH_PATCH_CAPTURE"
+      jq -s '[.[0][0] + {draft:false, body:(.[1].body // .[0][0].body)}]' "$GH_RELEASES_JSON" "$GH_PATCH_CAPTURE"
     elif [ "$GH_UPLOAD_MODE" = "true" ]; then
       if [ -e "$GH_VERIFIED_MARKER" ]; then
         cat "$GH_RELEASES_AFTER_JSON"
@@ -2170,6 +2538,17 @@ case "$*" in
     mv "$GH_ASSETS_JSON.tmp" "$GH_ASSETS_JSON"
     jq -s '.[0] * (.[1] // {})' "$GH_UPLOADED_ASSET_JSON" "$GH_UPLOAD_RESPONSE_JSON"
     ;;
+  "repos/Picocrypt-NG/Picocrypt-NG/releases/latest")
+    current=$GH_LATEST_BEFORE
+    if [[ -e "$GH_PUBLISHED_MARKER" ]]; then
+      if [[ $GH_LATEST_AFTER != 0 ]]; then
+        current=$GH_LATEST_AFTER
+      elif jq -e '.make_latest == "true"' "$GH_PATCH_CAPTURE" >/dev/null; then
+        current=42
+      fi
+    fi
+    jq -n --argjson id "$current" '{id:$id,draft:false,prerelease:false}'
+    ;;
   "--method PATCH repos/Picocrypt-NG/Picocrypt-NG/releases/42 --input "*)
     input_path="${*: -1}"
     cp "$input_path" "$GH_PATCH_CAPTURE"
@@ -2178,6 +2557,7 @@ case "$*" in
       printf '%s\n' '{"id":42,"tag_name":"2.19","target_commitish":"0123456789abcdef0123456789abcdef01234567","draft":true,"prerelease":false}'
     else
       jq -c \
+        --slurpfile original "$GH_RELEASES_JSON" \
         --arg default_tag "2.19" \
         --arg default_target "0123456789abcdef0123456789abcdef01234567" \
         --argjson invalid_body "$GH_INVALID_PATCH_BODY" \
@@ -2186,8 +2566,8 @@ case "$*" in
              id: 42,
              tag_name: ($patch.tag_name // $default_tag),
              target_commitish: ($patch.target_commitish // $default_target),
-             draft: (if ($patch | has("draft")) then $patch.draft else true end),
-             body: (if $invalid_body then "unverified PATCH response body" else $patch.body end),
+             draft: (if ($patch | has("draft")) then $patch.draft else $original[0][0].draft end),
+             body: (if $invalid_body then "unverified PATCH response body" else ($patch.body // $original[0][0].body) end),
              prerelease: ($patch.prerelease // false)
            }' \
         "$input_path"
@@ -2257,6 +2637,13 @@ esac
 			workflow = "release.yml"
 		}
 	}
+	latest := options.latestBefore
+	if latest == 0 {
+		latest = 41
+		if len(releases) == 1 && !releases[0].Draft {
+			latest = releases[0].ID
+		}
+	}
 	candidateDigest := options.candidateDigest
 	if mode == "strict-finalize" && candidateDigest == "" && !options.withoutApproval {
 		releaseID := int64(42)
@@ -2287,12 +2674,14 @@ esac
 	command := exec.Command("bash", script, mode, "2.19")
 	outputsPath := filepath.Join(temp, "gate-outputs")
 	command.Dir = workspace
-	command.Env = append(os.Environ(),
+	command.Env = append(
+		os.Environ(),
 		"PATH="+temp+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FILES="+strings.Join(localPaths, "\n"),
 		"BODY_PATH="+bodyPath,
 		"OWNER_WORKFLOW="+options.ownerWorkflow,
 		"RELEASE_SCOPE="+options.releaseScope,
+		"RELEASE_APPEND_APPROVAL="+options.appendApproval,
 		"RELEASE_RECOVERY="+options.recovery,
 		"GITHUB_REPOSITORY_ID=1000000789",
 		"RELEASE_WINDOWS_AFTER_CORE="+strconv.FormatBool(options.windowsAfterCore),
@@ -2346,6 +2735,8 @@ esac
 		"GH_ATTESTATIONS="+temp,
 		"GH_INVALID_PATCH_RESPONSE="+strconv.FormatBool(options.invalidPatchResponse),
 		"GH_INVALID_PATCH_BODY="+strconv.FormatBool(options.invalidPatchBody),
+		"GH_LATEST_BEFORE="+strconv.FormatInt(latest, 10),
+		"GH_LATEST_AFTER="+strconv.FormatInt(options.latestAfter, 10),
 		"COSIGN_FAILURE="+options.cosignFailure,
 		"GITHUB_WORKSPACE="+workspace,
 		"GITHUB_WORKFLOW_REF=Picocrypt-NG/Picocrypt-NG/.github/workflows/"+workflow+"@refs/heads/main",
@@ -2463,7 +2854,8 @@ func completeReleaseAssets(version string) []releaseAssetFixture {
 	id := int64(1000)
 	for _, artifact := range primary {
 		name := artifact.Name
-		assets = append(assets,
+		assets = append(
+			assets,
 			newReleaseAsset(id, name, "release artifact: "+name+"\n"),
 			newReleaseAsset(id+1, name+".sigstore.json", "Sigstore bundle: "+name+"\n"),
 		)

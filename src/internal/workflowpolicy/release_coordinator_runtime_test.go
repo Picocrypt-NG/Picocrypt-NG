@@ -33,6 +33,15 @@ func TestReleaseCoordinatorPrepareRejectsUntrustedProductionModes(t *testing.T) 
 		{"publication cannot accept a recovery request", "publish", "extra recovery", false},
 		{"validation cannot use production evidence", "validation", "extra recovery", false},
 		{"stage cannot substitute previous evidence", "stage", "extra recovery", false},
+		{"verify ready groups on main", "ready", "", true},
+		{"verify ready groups on review ref", "ready", "review", false},
+		{"ready cannot authorize publication", "ready", "unexpected receipt", false},
+		{"append one approved group", "append", "", true},
+		{"append requires receipt", "append", "missing receipt", false},
+		{"append requires explicit owner", "append", "no owner", false},
+		{"append rejects unknown owner", "append", "unknown owner", false},
+		{"append rejects wrong branch", "append", "review", false},
+		{"publish cannot request an addition", "publish", "extra owner", false},
 		{"publish on main", "publish", "", true},
 		{"unsupported mode", "other", "", false},
 		{"stage on review ref", "stage", "review", false},
@@ -74,8 +83,11 @@ func TestReleaseCoordinatorPrepareRejectsUntrustedProductionModes(t *testing.T) 
 				"GITHUB_WORKFLOW_SHA": source, "GITHUB_OUTPUT": outputPath,
 				"STAGE_RECEIPT_ID": "",
 			}
-			if tc.mode == "publish" {
+			if tc.mode == "publish" || tc.mode == "append" {
 				env["STAGE_RECEIPT_ID"] = "1234"
+			}
+			if tc.mode == "append" {
+				env["PLATFORM"] = "android"
 			}
 			if tc.mode == "recover" || tc.defect == "extra recovery" {
 				env["RECOVERY"] = "101:3:" + strings.Repeat("c", 64)
@@ -85,6 +97,12 @@ func TestReleaseCoordinatorPrepareRejectsUntrustedProductionModes(t *testing.T) 
 				env["RECOVERY"] = ""
 			case "bad recovery":
 				env["RECOVERY"] += "\nsource-sha=other"
+			case "no owner":
+				env["PLATFORM"] = "none"
+			case "unknown owner":
+				env["PLATFORM"] = "android,windows"
+			case "extra owner":
+				env["PLATFORM"] = "linux"
 			case "review":
 				env["GITHUB_REF"] = "refs/pull/312/merge"
 				env["GITHUB_WORKFLOW_REF"] = "Picocrypt-NG/Picocrypt-NG/.github/workflows/release.yml@refs/pull/312/merge"
@@ -128,6 +146,109 @@ func TestReleaseCoordinatorPrepareRejectsUntrustedProductionModes(t *testing.T) 
 				t.Fatalf("source/version/full canonical digest not bound: %q", got)
 			}
 		})
+	}
+}
+
+func TestReleaseCoordinatorAppendRequiresMatchingReadyReceipt(t *testing.T) {
+	w := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
+	step := mustStepNamed(t, mustJob(t, w, "resolve-stage"), "Bind addition to the selected owner and verified public inventory")
+	if step.If != "${{ inputs.mode == 'append' }}" || step.Env["SCOPE"] != "${{ steps.receipt.outputs.release-scope }}" ||
+		step.Env["DIGEST"] != "${{ steps.receipt.outputs.candidate-digest }}" || step.Env["SOURCE_SHA"] != "${{ steps.receipt.outputs.source-sha }}" ||
+		step.Env["RELEASE_ID"] != "${{ steps.receipt.outputs.release-id }}" || step.Env["PLATFORM"] != "${{ inputs.platform }}" {
+		t.Fatal("addition must use the operator selection and the authenticated receipt fields only")
+	}
+	sha, digest := strings.Repeat("a", 40), strings.Repeat("b", 64)
+	for _, tc := range []struct{ field, value string }{
+		{"", ""},
+		{"SCOPE", "core"},
+		{"SCOPE", "full"},
+		{"SOURCE_SHA", strings.Repeat("c", 40)},
+		{"RELEASE_ID", "0"},
+		{"DIGEST", "bad"},
+	} {
+		dir := t.TempDir()
+		env := map[string]string{
+			"PLATFORM": "windows-legacy", "SCOPE": "ready", "SOURCE_SHA": sha, "GITHUB_SHA": sha,
+			"RELEASE_ID": "42", "DIGEST": digest, "GITHUB_OUTPUT": filepath.Join(dir, "output"),
+		}
+		if tc.field != "" {
+			env[tc.field] = tc.value
+		}
+		out, err := runFullValidationBash(t, dir, step.Run, env)
+		got, readErr := os.ReadFile(env["GITHUB_OUTPUT"])
+		if tc.field == "" {
+			if err != nil || readErr != nil || string(got) != "approval=windows-legacy:42:"+digest+"\n" {
+				t.Fatalf("valid approval not bound: %v %v %s", err, readErr, out)
+			}
+		} else if err == nil || !os.IsNotExist(readErr) {
+			t.Fatalf("invalid %s could authorize attachment", tc.field)
+		}
+	}
+}
+
+func TestReleaseCoordinatorReadyGuardIsolatesSelectedOwner(t *testing.T) {
+	w := mustReadWorkflowDoc(t, ".github/workflows/release.yml")
+	job := mustJob(t, w, "verify-staged-ready")
+	if job.If != "${{ !cancelled() && (inputs.mode == 'ready' || inputs.mode == 'append') }}" ||
+		job.Environment != "release" || !reflect.DeepEqual(job.Permissions, map[string]string{"contents": "write", "attestations": "read"}) {
+		t.Fatal("only manual ready or append dispatches may verify an independent platform set")
+	}
+	verify := mustStepNamed(t, job, "Verify staged ready candidate")
+	if verify.Env["RELEASE_SCOPE"] != "ready" || verify.Env["RELEASE_APPEND_APPROVAL"] != "${{ needs.resolve-stage.outputs.append-approval }}" ||
+		verify.Run != `bash .github/actions/stage-release/release-gate.sh verify-staged "$SOURCE_VERSION"` {
+		t.Fatal("ready receipt must verify the live inventory, including the requested addition")
+	}
+	check := mustStepNamed(t, job, "Require only the requested operation")
+	if job.Steps[0].Name != check.Name || check.If != "" || verify.If != "" || verify.ID != "verify" {
+		t.Fatal("the selected owner and remote contents must both be verified before producing a receipt")
+	}
+	for _, owner := range []string{"linux", "macos", "snapcraft", "android", "windows", "windows-legacy", "appimage"} {
+		mustContain(t, check.Env["OWNERS"], `{"name":"`+owner+`","result":"${{ needs.owner-`+owner+`.result }}","staged":"${{ needs.owner-`+owner+`.outputs.staged }}"}`)
+	}
+	write := mustStepNamed(t, job, "Write ready stage receipt")
+	upload := mustStepNamed(t, job, "Upload ready stage receipt")
+	if write.Env["CANDIDATE_DIGEST"] != "${{ steps.verify.outputs.candidate-digest }}" ||
+		write.Env["RELEASE_ID"] != "${{ steps.verify.outputs.release-id }}" ||
+		upload.With["name"] != "release-stage-ready-receipt-attempt-${{ github.run_attempt }}" ||
+		upload.With["path"] != "${{ runner.temp }}/stage-ready-receipt/receipt.json" ||
+		upload.With["overwrite"] != false || upload.With["if-no-files-found"] != "error" {
+		t.Fatal("ready receipt must retain the exact approved inventory from this attempt")
+	}
+	for _, tc := range []struct {
+		mode, owner, result, staged string
+		accept                      bool
+	}{
+		{"ready", "android", "skipped", "", true},
+		{"ready", "android", "success", "true", false},
+		{"append", "android", "success", "true", true},
+		{"append", "windows", "success", "true", false},
+		{"append", "android", "failure", "true", false},
+		{"append", "android", "success", "false", false},
+		{"append", "android", "skipped", "", false},
+	} {
+		results := []map[string]string{}
+		for _, owner := range releaseCoordinatorOwnerResults() {
+			name := strings.TrimSuffix(strings.TrimPrefix(owner["owner"].(string), "build-"), ".yml")
+			entry := map[string]string{"name": name, "result": "skipped", "staged": ""}
+			if name == tc.owner {
+				entry["result"], entry["staged"] = tc.result, tc.staged
+			}
+			results = append(results, entry)
+		}
+		encoded, err := json.Marshal(results)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := map[string]string{
+			"MODE": tc.mode, "PLATFORM": "android", "OWNERS": string(encoded),
+			"PREPARED": "success", "RESOLVED": "skipped", "APPROVAL": "",
+		}
+		if tc.mode == "append" {
+			env["RESOLVED"], env["APPROVAL"] = "success", "android:42:"+strings.Repeat("b", 64)
+		}
+		if out, err := runFullValidationBash(t, t.TempDir(), check.Run, env); (err == nil) != tc.accept {
+			t.Fatalf("%+v: %v %s", tc, err, out)
+		}
 	}
 }
 
