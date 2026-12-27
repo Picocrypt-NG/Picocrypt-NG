@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 private val nextSelectionGeneration = AtomicLong(System.nanoTime())
 
+internal enum class CreationOption { REED_SOLOMON, PARANOID, DENIABILITY, COMPRESS, KEYFILE_ORDER }
+
 /**
  * ViewModel for managing form state and UI-related data.
  */
@@ -523,19 +525,50 @@ class MainViewModel(
         }
     }
 
+    private fun FormData.sameCreationSession(displayed: FormData): Boolean =
+        isPcv3Creation && selectionGeneration == displayed.selectionGeneration &&
+            commentSession == displayed.commentSession && deniability == displayed.deniability
+
     @Synchronized
     internal fun updateComments(editor: FormData, text: String) {
         val current = _formState.value
-        if (!current.isPcv3Creation || current.selectionGeneration != editor.selectionGeneration ||
-            current.commentSession != editor.commentSession || current.deniability != editor.deniability
-        ) return
+        if (!current.sameCreationSession(editor)) return
         val next = current.copy(comments = text)
         _formState.value = next
         persistFormData(next)
     }
 
+    /**
+     * Apply only the clicked option to the latest form. A non-null result must
+     * be invoked only after confirming the discard of the current D1 comment.
+     */
     @Synchronized
-    internal fun clearCommentAndSwitchToNormal(expected: FormData) {
+    internal fun setCreationOption(displayed: FormData, option: CreationOption, enabled: Boolean): (() -> Unit)? {
+        val current = _formState.value
+        if (!current.sameCreationSession(displayed)) return null
+        val next = when (option) {
+            CreationOption.REED_SOLOMON -> current.copy(reedSolomon = enabled)
+            CreationOption.PARANOID -> current.copy(paranoid = enabled)
+            CreationOption.COMPRESS -> current.copy(compress = enabled)
+            CreationOption.KEYFILE_ORDER -> {
+                if (current.keyfileMutationVersion != displayed.keyfileMutationVersion ||
+                    current.keyfileMutationPending != displayed.keyfileMutationPending || !current.hasKeyfiles
+                ) return null
+                current.copy(keyfileOrdered = enabled)
+            }
+            CreationOption.DENIABILITY -> {
+                if (!enabled && current.deniability && current.comments.isNotEmpty()) {
+                    return { clearCommentAndSwitchToNormal(current) }
+                }
+                current.copy(deniability = enabled)
+            }
+        }
+        updateFormData(next)
+        return null
+    }
+
+    @Synchronized
+    private fun clearCommentAndSwitchToNormal(expected: FormData) {
         // Confirm only the exact form shown when the user requested the switch.
         if (_formState.value !== expected || !expected.isPcv3Creation || !expected.deniability ||
             expected.comments.isEmpty()

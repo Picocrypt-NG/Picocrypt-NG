@@ -914,27 +914,86 @@ class MainViewModelTest {
     fun `callbacks from an earlier mode cannot restore text after returning to Normal`() {
         viewModel.updateFormData(TestDataBuilders.createEncryptFormData(comments = "old"))
         val normal = viewModel.formState.value
-        viewModel.updateFormData(normal.copy(deniability = true))
+        viewModel.setCreationOption(normal, CreationOption.DENIABILITY, true)
         val privateForm = viewModel.formState.value
         assertTrue(privateForm.deniability)
         viewModel.updateComments(privateForm, "")
-        viewModel.updateFormData(viewModel.formState.value.copy(deniability = false))
+        assertNull(viewModel.setCreationOption(privateForm, CreationOption.DENIABILITY, false))
         val cleared = viewModel.formState.value
         assertFalse(cleared.deniability)
         assertEquals("", cleared.comments)
-        viewModel.updateFormData(normal.copy(paranoid = true))
+        viewModel.setCreationOption(normal, CreationOption.PARANOID, true)
         viewModel.updateComments(privateForm, "late")
         viewModel.updateComments(normal, "stale")
         assertSame(cleared, viewModel.formState.value)
     }
 
     @Test
-    fun `a delayed settings callback cannot drop text entered in D1`() {
+    fun `a Paranoid click and a D1 edit before recomposition both apply`() {
         viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true))
         val beforeEdit = viewModel.formState.value
         viewModel.updateComments(beforeEdit, "new text")
-        viewModel.updateFormData(beforeEdit.copy(paranoid = true))
+        viewModel.setCreationOption(beforeEdit, CreationOption.PARANOID, true)
         assertEquals("new text", viewModel.formState.value.comments)
+        assertTrue(viewModel.formState.value.paranoid)
+    }
+
+    @Test
+    fun `checkboxes from one composition preserve sibling choices and the latest Normal comment`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(
+            keyfiles = listOf(KeyfileInfo("/app-private/key1", "key1"), KeyfileInfo("/app-private/key2", "key2")),
+        ))
+        val displayed = viewModel.formState.value
+        viewModel.setCreationOption(displayed, CreationOption.PARANOID, true)
+        viewModel.setCreationOption(displayed, CreationOption.REED_SOLOMON, true)
+        viewModel.updateComments(displayed, "new text")
+        viewModel.setCreationOption(displayed, CreationOption.KEYFILE_ORDER, true)
+        viewModel.setCreationOption(displayed, CreationOption.COMPRESS, true)
+        viewModel.setCreationOption(displayed, CreationOption.DENIABILITY, true)
+        val current = viewModel.formState.value
+        assertTrue(current.paranoid)
+        assertTrue(current.reedSolomon)
+        assertTrue(current.keyfileOrdered)
+        assertTrue(current.compress)
+        assertTrue(current.deniability)
+        assertEquals("new text", current.comments)
+        assertNull(savedStateHandle.get<String>("comments"))
+    }
+
+    @Test
+    fun `D1 switch checks the latest comment even when the displayed editor was empty`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true))
+        val displayed = viewModel.formState.value
+        viewModel.updateComments(displayed, " \n")
+        val confirm = requireNotNull(viewModel.setCreationOption(displayed, CreationOption.DENIABILITY, false))
+        assertTrue(viewModel.formState.value.deniability)
+        assertEquals(" \n", viewModel.formState.value.comments)
+        confirm()
+        assertFalse(viewModel.formState.value.deniability)
+        assertEquals("", viewModel.formState.value.comments)
+    }
+
+    @Test
+    fun `stale option clicks cannot affect a new input or a replacement keyfile list`() {
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData(
+            keyfiles = listOf(KeyfileInfo("/app-private/key", "key")),
+        ))
+        val displayed = viewModel.formState.value
+        val generation = displayed.selectionGeneration
+        val mutation = requireNotNull(viewModel.beginKeyfileMutation(generation))
+        assertTrue(viewModel.finishKeyfileMutation(generation, mutation, cleared = true))
+        val replacement = requireNotNull(viewModel.beginKeyfileMutation(generation))
+        val newKey = KeyfileInfo("/app-private/new", "new")
+        assertTrue(viewModel.finishKeyfileMutation(generation, replacement, added = newKey))
+        viewModel.setCreationOption(displayed, CreationOption.KEYFILE_ORDER, true)
+        assertEquals(listOf(newKey), viewModel.formState.value.keyfileFilenames)
+        assertFalse(viewModel.formState.value.keyfileOrdered)
+        val beforeReset = viewModel.formState.value
+        viewModel.resetFormToDefaults()
+        viewModel.updateFormData(TestDataBuilders.createEncryptFormData())
+        val next = viewModel.formState.value
+        viewModel.setCreationOption(beforeReset, CreationOption.COMPRESS, true)
+        assertSame(next, viewModel.formState.value)
     }
 
     @Test
@@ -954,7 +1013,7 @@ class MainViewModelTest {
         val before = viewModel.formState.value
         assertTrue(before.deniability)
         assertEquals(" \n", before.comments)
-        viewModel.clearCommentAndSwitchToNormal(before)
+        requireNotNull(viewModel.setCreationOption(before, CreationOption.DENIABILITY, false)).invoke()
         assertFalse(viewModel.formState.value.deniability)
         assertEquals("", viewModel.formState.value.comments)
         viewModel.updateComments(before, "late")
@@ -968,15 +1027,17 @@ class MainViewModelTest {
     fun `a discard confirmation cannot clear newer D1 text or a new selection`() {
         viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true, comments = "first"))
         val stale = viewModel.formState.value
+        val confirmFirst = requireNotNull(viewModel.setCreationOption(stale, CreationOption.DENIABILITY, false))
         viewModel.updateComments(stale, "second")
-        viewModel.clearCommentAndSwitchToNormal(stale)
+        confirmFirst()
         val edited = viewModel.formState.value
         assertTrue(edited.deniability)
         assertEquals("second", edited.comments)
+        val confirmSecond = requireNotNull(viewModel.setCreationOption(edited, CreationOption.DENIABILITY, false))
         viewModel.resetFormToDefaults()
         viewModel.updateFormData(TestDataBuilders.createEncryptFormData(deniability = true, comments = "second"))
         val newSelection = viewModel.formState.value
-        viewModel.clearCommentAndSwitchToNormal(edited)
+        confirmSecond()
         viewModel.updateComments(edited, "old edit")
         assertSame(newSelection, viewModel.formState.value)
     }

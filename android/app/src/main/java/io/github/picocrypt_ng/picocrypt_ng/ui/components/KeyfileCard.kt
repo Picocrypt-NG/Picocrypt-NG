@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import io.github.picocrypt_ng.picocrypt_ng.AppError
+import io.github.picocrypt_ng.picocrypt_ng.CreationOption
 import io.github.picocrypt_ng.picocrypt_ng.FileCopyService
 import io.github.picocrypt_ng.picocrypt_ng.KeyfileInfo
 import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
@@ -169,7 +170,7 @@ internal fun ClearKeyfiles(
 
 @Composable
 fun RequireOrder(viewModel: MainViewModel) {
-    val formData by viewModel.formState.collectAsState()
+    val formData = viewModel.formState.collectAsState().value
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -178,7 +179,7 @@ fun RequireOrder(viewModel: MainViewModel) {
         Text(stringResource(R.string.require_this_order))
         Checkbox(
             formData.keyfileOrdered, onCheckedChange = {
-                viewModel.updateFormData(formData.copy(keyfileOrdered = it))
+                viewModel.setCreationOption(formData, CreationOption.KEYFILE_ORDER, it)
             }
         )
     }

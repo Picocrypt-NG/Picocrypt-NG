@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import io.github.picocrypt_ng.picocrypt_ng.CreationOption
 import io.github.picocrypt_ng.picocrypt_ng.MainViewModel
 import io.github.picocrypt_ng.picocrypt_ng.Pcv3AndroidPolicyState
 import io.github.picocrypt_ng.picocrypt_ng.R
@@ -98,7 +99,9 @@ fun AdvancedCard(
     if (!formData.isEncrypt) {
         return
     }
-    var pendingClear by remember(formData) { mutableStateOf<Any?>(null) }
+    var pendingClear by remember(formData.selectionGeneration, formData.commentSession) {
+        mutableStateOf<(() -> Unit)?>(null)
+    }
     pendingClear?.let { request ->
         val keepFocus = remember(request) { FocusRequester() }
         val keep = { if (pendingClear === request) pendingClear = null }
@@ -114,7 +117,7 @@ fun AdvancedCard(
                 TextButton(onClick = {
                     if (pendingClear === request) {
                         pendingClear = null
-                        viewModel.clearCommentAndSwitchToNormal(formData)
+                        request()
                     }
                 }) {
                     Text(stringResource(R.string.comments_clear_switch))
@@ -128,17 +131,16 @@ fun AdvancedCard(
     ExpandableCard(title = stringResource(R.string.advanced_settings, count), modifier = modifier) {
         Column(modifier = Modifier.padding(16.dp)) {
             LabeledCheckbox(stringResource(R.string.reed_solomon), formData.reedSolomon) {
-                viewModel.updateFormData(formData.copy(reedSolomon = it))
+                viewModel.setCreationOption(formData, CreationOption.REED_SOLOMON, it)
             }
             LabeledCheckbox(stringResource(R.string.paranoid), formData.paranoid) {
-                viewModel.updateFormData(formData.copy(paranoid = it))
+                viewModel.setCreationOption(formData, CreationOption.PARANOID, it)
             }
             LabeledCheckbox(stringResource(R.string.deniability), formData.deniability) {
-                if (!it && formData.comments.isNotEmpty()) pendingClear = Any()
-                else viewModel.updateFormData(formData.copy(deniability = it))
+                pendingClear = viewModel.setCreationOption(formData, CreationOption.DENIABILITY, it)
             }
             LabeledCheckbox(stringResource(R.string.compress), formData.compress) {
-                viewModel.updateFormData(formData.copy(compress = it))
+                viewModel.setCreationOption(formData, CreationOption.COMPRESS, it)
             }
         }
     }
