@@ -588,6 +588,13 @@ latest_release_id() {
     .id | select(type == "number" and . > 0 and floor == .)'
 }
 
+require_current_append_source() {
+  if ! gh api "repos/$repo/compare/$source_sha...main" | jq -e '.status == "identical"' >/dev/null; then
+    echo "release gate: main must still match the approved source before starting a platform addition" >&2
+    exit 1
+  fi
+}
+
 require_release_body() {
   local expected="$body_path"
   if [[ $release_draft == false && -n ${ready_body:-} ]]; then expected="$ready_body"; fi
@@ -891,6 +898,9 @@ if [ "$mode" = "inspect-owner" ]; then
   if [ ! -s "$work/owner-pairs.jsonl" ]; then status=missing
   elif [ ! -s "$work/owner-missing.txt" ]; then status=complete
   fi
+  if [[ -n $append_approval && $status == missing ]]; then
+    require_current_append_source
+  fi
   emit_owner_inspection "$status"
   exit 0
 fi
@@ -961,6 +971,13 @@ if [ "$mode" = "preflight" ] || [ "$mode" = "upload" ]; then
       echo "release gate: release assets changed during staging" >&2
       exit 1
     fi
+  fi
+  # Check again immediately before the first public write. A retained pair
+  # or matching sidecar proves this is a resume of the signed generation.
+  if [[ -n $append_approval && ${#reused_pairs[@]} == 0 && ${#retained_sidecars[@]} == 0 ]]; then
+    require_current_append_source
+  fi
+  if [ "$mode" = "upload" ]; then
     for pair in "${missing_pairs[@]}"; do
       read -r name workflow <<< "$pair"
       if [ "$published_append" = "true" ]; then
@@ -1104,9 +1121,10 @@ fi
 
 gh api "repos/$repo/compare/$source_sha...main" > "$work/compare.json"
 compare_status="$(jq -r '.status' "$work/compare.json")"
-# A later append must run on the original main commit. Do not open a
-# platform-by-platform release if that dispatch is already impossible.
-if [[ $scope == ready && ( $source_sha != "$driver_sha" || $compare_status != identical ) ]]; then
+# A new draft needs the original main for future additions. An already-public
+# complete set can be promoted from a descendant after the version check.
+if [[ $scope == ready && $already_published != true &&
+  ( $source_sha != "$driver_sha" || $compare_status != identical ) ]]; then
   echo "release gate: keep main at the approved source for platform additions" >&2
   exit 1
 fi

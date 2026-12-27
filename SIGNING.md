@@ -380,10 +380,10 @@ dispatch commit. In validation and staging it builds that commit and binds root
 
 ### Publish complete platform sets as they become available
 
-Use this route when one platform would delay the others. Keep the same source
-commit on `main` for the whole release and confirm that GitHub immutable releases
-are disabled before the first publication. Each command below requires a
-separate operator decision. A receipt authorizes one exact inventory.
+Use this route when one platform would delay the others. Keep `main` at the
+reviewed source commit until the last addition has finished. Confirm that GitHub
+immutable releases are disabled before the first publication. Each command
+requires a separate operator decision. A receipt authorizes one exact inventory.
 
 1. Run the desired `build-*.yml` workflows independently on the reviewed
    `main` commit with `publish_release=true`. These jobs sign and stage their
@@ -426,6 +426,16 @@ retry the failed jobs of that same run while the original signed generation
 is available. A partial set blocks a new ready receipt. Never substitute a
 rebuild or a different commit for retained signed bytes. A draft produced
 before this workflow was merged remains bound to its original commit.
+
+The coordinator checks `main` before starting an addition and again immediately
+before its first public upload. If `main` advances, a new addition is blocked.
+An interrupted one can finish from the original generation when the release
+already contains a matching pair or signature. For a refreshed receipt after
+that repair, rerun the verification job of the original `ready` dispatch
+on the original commit. A separate `publish` may promote the complete public
+inventory from a descendant of that commit, provided the version, tag, notes,
+manifest and approved files still match. If the required run or evidence
+is unavailable, stop for a recovery decision.
 
 ### Recover an interrupted platform addition
 
@@ -472,6 +482,7 @@ pcng_check_saved_append
 ```
 
 The checker verifies the ZIP, signed pairs, public tag and approved base.
+It requires at least one existing attachment from the selected generation.
 For already attached files it compares the sizes and digests reported by
 GitHub with the verified ZIP. It prints only missing SHA-256 values and
 names, bundle before binary, and never uploads or deletes anything. If the

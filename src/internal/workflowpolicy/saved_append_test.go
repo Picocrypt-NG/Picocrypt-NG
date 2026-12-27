@@ -27,6 +27,7 @@ func checkSavedAppend(t *testing.T, release releaseGateFixture, base []releaseAs
 	for _, defect := range []string{
 		"none", "pending bundle", "archive digest", "missing archive", "missing file", "archive traversal",
 		"wrong generation", "failed verification", "wrong tag", "changed base", "wrong notes",
+		"nested tags", "tag cycle", "invalid tag SHA", "no attachment started",
 		"different retained binary", "different retained bundle", "orphan binary", "changed on readback",
 	} {
 		t.Run(defect, func(t *testing.T) {
@@ -72,6 +73,8 @@ func checkSavedAppend(t *testing.T, release releaseGateFixture, base []releaseAs
 				"run_id": "700", "run_attempt": "1", "canonical_manifest_sha256": fmt.Sprintf("%x", sha256.Sum256(canonical)),
 			}
 			switch defect {
+			case "no attachment started":
+				current.Assets = current.Assets[:len(base)]
 			case "archive traversal":
 				add("../escape", []byte("untrusted"))
 			case "wrong generation":
@@ -110,6 +113,17 @@ case "$*" in
     cat public.json ;;
   "api repos/Picocrypt-NG/Picocrypt-NG/git/ref/tags/2.19")
     [ "$DEFECT" != "wrong tag" ] || exit 24
+    case "$DEFECT" in
+      "nested tags"|"tag cycle") printf '{"object":{"type":"tag","sha":"%040d"}}\n' 1; exit ;;
+      "invalid tag SHA") echo '{"object":{"type":"tag","sha":"not-a-sha"}}'; exit ;;
+    esac
+    printf '{"object":{"type":"commit","sha":"%s"}}\n' "$SOURCE" ;;
+  "api repos/Picocrypt-NG/Picocrypt-NG/git/tags/"*)
+    [ "$DEFECT" != "tag cycle" ] || { printf '{"object":{"type":"tag","sha":"%040d"}}\n' 1; exit; }
+    if [ "$DEFECT" = "nested tags" ] && [ "${2##*/}" = "$(printf '%040d' 1)" ]; then
+      printf '{"object":{"type":"tag","sha":"%040d"}}\n' 2
+      exit
+    fi
     printf '{"object":{"type":"commit","sha":"%s"}}\n' "$SOURCE" ;;
   "attestation verify "*) cat proof.json ;;
   *) exit 88 ;;
@@ -132,7 +146,7 @@ esac
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
-			valid := defect == "none" || defect == "pending bundle"
+			valid := defect == "none" || defect == "pending bundle" || defect == "nested tags"
 			if (err == nil) != valid || (!valid && len(out) > 0) {
 				t.Fatalf("recovery plan: %v %s %s", err, out, stderr.String())
 			}
@@ -142,7 +156,7 @@ esac
 					return fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(file.Content)), file.Name)
 				}
 				want := line(files[2])
-				if defect == "none" {
+				if defect != "pending bundle" {
 					want = line(files[3]) + want
 				}
 				if string(out) != want {
@@ -150,6 +164,9 @@ esac
 				}
 			}
 			calls := readOptionalFile(t, filepath.Join(dir, "calls"))
+			if defect == "invalid tag SHA" {
+				mustNotContain(t, calls, "/git/tags/")
+			}
 			mustNotContain(t, calls, "--method")
 			if valid && strings.Count(calls, "attestation verify ") != 2 {
 				t.Fatal("both saved pairs must be verified")

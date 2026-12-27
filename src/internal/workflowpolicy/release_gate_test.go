@@ -1379,6 +1379,21 @@ func TestReleaseGateReadyPublicationAndManualAddition(t *testing.T) {
 		}
 		mustNotContain(t, promoted.calls, "--method POST")
 		mustContainInOrder(t, promoted.calls, "attestation verify", "--method PATCH", "releases/latest")
+		// The last attachment may have completed from a retained run just
+		// after main advanced. The verified release is now self-contained.
+		newer := opts
+		newer.driverSHA, newer.compareStatus = strings.Repeat("c", 40), "ahead"
+		finished := runReleaseGateWithOptions(t, "strict-finalize", public, all, newer)
+		if finished.err != nil {
+			t.Fatalf("complete public inventory was stranded: %s", finished.output)
+		}
+		mustContain(t, finished.calls, "--method PATCH")
+		newer.mainVersion = "2.20"
+		refused := runReleaseGateWithOptions(t, "strict-finalize", public, all, newer)
+		if refused.err == nil {
+			t.Fatal("an old release cannot take Latest from a newer main version")
+		}
+		stagingRequireReadOnly(t, refused)
 		opts.latestAfter = 41
 		failed := runReleaseGateWithOptions(t, "strict-finalize", public, all, opts)
 		if failed.err == nil {
@@ -1430,6 +1445,32 @@ func TestReleaseGateReadyPublicationAndManualAddition(t *testing.T) {
 	}
 	approval := "macos:42:" + digest
 	options := releaseGateOptions{workflow: "release.yml", localAssets: local, appendApproval: approval}
+	t.Run("a new addition requires current main but a retained generation can finish", func(t *testing.T) {
+		moved := options
+		moved.compareStatus = "ahead"
+		for _, phase := range []string{"inspect-owner", "preflight", "upload"} {
+			opts := moved
+			if phase == "inspect-owner" {
+				opts.ownerWorkflow, opts.localAssets = "build-macos.yml", nil
+			}
+			blocked := runReleaseGateWithOptions(t, phase, public, assets, opts)
+			if blocked.err == nil {
+				t.Fatalf("%s authorized a new platform after main advanced", phase)
+			}
+			stagingRequireReadOnly(t, blocked)
+		}
+		waiting := append(append([]releaseAssetFixture(nil), assets...), newReleaseAsset(400, local[1].Name, local[1].Content))
+		for _, phase := range []string{"preflight", "upload"} {
+			resumed := runReleaseGateWithOptions(t, phase, public, waiting, moved)
+			if resumed.err != nil {
+				t.Fatalf("original upload could not resume after main moved: %v %s", resumed.err, resumed.output)
+			}
+			mustNotContain(t, resumed.calls, "assets?name="+local[1].Name)
+			if phase == "upload" {
+				mustContain(t, resumed.calls, "assets?name="+primary+" ")
+			}
+		}
+	})
 	t.Run("saved signed generation after Actions expiry", func(t *testing.T) {
 		checkSavedAppend(t, public[0], assets, local, digest)
 	})

@@ -46,7 +46,14 @@ def copy_and_hash(source, destination=None):
 
 def read_release(candidate):
     tag = api("git/ref/tags/" + candidate["version"])["object"]
-    if tag["type"] == "tag":
+    # Match the release gate's bound on annotated tag chains.
+    for _ in range(4):
+        if tag["type"] == "commit":
+            break
+        require(
+            tag["type"] == "tag" and re.fullmatch(r"[a-fA-F0-9]{40}", tag["sha"]),
+            "invalid tag object",
+        )
         tag = api("git/tags/" + tag["sha"])["object"]
     require(
         tag["type"] == "commit" and tag["sha"] == candidate["source_sha"], "wrong tag"
@@ -175,6 +182,7 @@ def main():
     notes, public = read_release(candidate)
     with tempfile.TemporaryDirectory() as work:
         saved = verify_archive(args, candidate, files, Path(work))
+    require(public.keys() & saved.keys(), "no interrupted platform addition to resume")
     base = [public[name] for name in sorted(public.keys() - saved.keys())]
     snapshot = dict(candidate, notes_sha256=notes, assets=base)
     canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":")) + "\n"
