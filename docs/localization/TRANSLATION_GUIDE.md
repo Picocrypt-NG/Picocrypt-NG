@@ -96,7 +96,10 @@ Picocrypt-NG keeps Fyne/Weblate-shaped flat JSON catalogs under
   utility row. The closed control shows a short code such as `en`; the popup
   menu shows native language names. Do not use flags.
 - The selected desktop UI language is stored in Fyne preferences under
-  `ui.language`.
+  `ui.language`. Tags absent from version 3.1 are also saved in
+  `ui.language.extended` because 3.1 resets unknown tags to English.
+  Selecting English in the current version clears this backup. A switch
+  to English in 3.1 cannot be distinguished from its automatic fallback.
 - Only complete embedded Fyne catalogs appear in the selector. Registered
   desktop codes are `en`, `ru`, `de`, `fr`, `it`, `es`, `zh-Hans`, `hi`,
   `ko`, `ar`, `ca`, `et`, `fi`, `pt-BR`, `ja`, `pl`, `uk`, `tr`, `zh-Hant`, `nl`, `id`,

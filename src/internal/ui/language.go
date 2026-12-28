@@ -8,7 +8,10 @@ type LanguageOption struct {
 	ButtonLabel string
 }
 
-const languagePreferenceKey = "ui.language"
+const (
+	languagePreferenceKey         = "ui.language"
+	extendedLanguagePreferenceKey = "ui.language.extended"
+)
 
 var knownLanguageOptions = []LanguageOption{
 	{Code: "en", Name: "English"},

@@ -620,3 +620,85 @@ func TestLanguageSearchPopupSelectsByKeyboardAndDismissesWithoutChangingLanguage
 		t.Fatal("Escape should dismiss search without applying its result")
 	}
 }
+
+func TestLanguageSearchKeysAfterTab(t *testing.T) {
+	fyneApp := newTestFyneApp(t)
+	resetLocalizationForTest(t)
+	if err := loadTranslations(); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{fyneApp: fyneApp}
+	fyne.DoAndWait(func() {
+		a.Window = fyneApp.NewWindow("language-result-test")
+		a.languageSelector = newLanguageSelector(a)
+		a.Window.SetContent(container.NewVBox(a.languageSelector.object()))
+		a.Window.Resize(fyne.NewSize(windowWidth, windowHeight))
+	})
+	for _, tc := range []struct {
+		keys []fyne.KeyName
+		want LanguageCode
+	}{
+		{[]fyne.KeyName{fyne.KeyDown, fyne.KeyEscape}, "en"},
+		{[]fyne.KeyName{fyne.KeyDown, fyne.KeyReturn}, "pt-PT"},
+		{[]fyne.KeyName{fyne.KeyDown, fyne.KeyUp, fyne.KeyEnter}, "pt-BR"},
+	} {
+		fyne.DoAndWait(func() {
+			canvas := a.Window.Canvas()
+			a.languageSelector.button.OnTapped()
+			search := canvas.Focused().(*languageSearchEntry)
+			search.SetText("pt")
+			canvas.FocusNext()
+			if canvas.Focused() == nil || canvas.Focused() == search {
+				t.Error("Tab did not focus a language result")
+				return
+			}
+			for _, key := range tc.keys {
+				canvas.Focused().TypedKey(&fyne.KeyEvent{Name: key})
+			}
+			if canvas.Overlays().Top() != nil {
+				t.Errorf("popup still open after Tab and %v", tc.keys)
+				search.dismiss()
+			}
+			if got := activeLanguage(); got != tc.want {
+				t.Errorf("after Tab and %v got %q, want %q", tc.keys, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLanguagePreferenceSurvivesLegacyEnglishFallback(t *testing.T) {
+	fyneApp := newTestFyneApp(t)
+	resetLocalizationForTest(t)
+	if err := loadTranslations(); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{fyneApp: fyneApp}
+	p := fyneApp.Preferences()
+	if err := a.SwitchLanguage("pt-BR"); err != nil {
+		t.Fatal(err)
+	}
+	// 3.1 resets the shared preference when its catalog lacks the selected tag.
+	p.SetString("ui.language", "en")
+	if err := a.loadPreferredLanguage(p); err != nil || activeLanguage() != "pt-BR" {
+		t.Fatalf("lost pt-BR after downgrade: %q, %v", activeLanguage(), err)
+	}
+	if got := p.String("ui.language"); got != "pt-BR" {
+		t.Fatalf("restored preference = %q, want pt-BR", got)
+	}
+	if err := a.SwitchLanguage("en"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.loadPreferredLanguage(p); err != nil || activeLanguage() != "en" {
+		t.Fatalf("explicit English selection ignored: %q, %v", activeLanguage(), err)
+	}
+	if err := a.SwitchLanguage("pt-PT"); err != nil {
+		t.Fatal(err)
+	}
+	// A user can still choose a different supported language in the older app.
+	for _, code := range []LanguageCode{"fr", "en"} {
+		p.SetString("ui.language", string(code))
+		if err := a.loadPreferredLanguage(p); err != nil || activeLanguage() != code {
+			t.Fatalf("legacy choice %q overridden by stale backup: %q, %v", code, activeLanguage(), err)
+		}
+	}
+}

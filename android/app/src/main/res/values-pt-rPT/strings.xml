@@ -368,7 +368,7 @@
     <string name="pcv3_output_unknown_body">A aplicação não conseguiu verificar o resultado da ação de guardar ou eliminar. Conserve os ficheiros de origem e não presuma que o resultado foi guardado ou removido.</string>
     <string name="pcv3_output_saved_close">Fechar resultado da gravação</string>
     <string name="pcv3_output_save_failed_close">Fechar aviso de falha ao guardar</string>
-    <string name="pcv3_output_discarded_close">Fechar resultado do eliminação</string>
+    <string name="pcv3_output_discarded_close">Fechar resultado da eliminação</string>
     <string name="pcv3_output_expired_close">Fechar ação expirada sobre o resultado</string>
     <string name="pcv3_output_unknown_close">Fechar aviso de ação sobre o resultado</string>
     <string name="pcv3_save_decrypted_output">Guardar resultado decifrado</string>

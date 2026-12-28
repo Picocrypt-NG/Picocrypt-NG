@@ -104,6 +104,28 @@ func (e *languageSearchEntry) TypedKey(key *fyne.KeyEvent) {
 	}
 }
 
+type languageResultButton struct {
+	widget.Button
+	search  *languageSearchEntry
+	onFocus func()
+}
+
+func (b *languageResultButton) FocusGained() {
+	b.Button.FocusGained()
+	b.onFocus()
+}
+
+func (b *languageResultButton) TypedKey(key *fyne.KeyEvent) {
+	switch key.Name {
+	case fyne.KeyEscape, fyne.KeyUp, fyne.KeyDown:
+		b.search.TypedKey(key)
+	case fyne.KeyEnter, fyne.KeyReturn:
+		b.OnTapped()
+	default:
+		b.Button.TypedKey(key)
+	}
+}
+
 func (s *languageSelector) show(canvas fyne.Canvas) {
 	search := &languageSearchEntry{}
 	search.ExtendBaseWidget(search)
@@ -112,17 +134,14 @@ func (s *languageSelector) show(canvas fyne.Canvas) {
 	scroll := container.NewVScroll(rows)
 	popup := widget.NewPopUp(container.NewBorder(search, nil, nil, nil, scroll), canvas)
 	search.dismiss = popup.Hide
-	var buttons []*widget.Button
+	var buttons []*languageResultButton
 	index := -1
-	search.move = func(delta int) {
-		if len(buttons) == 0 {
-			return
-		}
+	highlight := func(next int) {
 		if index >= 0 {
 			buttons[index].Importance = widget.LowImportance
 			buttons[index].Refresh()
 		}
-		index = min(max(0, index+delta), len(buttons)-1)
+		index = next
 		b := buttons[index]
 		b.Importance = widget.MediumImportance
 		b.Refresh()
@@ -134,15 +153,29 @@ func (s *languageSelector) show(canvas fyne.Canvas) {
 			scroll.ScrollToOffset(fyne.NewPos(0, bottom-scroll.Size().Height))
 		}
 	}
+	search.move = func(delta int) {
+		if len(buttons) == 0 {
+			return
+		}
+		next := min(max(0, index+delta), len(buttons)-1)
+		if canvas.Focused() == search {
+			highlight(next)
+		} else {
+			canvas.Focus(buttons[next])
+		}
+	}
 	search.OnChanged = func(query string) {
 		index = -1
 		buttons = nil
 		rows.RemoveAll()
-		for _, item := range s.menu(query).Items {
-			b := widget.NewButton(item.Label, func() {
+		for i, item := range s.menu(query).Items {
+			b := &languageResultButton{search: search, onFocus: func() { highlight(i) }}
+			b.ExtendBaseWidget(b)
+			b.Text = item.Label
+			b.OnTapped = func() {
 				popup.Hide()
 				item.Action()
-			})
+			}
 			b.Importance = widget.LowImportance
 			b.Alignment = widget.ButtonAlignLeading
 			if item.Checked {
