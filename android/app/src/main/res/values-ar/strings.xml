@@ -37,7 +37,10 @@
     <!-- Comments Card -->
     <string name="comments">التعليقات</string>
     <string name="comments_not_readable">لا يمكن معاينة التعليقات في وضع الإنكار المعقول</string>
-    <string name="comments_disabled_deniability">التعليقات غير متاحة في وضع الإنكار المعقول</string>
+    <string name="comments_encrypted">التعليقات المشفرة (D1)</string>
+    <string name="comments_switch_warning">في الوضع العادي تُحفظ التعليقات بنص واضح غير مشفر. هل تريد مسح هذا التعليق والانتقال إلى الوضع العادي؟</string>
+    <string name="comments_stay_d1">البقاء في D1</string>
+    <string name="comments_clear_switch">المسح والانتقال إلى الوضع العادي</string>
     <string name="comments_plaintext_warning">التعليقات بيانات وصفية غير مشفرة. لا تكتب فيها معلومات سرية.</string>
 
     <!-- Keyfile Card -->

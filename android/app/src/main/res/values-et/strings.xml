@@ -33,7 +33,10 @@
     <!-- Comments Card -->
     <string name="comments">Kommentaarid</string>
     <string name="comments_not_readable">Eitatavuse režiimis ei saa kommentaaride eelvaadet kuvada</string>
-    <string name="comments_disabled_deniability">Eitatavuse režiimis välja lülitatud</string>
+    <string name="comments_encrypted">Krüpteeritud kommentaarid (D1)</string>
+    <string name="comments_switch_warning">Tavarežiimis salvestatakse kommentaarid avatekstina. Kas kustutada see kommentaar ja minna üle tavarežiimile?</string>
+    <string name="comments_stay_d1">Jää režiimi D1</string>
+    <string name="comments_clear_switch">Kustuta ja lülitu tavarežiimile</string>
     <string name="comments_plaintext_warning">Kommentaarid on krüpteerimata metaandmed. Ära lisa siia salajast teavet.</string>
 
     <!-- Keyfile Card -->

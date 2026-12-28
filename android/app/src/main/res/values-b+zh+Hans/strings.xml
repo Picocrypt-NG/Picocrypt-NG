@@ -30,7 +30,10 @@
     <!-- Comments Card -->
     <string name="comments">备注</string>
     <string name="comments_not_readable">可否认性模式下无法预览备注</string>
-    <string name="comments_disabled_deniability">可否认性模式下已禁用</string>
+    <string name="comments_encrypted">加密备注 (D1)</string>
+    <string name="comments_switch_warning">普通模式会以明文保存备注。要清空此备注并切换到普通模式吗？</string>
+    <string name="comments_stay_d1">保留 D1 模式</string>
+    <string name="comments_clear_switch">清空并切换到普通模式</string>
     <string name="comments_plaintext_warning">备注是明文元数据。请勿在此填写秘密信息。</string>
     <!-- Keyfile Card -->
     <string name="keyfiles">密钥文件</string>

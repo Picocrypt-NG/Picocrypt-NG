@@ -12,6 +12,12 @@ import java.util.concurrent.atomic.AtomicLong
 
 private val nextSelectionGeneration = AtomicLong(System.nanoTime())
 
+internal enum class CreationOption { REED_SOLOMON, PARANOID, DENIABILITY, COMPRESS, KEYFILE_ORDER }
+
+internal class D1CommentClearRequest(private val expected: FormData) {
+    fun matches(form: FormData): Boolean = form === expected
+}
+
 /**
  * ViewModel for managing form state and UI-related data.
  */
@@ -359,7 +365,6 @@ class MainViewModel(
         val factorPolicyCode = intent.factorPolicyCodeOrNull() ?: return null
         val keyfileOrderCode = intent.keyfileOrderCodeOrNull() ?: return null
 
-        // A D1 volume carries no plaintext comment, including stale form values.
         val request = Pcv3WriteRequest(
             mode = mode,
             factorPolicy = factorPolicyCode,
@@ -367,7 +372,7 @@ class MainViewModel(
             source = current.copiedFilePath.ifEmpty { current.inputFiles.firstOrNull() ?: return null },
             target = target,
             keyfiles = current.keyfileFilenames.map(KeyfileInfo::internalPath),
-            comment = if (current.deniability) "" else current.comments,
+            comment = current.comments,
             suite = if (current.paranoid) "paranoid" else "standard",
             payloadRS = current.reedSolomon,
             inputFiles = current.inputFiles, onlyFiles = current.onlyFiles, onlyFolders = current.onlyFolders, compress = current.compress,
@@ -524,6 +529,63 @@ class MainViewModel(
         }
     }
 
+    private fun FormData.acceptsCreationEdit(displayed: FormData, allowOneModeSwitch: Boolean = false): Boolean {
+        if (!isPcv3Creation || selectionGeneration != displayed.selectionGeneration) return false
+        if (deniability == displayed.deniability) return commentSession == displayed.commentSession
+        // Independent clicks can straddle one mode switch before recomposition, never a round trip.
+        return allowOneModeSwitch && commentSession == displayed.commentSession + 1
+    }
+
+    @Synchronized
+    internal fun updateComments(editor: FormData, text: String) {
+        val current = _formState.value
+        if (!current.acceptsCreationEdit(editor)) return
+        val next = current.copy(comments = text)
+        _formState.value = next
+        persistFormData(next)
+    }
+
+    /**
+     * Apply only the clicked option to the latest form. A non-null result
+     * requires confirmation before discarding the current D1 comment.
+     */
+    @Synchronized
+    internal fun setCreationOption(displayed: FormData, option: CreationOption, enabled: Boolean): D1CommentClearRequest? {
+        val current = _formState.value
+        if (!current.acceptsCreationEdit(displayed, allowOneModeSwitch = option != CreationOption.DENIABILITY)) return null
+        val next = when (option) {
+            CreationOption.REED_SOLOMON -> current.copy(reedSolomon = enabled)
+            CreationOption.PARANOID -> current.copy(paranoid = enabled)
+            CreationOption.COMPRESS -> current.copy(compress = enabled)
+            CreationOption.KEYFILE_ORDER -> {
+                if (current.keyfileMutationVersion != displayed.keyfileMutationVersion ||
+                    current.keyfileMutationPending != displayed.keyfileMutationPending || !current.hasKeyfiles
+                ) return null
+                current.copy(keyfileOrdered = enabled)
+            }
+            CreationOption.DENIABILITY -> {
+                if (!enabled && current.deniability && current.comments.isNotEmpty()) {
+                    return D1CommentClearRequest(current)
+                }
+                current.copy(deniability = enabled)
+            }
+        }
+        updateFormData(next)
+        return null
+    }
+
+    @Synchronized
+    internal fun clearCommentAndSwitchToNormal(request: D1CommentClearRequest) {
+        // Confirm only the exact form shown when the user requested the switch.
+        val current = _formState.value
+        if (!request.matches(current) || !current.isPcv3Creation || !current.deniability ||
+            current.comments.isEmpty()
+        ) return
+        val next = current.copy(deniability = false, comments = "", commentSession = current.commentSession + 1)
+        _formState.value = next
+        persistFormData(next)
+    }
+
     /**
      * Updates the form data with new values.
      * Only saves minimal fields to SavedStateHandle for process recreation.
@@ -533,6 +595,12 @@ class MainViewModel(
     fun updateFormData(newData: FormData) {
         val current = _formState.value
         if (newData.selectionGeneration != 0L && newData.selectionGeneration != current.selectionGeneration) return
+        // A callback from before a mode switch must never restore discarded text,
+        // even after a round trip back to the same mode on the same input.
+        if (current.isPcv3Creation) {
+            if (newData.commentSession != current.commentSession || newData.comments != current.comments) return
+            if (current.deniability && !newData.deniability && current.comments.isNotEmpty()) return
+        }
         if (providerSelection != null && (newData.selectedFilename != current.selectedFilename ||
                 newData.copiedFilePath != current.copiedFilePath || newData.inputFiles != current.inputFiles ||
                 newData.onlyFiles != current.onlyFiles || newData.onlyFolders != current.onlyFolders ||
@@ -563,7 +631,11 @@ class MainViewModel(
                 selectionGeneration = nextSelectionGeneration.incrementAndGet(),
                 keyfileMutationPending = false,
             )
-        } else newData.copy(selectionGeneration = current.selectionGeneration)
+        } else newData.copy(
+            selectionGeneration = current.selectionGeneration,
+            commentSession = if (current.deniability == newData.deniability) current.commentSession
+                else current.commentSession + 1,
+        )
         _formState.value = next
         persistFormData(next)
         // Note: passwordInput, confirmPasswordInput, decryptionInfo, advanced settings, 
@@ -730,7 +802,8 @@ class MainViewModel(
         // keyfiles, source ownership, and advanced options never do.
         savedStateHandle[KEY_SELECTED_FILENAME] = data.selectedFilename
         savedStateHandle[KEY_COPIED_FILE_PATH] = data.copiedFilePath
-        savedStateHandle[KEY_COMMENTS] = data.comments
+        if (data.deniability) savedStateHandle.remove<String>(KEY_COMMENTS)
+        else savedStateHandle[KEY_COMMENTS] = data.comments
     }
 
     private fun clearSavedForm() {

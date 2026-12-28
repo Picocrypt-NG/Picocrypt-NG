@@ -23,6 +23,12 @@ import org.junit.Test
 /** JVM contracts at the Kotlin-owned PCV3 transport boundary. */
 class Pcv3BridgeTest {
     @Test
+    fun `D1 request diagnostics omit comment text`() {
+        val request = validWriteRequest().copy(mode = "write-d1", comment = "sensitive fixture")
+        assertFalse(request.toString().contains("sensitive fixture"))
+    }
+
+    @Test
     fun `default transport refuses selection and clears credentials without fallback`() {
         val transport = RecordingTransport { _, _ -> error("stale transport cannot start by paths alone") }
         val callerPassword = "public fixture".toCharArray()

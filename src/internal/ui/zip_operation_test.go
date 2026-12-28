@@ -30,6 +30,7 @@ func TestZipAndEncryptDroppedSelectionRoundTrip(t *testing.T) {
 }
 
 func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
+	const privateNote = "D1 archive note available only after verification"
 	fyneApp := newTestFyneApp(t)
 	a := createUIReadyDropTestApp(t, fyneApp)
 	dir := t.TempDir()
@@ -63,7 +64,16 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 		a.State.CPassword = a.State.Password
 		a.State.Keyfiles = keyPaths
 		a.State.Compress = true
-		a.State.Deniability = deniable
+		if deniable {
+			if !a.advancedOpen {
+				test.Tap(a.advancedToggleBtn)
+			}
+			test.Tap(a.deniabilityCheck)
+			if a.commentsEntry.Disabled() {
+				t.Fatal("D1 archive comment entry is disabled")
+			}
+			a.commentsEntry.SetText(privateNote)
+		}
 		a.State.Paranoid = deniable
 		a.State.KeyfileOrdered = deniable
 		input, captureErr = a.captureOperationInput(a.State.Snapshot())
@@ -77,6 +87,9 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 	ciphertext, err := os.ReadFile(input.outputFile)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if deniable && bytes.Contains(ciphertext, []byte(privateNote)) {
+		t.Fatal("D1 archive contains its plaintext comment")
 	}
 	for _, tc := range []struct {
 		name      string
@@ -110,6 +123,9 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 					test.Tap(button)
 				}
 				snap := a.State.UISnapshot()
+				if deniable && (snap.Comments != "" || a.commentsEntry.Text != "") {
+					t.Fatal("D1 showed a comment before authentication")
+				}
 				if snap.PCV3Route != app.PCV3RouteReady || snap.PCV3Action != app.PCV3ActionDecrypt || a.passwordEntry.Disabled() {
 					t.Fatalf("created volume did not open ready for GUI decryption: %v/%v", snap.PCV3Route, snap.PCV3Action)
 				}
@@ -176,6 +192,9 @@ func testZipAndEncryptDroppedSelectionRoundTrip(t *testing.T, deniable bool) {
 			fyne.DoAndWait(func() {})
 			read := a.pcv3Result
 			requireNativePCV3Publication(t, read)
+			if deniable && read.AuthenticatedComment() != privateNote {
+				t.Fatal("verified D1 archive did not return its original comment")
+			}
 			fyne.DoAndWait(func() {
 				if !a.pcv3Container.Visible() || a.configurationForm.Visible() || a.operationFooter.Visible() {
 					t.Fatal("PCV3 result still shows inactive inputs or the stale preflight error footer")

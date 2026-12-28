@@ -325,14 +325,7 @@ func (a *App) buildEncryptOptionsInto(target *fyne.Container) {
 
 	row2 := adaptiveAdvancedOptionPair(a.reedSolomonCheck, a.deleteCheck)
 
-	a.deniabilityCheck = ttwidget.NewCheck(tr("advanced.deniability.label", "Deniability"), func(checked bool) {
-		if a.State.Deniability == checked {
-			return
-		}
-		a.State.Deniability = checked
-		a.refreshAdvanced()
-		a.updateUIState()
-	})
+	a.deniabilityCheck = ttwidget.NewCheck(tr("advanced.deniability.label", "Deniability"), a.onDeniabilityChanged)
 	a.deniabilityCheck.SetToolTip(tr("advanced.deniability.pcv3_tooltip", "Hides the format header. Container name and size remain visible."))
 	a.deniabilityCheck.SetChecked(a.State.Deniability)
 
@@ -428,6 +421,29 @@ func (a *App) buildRecursiveControls() {
 		a.refreshRecursiveCredentialUI()
 	})
 	a.recursiveD1Check.SetChecked(a.State.UISnapshot().RecursiveD1)
+}
+
+func (a *App) onDeniabilityChanged(checked bool) {
+	if a.State.Deniability == checked {
+		return
+	}
+	if !checked && a.State.Mode == "encrypt" {
+		if a.State.Comments != "" {
+			// Leave the writer in D1 until the user explicitly discards the note.
+			a.deniabilityCheck.SetChecked(true)
+			a.showD1CommentConfirmation()
+			return
+		}
+		if a.commentsEntry != nil {
+			// Clear undo history even when the user has already erased the text.
+			a.commentsEntry.SetText("")
+		}
+	}
+	a.State.SetDeniability(checked)
+	if !isMobile() {
+		a.refreshAdvanced()
+	}
+	a.updateUIState()
 }
 
 func (a *App) refreshRecursiveCredentialUI() {

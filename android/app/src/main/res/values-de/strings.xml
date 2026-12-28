@@ -31,7 +31,10 @@
     <!-- Comments Card -->
     <string name="comments">Kommentare</string>
     <string name="comments_not_readable">Kommentare können im Abstreitbarkeitsmodus nicht angezeigt werden</string>
-    <string name="comments_disabled_deniability">Im Abstreitbarkeitsmodus deaktiviert</string>
+    <string name="comments_encrypted">Verschlüsselte Kommentare (D1)</string>
+    <string name="comments_switch_warning">Im Normalmodus werden Kommentare im Klartext gespeichert. Diesen Kommentar löschen und in den Normalmodus wechseln?</string>
+    <string name="comments_stay_d1">Im D1-Modus bleiben</string>
+    <string name="comments_clear_switch">Löschen und in den Normalmodus wechseln</string>
     <string name="comments_plaintext_warning">Kommentare sind Klartext-Metadaten. Geben Sie hier keine Geheimnisse ein.</string>
     <!-- Keyfile Card -->
     <string name="keyfiles">Schlüsseldateien</string>

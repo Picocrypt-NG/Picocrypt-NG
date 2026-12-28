@@ -219,6 +219,7 @@ type App struct {
 	passgenModal           dialog.Dialog
 	keyfileModal           dialog.Dialog
 	overwriteModal         dialog.Dialog
+	d1CommentModal         dialog.Dialog
 	progressModal          dialog.Dialog
 	aboutModal             dialog.Dialog
 	pcv3ArchiveReviewModal dialog.Dialog
@@ -1210,17 +1211,17 @@ func (a *App) updateUIState() {
 	// Keyfile section state (from keyfile_section.go)
 	a.updateKeyfileUIState(credentialsDisabled, snap)
 
-	// Comments section - complex nested logic
+	writingD1 := snap.Mode == "encrypt" && snap.Deniability
 	commentsOuterDisabled := (snap.Mode != "decrypt" &&
 		((snap.KeyfileCount == 0 && snap.Password == "") ||
 			(snap.Password != snap.CPassword))) ||
-		snap.Deniability
+		(snap.Mode == "decrypt" && snap.Deniability)
 	commentsInnerDisabled := snap.Mode == "decrypt" &&
 		!commentsPreviewReadable(snap.CommentsPreviewState)
 
 	if a.commentsEntry != nil {
 		placeholder := tr("comments.placeholder", "Public note; not encrypted.")
-		if snap.Mode == "decrypt" && snap.PCV3Format == app.PCV3FormatD1 {
+		if writingD1 || (snap.Mode == "decrypt" && snap.PCV3Format == app.PCV3FormatD1) {
 			placeholder = tr("comments.d1_placeholder", "Encrypted comment; available after verification.")
 		}
 		a.commentsEntry.SetPlaceHolder(placeholder)
@@ -1308,7 +1309,11 @@ func (a *App) updateUIState() {
 	}
 
 	if a.commentsLabel != nil {
-		a.commentsLabel.SetText(commentsLabelText(snap.Mode, snap.CommentsPreviewState))
+		label := commentsLabelText(snap.Mode, snap.CommentsPreviewState)
+		if writingD1 {
+			label = tr("comments.d1_label", "Encrypted comments (D1)")
+		}
+		a.commentsLabel.SetText(label)
 		setCommentLabelTooltip(a.commentsLabel, commentsToolTip(snap))
 	}
 
@@ -1328,6 +1333,9 @@ func (a *App) updateUIState() {
 
 // resetUI clears UI state but preserves progress flags.
 func (a *App) resetUI() {
+	if a.d1CommentModal != nil {
+		a.d1CommentModal.Hide()
+	}
 	a.recursiveReport = nil
 	a.stopCurrentOperation()
 	a.operationGeneration.Add(1)

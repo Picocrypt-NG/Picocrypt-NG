@@ -378,6 +378,8 @@ class LocalizationResourcesTest {
         assertContainsWords("error_corrupt_header", "header", "damaged")
         assertContainsWords("error_decrypt_retry_only", "only", "decryption", "force decrypt")
         assertContainsWords("comments_plaintext_warning", "plaintext metadata")
+        assertContainsWords("comments_encrypted", "encrypted", "d1")
+        assertContainsWords("comments_switch_warning", "plaintext", "clear")
         assertContainsWords("error_auth_failed", "authentication", "password", "keyfile")
         assertContainsWords("deniability_note", "deniability mode", "metadata", "cannot be previewed")
         assertContainsWords("deniability_password_required", "deniability", "non-empty password")
@@ -826,7 +828,10 @@ class LocalizationResourcesTest {
         )
         private val deniabilityResourceNames = listOf(
             "comments_not_readable",
-            "comments_disabled_deniability",
+            "comments_encrypted",
+            "comments_switch_warning",
+            "comments_stay_d1",
+            "comments_clear_switch",
             "deniability",
             "deniability_status",
             "deniability_note",
@@ -921,6 +926,10 @@ class LocalizationResourcesTest {
             ),
         )
         private val highRiskResourceNames = setOf(
+            "comments_encrypted",
+            "comments_switch_warning",
+            "comments_stay_d1",
+            "comments_clear_switch",
             "authentication_error",
             "error_auth_failed",
             "data_corruption_detected",

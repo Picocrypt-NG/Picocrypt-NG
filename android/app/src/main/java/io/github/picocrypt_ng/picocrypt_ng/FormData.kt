@@ -174,6 +174,7 @@ data class FormData(
     val pcv3Intent: Pcv3OperationIntent? = null,
     internal val pcv3OwnedSource: Pcv3OwnedSource? = null,
     internal val selectionGeneration: Long = 0,
+    internal val commentSession: Long = 0,
     internal val keyfileMutationVersion: Long = 0,
     internal val keyfileMutationPending: Boolean = false,
     internal val legacyStartPending: Boolean = false,
@@ -336,6 +337,7 @@ data class FormData(
         if (pcv3Intent != other.pcv3Intent) return false
         if (pcv3OwnedSource !== other.pcv3OwnedSource) return false
         if (selectionGeneration != other.selectionGeneration) return false
+        if (commentSession != other.commentSession) return false
         if (keyfileMutationVersion != other.keyfileMutationVersion) return false
         if (keyfileMutationPending != other.keyfileMutationPending) return false
         if (legacyStartPending != other.legacyStartPending) return false
@@ -367,12 +369,15 @@ data class FormData(
         result = 31 * result + (pcv3Intent?.hashCode() ?: 0)
         result = 31 * result + (pcv3OwnedSource?.hashCode() ?: 0)
         result = 31 * result + selectionGeneration.hashCode()
+        result = 31 * result + commentSession.hashCode()
         result = 31 * result + keyfileMutationVersion.hashCode()
         result = 31 * result + keyfileMutationPending.hashCode()
         result = 31 * result + legacyStartPending.hashCode()
         return result
     }
     
+    override fun toString(): String = "FormData([REDACTED])"
+
     /**
      * Checks if keyfiles are required for decryption but not provided.
      * Returns true if keyfiles are required but missing.
