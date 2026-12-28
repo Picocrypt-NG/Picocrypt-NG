@@ -1,0 +1,7 @@
+El Picocrypt NG xifra fitxers i carpetes al dispositiu. No requereix cap compte ni permís d’accés a Internet i no envia telemetria. Feu servir una contrasenya, fitxers de clau o tots dos.
+
+Els volums nous fan servir PCV3 amb XChaCha20 i Argon2id. Encara podeu desxifrar volums v1/v2. Les opcions inclouen compressió, correcció d’errors Reed-Solomon i mode paranoic.
+
+En mode Normal i en els formats antics, els comentaris no es xifren. D1 xifra els comentaris, però els noms i les mides dels fitxers continuen visibles. No confieu mai en resultats de recuperació sense verificar.
+
+Cal Android 8.0 o posterior. El PCV3 necessita 1 GiB de RAM només per derivar la clau.

@@ -1,0 +1,7 @@
+Picocrypt NG šifruje soubory a složky ve vašem zařízení. Nevyžaduje účet ani oprávnění k přístupu k internetu a neodesílá telemetrii. Použijte heslo, soubory klíče nebo obojí.
+
+Nové svazky používají formát PCV3 s XChaCha20 a Argon2id. Svazky v1/v2 můžete i nadále dešifrovat. K dispozici je komprese, oprava chyb Reed-Solomon a paranoidní režim.
+
+V běžném režimu a ve starších formátech nejsou komentáře šifrované. D1 komentáře šifruje, ale názvy a velikosti souborů zůstávají viditelné. Nikdy nedůvěřujte neověřenému výstupu obnovy.
+
+Vyžaduje Android 8.0 nebo novější. PCV3 potřebuje 1 GiB RAM jen pro odvození klíče.

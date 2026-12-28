@@ -1,0 +1,7 @@
+Picocrypt NG krypterar filer och mappar på din enhet. Appen kräver varken konto eller behörighet att använda internet och skickar ingen telemetri. Använd lösenord, nyckelfiler eller båda.
+
+Nya volymer använder PCV3 med XChaCha20 och Argon2id. Du kan fortfarande dekryptera volymer i formatet v1/v2. Du kan välja komprimering, felkorrigering med Reed-Solomon och paranoidläge.
+
+I normalläge och i äldre format är kommentarer inte krypterade. D1 krypterar kommentarerna men filnamn och storlekar förblir synliga. Lita aldrig på overifierade utdata från en återställning.
+
+Kräver Android 8.0 eller senare. PCV3 behöver 1 GiB RAM enbart för nyckelhärledningen.

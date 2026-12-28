@@ -29,6 +29,8 @@
   "batch.group_retry": "اختيار الملفات التي فشلت وغير المكتملة",
   "batch.group_keyfile_limit": "يمكن استخدام {{.Count}} من ملفات المفاتيح كحد أقصى.",
   "language.menu": "اللغة",
+  "language.search": "البحث عن لغة",
+  "language.empty": "لم يتم العثور على لغة",
   "start.hint.noFiles": "أضف ملفات أو مجلدات للمتابعة.",
   "start.hint.scanning": "انتظر حتى يكتمل فحص الملفات قبل البدء.",
   "start.hint.enterPassword": "أدخل كلمة مرور للمتابعة.",

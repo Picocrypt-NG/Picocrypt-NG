@@ -1,0 +1,1 @@
+Offline-Dateiverschlüsselung mit XChaCha20 und Argon2id

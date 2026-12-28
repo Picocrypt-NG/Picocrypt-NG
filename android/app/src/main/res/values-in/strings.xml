@@ -1,0 +1,419 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">Pilih berkas</string>
+    <string name="copying_file">Menyalin berkas…</string>
+    <string name="choose_file_description">Pilih berkas</string>
+    <string name="choose_single_file">Satu berkas</string>
+    <string name="choose_multiple_files">Beberapa berkas</string>
+    <string name="choose_folder">Folder</string>
+    <string name="selection_review_title">Tinjau isi arsip</string>
+    <string name="selection_counts">%1$d berkas, %2$d folder kosong\n%3$d diganti namanya, %4$d dilewati</string>
+    <string name="selection_unknown_lengths">Berkas yang ukurannya tidak dilaporkan oleh penyedia (%1$d).</string>
+    <string name="selection_omissions">Dikecualikan dari arsip\nDokumen virtual: %1$d\nTanpa nama: %2$d\nTanpa jenis MIME: %3$d\nIsi folder yang dilewati juga dikecualikan.</string>
+    <string name="selection_accept_partial">Lanjutkan dengan pengecualian</string>
+    <string name="selection_accept_renamed">Terima item yang diubah namanya</string>
+    <string name="selection_virtual">Dokumen virtual %1$s</string>
+    <string name="selection_missing_name">Nama tidak tersedia di %1$s</string>
+    <string name="selection_missing_type">Jenis MIME tidak tersedia untuk %1$s</string>
+    <string name="selection_rename">Ganti nama %1$s menjadi %2$s</string>
+    <plurals name="selected_files_count">
+        <item quantity="other">%1$d berkas dipilih</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">Kata sandi</string>
+    <string name="confirm_password">Konfirmasi kata sandi</string>
+    <string name="enter_password">Masukkan kata sandi</string>
+    <string name="deniability_password_required">Kata sandi tidak boleh kosong saat menggunakan mode penyangkalan</string>
+    <string name="passwords_must_match">Kata sandi harus cocok</string>
+    <string name="hide_password">Sembunyikan kata sandi</string>
+    <string name="show_password">Tampilkan kata sandi</string>
+
+    <!-- Comments Card -->
+    <string name="comments">Komentar</string>
+    <string name="comments_not_readable">Komentar tidak dapat dipratinjau dalam mode penyangkalan</string>
+    <string name="comments_encrypted">Komentar terenkripsi (D1)</string>
+    <string name="comments_switch_warning">Mode Normal menyimpan komentar sebagai teks biasa. Hapus komentar ini dan beralih ke mode Normal?</string>
+    <string name="comments_stay_d1">Tetap di D1</string>
+    <string name="comments_clear_switch">Hapus dan beralih ke Normal</string>
+    <string name="comments_plaintext_warning">Komentar adalah metadata dalam teks biasa. Jangan masukkan informasi rahasia di sini.</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">Berkas kunci</string>
+    <plurals name="keyfiles_count">
+        <item quantity="other">%1$d berkas kunci</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="other">Diperlukan %1$d berkas kunci</item>
+    </plurals>
+    <string name="add">Tambah</string>
+    <string name="clear">Bersihkan</string>
+    <string name="copying">Menyalin…</string>
+    <string name="require_this_order">Wajib gunakan urutan ini</string>
+    <string name="error_creating_keyfile">Gagal membuat berkas kunci</string>
+    <string name="keyfiles_required_warning">Volume ini memerlukan berkas kunci</string>
+    <string name="keyfile_order_matters">Gunakan berkas kunci sesuai urutan yang diperlukan</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">Pengaturan lanjutan (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">Paranoid</string>
+    <string name="deniability">Penyangkalan</string>
+    <string name="compress">Kompres</string>
+    <string name="expand_or_collapse">Perluas atau ciutkan</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">Opsi dekripsi (%1$d)</string>
+    <string name="verify_first">Verifikasi integritas dahulu</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">Pengaturan enkripsi</string>
+    <string name="keyfiles_section">Berkas kunci</string>
+    <string name="required">Diperlukan: %1$s</string>
+    <string name="yes">Ya</string>
+    <string name="no">Tidak</string>
+    <string name="order_matters">Urutan penting: %1$s</string>
+    <string name="advanced_settings_section">Pengaturan lanjutan</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">Penyangkalan: %1$s</string>
+    <string name="paranoid_mode_status">Mode paranoid: %1$s</string>
+    <string name="enabled">Aktif</string>
+    <string name="disabled">Nonaktif</string>
+    <string name="unknown">Tidak diketahui</string>
+    <string name="deniability_note">Volume ini menggunakan mode penyangkalan. Metadata header tidak dapat dipratinjau sebelum dekripsi sehingga beberapa pengaturan tidak diketahui.</string>
+    <string name="comments_section">Komentar</string>
+    <string name="no_comments">Tidak ada komentar</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">Enkripsi berkas</string>
+    <string name="decrypt_file">Dekripsi berkas</string>
+    <string name="processing">Memproses…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">Mengenkripsi…</string>
+    <string name="decrypting">Mendekripsi…</string>
+    <string name="cancel">Batal</string>
+    <string name="data_corruption_detected">Kerusakan data terdeteksi</string>
+    <string name="force_decrypt_warning">Volume terenkripsi gagal dalam pemeriksaan integritas. Dekripsi paksa menyimpan hasil yang belum diverifikasi dan mungkin rusak sebagian atau seluruhnya.</string>
+    <string name="force_decrypt">Dekripsi paksa</string>
+    <string name="authentication_error">Kesalahan autentikasi</string>
+    <string name="retry">Coba lagi</string>
+    <string name="error">Kesalahan</string>
+    <string name="unknown_error_occurred">Terjadi kesalahan yang tidak diketahui</string>
+    <string name="close">Tutup</string>
+    <string name="operation_cancelled">Operasi dibatalkan</string>
+    <string name="operation_cancelled_message">Tidak ada hasil yang selesai dibuat. Berkas sementara akan dibersihkan.</string>
+    <string name="encryption_complete">Enkripsi selesai</string>
+    <string name="decryption_complete">Dekripsi selesai</string>
+    <string name="operation_completed_successfully">Operasi selesai. Simpan hasilnya agar tidak hilang.</string>
+    <string name="error_saving_file">Gagal menyimpan berkas: %1$s</string>
+    <string name="save">Simpan</string>
+    <string name="discard_output">Buang hasil</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">OK</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">Ikon logo</string>
+    <string name="logo_text">Teks logo</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">Privasi dan keamanan</string>
+    <string name="prevent_screenshots">Cegah tangkapan layar</string>
+    <string name="prevent_screenshots_description">Memblokir tangkapan layar dan perekaman layar serta menyembunyikan isi aplikasi dari pratinjau aplikasi terbaru.</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">Progres operasi</string>
+    <string name="fgs_encrypting">Mengenkripsi</string>
+    <string name="fgs_decrypting">Mendekripsi</string>
+    <string name="fgs_working">Memproses…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">Memulai…</string>
+    <string name="status_completed">Selesai</string>
+    <string name="status_cancelled">Dibatalkan</string>
+    <string name="status_error">Kesalahan</string>
+    <string name="status_compressing_files">Mengompres berkas…</string>
+    <string name="status_preparing_archive">Menyiapkan arsip…</string>
+    <string name="status_generating_values">Menghasilkan nilai…</string>
+    <string name="status_deriving_key">Menurunkan kunci…</string>
+    <string name="status_reading_keyfiles">Membaca berkas kunci…</string>
+    <string name="status_calculating_values">Menghitung nilai…</string>
+    <string name="status_writing_values">Menulis nilai…</string>
+    <string name="status_splitting">Membagi…</string>
+    <string name="status_recombining_chunks">Menggabungkan kembali bagian…</string>
+    <string name="status_reading_values">Membaca nilai…</string>
+    <string name="status_duplicate_keyfiles_warning">Peringatan: berkas kunci duplikat terdeteksi (kunci saling meniadakan)…</string>
+    <string name="status_verifying_integrity">Memverifikasi integritas (tahap 1 dari 2)…</string>
+    <string name="status_mac_verification_failed_continuing">Verifikasi MAC gagal, proses tetap dilanjutkan…</string>
+    <string name="status_repairing_verifying">Memperbaiki (memverifikasi)…</string>
+    <string name="status_integrity_verified_decrypting">Integritas terverifikasi, mendekripsi…</string>
+    <string name="status_comparing_values">Membandingkan nilai…</string>
+    <string name="status_unzipping">Mengekstrak arsip…</string>
+    <string name="status_adding_plausible_deniability">Menambahkan perlindungan penyangkalan…</string>
+    <string name="status_removing_deniability_protection">Menghapus perlindungan penyangkalan…</string>
+    <string name="status_compressing_rate">Mengompres dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">Mengenkripsi dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_splitting_rate">Membagi dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_recombining_rate">Menggabungkan kembali dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_verifying_rate">Memverifikasi dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">Mendekripsi dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_repairing_rate">Memperbaiki dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">Mengekstrak dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">Menambahkan perlindungan penyangkalan dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">Menghapus perlindungan penyangkalan dengan kecepatan %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="other">Item %1$d dari %2$d</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">Autentikasi gagal. Periksa kata sandi, berkas kunci, dan urutan berkas kunci.</string>
+    <string name="error_data_corrupted">Pemeriksaan integritas gagal. Hasil belum diverifikasi dan mungkin rusak.</string>
+    <string name="error_corrupt_header">Header volume terenkripsi rusak atau tidak valid.</string>
+    <string name="error_pcv_unavailable">Versi ini tidak mendukung volume PCV ini. Simpan berkas asli. Tidak ada hasil yang dibuat.</string>
+    <string name="error_file_not_found">Berkas tidak ditemukan atau tidak dapat diakses.</string>
+    <string name="error_operation_failed">Operasi gagal.</string>
+    <string name="error_unknown">Terjadi kesalahan yang tidak diketahui.</string>
+    <string name="error_reason_permission_denied">Akses ditolak.</string>
+    <string name="error_reason_file_not_found">Berkas tidak ditemukan.</string>
+    <string name="error_reason_insufficient_storage">Ruang penyimpanan tidak cukup.</string>
+    <string name="error_reason_io">Kesalahan masukan atau keluaran.</string>
+    <string name="error_reason_unknown">Penyebab tidak diketahui.</string>
+    <string name="error_operation_start_failed">Operasi gagal dimulai.</string>
+    <string name="error_no_active_operation">Tidak ada operasi aktif.</string>
+    <string name="error_operation_data_unavailable">Data operasi tidak tersedia untuk percobaan ulang.</string>
+    <string name="error_decrypt_retry_only">Hanya operasi dekripsi yang dapat diulangi dengan dekripsi paksa.</string>
+    <string name="error_no_file_selected">Pilih berkas.</string>
+    <string name="error_invalid_password">Masukkan kata sandi.</string>
+    <string name="error_keyfile_writes_disabled">Volume v2 baru tidak dapat menggunakan berkas kunci. Pilih opsi pembuatan PCV3 secara eksplisit. Volume lama dengan berkas kunci tetap dapat didekripsi.</string>
+    <string name="error_passwords_mismatch">Kata sandi tidak cocok.</string>
+    <string name="error_split_volume_not_supported">Volume terbagi tidak didukung di Android. Gabungkan kembali semua bagian di komputer, lalu transfer satu berkas %1$s hasil penggabungan.</string>
+    <string name="error_copy_failed">Gagal menyalin berkas.</string>
+    <string name="error_save_failed">Gagal menyimpan berkas.</string>
+    <string name="error_delete_failed">Gagal menghapus berkas.</string>
+    <string name="error_insufficient_storage">Ruang penyimpanan internal tidak cukup. Diperlukan %1$.2f GiB, tersedia %2$.2f GiB.</string>
+    <string name="error_could_not_open_folder">Tidak dapat membuka folder.</string>
+    <string name="error_selected_folder_empty">Tidak ada item yang dapat diarsipkan. Penyedia hanya mengembalikan dokumen virtual atau entri tanpa nama atau jenis MIME.</string>
+    <string name="error_read_folder_failed">Gagal membaca folder: %1$s</string>
+    <string name="error_could_not_open_selected_file">Tidak dapat membuka salah satu berkas yang dipilih.</string>
+    <string name="error_no_files_selected">Tidak ada berkas yang dipilih.</string>
+    <string name="error_selected_files_unusable">Tidak ada berkas yang dapat digunakan dalam pilihan ini.</string>
+    <string name="error_copy_files_failed">Gagal menyalin berkas: %1$s</string>
+    <string name="error_detect_operation_type_failed">Gagal mendeteksi jenis operasi.</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">Memeriksa berkas yang dipilih…</string>
+    <string name="pcv3_selected_file">Berkas PCV3 yang dipilih</string>
+    <string name="pcv3_format_normal">Format: PCV3 Normal</string>
+    <string name="pcv3_format_d1">Format: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">Buka sebagai PCV3 D1</string>
+    <string name="pcv3_decrypt_options">Opsi dekripsi PCV3</string>
+    <string name="pcv3_operation_heading">Operasi PCV3</string>
+    <string name="pcv3_action_decrypt">Dekripsi</string>
+    <string name="pcv3_action_recovery">Pemulihan</string>
+    <string name="pcv3_action_force_recovery">Pemulihan paksa</string>
+    <string name="pcv3_credential_policy_heading">Buka kunci dengan</string>
+    <string name="pcv3_credential_policy_unset_hint">Pilih kebijakan kredensial untuk operasi ini.</string>
+    <string name="pcv3_factor_password_only">Kata sandi saja</string>
+    <string name="pcv3_factor_keyfiles_only">Berkas kunci saja</string>
+    <string name="pcv3_factor_combined">Kata sandi dan berkas kunci</string>
+    <string name="pcv3_keyfile_order_heading">Urutan berkas kunci</string>
+    <string name="pcv3_keyfile_order_selected">Urutan yang dipilih</string>
+    <string name="pcv3_keyfile_order_any">Urutan bebas</string>
+    <string name="pcv3_password_not_allowed">Hapus kata sandi atau pilih kebijakan kredensial gabungan.</string>
+    <string name="pcv3_create">Buat PCV3</string>
+    <string name="pcv3_start_decrypt">Dekripsi PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">Dekripsi dengan kata sandi</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Dekripsi dengan berkas kunci</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Dekripsi dengan kata sandi dan berkas kunci</string>
+    <string name="pcv3_add_keyfile">Tambah berkas kunci</string>
+    <string name="pcv3_keyfile_shortcut_count">Berkas kunci %1$d/%2$d (header belum diverifikasi)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Tambahkan berkas kunci dengan urutan yang sama seperti saat enkripsi.</string>
+    <string name="pcv3_start_recovery">Mulai pemulihan</string>
+    <string name="pcv3_start_force_recovery">Mulai pemulihan paksa</string>
+    <string name="pcv3_cancel_decryption">Batalkan dekripsi</string>
+    <string name="pcv3_cancel_recovery">Batalkan pemulihan</string>
+    <string name="pcv3_cancel_creation">Batalkan pembuatan</string>
+
+    <string name="pcv3_consent_title">Pulihkan data yang belum diverifikasi?</string>
+    <string name="pcv3_consent_body">Operasi ini dapat menyimpan data yang belum diautentikasi. Data tersebut mungkin tidak lengkap, rusak, atau tidak aman untuk dibuka. Tentukan sumber fisik yang akan digunakan.</string>
+    <string name="pcv3_consent_role_primary">Kapsul utama</string>
+    <string name="pcv3_consent_role_backup">Kapsul cadangan</string>
+    <string name="pcv3_consent_role_d1_front">Bootstrap awal</string>
+    <string name="pcv3_consent_role_d1_tail">Bootstrap akhir</string>
+    <string name="pcv3_consent_acknowledgement">Saya memahami bahwa hasil ini belum diverifikasi.</string>
+    <string name="pcv3_consent_confirm">Pulihkan tanpa verifikasi</string>
+    <string name="pcv3_consent_cancel">Batalkan pemulihan</string>
+
+    <string name="pcv3_progress_checking_request">Memeriksa operasi…</string>
+    <string name="pcv3_progress_checking_factors">Memeriksa kebijakan kredensial…</string>
+    <string name="pcv3_progress_checking_resources">Memeriksa sumber daya perangkat…</string>
+    <string name="pcv3_progress_deriving_key">Menurunkan kunci…</string>
+    <string name="pcv3_progress_authenticating">Mengautentikasi volume…</string>
+    <string name="pcv3_progress_recovering">Memulihkan rentang yang tersedia…</string>
+    <string name="pcv3_progress_preparing_artifact">Menyiapkan berkas pemulihan…</string>
+    <string name="pcv3_progress_publishing">Menempatkan hasil di lokasi tujuan…</string>
+    <string name="pcv3_progress_confirming_durability">Memastikan hasil tersimpan secara permanen…</string>
+    <string name="pcv3_progress_working">Memproses…</string>
+
+    <string name="pcv3_resource_busy_title">Operasi keamanan lain sedang berjalan</string>
+    <string name="pcv3_resource_busy_body">Tunggu hingga selesai. Operasi ini belum dimulai dan tidak ada hasil yang dibuat.</string>
+    <string name="pcv3_resource_insufficient_title">Sumber daya yang diperlukan tidak tersedia</string>
+    <string name="pcv3_resource_insufficient_body">Perangkat ini belum dapat menjalankan profil keamanan tetap. Tingkat keamanan tidak diturunkan dan tidak ada hasil yang dibuat.</string>
+    <string name="pcv3_resource_unknown_title">Sumber daya perangkat tidak dapat diverifikasi</string>
+    <string name="pcv3_resource_unknown_body">Operasi berhenti sebelum derivasi kunci. Tidak ada hasil yang dibuat.</string>
+    <string name="pcv3_resource_close">Tutup pemberitahuan sumber daya</string>
+    <string name="pcv3_unavailable_device_build">PCV3 tidak tersedia pada versi aplikasi untuk perangkat ini. Simpan berkas asli. Tidak ada hasil yang dibuat.</string>
+
+    <string name="pcv3_outcome_success_title">Dekripsi selesai</string>
+    <string name="pcv3_outcome_success_body">Seluruh hasil telah diautentikasi.</string>
+    <string name="pcv3_create_outcome_title">Volume PCV3 dibuat</string>
+    <string name="pcv3_create_outcome_body">Volume terenkripsi sudah siap. Pilih lokasi penyimpanan.</string>
+    <string name="pcv3_create_outcome_complete_body">Enkripsi selesai.</string>
+    <string name="pcv3_outcome_archive_pending_title">Arsip terautentikasi siap diekstrak</string>
+    <string name="pcv3_outcome_archive_pending_body">Seluruh isi arsip telah diautentikasi. Pilih folder ekstraksi baru. Sumber terenkripsi tetap disimpan. Penyedia penyimpanan mungkin mengubah waktu modifikasi berkas.</string>
+    <string name="pcv3_outcome_degraded_title">Data terautentikasi berhasil dipulihkan</string>
+    <string name="pcv3_outcome_degraded_body">Hasil telah diautentikasi, tetapi data redundansi untuk pemulihan rusak. Simpan volume asli.</string>
+    <string name="pcv3_outcome_force_partial_title">Pemulihan sebagian</string>
+    <string name="pcv3_outcome_force_partial_body">Berkas belum diverifikasi sepenuhnya. Sebagian data mungkin hilang atau belum diverifikasi.</string>
+    <string name="pcv3_outcome_force_unverified_title">Pemulihan tanpa verifikasi</string>
+    <string name="pcv3_outcome_force_unverified_body">Integritas tidak dapat diverifikasi. Jangan percayai berkas ini.</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">Kredensial atau data pemulihan tidak dapat diverifikasi</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">Periksa kebijakan kredensial, berkas kunci, dan urutan berkas kunci yang dipilih. Tidak ada hasil yang ditempatkan di lokasi tujuan.</string>
+    <string name="pcv3_outcome_authentication_failed_title">Autentikasi gagal</string>
+    <string name="pcv3_outcome_authentication_failed_body">Tidak ada hasil yang ditempatkan di lokasi tujuan. Pemulihan tidak dimulai secara otomatis.</string>
+    <string name="pcv3_outcome_ambiguous_title">Data pemulihan terautentikasi saling bertentangan</string>
+    <string name="pcv3_outcome_ambiguous_body">Tidak ada hasil yang ditempatkan di lokasi tujuan. Simpan volume asli dan jangan pilih kandidat apa pun di aplikasi.</string>
+    <string name="pcv3_outcome_unsupported_title">Format PCV3 tidak didukung</string>
+    <string name="pcv3_outcome_unsupported_body">Tidak ada hasil yang dibuat. Aplikasi juga tidak mencoba membuka berkas sebagai volume format lama.</string>
+    <string name="pcv3_outcome_invalid_structure_title">Struktur PCV3 tidak valid atau rusak</string>
+    <string name="pcv3_outcome_invalid_structure_body">Operasi berhenti sebelum kredensial diproses atau hasil dibuat.</string>
+    <string name="pcv3_outcome_credential_mismatch_title">Kebijakan kredensial tidak sesuai</string>
+    <string name="pcv3_outcome_credential_mismatch_body">Periksa mode kata sandi dan berkas kunci, jumlah berkas kunci, serta urutannya. Derivasi kunci dan pembuatan hasil belum dimulai.</string>
+    <string name="pcv3_outcome_cancelled_title">Operasi dibatalkan</string>
+    <string name="pcv3_outcome_cancelled_body">Tidak ada laporan bahwa hasil telah selesai dibuat. Berkas sumber tetap disimpan.</string>
+    <string name="pcv3_outcome_generic_title">Operasi gagal dan berhenti dengan aman</string>
+    <string name="pcv3_outcome_generic_body">Tidak ada hasil yang ditempatkan di lokasi tujuan. Simpan sumber dan periksa status yang dilaporkan.</string>
+    <string name="pcv3_outcome_generic_check_publication_body">Simpan berkas sumber. Ikuti petunjuk yang ditampilkan sesuai status hasil.</string>
+
+    <string name="pcv3_publication_not_requested_title">Tidak ada hasil yang diminta</string>
+    <string name="pcv3_publication_not_requested_body">Arsip terautentikasi ditutup tanpa diekstrak. Sumber terenkripsi tetap disimpan.</string>
+    <string name="pcv3_publication_not_published_title">Tidak ada hasil yang ditempatkan di lokasi tujuan</string>
+    <string name="pcv3_publication_not_published_body">Berkas sumber tetap disimpan.</string>
+    <string name="pcv3_publication_durable_body">Hasil telah ditulis secara permanen di lokasi tujuan.</string>
+    <string name="pcv3_publication_uncertain_title">Penyimpanan permanen hasil belum terkonfirmasi</string>
+    <string name="pcv3_publication_uncertain_body">Hasil mungkin sudah ada di lokasi tujuan, tetapi penyimpanan permanen pada sistem berkas belum dapat dipastikan. Pertahankan semua sumber dan lokasi tujuan. Jangan mencoba lagi, mengganti, menghapus, atau membersihkan berkas terkait operasi ini.</string>
+    <string name="pcv3_create_staging_uncertain_body">Aplikasi tidak dapat memastikan bahwa volume terenkripsi sementara akan tetap tersimpan jika daya terputus. Simpan berkas sumber. Periksa apakah volume sudah tersimpan sebelum mengenkripsi lagi.</string>
+    <string name="pcv3_publication_indeterminate_title">Status hasil tidak diketahui</string>
+    <string name="pcv3_publication_indeterminate_body">Aplikasi tidak dapat memastikan apakah penempatan hasil di lokasi tujuan sudah tuntas. Biarkan semua sumber dan lokasi tujuan tetap seperti semula. Jangan mengulangi operasi ini atau membersihkan berkasnya.</string>
+    <string name="pcv3_warning_archive_subset_title">Arsip hanya berisi sebagian item</string>
+    <string name="pcv3_warning_archive_subset_body">Arsip hanya berisi item yang disetujui. Simpan berkas asli dari item yang dikecualikan.</string>
+    <string name="pcv3_archive_authenticated_body">Arsip telah didekripsi dan diautentikasi.</string>
+    <string name="pcv3_archive_match_title">Berkas yang dipulihkan telah diverifikasi</string>
+    <string name="pcv3_archive_match_body">Isi yang dipulihkan cocok dengan arsip.</string>
+    <string name="pcv3_restored_archive_readback_title">Berkas mungkin berbeda dari isi arsip</string>
+    <string name="pcv3_archive_storage_title">Konfirmasi penyimpanan tidak tersedia</string>
+    <string name="pcv3_archive_storage_body">Penyedia penyimpanan tidak dapat memastikan bahwa berkas akan tetap tersimpan jika daya terputus. Simpan arsip terenkripsi dan berkas yang dipulihkan. Jangan mengulangi ekstraksi, mengganti, atau menghapus berkas.</string>
+    <string name="pcv3_warning_archive_metadata_title">Tanggal modifikasi</string>
+    <string name="pcv3_warning_archive_metadata_body">Sebagian tanggal asli tidak dapat dipulihkan. Simpan berkas asli jika Anda memerlukan tanggal tersebut.</string>
+    <string name="info_pcv3_input_workspace_preserved">Aplikasi berhenti menggunakan ruang kerja sementara karena ruang itu tidak dapat diverifikasi. Anda dapat memilih berkas kembali.</string>
+    <string name="pcv3_warning_archive_readback_title">Berkas tidak dapat diverifikasi</string>
+    <string name="pcv3_warning_archive_readback_body">Periksa berkas yang dipulihkan sebelum menggunakannya.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Verifikasi terhenti</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Periksa berkas yang telah ditransfer sebelum menggunakannya.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Berkas yang dipulihkan berbeda dari isi arsip</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Jangan gunakan berkas yang terdampak. Simpan arsip terenkripsi.</string>
+    <string name="pcv3_warning_cleanup_title">Pembersihan tidak dapat dipastikan</string>
+    <string name="pcv3_warning_cleanup_body">Aplikasi tidak dapat memastikan bahwa semua berkas sementara yang dibuat selama operasi ini telah dihapus. Simpan berkas sumber dan jangan menghapus berkas berdasarkan hasil ini.</string>
+    <string name="pcv3_warning_cleanup_durability_title">Hasil pembersihan mungkin hilang jika daya terputus</string>
+    <string name="pcv3_warning_cleanup_durability_body">Aplikasi tidak dapat memastikan bahwa berkas sementara yang telah dihapus tidak akan muncul kembali jika daya terputus. Simpan berkas sumber.</string>
+    <string name="pcv3_warning_callback_title">Konfirmasi pemulihan gagal</string>
+    <string name="pcv3_warning_callback_body">Konfirmasi langsung untuk pemulihan tidak dapat diselesaikan. Tidak ada izin untuk menghasilkan data yang belum diverifikasi.</string>
+    <string name="pcv3_warning_unknown_title">Peringatan operasi tambahan</string>
+    <string name="pcv3_warning_unknown_body">Operasi ini menghasilkan peringatan tambahan. Simpan sumber dan jangan menganggap tindakan pembersihan atau penghapusan telah diizinkan.</string>
+    <string name="pcv3_archive_close">Tutup tanpa mengekstrak</string>
+    <string name="pcv3_archive_exporting">Mengekspor arsip</string>
+    <string name="pcv3_archive_cancel_export">Batalkan ekspor</string>
+    <string name="pcv3_archive_cancel_requested">Pembatalan diminta</string>
+    <string name="pcv3_recovery_result_close">Tutup hasil pemulihan</string>
+    <string name="pcv3_publication_close">Tutup hasil penempatan berkas</string>
+    <string name="pcv3_warning_cleanup_close">Tutup peringatan pembersihan</string>
+    <string name="pcv3_warning_cleanup_durability_close">Tutup peringatan ketahanan pembersihan</string>
+    <string name="pcv3_publication_uncertain_close">Tutup peringatan penyimpanan permanen</string>
+    <string name="pcv3_publication_indeterminate_close">Tutup peringatan penempatan hasil</string>
+    <string name="pcv3_output_saved_title">Hasil tersimpan</string>
+    <string name="pcv3_output_saved_body">Hasil yang dipilih telah disimpan. Pemberitahuan autentikasi dan pemulihan di bawah ini tetap berlaku.</string>
+    <string name="pcv3_output_saved_created_body">Volume terenkripsi disimpan di lokasi yang dipilih.</string>
+    <string name="pcv3_output_saved_cleanup_title">Hasil tersimpan, pembersihan belum selesai</string>
+    <string name="pcv3_output_saved_cleanup_body">Hasil yang dipilih telah disimpan, tetapi pembersihan berkas sementara yang dibuat oleh aplikasi tidak dapat dipastikan.</string>
+    <string name="pcv3_output_save_failed_title">Hasil tidak dapat disimpan</string>
+    <string name="pcv3_output_save_failed_body">Tidak dapat dipastikan apakah hasil ada di lokasi tujuan yang dipilih. Simpan berkas sumber.</string>
+    <string name="pcv3_output_save_failed_cleanup_title">Gagal menyimpan, pembersihan belum selesai</string>
+    <string name="pcv3_output_save_failed_cleanup_body">Tidak dapat dipastikan apakah hasil ada di lokasi tujuan dan apakah berkas sementara yang dibuat oleh aplikasi telah dibersihkan.</string>
+    <string name="pcv3_output_discarded_title">Berkas pemulihan dibuang</string>
+    <string name="pcv3_output_discarded_body">Berkas pemulihan milik aplikasi telah dihapus. Sumber terenkripsi tetap disimpan.</string>
+    <string name="pcv3_output_discard_cleanup_title">Pembersihan berkas pemulihan belum selesai</string>
+    <string name="pcv3_output_discard_cleanup_body">Aplikasi tidak dapat memastikan apakah berkas pemulihan miliknya telah dihapus. Simpan sumber terenkripsi.</string>
+    <string name="pcv3_output_expired_title">Tindakan pada hasil telah kedaluwarsa</string>
+    <string name="pcv3_output_expired_body">Tindakan Simpan atau Buang sudah tidak berlaku. Tidak ada lokasi tujuan baru atau penghapusan yang dikonfirmasi.</string>
+    <string name="pcv3_output_unknown_title">Status tindakan pada hasil tidak diketahui</string>
+    <string name="pcv3_output_unknown_body">Aplikasi tidak dapat memverifikasi tindakan Simpan atau Buang. Simpan berkas sumber dan jangan menganggap hasil telah disimpan atau dihapus.</string>
+    <string name="pcv3_output_saved_close">Tutup laporan penyimpanan</string>
+    <string name="pcv3_output_save_failed_close">Tutup pesan kegagalan penyimpanan</string>
+    <string name="pcv3_output_discarded_close">Tutup laporan pembuangan</string>
+    <string name="pcv3_output_expired_close">Tutup tindakan yang kedaluwarsa</string>
+    <string name="pcv3_output_unknown_close">Tutup peringatan tindakan pada hasil</string>
+    <string name="pcv3_save_decrypted_output">Simpan hasil dekripsi</string>
+    <string name="pcv3_save_created_volume">Simpan volume yang dibuat</string>
+    <string name="pcv3_save_recovery_artifact">Simpan berkas pemulihan</string>
+    <string name="pcv3_inspect_recovery_artifact">Periksa berkas pemulihan</string>
+    <string name="pcv3_discard_artifact_title">Buang berkas pemulihan?</string>
+    <string name="pcv3_discard_artifact_body">Berkas pemulihan milik aplikasi akan dihapus. Tindakan ini tidak dapat diurungkan. Volume sumber tetap disimpan.</string>
+    <string name="pcv3_discard_recovery_artifact">Buang berkas pemulihan</string>
+    <string name="pcv3_keep_recovery_artifact">Simpan berkas pemulihan di aplikasi</string>
+    <string name="pcv3_artifact_details_title">Detail berkas pemulihan</string>
+    <string name="pcv3_artifact_details_close">Tutup detail pemulihan</string>
+    <string name="pcv3_artifact_loading">Memuat detail pemulihan…</string>
+    <string name="pcv3_artifact_load_failed">Tidak dapat memuat detail pemulihan</string>
+    <string name="pcv3_artifact_no_ranges">Tidak ada rentang yang dapat dipulihkan dalam catatan.</string>
+    <string name="pcv3_artifact_kind">Jenis berkas pemulihan: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">Pemulihan sebagian</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">Pemulihan forensik tanpa verifikasi</string>
+    <string name="pcv3_artifact_role">Sumber fisik: %1$s</string>
+    <string name="pcv3_artifact_role_none">Tidak ada sumber fisik yang tercatat</string>
+    <string name="pcv3_artifact_plaintext_length">Panjang data sebelum enkripsi: %1$s</string>
+    <string name="pcv3_artifact_final_status">Status rekaman terakhir: %1$s</string>
+    <string name="pcv3_artifact_verified_count">Rentang terverifikasi: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">Rentang yang belum diverifikasi: %1$s</string>
+    <string name="pcv3_artifact_missing_count">Rentang yang hilang: %1$s</string>
+    <string name="pcv3_artifact_status_verified">Terverifikasi</string>
+    <string name="pcv3_artifact_status_unverified">Belum diverifikasi</string>
+    <string name="pcv3_artifact_status_missing">Hilang</string>
+    <string name="pcv3_artifact_row">Rekaman %1$s, bita %2$s hingga %3$s, %4$s</string>
+    <string name="pcv3_artifact_previous_page">Rentang sebelumnya</string>
+    <string name="pcv3_artifact_next_page">Rentang berikutnya</string>
+    <string name="pcv3_output_provider_unsupported">Penyedia ini tidak mendukung penyimpanan hasil ini. Pilih lokasi tujuan lain. Hasil yang dipertahankan masih tersedia.</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">Pilihan atau komentar melebihi batas yang didukung. Pilih lebih sedikit item atau persingkat komentar.</string>
+    <string name="pcv3_compress_name_unavailable">Nonaktifkan kompresi atau pilih berkas dengan nama yang didukung ZIP.</string>
+    <string name="pcv3_discard_retained_title">Buang hasil?</string>
+    <string name="pcv3_discard_retained_body">Hasil milik aplikasi akan dihapus. Tindakan ini tidak dapat diurungkan. Berkas asli tetap disimpan.</string>
+    <string name="pcv3_retained_discarded_title">Hasil dibuang</string>
+    <string name="pcv3_retained_discarded_body">Hasil milik aplikasi telah dihapus. Berkas asli tetap disimpan.</string>
+    <string name="pcv3_retained_discard_cleanup_title">Pembersihan hasil belum selesai</string>
+    <string name="pcv3_retained_discard_cleanup_body">Aplikasi tidak dapat memastikan bahwa hasil miliknya telah dihapus. Simpan berkas asli.</string>
+    <string name="pcv3_resource_limit_title">Batas sumber daya tercapai</string>
+    <string name="pcv3_resource_limit_body">Operasi dihentikan karena penggunaan sumber daya pemrosesan mencapai batas.</string>
+    <string name="pcv3_d1_profile_heading">Profil pemulihan</string>
+    <string name="pcv3_d1_profile_auto">Otomatis</string>
+    <string name="pcv3_d1_profile_standard">Standar</string>
+    <string name="pcv3_outcome_d1_profile_required_title">Pilih profil pemulihan</string>
+    <string name="pcv3_outcome_d1_profile_required_body">Pilih profil Standar atau Paranoid yang digunakan saat membuat volume ini, lalu coba lagi. Tidak ada hasil yang ditempatkan di lokasi tujuan.</string>
+    <string name="comments_unverified">Komentar (belum diverifikasi)</string>
+    <string name="comment_authenticity_authenticated">Komentar volume telah diautentikasi.</string>
+    <string name="comment_authenticity_unverified">Komentar volume belum diverifikasi.</string>
+    <string name="legacy_v1_security_warning">Format lama v1 tidak mengautentikasi header atau komentar. Komentar mungkin telah diubah. Enkripsi ulang dengan PCV3.</string>
+    <string name="legacy_v2_security_warning">Format lama v2 hanya menggunakan kata sandi untuk mengautentikasi header. Berkas kunci tidak digunakan untuk autentikasi header. Enkripsi ulang dengan PCV3.</string>
+    <string name="selection_direct_archive">Ruang penyimpanan hampir habis. Nonaktifkan “Penyangkalan” dan “Kompres” untuk memproses folder ini secara streaming.</string>
+</resources>

@@ -212,13 +212,13 @@
     <string name="pcv3_action_decrypt">복호화</string>
     <string name="pcv3_action_recovery">복구</string>
     <string name="pcv3_action_force_recovery">강제 복구</string>
-    <string name="pcv3_credential_policy_heading">인증 수단 정책</string>
+    <string name="pcv3_credential_policy_heading">잠금 해제 방식</string>
     <string name="pcv3_credential_policy_unset_hint">이 작업에 사용할 인증 수단 정책을 선택하세요.</string>
     <string name="pcv3_factor_password_only">비밀번호만</string>
     <string name="pcv3_factor_keyfiles_only">키 파일만</string>
     <string name="pcv3_factor_combined">비밀번호와 키 파일</string>
     <string name="pcv3_keyfile_order_heading">키 파일 순서</string>
-    <string name="pcv3_keyfile_order_selected">선택한 순서 사용</string>
+    <string name="pcv3_keyfile_order_selected">선택한 순서</string>
     <string name="pcv3_keyfile_order_any">순서 무관</string>
     <string name="pcv3_password_not_allowed">비밀번호를 지우거나 비밀번호와 키 파일 정책을 선택하세요.</string>
     <string name="pcv3_create">PCV3 생성</string>
@@ -413,7 +413,7 @@
     <string name="comments_unverified">메모(검증되지 않음)</string>
     <string name="comment_authenticity_authenticated">볼륨 메모의 진위가 확인되었습니다.</string>
     <string name="comment_authenticity_unverified">볼륨 메모의 진위가 확인되지 않았습니다.</string>
-    <string name="legacy_v1_security_warning">구형 v1 형식은 헤더나 주석의 진위를 검증하지 않습니다. 주석이 변경되었을 수 있습니다. 데이터를 PCV3로 다시 암호화하세요.</string>
+    <string name="legacy_v1_security_warning">구형 v1 형식은 헤더나 메모의 진위를 검증하지 않습니다. 메모이 변경되었을 수 있습니다. 데이터를 PCV3로 다시 암호화하세요.</string>
     <string name="legacy_v2_security_warning">구형 v2 형식은 비밀번호만으로 헤더의 진위를 검증하며 키 파일은 이 검증에 참여하지 않습니다. 데이터를 PCV3로 다시 암호화하세요.</string>
     <string name="selection_direct_archive">저장 공간이 부족합니다. 이 폴더를 바로 처리하려면 “부인 가능 모드”와 “압축”을 끄세요.</string>
 </resources>

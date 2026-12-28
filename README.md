@@ -113,8 +113,12 @@ certified native-language reviews.
 
 Current desktop and native Android builds bundle application UI catalogs for
 English, Russian, German, French, Spanish, Simplified Chinese, Hindi, Korean,
-Arabic, Catalan, and Estonian. The desktop app has an
-in-app language selector for Picocrypt-NG-owned UI; Fyne-owned dialogs and raw
+Arabic, Catalan, Estonian, Finnish, Italian, Brazilian Portuguese, Japanese,
+Polish, Ukrainian, Turkish, Traditional Chinese, Dutch, Indonesian, Persian,
+Vietnamese, European Portuguese, Czech, Swedish, Hebrew, Bengali, Thai, and Romanian.
+In the desktop language menu, search by language name or tag (for example,
+`pt-PT`), use the arrow keys to select a result, and press Enter to switch.
+Escape closes the menu without changing the language. Fyne-owned dialogs and raw
 backend status text may remain English. Android 13 and newer expose the system
 per-app language selector; older Android versions follow the system locale. The
 CLI remains English-only. Catalog structure, placeholders, plurals, and locale

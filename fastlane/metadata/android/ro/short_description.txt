@@ -1,0 +1,1 @@
+Criptare offline a fișierelor cu XChaCha20 și Argon2id

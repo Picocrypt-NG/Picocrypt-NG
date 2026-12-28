@@ -1,0 +1,419 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">Chọn một tệp</string>
+    <string name="copying_file">Đang sao chép tệp…</string>
+    <string name="choose_file_description">Chọn tệp</string>
+    <string name="choose_single_file">Một tệp</string>
+    <string name="choose_multiple_files">Nhiều tệp</string>
+    <string name="choose_folder">Thư mục</string>
+    <string name="selection_review_title">Xem lại nội dung tệp lưu trữ</string>
+    <string name="selection_counts">Tệp: %1$d, thư mục trống: %2$d\nĐã đổi tên: %3$d, bỏ qua: %4$d</string>
+    <string name="selection_unknown_lengths">Tệp mà nhà cung cấp không báo kích thước (%1$d).</string>
+    <string name="selection_omissions">Không có trong tệp lưu trữ\nTài liệu ảo: %1$d\nKhông có tên: %2$d\nKhông có loại MIME: %3$d\nNội dung của các thư mục bị bỏ qua cũng không được đưa vào.</string>
+    <string name="selection_accept_partial">Tiếp tục và bỏ qua các mục này</string>
+    <string name="selection_accept_renamed">Chấp nhận các mục đã đổi tên</string>
+    <string name="selection_virtual">Tài liệu ảo %1$s</string>
+    <string name="selection_missing_name">Thiếu tên trong %1$s</string>
+    <string name="selection_missing_type">Thiếu loại MIME cho %1$s</string>
+    <string name="selection_rename">Đổi tên %1$s thành %2$s</string>
+    <plurals name="selected_files_count">
+        <item quantity="other">Đã chọn %1$d tệp</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">Mật khẩu</string>
+    <string name="confirm_password">Xác nhận mật khẩu</string>
+    <string name="enter_password">Nhập mật khẩu</string>
+    <string name="deniability_password_required">Chế độ chối bỏ hợp lý yêu cầu mật khẩu không được để trống</string>
+    <string name="passwords_must_match">Mật khẩu phải khớp</string>
+    <string name="hide_password">Ẩn mật khẩu</string>
+    <string name="show_password">Hiện mật khẩu</string>
+
+    <!-- Comments Card -->
+    <string name="comments">Ghi chú</string>
+    <string name="comments_not_readable">Không thể xem trước ghi chú ở chế độ chối bỏ hợp lý</string>
+    <string name="comments_encrypted">Ghi chú được mã hóa (D1)</string>
+    <string name="comments_switch_warning">Chế độ Thường lưu ghi chú dưới dạng văn bản rõ. Xóa ghi chú này và chuyển sang chế độ Thường?</string>
+    <string name="comments_stay_d1">Giữ chế độ D1</string>
+    <string name="comments_clear_switch">Xóa và chuyển sang chế độ Thường</string>
+    <string name="comments_plaintext_warning">Ghi chú là siêu dữ liệu ở dạng văn bản rõ. Không nhập thông tin bí mật vào đây.</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">Tệp khóa</string>
+    <plurals name="keyfiles_count">
+        <item quantity="other">%1$d tệp khóa</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="other">Cần %1$d tệp khóa</item>
+    </plurals>
+    <string name="add">Thêm</string>
+    <string name="clear">Xóa</string>
+    <string name="copying">Đang sao chép…</string>
+    <string name="require_this_order">Yêu cầu đúng thứ tự này</string>
+    <string name="error_creating_keyfile">Lỗi khi tạo tệp khóa</string>
+    <string name="keyfiles_required_warning">Tệp mã hóa này yêu cầu tệp khóa</string>
+    <string name="keyfile_order_matters">Dùng các tệp khóa theo đúng thứ tự yêu cầu</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">Cài đặt nâng cao (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">Hoài nghi</string>
+    <string name="deniability">Chối bỏ hợp lý</string>
+    <string name="compress">Nén</string>
+    <string name="expand_or_collapse">Mở rộng hoặc thu gọn</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">Tùy chọn giải mã (%1$d)</string>
+    <string name="verify_first">Xác minh tính toàn vẹn trước</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">Cài đặt mã hóa</string>
+    <string name="keyfiles_section">Tệp khóa</string>
+    <string name="required">Bắt buộc: %1$s</string>
+    <string name="yes">Có</string>
+    <string name="no">Không</string>
+    <string name="order_matters">Thứ tự quan trọng: %1$s</string>
+    <string name="advanced_settings_section">Cài đặt nâng cao</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">Chối bỏ hợp lý: %1$s</string>
+    <string name="paranoid_mode_status">Chế độ hoài nghi: %1$s</string>
+    <string name="enabled">Đã bật</string>
+    <string name="disabled">Đã tắt</string>
+    <string name="unknown">Không rõ</string>
+    <string name="deniability_note">Tệp mã hóa này dùng chế độ chối bỏ hợp lý. Không thể xem trước siêu dữ liệu ở phần đầu khi chưa giải mã. Một số cài đặt chưa xác định.</string>
+    <string name="comments_section">Ghi chú</string>
+    <string name="no_comments">Không có ghi chú</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">Mã hóa tệp</string>
+    <string name="decrypt_file">Giải mã tệp</string>
+    <string name="processing">Đang xử lý…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">Đang mã hóa…</string>
+    <string name="decrypting">Đang giải mã…</string>
+    <string name="cancel">Hủy</string>
+    <string name="data_corruption_detected">Phát hiện dữ liệu bị hỏng</string>
+    <string name="force_decrypt_warning">Tệp mã hóa không vượt qua bước kiểm tra tính toàn vẹn. “Buộc giải mã” giữ lại đầu ra chưa được xác minh, có thể bị hỏng một phần hoặc toàn bộ.</string>
+    <string name="force_decrypt">Buộc giải mã</string>
+    <string name="authentication_error">Lỗi xác thực</string>
+    <string name="retry">Thử lại</string>
+    <string name="error">Lỗi</string>
+    <string name="unknown_error_occurred">Đã xảy ra lỗi không xác định</string>
+    <string name="close">Đóng</string>
+    <string name="operation_cancelled">Đã hủy thao tác</string>
+    <string name="operation_cancelled_message">Không có đầu ra nào hoàn tất. Các tệp tạm sẽ được dọn dẹp.</string>
+    <string name="encryption_complete">Mã hóa hoàn tất</string>
+    <string name="decryption_complete">Giải mã hoàn tất</string>
+    <string name="operation_completed_successfully">Thao tác hoàn tất. Hãy lưu đầu ra để giữ lại.</string>
+    <string name="error_saving_file">Lỗi khi lưu tệp: %1$s</string>
+    <string name="save">Lưu</string>
+    <string name="discard_output">Loại bỏ đầu ra</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">OK</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">Biểu tượng logo</string>
+    <string name="logo_text">Chữ trên logo</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">Quyền riêng tư và bảo mật</string>
+    <string name="prevent_screenshots">Ngăn chụp màn hình</string>
+    <string name="prevent_screenshots_description">Chặn chụp và quay màn hình, đồng thời ẩn nội dung ứng dụng trong bản xem trước của các ứng dụng gần đây.</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">Tiến độ thao tác</string>
+    <string name="fgs_encrypting">Đang mã hóa</string>
+    <string name="fgs_decrypting">Đang giải mã</string>
+    <string name="fgs_working">Đang xử lý…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">Đang bắt đầu…</string>
+    <string name="status_completed">Hoàn tất</string>
+    <string name="status_cancelled">Đã hủy</string>
+    <string name="status_error">Lỗi</string>
+    <string name="status_compressing_files">Đang nén tệp…</string>
+    <string name="status_preparing_archive">Đang chuẩn bị tệp lưu trữ…</string>
+    <string name="status_generating_values">Đang tạo giá trị…</string>
+    <string name="status_deriving_key">Đang dẫn xuất khóa…</string>
+    <string name="status_reading_keyfiles">Đang đọc tệp khóa…</string>
+    <string name="status_calculating_values">Đang tính giá trị…</string>
+    <string name="status_writing_values">Đang ghi giá trị…</string>
+    <string name="status_splitting">Đang chia…</string>
+    <string name="status_recombining_chunks">Đang ghép các phần…</string>
+    <string name="status_reading_values">Đang đọc giá trị…</string>
+    <string name="status_duplicate_keyfiles_warning">Cảnh báo: phát hiện tệp khóa trùng lặp (các khóa triệt tiêu lẫn nhau)…</string>
+    <string name="status_verifying_integrity">Đang xác minh tính toàn vẹn (lượt 1 trong 2)…</string>
+    <string name="status_mac_verification_failed_continuing">Xác minh MAC thất bại, vẫn tiếp tục…</string>
+    <string name="status_repairing_verifying">Đang sửa chữa (xác minh)…</string>
+    <string name="status_integrity_verified_decrypting">Đã xác minh tính toàn vẹn, đang giải mã…</string>
+    <string name="status_comparing_values">Đang so sánh giá trị…</string>
+    <string name="status_unzipping">Đang giải nén…</string>
+    <string name="status_adding_plausible_deniability">Đang thêm chế độ chối bỏ hợp lý…</string>
+    <string name="status_removing_deniability_protection">Đang gỡ lớp bảo vệ chối bỏ hợp lý…</string>
+    <string name="status_compressing_rate">Đang nén với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">Đang mã hóa với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_splitting_rate">Đang chia với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_recombining_rate">Đang ghép với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_verifying_rate">Đang xác minh với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">Đang giải mã với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_repairing_rate">Đang sửa chữa với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">Đang giải nén với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">Đang thêm chế độ chối bỏ hợp lý với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">Đang gỡ chế độ chối bỏ hợp lý với tốc độ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="other">%1$d trên %2$d mục</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">Xác thực thất bại. Kiểm tra mật khẩu, các tệp khóa và thứ tự tệp khóa.</string>
+    <string name="error_data_corrupted">Kiểm tra tính toàn vẹn thất bại. Đầu ra chưa được xác minh và có thể bị hỏng.</string>
+    <string name="error_corrupt_header">Phần đầu tệp mã hóa bị hỏng hoặc không hợp lệ.</string>
+    <string name="error_pcv_unavailable">Phiên bản này không hỗ trợ tệp PCV này. Hãy giữ tệp gốc. Chưa tạo đầu ra.</string>
+    <string name="error_file_not_found">Không tìm thấy hoặc không thể truy cập tệp.</string>
+    <string name="error_operation_failed">Thao tác thất bại.</string>
+    <string name="error_unknown">Đã xảy ra lỗi không xác định.</string>
+    <string name="error_reason_permission_denied">Quyền truy cập bị từ chối.</string>
+    <string name="error_reason_file_not_found">Không tìm thấy tệp.</string>
+    <string name="error_reason_insufficient_storage">Không đủ dung lượng lưu trữ.</string>
+    <string name="error_reason_io">Lỗi nhập/xuất.</string>
+    <string name="error_reason_unknown">Không rõ nguyên nhân.</string>
+    <string name="error_operation_start_failed">Không thể bắt đầu thao tác.</string>
+    <string name="error_no_active_operation">Không có thao tác nào đang chạy.</string>
+    <string name="error_operation_data_unavailable">Không có dữ liệu thao tác để thử lại.</string>
+    <string name="error_decrypt_retry_only">Chỉ có thể dùng “Buộc giải mã” để thử lại thao tác giải mã.</string>
+    <string name="error_no_file_selected">Vui lòng chọn tệp.</string>
+    <string name="error_invalid_password">Vui lòng nhập mật khẩu.</string>
+    <string name="error_keyfile_writes_disabled">Tệp mã hóa v2 mới không thể dùng tệp khóa. Hãy chọn rõ tùy chọn tạo PCV3. Vẫn có thể giải mã các tệp mã hóa hiện có dùng tệp khóa.</string>
+    <string name="error_passwords_mismatch">Mật khẩu không khớp.</string>
+    <string name="error_split_volume_not_supported">Android không hỗ trợ tệp mã hóa đã chia. Hãy ghép các phần trên máy tính trước, sau đó chuyển tệp %1$s duy nhất.</string>
+    <string name="error_copy_failed">Không thể sao chép tệp.</string>
+    <string name="error_save_failed">Không thể lưu tệp.</string>
+    <string name="error_delete_failed">Không thể xóa tệp.</string>
+    <string name="error_insufficient_storage">Bộ nhớ trong không đủ chỗ trống. Cần %1$.2f GiB, hiện có %2$.2f GiB.</string>
+    <string name="error_could_not_open_folder">Không thể mở thư mục.</string>
+    <string name="error_selected_folder_empty">Không thể lưu trữ mục nào. Nhà cung cấp chỉ trả về tài liệu ảo hoặc các mục thiếu tên hoặc loại MIME.</string>
+    <string name="error_read_folder_failed">Không thể đọc thư mục: %1$s</string>
+    <string name="error_could_not_open_selected_file">Không thể mở một tệp đã chọn.</string>
+    <string name="error_no_files_selected">Chưa chọn tệp nào.</string>
+    <string name="error_selected_files_unusable">Không có tệp nào sử dụng được trong lựa chọn.</string>
+    <string name="error_copy_files_failed">Không thể sao chép các tệp: %1$s</string>
+    <string name="error_detect_operation_type_failed">Không thể xác định loại thao tác.</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">Đang kiểm tra tệp đã chọn…</string>
+    <string name="pcv3_selected_file">Tệp PCV3 đã chọn</string>
+    <string name="pcv3_format_normal">Định dạng: PCV3 Thường</string>
+    <string name="pcv3_format_d1">Định dạng: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">Mở dưới dạng PCV3 D1</string>
+    <string name="pcv3_decrypt_options">Tùy chọn giải mã PCV3</string>
+    <string name="pcv3_operation_heading">Thao tác PCV3</string>
+    <string name="pcv3_action_decrypt">Giải mã</string>
+    <string name="pcv3_action_recovery">Khôi phục</string>
+    <string name="pcv3_action_force_recovery">Buộc khôi phục</string>
+    <string name="pcv3_credential_policy_heading">Mở khóa bằng</string>
+    <string name="pcv3_credential_policy_unset_hint">Chọn chính sách thông tin xác thực dùng cho thao tác này.</string>
+    <string name="pcv3_factor_password_only">Chỉ mật khẩu</string>
+    <string name="pcv3_factor_keyfiles_only">Chỉ tệp khóa</string>
+    <string name="pcv3_factor_combined">Mật khẩu và tệp khóa</string>
+    <string name="pcv3_keyfile_order_heading">Thứ tự tệp khóa</string>
+    <string name="pcv3_keyfile_order_selected">Theo thứ tự đã chọn</string>
+    <string name="pcv3_keyfile_order_any">Thứ tự bất kỳ</string>
+    <string name="pcv3_password_not_allowed">Xóa mật khẩu hoặc chọn chính sách kết hợp thông tin xác thực.</string>
+    <string name="pcv3_create">Tạo PCV3</string>
+    <string name="pcv3_start_decrypt">Giải mã PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">Giải mã bằng mật khẩu</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Giải mã bằng tệp khóa</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Giải mã bằng mật khẩu và tệp khóa</string>
+    <string name="pcv3_add_keyfile">Thêm tệp khóa</string>
+    <string name="pcv3_keyfile_shortcut_count">Tệp khóa %1$d/%2$d (phần đầu chưa xác minh)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Thêm các tệp khóa theo đúng thứ tự đã dùng khi mã hóa.</string>
+    <string name="pcv3_start_recovery">Bắt đầu khôi phục</string>
+    <string name="pcv3_start_force_recovery">Bắt đầu khôi phục bắt buộc</string>
+    <string name="pcv3_cancel_decryption">Hủy giải mã</string>
+    <string name="pcv3_cancel_recovery">Hủy khôi phục</string>
+    <string name="pcv3_cancel_creation">Hủy tạo</string>
+
+    <string name="pcv3_consent_title">Khôi phục dữ liệu chưa được xác minh?</string>
+    <string name="pcv3_consent_body">Thao tác này có thể lưu các byte chưa được xác thực. Dữ liệu có thể không đầy đủ, bị hỏng hoặc không an toàn khi mở. Hãy chọn đúng nguồn vật lý cần dùng.</string>
+    <string name="pcv3_consent_role_primary">Khối thông tin chính</string>
+    <string name="pcv3_consent_role_backup">Khối thông tin dự phòng</string>
+    <string name="pcv3_consent_role_d1_front">Khối khởi tạo ở đầu</string>
+    <string name="pcv3_consent_role_d1_tail">Khối khởi tạo ở cuối</string>
+    <string name="pcv3_consent_acknowledgement">Tôi hiểu rằng đầu ra này chưa được xác minh.</string>
+    <string name="pcv3_consent_confirm">Khôi phục không xác minh</string>
+    <string name="pcv3_consent_cancel">Hủy khôi phục</string>
+
+    <string name="pcv3_progress_checking_request">Đang kiểm tra thao tác…</string>
+    <string name="pcv3_progress_checking_factors">Đang kiểm tra chính sách thông tin xác thực…</string>
+    <string name="pcv3_progress_checking_resources">Đang kiểm tra tài nguyên thiết bị…</string>
+    <string name="pcv3_progress_deriving_key">Đang dẫn xuất khóa…</string>
+    <string name="pcv3_progress_authenticating">Đang xác thực tệp mã hóa…</string>
+    <string name="pcv3_progress_recovering">Đang khôi phục các vùng dữ liệu khả dụng…</string>
+    <string name="pcv3_progress_preparing_artifact">Đang chuẩn bị tệp khôi phục…</string>
+    <string name="pcv3_progress_publishing">Đang lưu đầu ra vào nơi đã chọn…</string>
+    <string name="pcv3_progress_confirming_durability">Đang xác nhận dữ liệu đã được ghi bền vững…</string>
+    <string name="pcv3_progress_working">Đang xử lý…</string>
+
+    <string name="pcv3_resource_busy_title">Đang có thao tác bảo mật khác</string>
+    <string name="pcv3_resource_busy_body">Hãy đợi thao tác đó hoàn tất. Thao tác này chưa bắt đầu và chưa có đầu ra nào được tạo.</string>
+    <string name="pcv3_resource_insufficient_title">Không có đủ tài nguyên cần thiết</string>
+    <string name="pcv3_resource_insufficient_body">Hiện thiết bị này không thể chạy cấu hình bảo mật cố định. Mức bảo mật không bị giảm và chưa có đầu ra nào được tạo.</string>
+    <string name="pcv3_resource_unknown_title">Không thể xác minh tài nguyên thiết bị</string>
+    <string name="pcv3_resource_unknown_body">Thao tác đã dừng trước khi dẫn xuất khóa. Chưa tạo đầu ra.</string>
+    <string name="pcv3_resource_close">Đóng thông báo tài nguyên</string>
+    <string name="pcv3_unavailable_device_build">Bản dựng dành cho thiết bị này không hỗ trợ PCV3. Hãy giữ tệp gốc. Chưa tạo đầu ra.</string>
+
+    <string name="pcv3_outcome_success_title">Giải mã hoàn tất</string>
+    <string name="pcv3_outcome_success_body">Toàn bộ đầu ra đã được xác thực.</string>
+    <string name="pcv3_create_outcome_title">Đã tạo tệp mã hóa PCV3</string>
+    <string name="pcv3_create_outcome_body">Tệp mã hóa đã sẵn sàng. Hãy chọn nơi lưu.</string>
+    <string name="pcv3_create_outcome_complete_body">Đã mã hóa xong.</string>
+    <string name="pcv3_outcome_archive_pending_title">Tệp lưu trữ đã xác thực, sẵn sàng giải nén</string>
+    <string name="pcv3_outcome_archive_pending_body">Toàn bộ nội dung tệp lưu trữ đã được xác thực. Chọn thư mục mới để giải nén. Tệp nguồn đã mã hóa sẽ được giữ lại. Nhà cung cấp bộ nhớ có thể thay đổi thời điểm sửa đổi tệp.</string>
+    <string name="pcv3_outcome_degraded_title">Đã khôi phục dữ liệu được xác thực</string>
+    <string name="pcv3_outcome_degraded_body">Đầu ra đã được xác thực nhưng dữ liệu dự phòng để khôi phục đã bị hỏng. Hãy giữ tệp mã hóa gốc.</string>
+    <string name="pcv3_outcome_force_partial_title">Khôi phục một phần</string>
+    <string name="pcv3_outcome_force_partial_body">Tệp chưa được xác minh đầy đủ. Một số dữ liệu có thể bị thiếu hoặc chưa được xác minh.</string>
+    <string name="pcv3_outcome_force_unverified_title">Khôi phục chưa xác minh</string>
+    <string name="pcv3_outcome_force_unverified_body">Không thể xác minh tính toàn vẹn. Không coi tệp này là đáng tin cậy.</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">Không thể xác minh thông tin xác thực hoặc dữ liệu khôi phục</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">Kiểm tra chính sách thông tin xác thực đã chọn, các tệp khóa và thứ tự của chúng. Chưa lưu đầu ra vào nơi đã chọn.</string>
+    <string name="pcv3_outcome_authentication_failed_title">Xác thực thất bại</string>
+    <string name="pcv3_outcome_authentication_failed_body">Chưa lưu đầu ra vào nơi đã chọn. Quá trình khôi phục không tự động bắt đầu.</string>
+    <string name="pcv3_outcome_ambiguous_title">Dữ liệu khôi phục đã xác thực có xung đột</string>
+    <string name="pcv3_outcome_ambiguous_body">Chưa lưu đầu ra vào nơi đã chọn. Giữ tệp mã hóa gốc và không chọn bất kỳ nguồn khả dĩ nào trong ứng dụng.</string>
+    <string name="pcv3_outcome_unsupported_title">Định dạng PCV3 không được hỗ trợ</string>
+    <string name="pcv3_outcome_unsupported_body">Chưa tạo đầu ra và không thử mở tệp dưới dạng tệp mã hóa theo định dạng cũ.</string>
+    <string name="pcv3_outcome_invalid_structure_title">Cấu trúc PCV3 không hợp lệ hoặc bị hỏng</string>
+    <string name="pcv3_outcome_invalid_structure_body">Thao tác đã dừng trước khi xử lý thông tin xác thực và tạo đầu ra.</string>
+    <string name="pcv3_outcome_credential_mismatch_title">Chính sách thông tin xác thực không khớp</string>
+    <string name="pcv3_outcome_credential_mismatch_body">Kiểm tra chế độ mật khẩu và tệp khóa, số lượng và thứ tự tệp khóa. Chưa bắt đầu dẫn xuất khóa hoặc tạo đầu ra.</string>
+    <string name="pcv3_outcome_cancelled_title">Đã hủy thao tác</string>
+    <string name="pcv3_outcome_cancelled_body">Chưa ghi nhận đầu ra hoàn chỉnh nào. Các tệp nguồn đã được giữ lại.</string>
+    <string name="pcv3_outcome_generic_title">Thao tác thất bại một cách an toàn</string>
+    <string name="pcv3_outcome_generic_body">Chưa lưu đầu ra vào nơi đã chọn. Hãy giữ tệp nguồn và xem lại trạng thái được báo.</string>
+    <string name="pcv3_outcome_generic_check_publication_body">Giữ các tệp nguồn. Làm theo hướng dẫn hiển thị cho trạng thái đầu ra.</string>
+
+    <string name="pcv3_publication_not_requested_title">Không có yêu cầu tạo đầu ra</string>
+    <string name="pcv3_publication_not_requested_body">Đã đóng tệp lưu trữ đã xác thực mà không giải nén. Tệp nguồn đã mã hóa được giữ lại.</string>
+    <string name="pcv3_publication_not_published_title">Chưa lưu đầu ra vào nơi đã chọn</string>
+    <string name="pcv3_publication_not_published_body">Các tệp nguồn đã được giữ lại.</string>
+    <string name="pcv3_publication_durable_body">Đã xác nhận đầu ra được lưu bền vững.</string>
+    <string name="pcv3_publication_uncertain_title">Chưa xác nhận đầu ra đã được ghi bền vững</string>
+    <string name="pcv3_publication_uncertain_body">Đầu ra có thể đã có ở nơi lưu, nhưng không thể xác nhận hệ thống tệp đã ghi dữ liệu bền vững. Hãy giữ tất cả các nguồn và nơi lưu. Không thử lại, thay thế, xóa hoặc dọn dẹp các tệp của thao tác này.</string>
+    <string name="pcv3_create_staging_uncertain_body">Ứng dụng không thể xác nhận tệp mã hóa tạm sẽ còn nguyên sau khi mất điện. Giữ các tệp nguồn. Kiểm tra xem tệp mã hóa đã được lưu chưa trước khi mã hóa lại.</string>
+    <string name="pcv3_publication_indeterminate_title">Chưa rõ trạng thái đầu ra</string>
+    <string name="pcv3_publication_indeterminate_body">Ứng dụng không thể xác định việc lưu vào nơi đã chọn đã hoàn tất hay chưa. Giữ nguyên tất cả các nguồn và nơi lưu. Không thử lại hoặc dọn dẹp các tệp của thao tác này.</string>
+    <string name="pcv3_warning_archive_subset_title">Tệp lưu trữ chỉ chứa một phần các mục</string>
+    <string name="pcv3_warning_archive_subset_body">Tệp lưu trữ chỉ chứa các mục đã được chấp thuận. Giữ bản gốc của những mục đã bị bỏ qua.</string>
+    <string name="pcv3_archive_authenticated_body">Đã giải mã và xác thực tệp lưu trữ.</string>
+    <string name="pcv3_archive_match_title">Đã xác minh các tệp được khôi phục</string>
+    <string name="pcv3_archive_match_body">Nội dung khôi phục khớp với tệp lưu trữ.</string>
+    <string name="pcv3_restored_archive_readback_title">Các tệp có thể khác với tệp lưu trữ</string>
+    <string name="pcv3_archive_storage_title">Không có xác nhận lưu trữ</string>
+    <string name="pcv3_archive_storage_body">Nhà cung cấp bộ nhớ không thể xác nhận các tệp sẽ còn nguyên sau khi mất điện. Giữ tệp lưu trữ đã mã hóa và các tệp được khôi phục. Không giải nén lại, thay thế hoặc xóa tệp.</string>
+    <string name="pcv3_warning_archive_metadata_title">Ngày sửa đổi</string>
+    <string name="pcv3_warning_archive_metadata_body">Không thể khôi phục một số ngày gốc. Nếu cần những ngày này, hãy giữ các bản gốc.</string>
+    <string name="info_pcv3_input_workspace_preserved">Ứng dụng đã ngừng dùng một vùng làm việc tạm vì không thể xác minh vùng đó. Bạn có thể chọn lại tệp.</string>
+    <string name="pcv3_warning_archive_readback_title">Không thể xác minh tệp</string>
+    <string name="pcv3_warning_archive_readback_body">Kiểm tra các tệp đã khôi phục trước khi sử dụng.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Xác minh bị gián đoạn</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Kiểm tra các tệp đã chuyển trước khi sử dụng.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Các tệp đã khôi phục khác với nội dung trong tệp lưu trữ</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Không dùng các tệp bị ảnh hưởng. Giữ tệp lưu trữ đã mã hóa.</string>
+    <string name="pcv3_warning_cleanup_title">Không thể xác nhận việc dọn dẹp</string>
+    <string name="pcv3_warning_cleanup_body">Ứng dụng không thể xác nhận đã xóa tất cả các tệp tạm do thao tác này tạo ra. Giữ các tệp nguồn và không xóa tệp dựa vào kết quả này.</string>
+    <string name="pcv3_warning_cleanup_durability_title">Các tệp đã xóa có thể xuất hiện lại sau khi mất điện</string>
+    <string name="pcv3_warning_cleanup_durability_body">Ứng dụng không thể xác nhận các tệp tạm đã xóa sẽ không xuất hiện lại sau khi mất điện. Hãy giữ các tệp nguồn.</string>
+    <string name="pcv3_warning_callback_title">Xác nhận khôi phục thất bại</string>
+    <string name="pcv3_warning_callback_body">Không thể hoàn tất bước xác nhận khôi phục trực tiếp. Chưa cấp quyền tạo đầu ra chưa được xác minh.</string>
+    <string name="pcv3_warning_unknown_title">Cảnh báo bổ sung về thao tác</string>
+    <string name="pcv3_warning_unknown_body">Thao tác đã đưa ra cảnh báo bổ sung. Giữ tệp nguồn. Cảnh báo này không cho phép dọn dẹp hoặc xóa tệp.</string>
+    <string name="pcv3_archive_close">Đóng mà không giải nén</string>
+    <string name="pcv3_archive_exporting">Đang xuất tệp lưu trữ</string>
+    <string name="pcv3_archive_cancel_export">Hủy xuất</string>
+    <string name="pcv3_archive_cancel_requested">Đã yêu cầu hủy</string>
+    <string name="pcv3_recovery_result_close">Đóng kết quả khôi phục</string>
+    <string name="pcv3_publication_close">Đóng kết quả lưu đầu ra</string>
+    <string name="pcv3_warning_cleanup_close">Đóng cảnh báo dọn dẹp</string>
+    <string name="pcv3_warning_cleanup_durability_close">Đóng cảnh báo về hiệu lực dọn dẹp sau khi mất điện</string>
+    <string name="pcv3_publication_uncertain_close">Đóng cảnh báo về độ bền của dữ liệu</string>
+    <string name="pcv3_publication_indeterminate_close">Đóng cảnh báo lưu đầu ra</string>
+    <string name="pcv3_output_saved_title">Đã lưu đầu ra</string>
+    <string name="pcv3_output_saved_body">Đã lưu đầu ra đã chọn. Các thông báo xác thực và khôi phục bên dưới vẫn có hiệu lực.</string>
+    <string name="pcv3_output_saved_created_body">Đã lưu tệp mã hóa vào vị trí đã chọn.</string>
+    <string name="pcv3_output_saved_cleanup_title">Đã lưu đầu ra, chưa dọn dẹp xong</string>
+    <string name="pcv3_output_saved_cleanup_body">Đã lưu đầu ra đã chọn nhưng không thể xác nhận đã dọn dẹp các tệp tạm do ứng dụng tạo.</string>
+    <string name="pcv3_output_save_failed_title">Không thể lưu đầu ra</string>
+    <string name="pcv3_output_save_failed_body">Không thể xác nhận có đầu ra ở nơi lưu đã chọn. Hãy giữ các tệp nguồn.</string>
+    <string name="pcv3_output_save_failed_cleanup_title">Lưu thất bại, chưa dọn dẹp xong</string>
+    <string name="pcv3_output_save_failed_cleanup_body">Không thể xác nhận có đầu ra ở nơi lưu hoặc đã dọn dẹp các tệp tạm do ứng dụng tạo.</string>
+    <string name="pcv3_output_discarded_title">Đã loại bỏ tệp khôi phục</string>
+    <string name="pcv3_output_discarded_body">Đã xóa tệp khôi phục do ứng dụng quản lý. Tệp nguồn đã mã hóa được giữ lại.</string>
+    <string name="pcv3_output_discard_cleanup_title">Chưa dọn dẹp xong tệp khôi phục</string>
+    <string name="pcv3_output_discard_cleanup_body">Ứng dụng không thể xác nhận đã xóa tệp khôi phục do ứng dụng quản lý. Hãy giữ tệp nguồn đã mã hóa.</string>
+    <string name="pcv3_output_expired_title">Thao tác với đầu ra đã hết hạn</string>
+    <string name="pcv3_output_expired_body">Thao tác Lưu hoặc Loại bỏ không còn hiệu lực. Chưa xác nhận nơi lưu mới hay việc xóa.</string>
+    <string name="pcv3_output_unknown_title">Chưa rõ kết quả thao tác với đầu ra</string>
+    <string name="pcv3_output_unknown_body">Ứng dụng không thể xác minh kết quả thao tác Lưu hoặc Loại bỏ. Hãy giữ các tệp nguồn và đừng cho rằng đầu ra đã được lưu hay xóa.</string>
+    <string name="pcv3_output_saved_close">Đóng kết quả lưu đầu ra</string>
+    <string name="pcv3_output_save_failed_close">Đóng lỗi lưu</string>
+    <string name="pcv3_output_discarded_close">Đóng kết quả loại bỏ</string>
+    <string name="pcv3_output_expired_close">Đóng thao tác đã hết hạn với đầu ra</string>
+    <string name="pcv3_output_unknown_close">Đóng cảnh báo thao tác với đầu ra</string>
+    <string name="pcv3_save_decrypted_output">Lưu đầu ra đã giải mã</string>
+    <string name="pcv3_save_created_volume">Lưu tệp mã hóa vừa tạo</string>
+    <string name="pcv3_save_recovery_artifact">Lưu tệp khôi phục</string>
+    <string name="pcv3_inspect_recovery_artifact">Kiểm tra tệp khôi phục</string>
+    <string name="pcv3_discard_artifact_title">Loại bỏ tệp khôi phục?</string>
+    <string name="pcv3_discard_artifact_body">Thao tác này xóa tệp khôi phục do ứng dụng quản lý và không thể hoàn tác. Tệp mã hóa nguồn sẽ được giữ lại.</string>
+    <string name="pcv3_discard_recovery_artifact">Loại bỏ tệp khôi phục</string>
+    <string name="pcv3_keep_recovery_artifact">Giữ tệp khôi phục</string>
+    <string name="pcv3_artifact_details_title">Chi tiết tệp khôi phục</string>
+    <string name="pcv3_artifact_details_close">Đóng chi tiết khôi phục</string>
+    <string name="pcv3_artifact_loading">Đang tải chi tiết khôi phục…</string>
+    <string name="pcv3_artifact_load_failed">Không thể tải chi tiết khôi phục</string>
+    <string name="pcv3_artifact_no_ranges">Không ghi nhận vùng dữ liệu nào có thể khôi phục.</string>
+    <string name="pcv3_artifact_kind">Loại tệp khôi phục: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">Khôi phục một phần</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">Khôi phục pháp chứng chưa xác minh</string>
+    <string name="pcv3_artifact_role">Nguồn vật lý: %1$s</string>
+    <string name="pcv3_artifact_role_none">Chưa ghi nhận nguồn vật lý</string>
+    <string name="pcv3_artifact_plaintext_length">Độ dài dữ liệu bản rõ: %1$s</string>
+    <string name="pcv3_artifact_final_status">Trạng thái bản ghi cuối: %1$s</string>
+    <string name="pcv3_artifact_verified_count">Vùng đã xác minh: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">Vùng chưa xác minh: %1$s</string>
+    <string name="pcv3_artifact_missing_count">Vùng bị thiếu: %1$s</string>
+    <string name="pcv3_artifact_status_verified">Đã xác minh</string>
+    <string name="pcv3_artifact_status_unverified">Chưa xác minh</string>
+    <string name="pcv3_artifact_status_missing">Bị thiếu</string>
+    <string name="pcv3_artifact_row">Bản ghi %1$s, byte từ %2$s đến %3$s, %4$s</string>
+    <string name="pcv3_artifact_previous_page">Vùng trước</string>
+    <string name="pcv3_artifact_next_page">Vùng tiếp theo</string>
+    <string name="pcv3_output_provider_unsupported">Nhà cung cấp này không hỗ trợ lưu đầu ra này. Hãy chọn nơi lưu khác. Đầu ra được giữ lại vẫn có sẵn.</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">Lựa chọn hoặc ghi chú vượt quá giới hạn được hỗ trợ. Hãy chọn ít mục hơn hoặc rút ngắn ghi chú.</string>
+    <string name="pcv3_compress_name_unavailable">Tắt nén hoặc chọn tệp có tên được ZIP hỗ trợ.</string>
+    <string name="pcv3_discard_retained_title">Loại bỏ đầu ra?</string>
+    <string name="pcv3_discard_retained_body">Thao tác này xóa đầu ra do ứng dụng quản lý và không thể hoàn tác. Các tệp gốc của bạn sẽ được giữ lại.</string>
+    <string name="pcv3_retained_discarded_title">Đã loại bỏ đầu ra</string>
+    <string name="pcv3_retained_discarded_body">Đã xóa đầu ra do ứng dụng quản lý. Các tệp gốc của bạn được giữ lại.</string>
+    <string name="pcv3_retained_discard_cleanup_title">Chưa dọn dẹp xong đầu ra</string>
+    <string name="pcv3_retained_discard_cleanup_body">Ứng dụng không thể xác nhận đã xóa đầu ra do ứng dụng quản lý. Hãy giữ các tệp gốc.</string>
+    <string name="pcv3_resource_limit_title">Đã đạt giới hạn tài nguyên</string>
+    <string name="pcv3_resource_limit_body">Thao tác đã dừng vì đạt giới hạn tài nguyên xử lý.</string>
+    <string name="pcv3_d1_profile_heading">Cấu hình khôi phục</string>
+    <string name="pcv3_d1_profile_auto">Tự động</string>
+    <string name="pcv3_d1_profile_standard">Tiêu chuẩn</string>
+    <string name="pcv3_outcome_d1_profile_required_title">Chọn cấu hình khôi phục</string>
+    <string name="pcv3_outcome_d1_profile_required_body">Chọn cấu hình Tiêu chuẩn hoặc Hoài nghi đã dùng khi tạo tệp mã hóa này rồi thử lại. Chưa lưu đầu ra vào nơi đã chọn.</string>
+    <string name="comments_unverified">Ghi chú (chưa xác minh)</string>
+    <string name="comment_authenticity_authenticated">Đã xác thực ghi chú của tệp mã hóa.</string>
+    <string name="comment_authenticity_unverified">Chưa xác minh ghi chú của tệp mã hóa.</string>
+    <string name="legacy_v1_security_warning">Định dạng v1 cũ không xác thực phần đầu hoặc ghi chú. Ghi chú có thể đã bị thay đổi. Hãy mã hóa lại bằng PCV3.</string>
+    <string name="legacy_v2_security_warning">Định dạng v2 cũ chỉ xác thực phần đầu bằng mật khẩu. Tệp khóa không tham gia xác thực phần đầu. Hãy mã hóa lại bằng PCV3.</string>
+    <string name="selection_direct_archive">Sắp hết dung lượng lưu trữ. Tắt “Chối bỏ hợp lý” và “Nén” để xử lý thư mục này theo luồng.</string>
+</resources>

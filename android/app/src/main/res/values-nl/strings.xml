@@ -1,0 +1,423 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">Kies een bestand</string>
+    <string name="copying_file">Bestand wordt gekopieerd…</string>
+    <string name="choose_file_description">Bestand kiezen</string>
+    <string name="choose_single_file">Eén bestand</string>
+    <string name="choose_multiple_files">Meerdere bestanden</string>
+    <string name="choose_folder">Map</string>
+    <string name="selection_review_title">Archiefinhoud controleren</string>
+    <string name="selection_counts">Bestanden: %1$d, lege mappen: %2$d\nHernoemd: %3$d, overgeslagen: %4$d</string>
+    <string name="selection_unknown_lengths">Bestanden waarvan de provider geen grootte heeft gemeld (%1$d).</string>
+    <string name="selection_omissions">Niet opgenomen in het archief\nVirtuele documenten: %1$d\nZonder naam: %2$d\nZonder MIME-type: %3$d\nOok de inhoud van overgeslagen mappen wordt niet opgenomen.</string>
+    <string name="selection_accept_partial">Doorgaan zonder deze items</string>
+    <string name="selection_accept_renamed">Hernoemde items accepteren</string>
+    <string name="selection_virtual">Virtueel document %1$s</string>
+    <string name="selection_missing_name">Naam ontbreekt in %1$s</string>
+    <string name="selection_missing_type">MIME-type ontbreekt voor %1$s</string>
+    <string name="selection_rename">%1$s hernoemen naar %2$s</string>
+    <plurals name="selected_files_count">
+        <item quantity="one">%1$d bestand geselecteerd</item>
+        <item quantity="other">%1$d bestanden geselecteerd</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">Wachtwoord</string>
+    <string name="confirm_password">Wachtwoord bevestigen</string>
+    <string name="enter_password">Voer een wachtwoord in</string>
+    <string name="deniability_password_required">Voor plausibele ontkenning mag het wachtwoord niet leeg zijn</string>
+    <string name="passwords_must_match">De wachtwoorden moeten overeenkomen</string>
+    <string name="hide_password">Wachtwoord verbergen</string>
+    <string name="show_password">Wachtwoord tonen</string>
+
+    <!-- Comments Card -->
+    <string name="comments">Opmerkingen</string>
+    <string name="comments_not_readable">Bij plausibele ontkenning kunnen opmerkingen niet vooraf worden bekeken</string>
+    <string name="comments_encrypted">Versleutelde opmerkingen (D1)</string>
+    <string name="comments_switch_warning">In de normale modus worden opmerkingen als platte tekst opgeslagen. Deze opmerking wissen en naar de normale modus overschakelen?</string>
+    <string name="comments_stay_d1">In D1 blijven</string>
+    <string name="comments_clear_switch">Wissen en naar de normale modus overschakelen</string>
+    <string name="comments_plaintext_warning">Opmerkingen zijn metagegevens in platte tekst. Zet hier geen geheimen.</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">Sleutelbestanden</string>
+    <plurals name="keyfiles_count">
+        <item quantity="one">%1$d sleutelbestand</item>
+        <item quantity="other">%1$d sleutelbestanden</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="one">%1$d sleutelbestand vereist</item>
+        <item quantity="other">%1$d sleutelbestanden vereist</item>
+    </plurals>
+    <string name="add">Toevoegen</string>
+    <string name="clear">Wissen</string>
+    <string name="copying">Kopiëren…</string>
+    <string name="require_this_order">Deze volgorde vereisen</string>
+    <string name="error_creating_keyfile">Fout bij het maken van het sleutelbestand</string>
+    <string name="keyfiles_required_warning">Voor dit volume zijn sleutelbestanden vereist</string>
+    <string name="keyfile_order_matters">Gebruik de sleutelbestanden in de vereiste volgorde</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">Geavanceerde instellingen (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">Paranoïde</string>
+    <string name="deniability">Plausibele ontkenning</string>
+    <string name="compress">Comprimeren</string>
+    <string name="expand_or_collapse">Uit- of inklappen</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">Opties voor ontsleuteling (%1$d)</string>
+    <string name="verify_first">Eerst de integriteit verifiëren</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">Versleutelingsinstellingen</string>
+    <string name="keyfiles_section">Sleutelbestanden</string>
+    <string name="required">Vereist: %1$s</string>
+    <string name="yes">Ja</string>
+    <string name="no">Nee</string>
+    <string name="order_matters">Volgorde is belangrijk: %1$s</string>
+    <string name="advanced_settings_section">Geavanceerde instellingen</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">Plausibele ontkenning: %1$s</string>
+    <string name="paranoid_mode_status">Paranoïde modus: %1$s</string>
+    <string name="enabled">Ingeschakeld</string>
+    <string name="disabled">Uitgeschakeld</string>
+    <string name="unknown">Onbekend</string>
+    <string name="deniability_note">Dit volume gebruikt plausibele ontkenning. De metagegevens van de header zijn vóór het ontsleutelen niet zichtbaar. Sommige instellingen zijn onbekend.</string>
+    <string name="comments_section">Opmerkingen</string>
+    <string name="no_comments">Geen opmerkingen</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">Bestand versleutelen</string>
+    <string name="decrypt_file">Bestand ontsleutelen</string>
+    <string name="processing">Verwerken…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">Versleutelen…</string>
+    <string name="decrypting">Ontsleutelen…</string>
+    <string name="cancel">Annuleren</string>
+    <string name="data_corruption_detected">Beschadigde gegevens gedetecteerd</string>
+    <string name="force_decrypt_warning">De integriteitscontrole van het versleutelde volume is mislukt. ‘Ontsleuteling forceren’ behoudt de niet-geverifieerde uitvoer. Die kan gedeeltelijk of volledig beschadigd zijn.</string>
+    <string name="force_decrypt">Ontsleuteling forceren</string>
+    <string name="authentication_error">Authenticatiefout</string>
+    <string name="retry">Opnieuw proberen</string>
+    <string name="error">Fout</string>
+    <string name="unknown_error_occurred">Er is een onbekende fout opgetreden</string>
+    <string name="close">Sluiten</string>
+    <string name="operation_cancelled">Bewerking geannuleerd</string>
+    <string name="operation_cancelled_message">Er is geen uitvoer voltooid. Tijdelijke bestanden worden opgeruimd.</string>
+    <string name="encryption_complete">Versleuteling voltooid</string>
+    <string name="decryption_complete">Ontsleuteling voltooid</string>
+    <string name="operation_completed_successfully">Bewerking voltooid. Sla de uitvoer op om deze te bewaren.</string>
+    <string name="error_saving_file">Fout bij het opslaan van het bestand: %1$s</string>
+    <string name="save">Opslaan</string>
+    <string name="discard_output">Uitvoer verwijderen</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">OK</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">Logopictogram</string>
+    <string name="logo_text">Logotekst</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">Privacy en beveiliging</string>
+    <string name="prevent_screenshots">Schermafbeeldingen blokkeren</string>
+    <string name="prevent_screenshots_description">Blokkeert schermafbeeldingen en schermopnamen en verbergt de inhoud van de app in de voorvertoningen van recente apps.</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">Voortgang van de bewerking</string>
+    <string name="fgs_encrypting">Versleutelen</string>
+    <string name="fgs_decrypting">Ontsleutelen</string>
+    <string name="fgs_working">Bezig…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">Starten…</string>
+    <string name="status_completed">Voltooid</string>
+    <string name="status_cancelled">Geannuleerd</string>
+    <string name="status_error">Fout</string>
+    <string name="status_compressing_files">Bestanden worden gecomprimeerd…</string>
+    <string name="status_preparing_archive">Archief wordt voorbereid…</string>
+    <string name="status_generating_values">Waarden worden gegenereerd…</string>
+    <string name="status_deriving_key">Sleutel wordt afgeleid…</string>
+    <string name="status_reading_keyfiles">Sleutelbestanden worden gelezen…</string>
+    <string name="status_calculating_values">Waarden worden berekend…</string>
+    <string name="status_writing_values">Waarden worden geschreven…</string>
+    <string name="status_splitting">Splitsen…</string>
+    <string name="status_recombining_chunks">Delen worden samengevoegd…</string>
+    <string name="status_reading_values">Waarden worden gelezen…</string>
+    <string name="status_duplicate_keyfiles_warning">Waarschuwing: dubbele sleutelbestanden gevonden (de sleutels heffen elkaar op)…</string>
+    <string name="status_verifying_integrity">Integriteit wordt geverifieerd (stap 1 van 2)…</string>
+    <string name="status_mac_verification_failed_continuing">MAC-verificatie mislukt. De bewerking gaat toch door…</string>
+    <string name="status_repairing_verifying">Repareren (verifiëren)…</string>
+    <string name="status_integrity_verified_decrypting">Integriteit geverifieerd. Bezig met ontsleutelen…</string>
+    <string name="status_comparing_values">Waarden worden vergeleken…</string>
+    <string name="status_unzipping">Uitpakken…</string>
+    <string name="status_adding_plausible_deniability">Plausibele ontkenning wordt toegevoegd…</string>
+    <string name="status_removing_deniability_protection">Bescherming voor plausibele ontkenning wordt verwijderd…</string>
+    <string name="status_compressing_rate">Comprimeren met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">Versleutelen met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_splitting_rate">Splitsen met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_recombining_rate">Samenvoegen met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_verifying_rate">Verifiëren met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">Ontsleutelen met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_repairing_rate">Repareren met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">Uitpakken met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">Plausibele ontkenning toevoegen met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">Plausibele ontkenning verwijderen met %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="one">%1$d van %2$d item</item>
+        <item quantity="other">%1$d van %2$d items</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">Authenticatie mislukt. Controleer het wachtwoord, de sleutelbestanden en hun volgorde.</string>
+    <string name="error_data_corrupted">Integriteitscontrole mislukt. De uitvoer is niet geverifieerd en kan beschadigd zijn.</string>
+    <string name="error_corrupt_header">De header van het versleutelde volume is beschadigd of ongeldig.</string>
+    <string name="error_pcv_unavailable">Deze versie ondersteunt dit PCV-volume niet. Bewaar het oorspronkelijke bestand. Er is geen uitvoer gemaakt.</string>
+    <string name="error_file_not_found">Bestand niet gevonden of niet toegankelijk.</string>
+    <string name="error_operation_failed">De bewerking is mislukt.</string>
+    <string name="error_unknown">Er is een onbekende fout opgetreden.</string>
+    <string name="error_reason_permission_denied">Toegang geweigerd.</string>
+    <string name="error_reason_file_not_found">Bestand niet gevonden.</string>
+    <string name="error_reason_insufficient_storage">Onvoldoende opslagruimte.</string>
+    <string name="error_reason_io">Invoer-/uitvoerfout.</string>
+    <string name="error_reason_unknown">Onbekende oorzaak.</string>
+    <string name="error_operation_start_failed">Kan de bewerking niet starten.</string>
+    <string name="error_no_active_operation">Geen actieve bewerking.</string>
+    <string name="error_operation_data_unavailable">De bewerkingsgegevens zijn niet beschikbaar voor een nieuwe poging.</string>
+    <string name="error_decrypt_retry_only">Alleen bij het ontsleutelen kun je het opnieuw proberen met ‘Ontsleuteling forceren’.</string>
+    <string name="error_no_file_selected">Selecteer een bestand.</string>
+    <string name="error_invalid_password">Voer een wachtwoord in.</string>
+    <string name="error_keyfile_writes_disabled">Nieuwe v2-volumes kunnen geen sleutelbestanden gebruiken. Kies expliciet voor ‘PCV3 maken’. Bestaande volumes met sleutelbestanden kun je nog steeds ontsleutelen.</string>
+    <string name="error_passwords_mismatch">De wachtwoorden komen niet overeen.</string>
+    <string name="error_split_volume_not_supported">Android ondersteunt geen gesplitste volumes. Voeg de delen eerst samen op je computer en zet daarna het ene %1$s-bestand over.</string>
+    <string name="error_copy_failed">Kan bestand niet kopiëren.</string>
+    <string name="error_save_failed">Kan bestand niet opslaan.</string>
+    <string name="error_delete_failed">Kan bestand niet verwijderen.</string>
+    <string name="error_insufficient_storage">Onvoldoende ruimte in de interne opslag. Vereist: %1$.2f GiB, beschikbaar: %2$.2f GiB.</string>
+    <string name="error_could_not_open_folder">Kan de map niet openen.</string>
+    <string name="error_selected_folder_empty">Er kunnen geen items worden gearchiveerd. De provider heeft alleen virtuele documenten of items zonder naam of MIME-type geretourneerd.</string>
+    <string name="error_read_folder_failed">Kan map niet lezen: %1$s</string>
+    <string name="error_could_not_open_selected_file">Kan een geselecteerd bestand niet openen.</string>
+    <string name="error_no_files_selected">Geen bestanden geselecteerd.</string>
+    <string name="error_selected_files_unusable">De selectie bevat geen bruikbare bestanden.</string>
+    <string name="error_copy_files_failed">Kan bestanden niet kopiëren: %1$s</string>
+    <string name="error_detect_operation_type_failed">Kan het type bewerking niet bepalen.</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">Geselecteerd bestand wordt gecontroleerd…</string>
+    <string name="pcv3_selected_file">Geselecteerd PCV3-bestand</string>
+    <string name="pcv3_format_normal">Indeling: normale PCV3</string>
+    <string name="pcv3_format_d1">Indeling: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">Openen als PCV3 D1</string>
+    <string name="pcv3_decrypt_options">Opties voor PCV3-ontsleuteling</string>
+    <string name="pcv3_operation_heading">PCV3-bewerking</string>
+    <string name="pcv3_action_decrypt">Ontsleutelen</string>
+    <string name="pcv3_action_recovery">Herstel</string>
+    <string name="pcv3_action_force_recovery">Herstel forceren</string>
+    <string name="pcv3_credential_policy_heading">Ontgrendelen met</string>
+    <string name="pcv3_credential_policy_unset_hint">Kies welke combinatie van toegangsgegevens voor deze bewerking wordt gebruikt.</string>
+    <string name="pcv3_factor_password_only">Alleen wachtwoord</string>
+    <string name="pcv3_factor_keyfiles_only">Alleen sleutelbestanden</string>
+    <string name="pcv3_factor_combined">Wachtwoord en sleutelbestanden</string>
+    <string name="pcv3_keyfile_order_heading">Volgorde van sleutelbestanden</string>
+    <string name="pcv3_keyfile_order_selected">Geselecteerde volgorde</string>
+    <string name="pcv3_keyfile_order_any">Willekeurige volgorde</string>
+    <string name="pcv3_password_not_allowed">Wis het wachtwoord of kies voor de combinatie van wachtwoord en sleutelbestanden.</string>
+    <string name="pcv3_create">PCV3 maken</string>
+    <string name="pcv3_start_decrypt">PCV3 ontsleutelen</string>
+    <string name="pcv3_start_decrypt_with_password">Ontsleutelen met wachtwoord</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Ontsleutelen met sleutelbestanden</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Ontsleutelen met wachtwoord en sleutelbestanden</string>
+    <string name="pcv3_add_keyfile">Sleutelbestand toevoegen</string>
+    <string name="pcv3_keyfile_shortcut_count">Sleutelbestanden: %1$d/%2$d (header niet geverifieerd)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Voeg de sleutelbestanden toe in dezelfde volgorde als bij het versleutelen.</string>
+    <string name="pcv3_start_recovery">Herstel starten</string>
+    <string name="pcv3_start_force_recovery">Geforceerd herstel starten</string>
+    <string name="pcv3_cancel_decryption">Ontsleuteling annuleren</string>
+    <string name="pcv3_cancel_recovery">Herstel annuleren</string>
+    <string name="pcv3_cancel_creation">Aanmaken annuleren</string>
+
+    <string name="pcv3_consent_title">Niet-geverifieerde gegevens herstellen?</string>
+    <string name="pcv3_consent_body">Deze bewerking kan bytes opslaan waarvan de authenticiteit niet is vastgesteld. De gegevens kunnen onvolledig, beschadigd of onveilig om te openen zijn. Kies de exacte fysieke bron die moet worden gebruikt.</string>
+    <string name="pcv3_consent_role_primary">Primaire capsule</string>
+    <string name="pcv3_consent_role_backup">Reservecapsule</string>
+    <string name="pcv3_consent_role_d1_front">Bootstrap aan het begin</string>
+    <string name="pcv3_consent_role_d1_tail">Bootstrap aan het einde</string>
+    <string name="pcv3_consent_acknowledgement">Ik begrijp dat deze uitvoer niet geverifieerd is.</string>
+    <string name="pcv3_consent_confirm">Herstellen zonder verificatie</string>
+    <string name="pcv3_consent_cancel">Herstel annuleren</string>
+
+    <string name="pcv3_progress_checking_request">Bewerking wordt gecontroleerd…</string>
+    <string name="pcv3_progress_checking_factors">Combinatie van toegangsgegevens wordt gecontroleerd…</string>
+    <string name="pcv3_progress_checking_resources">Systeembronnen worden gecontroleerd…</string>
+    <string name="pcv3_progress_deriving_key">Sleutel wordt afgeleid…</string>
+    <string name="pcv3_progress_authenticating">Authenticiteit van het volume wordt gecontroleerd…</string>
+    <string name="pcv3_progress_recovering">Beschikbare bereiken worden hersteld…</string>
+    <string name="pcv3_progress_preparing_artifact">Herstelbestand wordt voorbereid…</string>
+    <string name="pcv3_progress_publishing">Uitvoer wordt op de bestemming opgeslagen…</string>
+    <string name="pcv3_progress_confirming_durability">Duurzaamheid van de opslag wordt gecontroleerd…</string>
+    <string name="pcv3_progress_working">Bezig…</string>
+
+    <string name="pcv3_resource_busy_title">Er loopt al een andere beveiligde bewerking</string>
+    <string name="pcv3_resource_busy_body">Wacht tot die is voltooid. Deze bewerking is niet gestart en er is geen uitvoer gemaakt.</string>
+    <string name="pcv3_resource_insufficient_title">Benodigde bronnen niet beschikbaar</string>
+    <string name="pcv3_resource_insufficient_body">Dit apparaat kan het vaste beveiligingsprofiel nu niet uitvoeren. Het beveiligingsniveau is niet verlaagd en er is geen uitvoer gemaakt.</string>
+    <string name="pcv3_resource_unknown_title">Kan de beschikbare systeembronnen niet verifiëren</string>
+    <string name="pcv3_resource_unknown_body">De bewerking is gestopt voordat de sleutel werd afgeleid. Er is geen uitvoer gemaakt.</string>
+    <string name="pcv3_resource_close">Melding over systeembronnen sluiten</string>
+    <string name="pcv3_unavailable_device_build">PCV3 is niet beschikbaar in deze versie voor dit apparaat. Bewaar het oorspronkelijke bestand. Er is geen uitvoer gemaakt.</string>
+
+    <string name="pcv3_outcome_success_title">Ontsleuteling voltooid</string>
+    <string name="pcv3_outcome_success_body">De authenticiteit van de volledige uitvoer is bevestigd.</string>
+    <string name="pcv3_create_outcome_title">PCV3-volume gemaakt</string>
+    <string name="pcv3_create_outcome_body">Het versleutelde volume is klaar. Kies waar je het wilt opslaan.</string>
+    <string name="pcv3_create_outcome_complete_body">Versleuteling voltooid.</string>
+    <string name="pcv3_outcome_archive_pending_title">Geauthenticeerd archief klaar om uit te pakken</string>
+    <string name="pcv3_outcome_archive_pending_body">De authenticiteit van de volledige archiefinhoud is bevestigd. Kies een nieuwe map om het archief in uit te pakken. De versleutelde bron blijft behouden. De opslagprovider kan de wijzigingstijden van bestanden aanpassen.</string>
+    <string name="pcv3_outcome_degraded_title">Geauthenticeerde gegevens hersteld</string>
+    <string name="pcv3_outcome_degraded_body">De authenticiteit van de uitvoer is bevestigd, maar de redundante herstelgegevens zijn beschadigd. Bewaar het oorspronkelijke volume.</string>
+    <string name="pcv3_outcome_force_partial_title">Gedeeltelijk herstel</string>
+    <string name="pcv3_outcome_force_partial_body">Het bestand is niet volledig geverifieerd. Sommige gegevens kunnen ontbreken of niet geverifieerd zijn.</string>
+    <string name="pcv3_outcome_force_unverified_title">Niet-geverifieerd herstel</string>
+    <string name="pcv3_outcome_force_unverified_body">Kan de integriteit niet verifiëren. Beschouw dit bestand niet als betrouwbaar.</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">Kan de toegangsgegevens of herstelgegevens niet verifiëren</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">Controleer de gekozen combinatie van toegangsgegevens, de sleutelbestanden en hun volgorde. Er is geen uitvoer op de bestemming opgeslagen.</string>
+    <string name="pcv3_outcome_authentication_failed_title">Authenticatie mislukt</string>
+    <string name="pcv3_outcome_authentication_failed_body">Er is geen uitvoer op de bestemming opgeslagen. Herstel is niet automatisch gestart.</string>
+    <string name="pcv3_outcome_ambiguous_title">Tegenstrijdige geauthenticeerde herstelgegevens</string>
+    <string name="pcv3_outcome_ambiguous_body">Er is geen uitvoer op de bestemming opgeslagen. Bewaar het oorspronkelijke volume en kies geen kandidaat in de app.</string>
+    <string name="pcv3_outcome_unsupported_title">Niet-ondersteunde PCV3-indeling</string>
+    <string name="pcv3_outcome_unsupported_body">Er is geen uitvoer gemaakt en er is niet geprobeerd het bestand als een ouder volume te openen.</string>
+    <string name="pcv3_outcome_invalid_structure_title">Ongeldige of beschadigde PCV3-structuur</string>
+    <string name="pcv3_outcome_invalid_structure_body">De bewerking is gestopt voordat de toegangsgegevens werden verwerkt of uitvoer werd gemaakt.</string>
+    <string name="pcv3_outcome_credential_mismatch_title">Combinatie van toegangsgegevens komt niet overeen</string>
+    <string name="pcv3_outcome_credential_mismatch_body">Controleer de keuze voor wachtwoord of sleutelbestanden, het aantal sleutelbestanden en hun volgorde. De sleutelafleiding en het maken van uitvoer zijn niet gestart.</string>
+    <string name="pcv3_outcome_cancelled_title">Bewerking geannuleerd</string>
+    <string name="pcv3_outcome_cancelled_body">Er is geen voltooide uitvoer gemeld. De bronbestanden zijn behouden.</string>
+    <string name="pcv3_outcome_generic_title">Bewerking veilig afgebroken na een fout</string>
+    <string name="pcv3_outcome_generic_body">Er is geen uitvoer op de bestemming opgeslagen. Bewaar de bron en controleer de gemelde status.</string>
+    <string name="pcv3_outcome_generic_check_publication_body">Bewaar de bronbestanden. Volg de instructies die bij de uitvoerstatus staan.</string>
+
+    <string name="pcv3_publication_not_requested_title">Er is geen uitvoer gevraagd</string>
+    <string name="pcv3_publication_not_requested_body">Het geauthenticeerde archief is gesloten zonder het uit te pakken. De versleutelde bron is behouden.</string>
+    <string name="pcv3_publication_not_published_title">Geen uitvoer op de bestemming opgeslagen</string>
+    <string name="pcv3_publication_not_published_body">De bronbestanden zijn behouden.</string>
+    <string name="pcv3_publication_durable_body">De uitvoer is duurzaam opgeslagen op de bestemming.</string>
+    <string name="pcv3_publication_uncertain_title">Duurzame opslag van uitvoer niet bevestigd</string>
+    <string name="pcv3_publication_uncertain_body">De uitvoer staat mogelijk op de bestemming, maar het bestandssysteem kon niet bevestigen dat de gegevens duurzaam zijn opgeslagen. Bewaar alle bronnen en de bestemming. Probeer het niet opnieuw, vervang of verwijder geen bestanden en ruim niets van deze bewerking op.</string>
+    <string name="pcv3_create_staging_uncertain_body">De app kon niet bevestigen dat het tijdelijke versleutelde volume na stroomuitval behouden blijft. Bewaar de bronbestanden. Controleer of het volume is opgeslagen voordat je opnieuw versleutelt.</string>
+    <string name="pcv3_publication_indeterminate_title">Uitvoerstatus onbekend</string>
+    <string name="pcv3_publication_indeterminate_body">De app kan niet bepalen of het opslaan op de bestemming is voltooid. Laat alle bronnen en de bestemming precies zoals ze zijn. Probeer de bewerking niet opnieuw en ruim niets op.</string>
+    <string name="pcv3_warning_archive_subset_title">Het archief bevat slechts een deel van de items</string>
+    <string name="pcv3_warning_archive_subset_body">Het archief bevat alleen de goedgekeurde items. Bewaar de originelen van de weggelaten items.</string>
+    <string name="pcv3_archive_authenticated_body">Het archief is ontsleuteld en de authenticiteit is bevestigd.</string>
+    <string name="pcv3_archive_match_title">Herstelde bestanden geverifieerd</string>
+    <string name="pcv3_archive_match_body">De herstelde inhoud komt overeen met het archief.</string>
+    <string name="pcv3_restored_archive_readback_title">Bestanden kunnen afwijken van het archief</string>
+    <string name="pcv3_archive_storage_title">Opslagbevestiging niet beschikbaar</string>
+    <string name="pcv3_archive_storage_body">De opslagprovider kan niet bevestigen dat de bestanden na stroomuitval behouden blijven. Bewaar het versleutelde archief en de herstelde bestanden. Pak het archief niet opnieuw uit en vervang of verwijder geen bestanden.</string>
+    <string name="pcv3_warning_archive_metadata_title">Wijzigingsdatums</string>
+    <string name="pcv3_warning_archive_metadata_body">Sommige oorspronkelijke datums konden niet worden hersteld. Bewaar de originele bestanden als je die datums nodig hebt.</string>
+    <string name="info_pcv3_input_workspace_preserved">De app gebruikt een tijdelijke werkruimte niet meer omdat die niet kon worden geverifieerd. Je kunt opnieuw bestanden selecteren.</string>
+    <string name="pcv3_warning_archive_readback_title">Kan bestanden niet verifiëren</string>
+    <string name="pcv3_warning_archive_readback_body">Controleer de herstelde bestanden voordat je ze gebruikt.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Verificatie onderbroken</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Controleer de al overgezette bestanden voordat je ze gebruikt.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Herstelde bestanden wijken af van het archief</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Gebruik de betreffende bestanden niet. Bewaar het versleutelde archief.</string>
+    <string name="pcv3_warning_cleanup_title">Opruimen niet bevestigd</string>
+    <string name="pcv3_warning_cleanup_body">De app kon niet bevestigen dat alle tijdelijke bestanden van deze bewerking zijn verwijderd. Bewaar de bronbestanden en verwijder geen bestanden op basis van dit resultaat.</string>
+    <string name="pcv3_warning_cleanup_durability_title">Verwijderde bestanden kunnen na stroomuitval terugkomen</string>
+    <string name="pcv3_warning_cleanup_durability_body">De app kon niet bevestigen dat verwijderde tijdelijke bestanden na stroomuitval verwijderd blijven. Bewaar de bronbestanden.</string>
+    <string name="pcv3_warning_callback_title">Bevestiging van herstel mislukt</string>
+    <string name="pcv3_warning_callback_body">De interactieve herstelbevestiging kon niet worden voltooid. Er is geen toestemming gegeven om niet-geverifieerde uitvoer te maken.</string>
+    <string name="pcv3_warning_unknown_title">Aanvullende waarschuwing voor de bewerking</string>
+    <string name="pcv3_warning_unknown_body">De bewerking heeft een extra waarschuwing opgeleverd. Bewaar de bron. Deze waarschuwing geeft geen toestemming om bestanden op te ruimen of te verwijderen.</string>
+    <string name="pcv3_archive_close">Sluiten zonder uitpakken</string>
+    <string name="pcv3_archive_exporting">Archief exporteren</string>
+    <string name="pcv3_archive_cancel_export">Exporteren annuleren</string>
+    <string name="pcv3_archive_cancel_requested">Annulering aangevraagd</string>
+    <string name="pcv3_recovery_result_close">Herstelresultaat sluiten</string>
+    <string name="pcv3_publication_close">Resultaat van het opslaan op de bestemming sluiten</string>
+    <string name="pcv3_warning_cleanup_close">Waarschuwing over opruimen sluiten</string>
+    <string name="pcv3_warning_cleanup_durability_close">Waarschuwing over blijvend opruimen sluiten</string>
+    <string name="pcv3_publication_uncertain_close">Waarschuwing over duurzame opslag sluiten</string>
+    <string name="pcv3_publication_indeterminate_close">Waarschuwing over opslaan sluiten</string>
+    <string name="pcv3_output_saved_title">Uitvoer opgeslagen</string>
+    <string name="pcv3_output_saved_body">De geselecteerde uitvoer is opgeslagen. De onderstaande meldingen over authenticatie en herstel blijven van toepassing.</string>
+    <string name="pcv3_output_saved_created_body">Het versleutelde volume is op de gekozen locatie opgeslagen.</string>
+    <string name="pcv3_output_saved_cleanup_title">Uitvoer opgeslagen, opruimen onvolledig</string>
+    <string name="pcv3_output_saved_cleanup_body">De geselecteerde uitvoer is opgeslagen, maar de app kon niet bevestigen dat de aangemaakte tijdelijke bestanden zijn opgeruimd.</string>
+    <string name="pcv3_output_save_failed_title">Kan uitvoer niet opslaan</string>
+    <string name="pcv3_output_save_failed_body">Er kon niet worden bevestigd dat de uitvoer op de gekozen bestemming staat. Bewaar de bronbestanden.</string>
+    <string name="pcv3_output_save_failed_cleanup_title">Opslaan mislukt, opruimen onvolledig</string>
+    <string name="pcv3_output_save_failed_cleanup_body">De app kon niet bevestigen dat de uitvoer op de bestemming staat of dat de tijdelijke bestanden van de app zijn opgeruimd.</string>
+    <string name="pcv3_output_discarded_title">Herstelbestand verwijderd</string>
+    <string name="pcv3_output_discarded_body">Het herstelbestand van de app is verwijderd. De versleutelde bron is behouden.</string>
+    <string name="pcv3_output_discard_cleanup_title">Herstelbestand niet volledig opgeruimd</string>
+    <string name="pcv3_output_discard_cleanup_body">De app kon niet bevestigen dat het eigen herstelbestand is verwijderd. Bewaar de versleutelde bron.</string>
+    <string name="pcv3_output_expired_title">Actie voor uitvoer verlopen</string>
+    <string name="pcv3_output_expired_body">De actie Opslaan of Verwijderen was niet meer geldig. Er is geen nieuwe bestemming of verwijdering bevestigd.</string>
+    <string name="pcv3_output_unknown_title">Resultaat van de uitvoeractie onbekend</string>
+    <string name="pcv3_output_unknown_body">De app kon het resultaat van Opslaan of Verwijderen niet verifiëren. Bewaar de bronbestanden en ga er niet van uit dat de uitvoer is opgeslagen of verwijderd.</string>
+    <string name="pcv3_output_saved_close">Opslagresultaat sluiten</string>
+    <string name="pcv3_output_save_failed_close">Fout bij opslaan sluiten</string>
+    <string name="pcv3_output_discarded_close">Resultaat van verwijderen sluiten</string>
+    <string name="pcv3_output_expired_close">Verlopen uitvoeractie sluiten</string>
+    <string name="pcv3_output_unknown_close">Waarschuwing over de uitvoeractie sluiten</string>
+    <string name="pcv3_save_decrypted_output">Ontsleutelde uitvoer opslaan</string>
+    <string name="pcv3_save_created_volume">Nieuw volume opslaan</string>
+    <string name="pcv3_save_recovery_artifact">Herstelbestand opslaan</string>
+    <string name="pcv3_inspect_recovery_artifact">Herstelbestand inspecteren</string>
+    <string name="pcv3_discard_artifact_title">Herstelbestand verwijderen?</string>
+    <string name="pcv3_discard_artifact_body">Hiermee verwijder je het herstelbestand van de app. Je kunt dit niet ongedaan maken. Het bronvolume blijft behouden.</string>
+    <string name="pcv3_discard_recovery_artifact">Herstelbestand verwijderen</string>
+    <string name="pcv3_keep_recovery_artifact">Herstelbestand behouden</string>
+    <string name="pcv3_artifact_details_title">Details van herstelbestand</string>
+    <string name="pcv3_artifact_details_close">Hersteldetails sluiten</string>
+    <string name="pcv3_artifact_loading">Hersteldetails worden geladen…</string>
+    <string name="pcv3_artifact_load_failed">Kan hersteldetails niet laden</string>
+    <string name="pcv3_artifact_no_ranges">Er zijn geen herstelbare bereiken vastgelegd.</string>
+    <string name="pcv3_artifact_kind">Type herstelbestand: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">Gedeeltelijk herstel</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">Niet-geverifieerd forensisch herstel</string>
+    <string name="pcv3_artifact_role">Fysieke bron: %1$s</string>
+    <string name="pcv3_artifact_role_none">Geen fysieke bron vastgelegd</string>
+    <string name="pcv3_artifact_plaintext_length">Lengte van de onversleutelde gegevens: %1$s</string>
+    <string name="pcv3_artifact_final_status">Status van het laatste record: %1$s</string>
+    <string name="pcv3_artifact_verified_count">Geverifieerde bereiken: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">Niet-geverifieerde bereiken: %1$s</string>
+    <string name="pcv3_artifact_missing_count">Ontbrekende bereiken: %1$s</string>
+    <string name="pcv3_artifact_status_verified">Geverifieerd</string>
+    <string name="pcv3_artifact_status_unverified">Niet geverifieerd</string>
+    <string name="pcv3_artifact_status_missing">Ontbreekt</string>
+    <string name="pcv3_artifact_row">Record %1$s, bytes %2$s tot %3$s, %4$s</string>
+    <string name="pcv3_artifact_previous_page">Vorige bereiken</string>
+    <string name="pcv3_artifact_next_page">Volgende bereiken</string>
+    <string name="pcv3_output_provider_unsupported">Deze provider ondersteunt het opslaan van deze uitvoer niet. Kies een andere bestemming. De bewaarde uitvoer is nog beschikbaar.</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">De selectie of opmerking overschrijdt de ondersteunde limieten. Kies minder items of maak de opmerking korter.</string>
+    <string name="pcv3_compress_name_unavailable">Schakel compressie uit of kies een bestand met een naam die door ZIP wordt ondersteund.</string>
+    <string name="pcv3_discard_retained_title">Uitvoer verwijderen?</string>
+    <string name="pcv3_discard_retained_body">Hiermee verwijder je de uitvoer van de app. Je kunt dit niet ongedaan maken. Je oorspronkelijke bestanden blijven behouden.</string>
+    <string name="pcv3_retained_discarded_title">Uitvoer verwijderd</string>
+    <string name="pcv3_retained_discarded_body">De uitvoer van de app is verwijderd. Je oorspronkelijke bestanden zijn behouden.</string>
+    <string name="pcv3_retained_discard_cleanup_title">Uitvoer niet volledig opgeruimd</string>
+    <string name="pcv3_retained_discard_cleanup_body">De app kon niet bevestigen dat de eigen uitvoer is verwijderd. Bewaar je oorspronkelijke bestanden.</string>
+    <string name="pcv3_resource_limit_title">Limiet voor systeembronnen bereikt</string>
+    <string name="pcv3_resource_limit_body">De bewerking is gestopt omdat een limiet voor verwerkingscapaciteit is bereikt.</string>
+    <string name="pcv3_d1_profile_heading">Herstelprofiel</string>
+    <string name="pcv3_d1_profile_auto">Automatisch</string>
+    <string name="pcv3_d1_profile_standard">Standaard</string>
+    <string name="pcv3_outcome_d1_profile_required_title">Kies het herstelprofiel</string>
+    <string name="pcv3_outcome_d1_profile_required_body">Kies het profiel Standaard of Paranoïde waarmee dit volume is gemaakt en probeer het opnieuw. Er is geen uitvoer op de bestemming opgeslagen.</string>
+    <string name="comments_unverified">Opmerkingen (niet geverifieerd)</string>
+    <string name="comment_authenticity_authenticated">De authenticiteit van de volumeopmerking is bevestigd.</string>
+    <string name="comment_authenticity_unverified">De volumeopmerking is niet geverifieerd.</string>
+    <string name="legacy_v1_security_warning">De oude v1-indeling controleert de authenticiteit van de header en de opmerking niet. De opmerking kan zijn gewijzigd. Versleutel opnieuw met PCV3.</string>
+    <string name="legacy_v2_security_warning">De oude v2-indeling gebruikt alleen het wachtwoord om de authenticiteit van de header te controleren. Sleutelbestanden spelen daarbij geen rol. Versleutel opnieuw met PCV3.</string>
+    <string name="selection_direct_archive">Weinig opslagruimte. Schakel ‘Plausibele ontkenning’ en ‘Comprimeren’ uit om deze map als gegevensstroom te verwerken.</string>
+</resources>

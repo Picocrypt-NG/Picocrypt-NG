@@ -1,0 +1,7 @@
+Picocrypt NG verschlüsselt Dateien und Ordner auf Ihrem Gerät. Die App benötigt weder ein Konto noch eine Berechtigung für den Internetzugriff und sendet keine Telemetriedaten. Verwenden Sie ein Passwort, Schlüsseldateien oder beides.
+
+Neue Volumes verwenden PCV3 mit XChaCha20 und Argon2id. Sie können v1/v2-Volumes weiterhin entschlüsseln. Zur Auswahl stehen Komprimierung, Reed-Solomon-Fehlerkorrektur und Paranoid-Modus.
+
+Im normalen Modus und in älteren Formaten sind Kommentare unverschlüsselt. D1 verschlüsselt Kommentare, aber Dateinamen und Dateigrößen bleiben sichtbar. Vertrauen Sie niemals ungeprüften Ergebnissen einer Wiederherstellung.
+
+Erfordert Android 8.0 oder neuer. PCV3 benötigt allein für die Schlüsselableitung 1 GiB RAM.

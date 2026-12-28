@@ -1,0 +1,1 @@
+Enkripsi berkas secara luring dengan XChaCha20 dan Argon2id

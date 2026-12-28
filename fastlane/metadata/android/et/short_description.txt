@@ -1,0 +1,1 @@
+Failide võrguühenduseta krüpteerimine algoritmidega XChaCha20 ja Argon2id

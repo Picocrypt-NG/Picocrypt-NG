@@ -34,7 +34,7 @@
     
     <!-- Comments Card -->
     <string name="comments">Комментарии</string>
-    <string name="comments_not_readable">Комментарии нельзя просмотреть в режиме правдоподобного отрицания</string>
+    <string name="comments_not_readable">В режиме правдоподобного отрицания предварительный просмотр комментариев недоступен</string>
     <string name="comments_encrypted">Зашифрованные комментарии (D1)</string>
     <string name="comments_switch_warning">В обычном режиме комментарии хранятся открытым текстом. Очистить комментарий и перейти в обычный режим?</string>
     <string name="comments_stay_d1">Остаться в D1</string>

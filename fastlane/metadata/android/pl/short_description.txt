@@ -1,0 +1,1 @@
+Szyfrowanie plików offline za pomocą XChaCha20 i Argon2id

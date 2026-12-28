@@ -70,6 +70,21 @@ func TestPCV3ForceActionsExposeAuthenticatedAndExplicitUnverifiedChoices(t *test
 			got := snap.PCV3Action
 			t.Fatalf("unverified Force action = %v; want %v", got, app.PCV3ActionForceUnverified)
 		}
+		// The selector maps visible labels back to actions. A translation collision
+		// must never silently select a different recovery or verification policy.
+		for _, option := range bundledLanguageOptions() {
+			if err := a.SwitchLanguage(option.Code); err != nil {
+				t.Fatal(err)
+			}
+			for i, action := range []app.PCV3Action{
+				app.PCV3ActionDecrypt, app.PCV3ActionRecovery, app.PCV3ActionForce, app.PCV3ActionForceUnverified,
+			} {
+				a.pcv3ActionSelect.SetSelected(a.pcv3ActionSelect.Options[i])
+				if got := a.State.UISnapshot().PCV3Action; got != action {
+					t.Errorf("%s action %d selected %v, want %v", option.Code, i, got, action)
+				}
+			}
+		}
 	})
 }
 

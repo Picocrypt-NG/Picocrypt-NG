@@ -1,0 +1,419 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">เลือกไฟล์</string>
+    <string name="copying_file">กำลังคัดลอกไฟล์…</string>
+    <string name="choose_file_description">เลือกไฟล์</string>
+    <string name="choose_single_file">ไฟล์เดียว</string>
+    <string name="choose_multiple_files">หลายไฟล์</string>
+    <string name="choose_folder">โฟลเดอร์</string>
+    <string name="selection_review_title">ตรวจดูเนื้อหาของไฟล์เก็บถาวร</string>
+    <string name="selection_counts">ไฟล์ %1$d โฟลเดอร์ว่าง %2$d\nเปลี่ยนชื่อ %3$d ข้าม %4$d</string>
+    <string name="selection_unknown_lengths">ไฟล์ที่ผู้ให้บริการไม่ได้แจ้งขนาด (%1$d)</string>
+    <string name="selection_omissions">รายการที่ไม่รวมในไฟล์เก็บถาวร\nเอกสารเสมือน %1$d\nไม่มีชื่อ %2$d\nไม่มีชนิด MIME %3$d\nเนื้อหาของโฟลเดอร์ที่ข้ามจะไม่ถูกรวมด้วย</string>
+    <string name="selection_accept_partial">ดำเนินการต่อโดยข้ามรายการเหล่านี้</string>
+    <string name="selection_accept_renamed">ยอมรับรายการที่เปลี่ยนชื่อ</string>
+    <string name="selection_virtual">เอกสารเสมือน %1$s</string>
+    <string name="selection_missing_name">ไม่มีชื่อใน %1$s</string>
+    <string name="selection_missing_type">ไม่มีชนิด MIME สำหรับ %1$s</string>
+    <string name="selection_rename">เปลี่ยนชื่อ %1$s เป็น %2$s</string>
+    <plurals name="selected_files_count">
+        <item quantity="other">เลือกแล้ว %1$d ไฟล์</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">รหัสผ่าน</string>
+    <string name="confirm_password">ยืนยันรหัสผ่าน</string>
+    <string name="enter_password">ป้อนรหัสผ่าน</string>
+    <string name="deniability_password_required">โหมดปฏิเสธได้อย่างสมเหตุสมผลต้องใช้รหัสผ่านที่ไม่ว่าง</string>
+    <string name="passwords_must_match">รหัสผ่านต้องตรงกัน</string>
+    <string name="hide_password">ซ่อนรหัสผ่าน</string>
+    <string name="show_password">แสดงรหัสผ่าน</string>
+
+    <!-- Comments Card -->
+    <string name="comments">ความคิดเห็น</string>
+    <string name="comments_not_readable">ดูตัวอย่างความคิดเห็นในโหมดปฏิเสธได้อย่างสมเหตุสมผลไม่ได้</string>
+    <string name="comments_encrypted">ความคิดเห็นที่เข้ารหัส (D1)</string>
+    <string name="comments_switch_warning">โหมดปกติบันทึกความคิดเห็นเป็นข้อความที่ไม่เข้ารหัส ต้องการล้างความคิดเห็นนี้แล้วเปลี่ยนเป็นโหมดปกติหรือไม่</string>
+    <string name="comments_stay_d1">ใช้ D1 ต่อ</string>
+    <string name="comments_clear_switch">ล้างแล้วเปลี่ยนเป็นโหมดปกติ</string>
+    <string name="comments_plaintext_warning">ความคิดเห็นเป็นข้อมูลกำกับในรูปข้อความที่ไม่เข้ารหัส อย่าใส่ข้อมูลลับที่นี่</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">ไฟล์กุญแจ</string>
+    <plurals name="keyfiles_count">
+        <item quantity="other">ไฟล์กุญแจ %1$d ไฟล์</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="other">ต้องใช้ไฟล์กุญแจ %1$d ไฟล์</item>
+    </plurals>
+    <string name="add">เพิ่ม</string>
+    <string name="clear">ล้าง</string>
+    <string name="copying">กำลังคัดลอก…</string>
+    <string name="require_this_order">บังคับใช้ลำดับนี้</string>
+    <string name="error_creating_keyfile">เกิดข้อผิดพลาดขณะสร้างไฟล์กุญแจ</string>
+    <string name="keyfiles_required_warning">ชุดข้อมูลนี้ต้องใช้ไฟล์กุญแจ</string>
+    <string name="keyfile_order_matters">ใช้ไฟล์กุญแจตามลำดับที่กำหนด</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">การตั้งค่าขั้นสูง (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">ระแวดระวัง</string>
+    <string name="deniability">ปฏิเสธได้อย่างสมเหตุสมผล</string>
+    <string name="compress">บีบอัด</string>
+    <string name="expand_or_collapse">ขยายหรือยุบ</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">ตัวเลือกการถอดรหัส (%1$d)</string>
+    <string name="verify_first">ตรวจสอบความสมบูรณ์ก่อน</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">การตั้งค่าการเข้ารหัส</string>
+    <string name="keyfiles_section">ไฟล์กุญแจ</string>
+    <string name="required">จำเป็น: %1$s</string>
+    <string name="yes">ใช่</string>
+    <string name="no">ไม่</string>
+    <string name="order_matters">ลำดับมีผล: %1$s</string>
+    <string name="advanced_settings_section">การตั้งค่าขั้นสูง</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">ปฏิเสธได้อย่างสมเหตุสมผล: %1$s</string>
+    <string name="paranoid_mode_status">โหมดระแวดระวัง: %1$s</string>
+    <string name="enabled">เปิดใช้</string>
+    <string name="disabled">ปิดใช้</string>
+    <string name="unknown">ไม่ทราบ</string>
+    <string name="deniability_note">ชุดข้อมูลนี้ใช้โหมดปฏิเสธได้อย่างสมเหตุสมผล ไม่สามารถดูตัวอย่างข้อมูลกำกับในส่วนหัวก่อนถอดรหัส จึงไม่ทราบการตั้งค่าบางอย่าง</string>
+    <string name="comments_section">ความคิดเห็น</string>
+    <string name="no_comments">ไม่มีความคิดเห็น</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">เข้ารหัสไฟล์</string>
+    <string name="decrypt_file">ถอดรหัสไฟล์</string>
+    <string name="processing">กำลังประมวลผล…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">กำลังเข้ารหัส…</string>
+    <string name="decrypting">กำลังถอดรหัส…</string>
+    <string name="cancel">ยกเลิก</string>
+    <string name="data_corruption_detected">ตรวจพบข้อมูลเสียหาย</string>
+    <string name="force_decrypt_warning">ชุดข้อมูลที่เข้ารหัสไม่ผ่านการตรวจสอบความสมบูรณ์ “บังคับถอดรหัส” จะเก็บผลลัพธ์ที่ยังไม่ได้ตรวจสอบ ซึ่งอาจเสียหายบางส่วนหรือทั้งหมด</string>
+    <string name="force_decrypt">บังคับถอดรหัส</string>
+    <string name="authentication_error">ข้อผิดพลาดในการตรวจสอบความแท้จริง</string>
+    <string name="retry">ลองอีกครั้ง</string>
+    <string name="error">ข้อผิดพลาด</string>
+    <string name="unknown_error_occurred">เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ</string>
+    <string name="close">ปิด</string>
+    <string name="operation_cancelled">ยกเลิกการดำเนินการแล้ว</string>
+    <string name="operation_cancelled_message">ไม่มีผลลัพธ์ที่เสร็จสมบูรณ์ ระบบจะล้างไฟล์ชั่วคราว</string>
+    <string name="encryption_complete">เข้ารหัสเสร็จสิ้น</string>
+    <string name="decryption_complete">ถอดรหัสเสร็จสิ้น</string>
+    <string name="operation_completed_successfully">ดำเนินการเสร็จแล้ว โปรดบันทึกผลลัพธ์เพื่อเก็บไว้</string>
+    <string name="error_saving_file">เกิดข้อผิดพลาดขณะบันทึกไฟล์: %1$s</string>
+    <string name="save">บันทึก</string>
+    <string name="discard_output">ทิ้งผลลัพธ์</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">ตกลง</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">ไอคอนโลโก้</string>
+    <string name="logo_text">ข้อความโลโก้</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">ความเป็นส่วนตัวและความปลอดภัย</string>
+    <string name="prevent_screenshots">ป้องกันการจับภาพหน้าจอ</string>
+    <string name="prevent_screenshots_description">ป้องกันการจับภาพและบันทึกวิดีโอหน้าจอ และซ่อนเนื้อหาแอปในภาพตัวอย่างของแอปล่าสุด</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">ความคืบหน้าของการดำเนินการ</string>
+    <string name="fgs_encrypting">กำลังเข้ารหัส</string>
+    <string name="fgs_decrypting">กำลังถอดรหัส</string>
+    <string name="fgs_working">กำลังดำเนินการ…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">กำลังเริ่ม…</string>
+    <string name="status_completed">เสร็จสิ้น</string>
+    <string name="status_cancelled">ยกเลิกแล้ว</string>
+    <string name="status_error">ข้อผิดพลาด</string>
+    <string name="status_compressing_files">กำลังบีบอัดไฟล์…</string>
+    <string name="status_preparing_archive">กำลังเตรียมไฟล์เก็บถาวร…</string>
+    <string name="status_generating_values">กำลังสร้างค่า…</string>
+    <string name="status_deriving_key">กำลังสร้างกุญแจจากข้อมูลต้นทาง…</string>
+    <string name="status_reading_keyfiles">กำลังอ่านไฟล์กุญแจ…</string>
+    <string name="status_calculating_values">กำลังคำนวณค่า…</string>
+    <string name="status_writing_values">กำลังเขียนค่า…</string>
+    <string name="status_splitting">กำลังแบ่ง…</string>
+    <string name="status_recombining_chunks">กำลังรวมส่วนต่าง ๆ…</string>
+    <string name="status_reading_values">กำลังอ่านค่า…</string>
+    <string name="status_duplicate_keyfiles_warning">คำเตือน: พบไฟล์กุญแจซ้ำกัน (กุญแจหักล้างกัน)…</string>
+    <string name="status_verifying_integrity">กำลังตรวจสอบความสมบูรณ์ (รอบที่ 1 จาก 2)…</string>
+    <string name="status_mac_verification_failed_continuing">ตรวจสอบ MAC ไม่สำเร็จ แต่จะดำเนินการต่อ…</string>
+    <string name="status_repairing_verifying">กำลังซ่อมแซม (ตรวจสอบ)…</string>
+    <string name="status_integrity_verified_decrypting">ตรวจสอบความสมบูรณ์แล้ว กำลังถอดรหัส…</string>
+    <string name="status_comparing_values">กำลังเปรียบเทียบค่า…</string>
+    <string name="status_unzipping">กำลังแตกไฟล์…</string>
+    <string name="status_adding_plausible_deniability">กำลังเพิ่มการปฏิเสธได้อย่างสมเหตุสมผล…</string>
+    <string name="status_removing_deniability_protection">กำลังนำการป้องกันด้วยการปฏิเสธได้อย่างสมเหตุสมผลออก…</string>
+    <string name="status_compressing_rate">กำลังบีบอัดที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">กำลังเข้ารหัสที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_splitting_rate">กำลังแบ่งที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_recombining_rate">กำลังรวมส่วนที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_verifying_rate">กำลังตรวจสอบที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">กำลังถอดรหัสที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_repairing_rate">กำลังซ่อมแซมที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">กำลังแตกไฟล์ที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">กำลังเพิ่มการปฏิเสธได้อย่างสมเหตุสมผลที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">กำลังนำการปฏิเสธได้อย่างสมเหตุสมผลออกที่ %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="other">%1$d จาก %2$d รายการ</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">การตรวจสอบความแท้จริงล้มเหลว โปรดตรวจสอบรหัสผ่าน ไฟล์กุญแจ และลำดับไฟล์กุญแจ</string>
+    <string name="error_data_corrupted">ตรวจสอบความสมบูรณ์ไม่สำเร็จ ผลลัพธ์ยังไม่ได้รับการตรวจสอบและอาจเสียหาย</string>
+    <string name="error_corrupt_header">ส่วนหัวของชุดข้อมูลที่เข้ารหัสเสียหายหรือไม่ถูกต้อง</string>
+    <string name="error_pcv_unavailable">เวอร์ชันนี้ไม่รองรับชุดข้อมูล PCV นี้ โปรดเก็บไฟล์ต้นฉบับไว้ ไม่มีการสร้างผลลัพธ์</string>
+    <string name="error_file_not_found">ไม่พบไฟล์หรือเข้าถึงไฟล์ไม่ได้</string>
+    <string name="error_operation_failed">การดำเนินการล้มเหลว</string>
+    <string name="error_unknown">เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ</string>
+    <string name="error_reason_permission_denied">ไม่ได้รับอนุญาต</string>
+    <string name="error_reason_file_not_found">ไม่พบไฟล์</string>
+    <string name="error_reason_insufficient_storage">พื้นที่จัดเก็บไม่พอ</string>
+    <string name="error_reason_io">เกิดข้อผิดพลาดในการอ่านหรือเขียน</string>
+    <string name="error_reason_unknown">ไม่ทราบสาเหตุ</string>
+    <string name="error_operation_start_failed">เริ่มดำเนินการไม่ได้</string>
+    <string name="error_no_active_operation">ไม่มีการดำเนินการที่ทำงานอยู่</string>
+    <string name="error_operation_data_unavailable">ไม่มีข้อมูลการดำเนินการสำหรับการลองใหม่</string>
+    <string name="error_decrypt_retry_only">ใช้ “บังคับถอดรหัส” เพื่อลองใหม่ได้เฉพาะการถอดรหัสเท่านั้น</string>
+    <string name="error_no_file_selected">โปรดเลือกไฟล์</string>
+    <string name="error_invalid_password">โปรดป้อนรหัสผ่าน</string>
+    <string name="error_keyfile_writes_disabled">ชุดข้อมูล v2 ใหม่ใช้ไฟล์กุญแจไม่ได้ ให้เลือกสร้าง PCV3 โดยตรงแทน ยังถอดรหัสชุดข้อมูลเดิมที่ใช้ไฟล์กุญแจได้</string>
+    <string name="error_passwords_mismatch">รหัสผ่านไม่ตรงกัน</string>
+    <string name="error_split_volume_not_supported">Android ไม่รองรับชุดข้อมูลที่แบ่งเป็นส่วน ให้รวมส่วนต่าง ๆ บนคอมพิวเตอร์ก่อน แล้วโอนไฟล์ %1$s ที่รวมเป็นไฟล์เดียว</string>
+    <string name="error_copy_failed">คัดลอกไฟล์ไม่สำเร็จ</string>
+    <string name="error_save_failed">บันทึกไฟล์ไม่สำเร็จ</string>
+    <string name="error_delete_failed">ลบไฟล์ไม่สำเร็จ</string>
+    <string name="error_insufficient_storage">พื้นที่จัดเก็บภายในว่างไม่พอ ต้องใช้ %1$.2f GiB มีอยู่ %2$.2f GiB</string>
+    <string name="error_could_not_open_folder">เปิดโฟลเดอร์ไม่ได้</string>
+    <string name="error_selected_folder_empty">ไม่มีรายการที่นำไปสร้างไฟล์เก็บถาวรได้ ผู้ให้บริการส่งกลับเฉพาะเอกสารเสมือนหรือรายการที่ไม่มีชื่อหรือชนิด MIME</string>
+    <string name="error_read_folder_failed">อ่านโฟลเดอร์ไม่สำเร็จ: %1$s</string>
+    <string name="error_could_not_open_selected_file">เปิดไฟล์ที่เลือกบางไฟล์ไม่ได้</string>
+    <string name="error_no_files_selected">ไม่ได้เลือกไฟล์</string>
+    <string name="error_selected_files_unusable">ไม่มีไฟล์ที่ใช้ได้ในรายการที่เลือก</string>
+    <string name="error_copy_files_failed">คัดลอกไฟล์ไม่สำเร็จ: %1$s</string>
+    <string name="error_detect_operation_type_failed">ตรวจหาชนิดการดำเนินการไม่สำเร็จ</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">กำลังตรวจสอบไฟล์ที่เลือก…</string>
+    <string name="pcv3_selected_file">ไฟล์ PCV3 ที่เลือก</string>
+    <string name="pcv3_format_normal">รูปแบบ: PCV3 ปกติ</string>
+    <string name="pcv3_format_d1">รูปแบบ: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">เปิดเป็น PCV3 D1</string>
+    <string name="pcv3_decrypt_options">ตัวเลือกการถอดรหัส PCV3</string>
+    <string name="pcv3_operation_heading">การดำเนินการ PCV3</string>
+    <string name="pcv3_action_decrypt">ถอดรหัส</string>
+    <string name="pcv3_action_recovery">การกู้คืน</string>
+    <string name="pcv3_action_force_recovery">บังคับกู้คืน</string>
+    <string name="pcv3_credential_policy_heading">ปลดล็อกด้วย</string>
+    <string name="pcv3_credential_policy_unset_hint">เลือกนโยบายข้อมูลรับรองที่ใช้สำหรับการดำเนินการนี้</string>
+    <string name="pcv3_factor_password_only">รหัสผ่านเท่านั้น</string>
+    <string name="pcv3_factor_keyfiles_only">ไฟล์กุญแจเท่านั้น</string>
+    <string name="pcv3_factor_combined">รหัสผ่านและไฟล์กุญแจ</string>
+    <string name="pcv3_keyfile_order_heading">ลำดับไฟล์กุญแจ</string>
+    <string name="pcv3_keyfile_order_selected">ตามลำดับที่เลือก</string>
+    <string name="pcv3_keyfile_order_any">ลำดับใดก็ได้</string>
+    <string name="pcv3_password_not_allowed">ล้างรหัสผ่านหรือเลือกนโยบายข้อมูลรับรองแบบผสม</string>
+    <string name="pcv3_create">สร้าง PCV3</string>
+    <string name="pcv3_start_decrypt">ถอดรหัส PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">ถอดรหัสด้วยรหัสผ่าน</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">ถอดรหัสด้วยไฟล์กุญแจ</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">ถอดรหัสด้วยรหัสผ่านและไฟล์กุญแจ</string>
+    <string name="pcv3_add_keyfile">เพิ่มไฟล์กุญแจ</string>
+    <string name="pcv3_keyfile_shortcut_count">ไฟล์กุญแจ %1$d/%2$d (ยังไม่ได้ตรวจสอบส่วนหัว)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">เพิ่มไฟล์กุญแจตามลำดับเดียวกับที่ใช้เข้ารหัส</string>
+    <string name="pcv3_start_recovery">เริ่มกู้คืน</string>
+    <string name="pcv3_start_force_recovery">เริ่มบังคับกู้คืน</string>
+    <string name="pcv3_cancel_decryption">ยกเลิกการถอดรหัส</string>
+    <string name="pcv3_cancel_recovery">ยกเลิกการกู้คืน</string>
+    <string name="pcv3_cancel_creation">ยกเลิกการสร้าง</string>
+
+    <string name="pcv3_consent_title">กู้คืนข้อมูลที่ยังไม่ได้ตรวจสอบหรือไม่</string>
+    <string name="pcv3_consent_body">การดำเนินการนี้อาจบันทึกไบต์ที่ยังไม่ได้ตรวจสอบความแท้จริง ข้อมูลอาจไม่ครบ เสียหาย หรือเปิดแล้วไม่ปลอดภัย โปรดระบุแหล่งข้อมูลทางกายภาพที่จะใช้ให้ถูกต้อง</string>
+    <string name="pcv3_consent_role_primary">แคปซูลหลัก</string>
+    <string name="pcv3_consent_role_backup">แคปซูลสำรอง</string>
+    <string name="pcv3_consent_role_d1_front">ข้อมูลเริ่มต้นที่ต้นไฟล์</string>
+    <string name="pcv3_consent_role_d1_tail">ข้อมูลเริ่มต้นที่ท้ายไฟล์</string>
+    <string name="pcv3_consent_acknowledgement">ฉันเข้าใจว่าผลลัพธ์นี้ยังไม่ได้รับการตรวจสอบ</string>
+    <string name="pcv3_consent_confirm">กู้คืนโดยไม่ตรวจสอบ</string>
+    <string name="pcv3_consent_cancel">ยกเลิกการกู้คืน</string>
+
+    <string name="pcv3_progress_checking_request">กำลังตรวจสอบการดำเนินการ…</string>
+    <string name="pcv3_progress_checking_factors">กำลังตรวจสอบนโยบายข้อมูลรับรอง…</string>
+    <string name="pcv3_progress_checking_resources">กำลังตรวจสอบทรัพยากรของอุปกรณ์…</string>
+    <string name="pcv3_progress_deriving_key">กำลังสร้างกุญแจจากข้อมูลต้นทาง…</string>
+    <string name="pcv3_progress_authenticating">กำลังตรวจสอบความแท้จริงของชุดข้อมูล…</string>
+    <string name="pcv3_progress_recovering">กำลังกู้คืนช่วงข้อมูลที่มีอยู่…</string>
+    <string name="pcv3_progress_preparing_artifact">กำลังเตรียมไฟล์กู้คืน…</string>
+    <string name="pcv3_progress_publishing">กำลังบันทึกผลลัพธ์ไปยังปลายทาง…</string>
+    <string name="pcv3_progress_confirming_durability">กำลังยืนยันว่าบันทึกผลลัพธ์อย่างถาวรแล้ว…</string>
+    <string name="pcv3_progress_working">กำลังดำเนินการ…</string>
+
+    <string name="pcv3_resource_busy_title">มีการดำเนินการด้านความปลอดภัยอื่นอยู่</string>
+    <string name="pcv3_resource_busy_body">โปรดรอให้เสร็จ การดำเนินการนี้ยังไม่ได้เริ่มและไม่มีการสร้างผลลัพธ์</string>
+    <string name="pcv3_resource_insufficient_title">ทรัพยากรที่จำเป็นไม่พร้อมใช้งาน</string>
+    <string name="pcv3_resource_insufficient_body">อุปกรณ์นี้ยังใช้โปรไฟล์ความปลอดภัยที่กำหนดไว้ตายตัวไม่ได้ ไม่มีการลดระดับความปลอดภัยหรือสร้างผลลัพธ์</string>
+    <string name="pcv3_resource_unknown_title">ตรวจสอบทรัพยากรของอุปกรณ์ไม่ได้</string>
+    <string name="pcv3_resource_unknown_body">การดำเนินการหยุดก่อนสร้างกุญแจจากข้อมูลต้นทาง ไม่มีการสร้างผลลัพธ์</string>
+    <string name="pcv3_resource_close">ปิดการแจ้งเตือนทรัพยากร</string>
+    <string name="pcv3_unavailable_device_build">รุ่นสำหรับอุปกรณ์นี้ไม่รองรับ PCV3 โปรดเก็บไฟล์ต้นฉบับไว้ ไม่มีการสร้างผลลัพธ์</string>
+
+    <string name="pcv3_outcome_success_title">ถอดรหัสเสร็จสิ้น</string>
+    <string name="pcv3_outcome_success_body">ผลลัพธ์ทั้งหมดผ่านการตรวจสอบความแท้จริงแล้ว</string>
+    <string name="pcv3_create_outcome_title">สร้างชุดข้อมูล PCV3 แล้ว</string>
+    <string name="pcv3_create_outcome_body">ชุดข้อมูลที่เข้ารหัสพร้อมแล้ว เลือกตำแหน่งที่จะบันทึก</string>
+    <string name="pcv3_create_outcome_complete_body">เข้ารหัสเสร็จสิ้น</string>
+    <string name="pcv3_outcome_archive_pending_title">ไฟล์เก็บถาวรผ่านการตรวจสอบความแท้จริงแล้ว พร้อมแตกไฟล์</string>
+    <string name="pcv3_outcome_archive_pending_body">เนื้อหาทั้งหมดของไฟล์เก็บถาวรผ่านการตรวจสอบความแท้จริงแล้ว เลือกโฟลเดอร์ใหม่สำหรับแตกไฟล์ ระบบจะเก็บต้นฉบับที่เข้ารหัสไว้ ผู้ให้บริการพื้นที่จัดเก็บอาจเปลี่ยนเวลาแก้ไขไฟล์</string>
+    <string name="pcv3_outcome_degraded_title">กู้คืนข้อมูลที่ผ่านการตรวจสอบความแท้จริงแล้ว</string>
+    <string name="pcv3_outcome_degraded_body">ผลลัพธ์ผ่านการตรวจสอบความแท้จริงแล้ว แต่ข้อมูลสำรองสำหรับกู้คืนเสียหาย โปรดเก็บชุดข้อมูลต้นฉบับไว้</string>
+    <string name="pcv3_outcome_force_partial_title">กู้คืนได้บางส่วน</string>
+    <string name="pcv3_outcome_force_partial_body">ไฟล์ยังไม่ผ่านการตรวจสอบทั้งหมด ข้อมูลบางส่วนอาจขาดหายหรือยังไม่ได้รับการตรวจสอบ</string>
+    <string name="pcv3_outcome_force_unverified_title">การกู้คืนแบบไม่ตรวจสอบ</string>
+    <string name="pcv3_outcome_force_unverified_body">ตรวจสอบความสมบูรณ์ไม่ได้ อย่าถือว่าไฟล์นี้เชื่อถือได้</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">ตรวจสอบข้อมูลรับรองหรือข้อมูลกู้คืนไม่ได้</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">ตรวจสอบนโยบายข้อมูลรับรองที่เลือก ไฟล์กุญแจ และลำดับไฟล์กุญแจ ไม่มีการบันทึกผลลัพธ์ที่ปลายทาง</string>
+    <string name="pcv3_outcome_authentication_failed_title">การตรวจสอบความแท้จริงล้มเหลว</string>
+    <string name="pcv3_outcome_authentication_failed_body">ไม่มีการบันทึกผลลัพธ์ที่ปลายทาง และไม่ได้เริ่มกู้คืนโดยอัตโนมัติ</string>
+    <string name="pcv3_outcome_ambiguous_title">ข้อมูลกู้คืนที่ผ่านการตรวจสอบความแท้จริงขัดแย้งกัน</string>
+    <string name="pcv3_outcome_ambiguous_body">ไม่มีการบันทึกผลลัพธ์ที่ปลายทาง โปรดเก็บชุดข้อมูลต้นฉบับไว้และอย่าเลือกตัวเลือกใดในแอป</string>
+    <string name="pcv3_outcome_unsupported_title">ไม่รองรับรูปแบบ PCV3 นี้</string>
+    <string name="pcv3_outcome_unsupported_body">ไม่มีการสร้างผลลัพธ์และไม่ได้ลองเปิดไฟล์เป็นชุดข้อมูลรูปแบบเก่า</string>
+    <string name="pcv3_outcome_invalid_structure_title">โครงสร้าง PCV3 ไม่ถูกต้องหรือเสียหาย</string>
+    <string name="pcv3_outcome_invalid_structure_body">การดำเนินการหยุดลงก่อนประมวลผลข้อมูลรับรองและสร้างผลลัพธ์</string>
+    <string name="pcv3_outcome_credential_mismatch_title">นโยบายข้อมูลรับรองไม่ตรงกัน</string>
+    <string name="pcv3_outcome_credential_mismatch_body">ตรวจสอบโหมดรหัสผ่านและไฟล์กุญแจ จำนวนไฟล์กุญแจ และลำดับไฟล์กุญแจ ยังไม่ได้เริ่มสร้างกุญแจจากข้อมูลต้นทางหรือสร้างผลลัพธ์</string>
+    <string name="pcv3_outcome_cancelled_title">ยกเลิกการดำเนินการแล้ว</string>
+    <string name="pcv3_outcome_cancelled_body">ไม่มีรายงานว่าผลลัพธ์ใดเสร็จสมบูรณ์ ระบบเก็บไฟล์ต้นฉบับไว้แล้ว</string>
+    <string name="pcv3_outcome_generic_title">การดำเนินการล้มเหลวอย่างปลอดภัย</string>
+    <string name="pcv3_outcome_generic_body">ไม่มีการบันทึกผลลัพธ์ที่ปลายทาง โปรดเก็บต้นฉบับไว้และตรวจสอบสถานะที่รายงาน</string>
+    <string name="pcv3_outcome_generic_check_publication_body">เก็บไฟล์ต้นฉบับไว้ ทำตามคำแนะนำที่แสดงสำหรับสถานะผลลัพธ์</string>
+
+    <string name="pcv3_publication_not_requested_title">ไม่ได้ขอให้สร้างผลลัพธ์</string>
+    <string name="pcv3_publication_not_requested_body">ปิดไฟล์เก็บถาวรที่ผ่านการตรวจสอบความแท้จริงโดยไม่ได้แตกไฟล์ ระบบเก็บต้นฉบับที่เข้ารหัสไว้แล้ว</string>
+    <string name="pcv3_publication_not_published_title">ไม่มีการบันทึกผลลัพธ์ที่ปลายทาง</string>
+    <string name="pcv3_publication_not_published_body">ระบบเก็บไฟล์ต้นฉบับไว้แล้ว</string>
+    <string name="pcv3_publication_durable_body">ยืนยันว่าบันทึกผลลัพธ์อย่างถาวรแล้ว</string>
+    <string name="pcv3_publication_uncertain_title">ยังไม่ได้ยืนยันว่าบันทึกผลลัพธ์อย่างถาวร</string>
+    <string name="pcv3_publication_uncertain_body">อาจมีผลลัพธ์อยู่ที่ปลายทาง แต่ยืนยันไม่ได้ว่าระบบไฟล์ได้บันทึกข้อมูลอย่างถาวร โปรดเก็บต้นฉบับทั้งหมดและปลายทางไว้ อย่าลองใหม่ แทนที่ ลบ หรือล้างไฟล์ของการดำเนินการนี้</string>
+    <string name="pcv3_create_staging_uncertain_body">แอปยืนยันไม่ได้ว่าชุดข้อมูลเข้ารหัสชั่วคราวจะยังอยู่หลังไฟดับ โปรดเก็บไฟล์ต้นฉบับไว้ ตรวจสอบว่าบันทึกชุดข้อมูลแล้วหรือไม่ก่อนเข้ารหัสอีกครั้ง</string>
+    <string name="pcv3_publication_indeterminate_title">ไม่ทราบสถานะผลลัพธ์</string>
+    <string name="pcv3_publication_indeterminate_body">แอปไม่สามารถระบุได้ว่าการบันทึกไปยังปลายทางเสร็จสมบูรณ์หรือไม่ เก็บต้นฉบับทั้งหมดและปลายทางไว้ตามเดิมทุกประการ อย่าลองใหม่หรือล้างไฟล์ของการดำเนินการนี้</string>
+    <string name="pcv3_warning_archive_subset_title">ไฟล์เก็บถาวรมีรายการเพียงบางส่วน</string>
+    <string name="pcv3_warning_archive_subset_body">ไฟล์เก็บถาวรมีเฉพาะรายการที่อนุมัติ โปรดเก็บต้นฉบับของรายการที่ไม่ได้รวมไว้</string>
+    <string name="pcv3_archive_authenticated_body">ถอดรหัสและตรวจสอบความแท้จริงของไฟล์เก็บถาวรแล้ว</string>
+    <string name="pcv3_archive_match_title">ตรวจสอบไฟล์ที่กู้คืนแล้ว</string>
+    <string name="pcv3_archive_match_body">เนื้อหาที่กู้คืนตรงกับไฟล์เก็บถาวร</string>
+    <string name="pcv3_restored_archive_readback_title">ไฟล์อาจต่างจากในไฟล์เก็บถาวร</string>
+    <string name="pcv3_archive_storage_title">ไม่มีข้อมูลยืนยันการจัดเก็บ</string>
+    <string name="pcv3_archive_storage_body">ผู้ให้บริการพื้นที่จัดเก็บยืนยันไม่ได้ว่าไฟล์จะยังอยู่หลังไฟดับ เก็บไฟล์เก็บถาวรที่เข้ารหัสและไฟล์ที่กู้คืนไว้ อย่าแตกไฟล์อีกครั้ง แทนที่ หรือลบไฟล์</string>
+    <string name="pcv3_warning_archive_metadata_title">วันที่แก้ไข</string>
+    <string name="pcv3_warning_archive_metadata_body">กู้คืนวันที่เดิมบางรายการไม่ได้ หากต้องใช้วันที่เหล่านั้นให้เก็บต้นฉบับไว้</string>
+    <string name="info_pcv3_input_workspace_preserved">แอปหยุดใช้พื้นที่ทำงานชั่วคราวเนื่องจากตรวจสอบพื้นที่นั้นไม่ได้ คุณเลือกไฟล์อีกครั้งได้</string>
+    <string name="pcv3_warning_archive_readback_title">ตรวจสอบไฟล์ไม่ได้</string>
+    <string name="pcv3_warning_archive_readback_body">ตรวจสอบไฟล์ที่กู้คืนก่อนใช้งาน</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">การตรวจสอบหยุดชะงัก</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">ตรวจสอบไฟล์ที่โอนแล้วก่อนใช้งาน</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">ไฟล์ที่กู้คืนต่างจากในไฟล์เก็บถาวร</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">อย่าใช้ไฟล์ที่ได้รับผลกระทบ เก็บไฟล์เก็บถาวรที่เข้ารหัสไว้</string>
+    <string name="pcv3_warning_cleanup_title">ยืนยันการล้างไฟล์ไม่ได้</string>
+    <string name="pcv3_warning_cleanup_body">แอปยืนยันไม่ได้ว่าลบไฟล์ชั่วคราวทั้งหมดที่สร้างขึ้นในการดำเนินการนี้แล้ว โปรดเก็บไฟล์ต้นฉบับไว้และอย่าลบไฟล์โดยอ้างอิงผลลัพธ์นี้</string>
+    <string name="pcv3_warning_cleanup_durability_title">ไฟล์ที่ลบแล้วอาจกลับมาหลังไฟดับ</string>
+    <string name="pcv3_warning_cleanup_durability_body">แอปยืนยันไม่ได้ว่าไฟล์ชั่วคราวที่ลบไปจะไม่กลับมาหลังไฟดับ โปรดเก็บไฟล์ต้นฉบับไว้</string>
+    <string name="pcv3_warning_callback_title">ยืนยันการกู้คืนไม่สำเร็จ</string>
+    <string name="pcv3_warning_callback_body">ยืนยันการกู้คืนแบบโต้ตอบไม่สำเร็จ ไม่ได้อนุญาตให้สร้างผลลัพธ์ที่ยังไม่ได้ตรวจสอบ</string>
+    <string name="pcv3_warning_unknown_title">คำเตือนเพิ่มเติมเกี่ยวกับการดำเนินการ</string>
+    <string name="pcv3_warning_unknown_body">มีคำเตือนเพิ่มเติมจากการดำเนินการ เก็บต้นฉบับไว้และอย่าถือว่าคำเตือนนี้อนุญาตให้ล้างหรือลบไฟล์</string>
+    <string name="pcv3_archive_close">ปิดโดยไม่แตกไฟล์</string>
+    <string name="pcv3_archive_exporting">กำลังส่งออกไฟล์เก็บถาวร</string>
+    <string name="pcv3_archive_cancel_export">ยกเลิกการส่งออก</string>
+    <string name="pcv3_archive_cancel_requested">ขอยกเลิกแล้ว</string>
+    <string name="pcv3_recovery_result_close">ปิดผลการกู้คืน</string>
+    <string name="pcv3_publication_close">ปิดผลการบันทึกไปยังปลายทาง</string>
+    <string name="pcv3_warning_cleanup_close">ปิดคำเตือนการล้างไฟล์</string>
+    <string name="pcv3_warning_cleanup_durability_close">ปิดคำเตือนเกี่ยวกับผลการล้างไฟล์หลังไฟดับ</string>
+    <string name="pcv3_publication_uncertain_close">ปิดคำเตือนเรื่องการบันทึกถาวร</string>
+    <string name="pcv3_publication_indeterminate_close">ปิดคำเตือนการบันทึก</string>
+    <string name="pcv3_output_saved_title">บันทึกผลลัพธ์แล้ว</string>
+    <string name="pcv3_output_saved_body">บันทึกผลลัพธ์ที่เลือกแล้ว ข้อความแจ้งเกี่ยวกับการตรวจสอบความแท้จริงและการกู้คืนด้านล่างยังคงมีผล</string>
+    <string name="pcv3_output_saved_created_body">บันทึกชุดข้อมูลที่เข้ารหัสในตำแหน่งที่เลือกแล้ว</string>
+    <string name="pcv3_output_saved_cleanup_title">บันทึกผลลัพธ์แล้ว ล้างไฟล์ไม่เสร็จ</string>
+    <string name="pcv3_output_saved_cleanup_body">บันทึกผลลัพธ์ที่เลือกแล้ว แต่ยืนยันไม่ได้ว่าล้างไฟล์ชั่วคราวที่แอปสร้างแล้ว</string>
+    <string name="pcv3_output_save_failed_title">บันทึกผลลัพธ์ไม่ได้</string>
+    <string name="pcv3_output_save_failed_body">ยืนยันไม่ได้ว่ามีผลลัพธ์อยู่ที่ปลายทางที่เลือก โปรดเก็บไฟล์ต้นฉบับไว้</string>
+    <string name="pcv3_output_save_failed_cleanup_title">บันทึกไม่สำเร็จ ล้างไฟล์ไม่เสร็จ</string>
+    <string name="pcv3_output_save_failed_cleanup_body">ยืนยันไม่ได้ว่ามีผลลัพธ์อยู่ที่ปลายทาง และยืนยันไม่ได้ว่าล้างไฟล์ชั่วคราวที่แอปสร้างแล้ว</string>
+    <string name="pcv3_output_discarded_title">ทิ้งไฟล์กู้คืนแล้ว</string>
+    <string name="pcv3_output_discarded_body">ลบไฟล์กู้คืนของแอปแล้ว ระบบเก็บต้นฉบับที่เข้ารหัสไว้แล้ว</string>
+    <string name="pcv3_output_discard_cleanup_title">ล้างไฟล์กู้คืนไม่เสร็จ</string>
+    <string name="pcv3_output_discard_cleanup_body">แอปยืนยันไม่ได้ว่าลบไฟล์กู้คืนของแอปแล้ว โปรดเก็บต้นฉบับที่เข้ารหัสไว้</string>
+    <string name="pcv3_output_expired_title">การดำเนินการกับผลลัพธ์หมดอายุ</string>
+    <string name="pcv3_output_expired_body">คำสั่งบันทึกหรือทิ้งใช้ไม่ได้แล้ว ไม่มีการยืนยันปลายทางใหม่หรือการลบ</string>
+    <string name="pcv3_output_unknown_title">ไม่ทราบผลของการดำเนินการกับผลลัพธ์</string>
+    <string name="pcv3_output_unknown_body">แอปตรวจสอบผลของคำสั่งบันทึกหรือทิ้งไม่ได้ โปรดเก็บไฟล์ต้นฉบับไว้และอย่าสรุปว่าบันทึกหรือลบผลลัพธ์แล้ว</string>
+    <string name="pcv3_output_saved_close">ปิดผลการบันทึก</string>
+    <string name="pcv3_output_save_failed_close">ปิดข้อผิดพลาดในการบันทึก</string>
+    <string name="pcv3_output_discarded_close">ปิดผลการทิ้ง</string>
+    <string name="pcv3_output_expired_close">ปิดการดำเนินการกับผลลัพธ์ที่หมดอายุ</string>
+    <string name="pcv3_output_unknown_close">ปิดคำเตือนการดำเนินการกับผลลัพธ์</string>
+    <string name="pcv3_save_decrypted_output">บันทึกผลลัพธ์ที่ถอดรหัสแล้ว</string>
+    <string name="pcv3_save_created_volume">บันทึกชุดข้อมูลที่สร้างไว้</string>
+    <string name="pcv3_save_recovery_artifact">บันทึกไฟล์กู้คืน</string>
+    <string name="pcv3_inspect_recovery_artifact">ตรวจดูไฟล์กู้คืน</string>
+    <string name="pcv3_discard_artifact_title">ทิ้งไฟล์กู้คืนหรือไม่</string>
+    <string name="pcv3_discard_artifact_body">การดำเนินการนี้จะลบไฟล์กู้คืนของแอปและย้อนกลับไม่ได้ ระบบจะเก็บชุดข้อมูลต้นฉบับไว้</string>
+    <string name="pcv3_discard_recovery_artifact">ทิ้งไฟล์กู้คืน</string>
+    <string name="pcv3_keep_recovery_artifact">เก็บไฟล์กู้คืน</string>
+    <string name="pcv3_artifact_details_title">รายละเอียดไฟล์กู้คืน</string>
+    <string name="pcv3_artifact_details_close">ปิดรายละเอียดการกู้คืน</string>
+    <string name="pcv3_artifact_loading">กำลังโหลดรายละเอียดการกู้คืน…</string>
+    <string name="pcv3_artifact_load_failed">โหลดรายละเอียดการกู้คืนไม่ได้</string>
+    <string name="pcv3_artifact_no_ranges">ไม่ได้บันทึกช่วงข้อมูลที่กู้คืนได้ไว้</string>
+    <string name="pcv3_artifact_kind">ชนิดไฟล์กู้คืน: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">กู้คืนได้บางส่วน</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">การกู้คืนทางนิติวิทยาศาสตร์ที่ยังไม่ได้ตรวจสอบ</string>
+    <string name="pcv3_artifact_role">แหล่งข้อมูลทางกายภาพ: %1$s</string>
+    <string name="pcv3_artifact_role_none">ไม่ได้บันทึกแหล่งข้อมูลทางกายภาพไว้</string>
+    <string name="pcv3_artifact_plaintext_length">ความยาวของข้อมูลที่ไม่เข้ารหัส: %1$s</string>
+    <string name="pcv3_artifact_final_status">สถานะระเบียนสุดท้าย: %1$s</string>
+    <string name="pcv3_artifact_verified_count">ช่วงที่ตรวจสอบแล้ว: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">ช่วงที่ยังไม่ได้ตรวจสอบ: %1$s</string>
+    <string name="pcv3_artifact_missing_count">ช่วงที่ขาดหาย: %1$s</string>
+    <string name="pcv3_artifact_status_verified">ตรวจสอบแล้ว</string>
+    <string name="pcv3_artifact_status_unverified">ยังไม่ได้ตรวจสอบ</string>
+    <string name="pcv3_artifact_status_missing">ขาดหาย</string>
+    <string name="pcv3_artifact_row">ระเบียน %1$s ไบต์ %2$s ถึง %3$s สถานะ %4$s</string>
+    <string name="pcv3_artifact_previous_page">ช่วงก่อนหน้า</string>
+    <string name="pcv3_artifact_next_page">ช่วงถัดไป</string>
+    <string name="pcv3_output_provider_unsupported">ผู้ให้บริการนี้ไม่รองรับการบันทึกผลลัพธ์นี้ โปรดเลือกปลายทางอื่น ผลลัพธ์ที่เก็บไว้ยังคงใช้ได้</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">รายการที่เลือกหรือความคิดเห็นเกินขีดจำกัดที่รองรับ โปรดเลือกรายการให้น้อยลงหรือย่อความคิดเห็นให้สั้นลง</string>
+    <string name="pcv3_compress_name_unavailable">ปิดการบีบอัดหรือเลือกไฟล์ที่มีชื่อซึ่ง ZIP รองรับ</string>
+    <string name="pcv3_discard_retained_title">ทิ้งผลลัพธ์หรือไม่</string>
+    <string name="pcv3_discard_retained_body">การดำเนินการนี้จะลบผลลัพธ์ของแอปและย้อนกลับไม่ได้ ระบบจะเก็บไฟล์ต้นฉบับไว้</string>
+    <string name="pcv3_retained_discarded_title">ทิ้งผลลัพธ์แล้ว</string>
+    <string name="pcv3_retained_discarded_body">ลบผลลัพธ์ของแอปแล้ว ระบบเก็บไฟล์ต้นฉบับไว้แล้ว</string>
+    <string name="pcv3_retained_discard_cleanup_title">ล้างผลลัพธ์ไม่เสร็จ</string>
+    <string name="pcv3_retained_discard_cleanup_body">แอปยืนยันไม่ได้ว่าลบผลลัพธ์ของแอปแล้ว โปรดเก็บไฟล์ต้นฉบับไว้</string>
+    <string name="pcv3_resource_limit_title">ถึงขีดจำกัดทรัพยากรแล้ว</string>
+    <string name="pcv3_resource_limit_body">การดำเนินการหยุดลงเนื่องจากถึงขีดจำกัดทรัพยากรการประมวลผล</string>
+    <string name="pcv3_d1_profile_heading">โปรไฟล์การกู้คืน</string>
+    <string name="pcv3_d1_profile_auto">อัตโนมัติ</string>
+    <string name="pcv3_d1_profile_standard">มาตรฐาน</string>
+    <string name="pcv3_outcome_d1_profile_required_title">เลือกโปรไฟล์การกู้คืน</string>
+    <string name="pcv3_outcome_d1_profile_required_body">เลือกโปรไฟล์มาตรฐานหรือระแวดระวังที่ใช้สร้างชุดข้อมูลนี้แล้วลองอีกครั้ง ไม่มีการบันทึกผลลัพธ์ที่ปลายทาง</string>
+    <string name="comments_unverified">ความคิดเห็น (ยังไม่ได้ตรวจสอบ)</string>
+    <string name="comment_authenticity_authenticated">ตรวจสอบความแท้จริงของความคิดเห็นในชุดข้อมูลแล้ว</string>
+    <string name="comment_authenticity_unverified">ความคิดเห็นในชุดข้อมูลยังไม่ได้รับการตรวจสอบ</string>
+    <string name="legacy_v1_security_warning">รูปแบบเก่า v1 ไม่ตรวจสอบความแท้จริงของส่วนหัวหรือความคิดเห็น ความคิดเห็นอาจถูกเปลี่ยนแปลง โปรดเข้ารหัสใหม่ด้วย PCV3</string>
+    <string name="legacy_v2_security_warning">รูปแบบเก่า v2 ใช้รหัสผ่านเท่านั้นเพื่อตรวจสอบความแท้จริงของส่วนหัว ไฟล์กุญแจไม่มีส่วนในการตรวจสอบส่วนหัว โปรดเข้ารหัสใหม่ด้วย PCV3</string>
+    <string name="selection_direct_archive">พื้นที่จัดเก็บเหลือน้อย ปิด “ปฏิเสธได้อย่างสมเหตุสมผล” และ “บีบอัด” เพื่อประมวลผลโฟลเดอร์นี้แบบสตรีม</string>
+</resources>

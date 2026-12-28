@@ -1,0 +1,7 @@
+Picocrypt NG mengenkripsi berkas dan folder di perangkat Anda. Aplikasi ini tidak memerlukan akun atau izin internet dan tidak mengirim telemetri. Gunakan kata sandi, berkas kunci, atau keduanya.
+
+Volume baru menggunakan PCV3 dengan XChaCha20 dan Argon2id. Anda tetap dapat mendekripsi volume v1/v2. Pilihan mencakup kompresi, koreksi kesalahan Reed-Solomon, dan mode paranoid.
+
+Komentar dalam mode Normal dan format lama tidak dienkripsi. D1 mengenkripsi komentar, tetapi nama dan ukuran berkas tetap terlihat. Jangan pernah memercayai hasil pemulihan yang belum diverifikasi.
+
+Memerlukan Android 8.0 atau lebih baru. PCV3 membutuhkan 1 GiB RAM hanya untuk derivasi kunci.

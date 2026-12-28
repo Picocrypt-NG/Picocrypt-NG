@@ -196,16 +196,22 @@ read to return before cleanup can settle.
 
 ## Localization
 
-Release builds package eleven application locales. The resource directories are base English (`values`), Russian
+Release builds package 30 application locales. The resource directories are base English (`values`), Russian
 (`values-ru`), German (`values-de`), French (`values-fr`), Spanish (`values-es`), Simplified Chinese
 (`values-b+zh+Hans`), Hindi (`values-hi`), Korean (`values-ko`), Arabic (`values-ar`),
-Catalan (`values-ca`), and Estonian (`values-et`). Korean uses the generic `ko`
-language tag with contemporary neutral South Korean wording. AGP generates the locale configuration
+Catalan (`values-ca`), Estonian (`values-et`), Finnish (`values-fi`), Italian (`values-it`),
+Brazilian Portuguese (`values-pt-rBR`), Japanese (`values-ja`), Polish (`values-pl`), Ukrainian (`values-uk`),
+Turkish (`values-tr`), Traditional Chinese (`values-b+zh+Hant`), Dutch (`values-nl`), Indonesian (`values-in`),
+Persian (`values-fa`), Vietnamese (`values-vi`), European Portuguese (`values-pt-rPT`),
+Czech (`values-cs`), Swedish (`values-sv`), Hebrew (`values-iw`), Bengali (`values-bn`),
+Thai (`values-th`), and Romanian (`values-ro`).
+Korean uses the generic `ko` language tag with contemporary neutral South Korean wording. AGP generates the locale configuration
 from these resources with `androidResources.generateLocaleConfig = true` and
 `androidResources.localeFilters`; `resources.properties` declares `unqualifiedResLocale=en`.
 
 The generated release list is `en`, `ru`, `de`, `fr`, `es`, `zh-Hans`, `hi`, `ko`,
-`ar`, `ca`, and `et`. Debug-only
+`ar`, `ca`, `et`, `fi`, `it`, `pt-BR`, `ja`, `pl`, `uk`, `tr`, `zh-Hant`, `nl`, `in`, `fa`, `vi`, `pt-PT`,
+`cs`, `sv`, `iw`, `bn`, `th`, and `ro`. Debug-only
 `en-XA`/`ar-XB` pseudolocales are excluded. There is no manual `locale_config.xml` and no in-app
 locale picker: Android 13 and newer expose the system per-app selector, while older Android versions
 follow the system locale. Before release, review the wording and verify rendering on a device.

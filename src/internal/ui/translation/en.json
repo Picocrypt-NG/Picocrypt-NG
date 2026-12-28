@@ -29,6 +29,8 @@
   "batch.group_retry": "Select failed and unfinished files",
   "batch.group_keyfile_limit": "You can use up to {{.Count}} keyfiles.",
   "language.menu": "Language",
+  "language.search": "Search languages",
+  "language.empty": "No languages found",
   "start.hint.noFiles": "Add files or folders to continue.",
   "start.hint.scanning": "Scanning files; wait before starting.",
   "start.hint.enterPassword": "Enter a password to continue.",

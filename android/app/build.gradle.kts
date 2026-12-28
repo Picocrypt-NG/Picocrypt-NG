@@ -46,7 +46,9 @@ android {
     androidResources {
         generateLocaleConfig = true
         localeFilters += listOf(
-            "en", "ru", "de", "fr", "es", "b+zh+Hans", "hi", "ko", "ar", "ca", "et",
+            "en", "ru", "de", "fr", "es", "b+zh+Hans", "hi", "ko", "ar", "ca", "et", "fi", "it",
+            "pt-rBR", "ja", "pl", "uk", "tr", "b+zh+Hant", "nl", "in",
+            "fa", "vi", "pt-rPT", "cs", "sv", "iw", "bn", "th", "ro",
         )
     }
 

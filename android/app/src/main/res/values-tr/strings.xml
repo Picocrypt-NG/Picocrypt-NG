@@ -1,0 +1,423 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">Bir dosya seçin</string>
+    <string name="copying_file">Dosya kopyalanıyor…</string>
+    <string name="choose_file_description">Dosya seç</string>
+    <string name="choose_single_file">Tek dosya</string>
+    <string name="choose_multiple_files">Birden çok dosya</string>
+    <string name="choose_folder">Klasör</string>
+    <string name="selection_review_title">Arşiv içeriğini incele</string>
+    <string name="selection_counts">Dosyalar: %1$d, boş klasörler: %2$d\nYeniden adlandırılan: %3$d, atlanan: %4$d</string>
+    <string name="selection_unknown_lengths">Sağlayıcının boyutunu bildirmediği dosyalar (%1$d).</string>
+    <string name="selection_omissions">Arşive alınmayanlar\nSanal belgeler: %1$d\nAdsız: %2$d\nEksik MIME türü: %3$d\nAtlanan klasörlerin içeriği de arşive alınmaz.</string>
+    <string name="selection_accept_partial">Eksik öğelerle devam et</string>
+    <string name="selection_accept_renamed">Yeniden adlandırılan öğeleri kabul et</string>
+    <string name="selection_virtual">Sanal belge: %1$s</string>
+    <string name="selection_missing_name">%1$s içinde ad eksik</string>
+    <string name="selection_missing_type">%1$s için MIME türü eksik</string>
+    <string name="selection_rename">%1$s adını %2$s olarak değiştir</string>
+    <plurals name="selected_files_count">
+        <item quantity="one">%1$d dosya seçildi</item>
+        <item quantity="other">%1$d dosya seçildi</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">Parola</string>
+    <string name="confirm_password">Parolayı doğrula</string>
+    <string name="enter_password">Bir parola girin</string>
+    <string name="deniability_password_required">Makul inkâr için parola boş olamaz</string>
+    <string name="passwords_must_match">Parolalar eşleşmelidir</string>
+    <string name="hide_password">Parolayı gizle</string>
+    <string name="show_password">Parolayı göster</string>
+
+    <!-- Comments Card -->
+    <string name="comments">Yorumlar</string>
+    <string name="comments_not_readable">Makul inkâr modunda yorumların önizlemesi yapılamaz</string>
+    <string name="comments_encrypted">Şifreli yorumlar (D1)</string>
+    <string name="comments_switch_warning">Normal mod yorumları açık metin olarak saklar. Bu yorum silinip Normal moda geçilsin mi?</string>
+    <string name="comments_stay_d1">D1 modunda kal</string>
+    <string name="comments_clear_switch">Sil ve Normal moda geç</string>
+    <string name="comments_plaintext_warning">Yorumlar açık metin biçiminde saklanan meta verilerdir. Buraya gizli bilgi yazmayın.</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">Anahtar dosyaları</string>
+    <plurals name="keyfiles_count">
+        <item quantity="one">%1$d anahtar dosyası</item>
+        <item quantity="other">%1$d anahtar dosyası</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="one">%1$d anahtar dosyası gerekli</item>
+        <item quantity="other">%1$d anahtar dosyası gerekli</item>
+    </plurals>
+    <string name="add">Ekle</string>
+    <string name="clear">Temizle</string>
+    <string name="copying">Kopyalanıyor…</string>
+    <string name="require_this_order">Bu sırayı zorunlu tut</string>
+    <string name="error_creating_keyfile">Anahtar dosyası oluşturulurken hata oluştu</string>
+    <string name="keyfiles_required_warning">Bu birim için anahtar dosyaları gerekli</string>
+    <string name="keyfile_order_matters">Anahtar dosyalarını gereken sırada kullanın</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">Gelişmiş ayarlar (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">Paranoyak</string>
+    <string name="deniability">Makul inkâr</string>
+    <string name="compress">Sıkıştır</string>
+    <string name="expand_or_collapse">Genişlet veya daralt</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">Şifre çözme seçenekleri (%1$d)</string>
+    <string name="verify_first">Önce bütünlüğü doğrula</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">Şifreleme ayarları</string>
+    <string name="keyfiles_section">Anahtar dosyaları</string>
+    <string name="required">Gerekli: %1$s</string>
+    <string name="yes">Evet</string>
+    <string name="no">Hayır</string>
+    <string name="order_matters">Sıra önemli: %1$s</string>
+    <string name="advanced_settings_section">Gelişmiş ayarlar</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">Makul inkâr: %1$s</string>
+    <string name="paranoid_mode_status">Paranoyak mod: %1$s</string>
+    <string name="enabled">Etkin</string>
+    <string name="disabled">Devre dışı</string>
+    <string name="unknown">Bilinmiyor</string>
+    <string name="deniability_note">Bu birim makul inkâr modunu kullanıyor. Şifre çözülmeden önce üst bilgideki meta veriler önizlenemez. Bazı ayarlar bilinmiyor.</string>
+    <string name="comments_section">Yorumlar</string>
+    <string name="no_comments">Yorum yok</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">Dosyayı şifrele</string>
+    <string name="decrypt_file">Dosyanın şifresini çöz</string>
+    <string name="processing">İşleniyor…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">Şifreleniyor…</string>
+    <string name="decrypting">Şifre çözülüyor…</string>
+    <string name="cancel">İptal</string>
+    <string name="data_corruption_detected">Veri bozulması algılandı</string>
+    <string name="force_decrypt_warning">Şifreli birim bütünlük denetiminden geçemedi. “Şifreyi zorla çöz” seçeneği doğrulanmamış çıktıyı saklar. Çıktı kısmen veya tamamen bozuk olabilir.</string>
+    <string name="force_decrypt">Şifreyi zorla çöz</string>
+    <string name="authentication_error">Kimlik doğrulama hatası</string>
+    <string name="retry">Yeniden dene</string>
+    <string name="error">Hata</string>
+    <string name="unknown_error_occurred">Bilinmeyen bir hata oluştu</string>
+    <string name="close">Kapat</string>
+    <string name="operation_cancelled">İşlem iptal edildi</string>
+    <string name="operation_cancelled_message">Hiçbir çıktı tamamlanmadı. Geçici dosyalar temizlenecek.</string>
+    <string name="encryption_complete">Şifreleme tamamlandı</string>
+    <string name="decryption_complete">Şifre çözme tamamlandı</string>
+    <string name="operation_completed_successfully">İşlem tamamlandı. Çıktıyı saklamak için kaydedin.</string>
+    <string name="error_saving_file">Dosya kaydedilirken hata oluştu: %1$s</string>
+    <string name="save">Kaydet</string>
+    <string name="discard_output">Çıktıyı sil</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">Tamam</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">Logo simgesi</string>
+    <string name="logo_text">Logo metni</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">Gizlilik ve güvenlik</string>
+    <string name="prevent_screenshots">Ekran görüntülerini engelle</string>
+    <string name="prevent_screenshots_description">Ekran görüntüsü almayı ve ekran kaydını engeller. Son uygulama önizlemelerinde uygulama içeriğini gizler.</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">İşlem ilerlemesi</string>
+    <string name="fgs_encrypting">Şifreleniyor</string>
+    <string name="fgs_decrypting">Şifre çözülüyor</string>
+    <string name="fgs_working">İşleniyor…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">Başlatılıyor…</string>
+    <string name="status_completed">Tamamlandı</string>
+    <string name="status_cancelled">İptal edildi</string>
+    <string name="status_error">Hata</string>
+    <string name="status_compressing_files">Dosyalar sıkıştırılıyor…</string>
+    <string name="status_preparing_archive">Arşiv hazırlanıyor…</string>
+    <string name="status_generating_values">Değerler üretiliyor…</string>
+    <string name="status_deriving_key">Anahtar türetiliyor…</string>
+    <string name="status_reading_keyfiles">Anahtar dosyaları okunuyor…</string>
+    <string name="status_calculating_values">Değerler hesaplanıyor…</string>
+    <string name="status_writing_values">Değerler yazılıyor…</string>
+    <string name="status_splitting">Bölünüyor…</string>
+    <string name="status_recombining_chunks">Parçalar birleştiriliyor…</string>
+    <string name="status_reading_values">Değerler okunuyor…</string>
+    <string name="status_duplicate_keyfiles_warning">Uyarı: Yinelenen anahtar dosyaları algılandı (anahtarlar birbirini etkisizleştiriyor)…</string>
+    <string name="status_verifying_integrity">Bütünlük doğrulanıyor (2 geçişten 1. geçiş)…</string>
+    <string name="status_mac_verification_failed_continuing">MAC doğrulaması başarısız oldu. Yine de devam ediliyor…</string>
+    <string name="status_repairing_verifying">Onarılıyor (doğrulanıyor)…</string>
+    <string name="status_integrity_verified_decrypting">Bütünlük doğrulandı. Şifre çözülüyor…</string>
+    <string name="status_comparing_values">Değerler karşılaştırılıyor…</string>
+    <string name="status_unzipping">Arşiv çıkarılıyor…</string>
+    <string name="status_adding_plausible_deniability">Makul inkâr ekleniyor…</string>
+    <string name="status_removing_deniability_protection">Makul inkâr koruması kaldırılıyor…</string>
+    <string name="status_compressing_rate">Sıkıştırılıyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">Şifreleniyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_splitting_rate">Bölünüyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_recombining_rate">Parçalar birleştiriliyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_verifying_rate">Doğrulanıyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">Şifre çözülüyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_repairing_rate">Onarılıyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">Arşiv çıkarılıyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">Makul inkâr ekleniyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">Makul inkâr kaldırılıyor: %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="progress_percent">%%%1$.2f</string>
+    <plurals name="progress_item_count">
+        <item quantity="one">%1$d / %2$d öğe</item>
+        <item quantity="other">%1$d / %2$d öğe</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">Kimlik doğrulama başarısız oldu. Parolayı, anahtar dosyalarını ve sıralarını kontrol edin.</string>
+    <string name="error_data_corrupted">Bütünlük denetimi başarısız oldu. Çıktı doğrulanmadı ve bozuk olabilir.</string>
+    <string name="error_corrupt_header">Şifreli birimin üst bilgisi hasarlı veya geçersiz.</string>
+    <string name="error_pcv_unavailable">Bu sürüm bu PCV birimini desteklemiyor. Özgün dosyayı saklayın. Çıktı oluşturulmadı.</string>
+    <string name="error_file_not_found">Dosya bulunamadı veya dosyaya erişilemiyor.</string>
+    <string name="error_operation_failed">İşlem başarısız oldu.</string>
+    <string name="error_unknown">Bilinmeyen bir hata oluştu.</string>
+    <string name="error_reason_permission_denied">İzin reddedildi.</string>
+    <string name="error_reason_file_not_found">Dosya bulunamadı.</string>
+    <string name="error_reason_insufficient_storage">Depolama alanı yetersiz.</string>
+    <string name="error_reason_io">Giriş/çıkış hatası.</string>
+    <string name="error_reason_unknown">Bilinmeyen neden.</string>
+    <string name="error_operation_start_failed">İşlem başlatılamadı.</string>
+    <string name="error_no_active_operation">Etkin işlem yok.</string>
+    <string name="error_operation_data_unavailable">Yeniden denemek için gereken işlem verileri kullanılamıyor.</string>
+    <string name="error_decrypt_retry_only">“Şifreyi zorla çöz” ile yalnızca şifre çözme işlemleri yeniden denenebilir.</string>
+    <string name="error_no_file_selected">Bir dosya seçin.</string>
+    <string name="error_invalid_password">Bir parola girin.</string>
+    <string name="error_keyfile_writes_disabled">Yeni v2 birimlerinde anahtar dosyaları kullanılamaz. Bunun yerine özellikle PCV3 oluşturmayı seçin. Anahtar dosyası kullanan mevcut birimlerin şifresi hâlâ çözülebilir.</string>
+    <string name="error_passwords_mismatch">Parolalar eşleşmiyor.</string>
+    <string name="error_split_volume_not_supported">Android bölünmüş birimleri desteklemiyor. Önce bilgisayarınızda parçaları birleştirin, ardından oluşan tek %1$s dosyasını aktarın.</string>
+    <string name="error_copy_failed">Dosya kopyalanamadı.</string>
+    <string name="error_save_failed">Dosya kaydedilemedi.</string>
+    <string name="error_delete_failed">Dosya silinemedi.</string>
+    <string name="error_insufficient_storage">Dahili depolamada yeterli boş alan yok. %1$.2f GiB gerekli, %2$.2f GiB kullanılabilir.</string>
+    <string name="error_could_not_open_folder">Klasör açılamadı.</string>
+    <string name="error_selected_folder_empty">Arşivlenebilecek öğe yok. Sağlayıcı yalnızca sanal belgeler veya adı ya da MIME türü olmayan öğeler döndürdü.</string>
+    <string name="error_read_folder_failed">Klasör okunamadı: %1$s</string>
+    <string name="error_could_not_open_selected_file">Seçilen dosyalardan biri açılamadı.</string>
+    <string name="error_no_files_selected">Dosya seçilmedi.</string>
+    <string name="error_selected_files_unusable">Seçimde kullanılabilir dosya yok.</string>
+    <string name="error_copy_files_failed">Dosyalar kopyalanamadı: %1$s</string>
+    <string name="error_detect_operation_type_failed">İşlem türü algılanamadı.</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">Seçilen dosya denetleniyor…</string>
+    <string name="pcv3_selected_file">Seçilen PCV3 dosyası</string>
+    <string name="pcv3_format_normal">Biçim: Normal PCV3</string>
+    <string name="pcv3_format_d1">Biçim: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">PCV3 D1 olarak aç</string>
+    <string name="pcv3_decrypt_options">PCV3 şifre çözme seçenekleri</string>
+    <string name="pcv3_operation_heading">PCV3 işlemi</string>
+    <string name="pcv3_action_decrypt">Şifreyi çöz</string>
+    <string name="pcv3_action_recovery">Kurtarma</string>
+    <string name="pcv3_action_force_recovery">Zorla kurtar</string>
+    <string name="pcv3_credential_policy_heading">Kilidi açma yöntemi</string>
+    <string name="pcv3_credential_policy_unset_hint">Bu işlemde kullanılan kimlik bilgisi ilkesini seçin.</string>
+    <string name="pcv3_factor_password_only">Yalnızca parola</string>
+    <string name="pcv3_factor_keyfiles_only">Yalnızca anahtar dosyaları</string>
+    <string name="pcv3_factor_combined">Parola ve anahtar dosyaları</string>
+    <string name="pcv3_keyfile_order_heading">Anahtar dosyası sırası</string>
+    <string name="pcv3_keyfile_order_selected">Seçilen sıra</string>
+    <string name="pcv3_keyfile_order_any">Herhangi bir sıra</string>
+    <string name="pcv3_password_not_allowed">Parolayı kaldırın veya birleşik kimlik bilgisi ilkesini seçin.</string>
+    <string name="pcv3_create">PCV3 oluştur</string>
+    <string name="pcv3_start_decrypt">PCV3 şifresini çöz</string>
+    <string name="pcv3_start_decrypt_with_password">Parolayla şifreyi çöz</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Anahtar dosyalarıyla şifreyi çöz</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Parola ve anahtar dosyalarıyla şifreyi çöz</string>
+    <string name="pcv3_add_keyfile">Anahtar dosyası ekle</string>
+    <string name="pcv3_keyfile_shortcut_count">Anahtar dosyaları: %1$d/%2$d (üst bilgi doğrulanmadı)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Anahtar dosyalarını şifreleme sırasında kullanılan sırayla ekleyin.</string>
+    <string name="pcv3_start_recovery">Kurtarmayı başlat</string>
+    <string name="pcv3_start_force_recovery">Zorla kurtarmayı başlat</string>
+    <string name="pcv3_cancel_decryption">Şifre çözmeyi iptal et</string>
+    <string name="pcv3_cancel_recovery">Kurtarmayı iptal et</string>
+    <string name="pcv3_cancel_creation">Oluşturmayı iptal et</string>
+
+    <string name="pcv3_consent_title">Doğrulanmamış veriler kurtarılsın mı?</string>
+    <string name="pcv3_consent_body">Bu işlem özgünlüğü doğrulanmamış baytları kaydedebilir. Veriler eksik veya bozuk olabilir ya da açılmaları güvenli olmayabilir. Kullanılacak fiziksel kaynağı tam olarak seçin.</string>
+    <string name="pcv3_consent_role_primary">Birincil kapsül</string>
+    <string name="pcv3_consent_role_backup">Yedek kapsül</string>
+    <string name="pcv3_consent_role_d1_front">Baştaki önyükleme verisi</string>
+    <string name="pcv3_consent_role_d1_tail">Sondaki önyükleme verisi</string>
+    <string name="pcv3_consent_acknowledgement">Bu çıktının doğrulanmadığını anlıyorum.</string>
+    <string name="pcv3_consent_confirm">Doğrulama olmadan kurtar</string>
+    <string name="pcv3_consent_cancel">Kurtarmayı iptal et</string>
+
+    <string name="pcv3_progress_checking_request">İşlem denetleniyor…</string>
+    <string name="pcv3_progress_checking_factors">Kimlik bilgisi ilkesi denetleniyor…</string>
+    <string name="pcv3_progress_checking_resources">Cihaz kaynakları denetleniyor…</string>
+    <string name="pcv3_progress_deriving_key">Anahtar türetiliyor…</string>
+    <string name="pcv3_progress_authenticating">Birimin özgünlüğü doğrulanıyor…</string>
+    <string name="pcv3_progress_recovering">Kullanılabilir aralıklar kurtarılıyor…</string>
+    <string name="pcv3_progress_preparing_artifact">Kurtarma dosyası hazırlanıyor…</string>
+    <string name="pcv3_progress_publishing">Çıktı hedefe kaydediliyor…</string>
+    <string name="pcv3_progress_confirming_durability">Çıktının kalıcılığı doğrulanıyor…</string>
+    <string name="pcv3_progress_working">İşleniyor…</string>
+
+    <string name="pcv3_resource_busy_title">Başka bir güvenli işlem sürüyor</string>
+    <string name="pcv3_resource_busy_body">Tamamlanmasını bekleyin. Bu işlem başlatılmadı ve çıktı oluşturulmadı.</string>
+    <string name="pcv3_resource_insufficient_title">Gerekli kaynaklar kullanılamıyor</string>
+    <string name="pcv3_resource_insufficient_body">Bu cihaz şu anda sabit güvenlik profilini çalıştıramıyor. Güvenlik düzeyi düşürülmedi ve çıktı oluşturulmadı.</string>
+    <string name="pcv3_resource_unknown_title">Cihaz kaynakları doğrulanamadı</string>
+    <string name="pcv3_resource_unknown_body">İşlem anahtar türetilmeden önce durdu. Çıktı oluşturulmadı.</string>
+    <string name="pcv3_resource_close">Kaynak bildirimini kapat</string>
+    <string name="pcv3_unavailable_device_build">Bu cihazdaki sürümde PCV3 kullanılamıyor. Özgün dosyayı saklayın. Çıktı oluşturulmadı.</string>
+
+    <string name="pcv3_outcome_success_title">Şifre çözme tamamlandı</string>
+    <string name="pcv3_outcome_success_body">Çıktının tamamının özgünlüğü doğrulandı.</string>
+    <string name="pcv3_create_outcome_title">PCV3 birimi oluşturuldu</string>
+    <string name="pcv3_create_outcome_body">Şifreli birim hazır. Kaydedileceği yeri seçin.</string>
+    <string name="pcv3_create_outcome_complete_body">Şifreleme tamamlandı.</string>
+    <string name="pcv3_outcome_archive_pending_title">Özgünlüğü doğrulanan arşiv çıkarılmaya hazır</string>
+    <string name="pcv3_outcome_archive_pending_body">Arşiv içeriğinin tamamının özgünlüğü doğrulandı. Çıkarma işlemi için yeni bir klasör seçin. Şifreli kaynak korunur. Depolama sağlayıcısı dosyaların değişiklik zamanlarını değiştirebilir.</string>
+    <string name="pcv3_outcome_degraded_title">Özgünlüğü doğrulanan veriler kurtarıldı</string>
+    <string name="pcv3_outcome_degraded_body">Çıktının özgünlüğü doğrulandı ancak kurtarma için kullanılan yedek veriler hasarlı. Özgün birimi saklayın.</string>
+    <string name="pcv3_outcome_force_partial_title">Kısmi kurtarma</string>
+    <string name="pcv3_outcome_force_partial_body">Dosya tam olarak doğrulanmadı. Eksik veya doğrulanmamış veriler olabilir.</string>
+    <string name="pcv3_outcome_force_unverified_title">Doğrulanmamış kurtarma</string>
+    <string name="pcv3_outcome_force_unverified_body">Bütünlük doğrulanamadı. Bu dosyayı güvenilir kabul etmeyin.</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">Kimlik bilgileri veya kurtarma verileri doğrulanamadı</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">Seçilen kimlik bilgisi ilkesini, anahtar dosyalarını ve sıralarını kontrol edin. Hedefe çıktı kaydedilmedi.</string>
+    <string name="pcv3_outcome_authentication_failed_title">Kimlik doğrulama başarısız oldu</string>
+    <string name="pcv3_outcome_authentication_failed_body">Hedefe çıktı kaydedilmedi. Kurtarma otomatik olarak başlatılmadı.</string>
+    <string name="pcv3_outcome_ambiguous_title">Özgünlüğü doğrulanmış kurtarma verileri çakışıyor</string>
+    <string name="pcv3_outcome_ambiguous_body">Hedefe çıktı kaydedilmedi. Özgün birimi saklayın ve uygulamada herhangi bir aday seçmeyin.</string>
+    <string name="pcv3_outcome_unsupported_title">Desteklenmeyen PCV3 biçimi</string>
+    <string name="pcv3_outcome_unsupported_body">Çıktı oluşturulmadı ve dosya eski biçimli bir birim olarak açılmaya çalışılmadı.</string>
+    <string name="pcv3_outcome_invalid_structure_title">Geçersiz veya hasarlı PCV3 yapısı</string>
+    <string name="pcv3_outcome_invalid_structure_body">İşlem, kimlik bilgileri işlenmeden ve çıktı oluşturulmadan önce durdu.</string>
+    <string name="pcv3_outcome_credential_mismatch_title">Kimlik bilgisi ilkesi eşleşmiyor</string>
+    <string name="pcv3_outcome_credential_mismatch_body">Parola ve anahtar dosyası modunu, anahtar dosyalarının sayısını ve sırasını kontrol edin. Anahtar türetme ve çıktı oluşturma işlemleri başlatılmadı.</string>
+    <string name="pcv3_outcome_cancelled_title">İşlem iptal edildi</string>
+    <string name="pcv3_outcome_cancelled_body">Tamamlanmış bir çıktı bildirilmedi. Kaynak dosyalar korundu.</string>
+    <string name="pcv3_outcome_generic_title">İşlem güvenli bir şekilde başarısız oldu</string>
+    <string name="pcv3_outcome_generic_body">Hedefe çıktı kaydedilmedi. Kaynağı saklayın ve bildirilen durumu inceleyin.</string>
+    <string name="pcv3_outcome_generic_check_publication_body">Kaynak dosyaları saklayın. Çıktı durumuyla ilgili gösterilen yönergeleri izleyin.</string>
+
+    <string name="pcv3_publication_not_requested_title">Çıktı istenmedi</string>
+    <string name="pcv3_publication_not_requested_body">Özgünlüğü doğrulanmış arşiv çıkarılmadan kapatıldı. Şifreli kaynak korundu.</string>
+    <string name="pcv3_publication_not_published_title">Hedefe çıktı kaydedilmedi</string>
+    <string name="pcv3_publication_not_published_body">Kaynak dosyalar korundu.</string>
+    <string name="pcv3_publication_durable_body">Hedefe kaydedilen çıktının kalıcılığı doğrulandı.</string>
+    <string name="pcv3_publication_uncertain_title">Çıktının kalıcılığı doğrulanmadı</string>
+    <string name="pcv3_publication_uncertain_body">Çıktı hedefte bulunabilir ancak dosya sisteminde kalıcı olduğu doğrulanamadı. Tüm kaynakları ve hedefi saklayın. Yeniden denemeyin, dosyaları değiştirmeyin veya silmeyin ve bu işlem için temizlik yapmayın.</string>
+    <string name="pcv3_create_staging_uncertain_body">Uygulama, geçici şifreli birimin elektrik kesintisinden sonra korunacağını doğrulayamadı. Kaynak dosyaları saklayın. Yeniden şifrelemeden önce birimin kaydedilip kaydedilmediğini kontrol edin.</string>
+    <string name="pcv3_publication_indeterminate_title">Çıktının durumu bilinmiyor</string>
+    <string name="pcv3_publication_indeterminate_body">Uygulama, hedefe kaydetme işleminin tamamlanıp tamamlanmadığını belirleyemiyor. Tüm kaynakları ve hedefi olduğu gibi koruyun. Bu işlemi yeniden denemeyin veya işlemle ilgili temizlik yapmayın.</string>
+    <string name="pcv3_warning_archive_subset_title">Arşiv öğelerin yalnızca bir bölümünü içeriyor</string>
+    <string name="pcv3_warning_archive_subset_body">Arşiv yalnızca onaylanan öğeleri içeriyor. Dışarıda bırakılan öğelerin özgün hâllerini saklayın.</string>
+    <string name="pcv3_archive_authenticated_body">Arşivin şifresi çözüldü ve özgünlüğü doğrulandı.</string>
+    <string name="pcv3_archive_match_title">Geri yüklenen dosyalar doğrulandı</string>
+    <string name="pcv3_archive_match_body">Geri yüklenen içerik arşivle eşleşiyor.</string>
+    <string name="pcv3_restored_archive_readback_title">Dosyalar arşivdekilerden farklı olabilir</string>
+    <string name="pcv3_archive_storage_title">Depolama onayı alınamıyor</string>
+    <string name="pcv3_archive_storage_body">Depolama sağlayıcısı dosyaların elektrik kesintisinden sonra korunacağını doğrulayamıyor. Şifreli arşivi ve geri yüklenen dosyaları saklayın. Çıkarma işlemini tekrarlamayın, dosyaları değiştirmeyin veya silmeyin.</string>
+    <string name="pcv3_warning_archive_metadata_title">Değişiklik tarihleri</string>
+    <string name="pcv3_warning_archive_metadata_body">Bazı özgün tarihler geri yüklenemedi. Bu tarihlere ihtiyacınız varsa özgün dosyaları saklayın.</string>
+    <string name="info_pcv3_input_workspace_preserved">Uygulama doğrulayamadığı bir geçici çalışma alanını kullanmayı bıraktı. Dosyaları yeniden seçebilirsiniz.</string>
+    <string name="pcv3_warning_archive_readback_title">Dosyalar doğrulanamadı</string>
+    <string name="pcv3_warning_archive_readback_body">Geri yüklenen dosyaları kullanmadan önce kontrol edin.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Doğrulama kesintiye uğradı</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Aktarılmış dosyaları kullanmadan önce kontrol edin.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Geri yüklenen dosyalar arşivdekilerden farklı</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Etkilenen dosyaları kullanmayın. Şifreli arşivi saklayın.</string>
+    <string name="pcv3_warning_cleanup_title">Temizlik doğrulanamadı</string>
+    <string name="pcv3_warning_cleanup_body">Uygulama bu işlemde oluşturulan tüm geçici dosyaların kaldırıldığını doğrulayamadı. Kaynak dosyaları saklayın ve bu sonuca dayanarak dosya silmeyin.</string>
+    <string name="pcv3_warning_cleanup_durability_title">Elektrik kesintisinden sonra silinen dosyalar yeniden görünebilir</string>
+    <string name="pcv3_warning_cleanup_durability_body">Uygulama, silinen geçici dosyaların elektrik kesintisinden sonra da silinmiş kalacağını doğrulayamadı. Kaynak dosyaları saklayın.</string>
+    <string name="pcv3_warning_callback_title">Kurtarma onayı başarısız oldu</string>
+    <string name="pcv3_warning_callback_body">Etkileşimli kurtarma onayı tamamlanamadı. Doğrulanmamış çıktı oluşturmaya izin verilmedi.</string>
+    <string name="pcv3_warning_unknown_title">Ek işlem uyarısı</string>
+    <string name="pcv3_warning_unknown_body">İşlem ek bir uyarı bildirdi. Kaynağı saklayın. Bu uyarı temizlik yapma veya dosya silme yetkisi vermez.</string>
+    <string name="pcv3_archive_close">Çıkarmadan kapat</string>
+    <string name="pcv3_archive_exporting">Arşiv dışa aktarılıyor</string>
+    <string name="pcv3_archive_cancel_export">Dışa aktarmayı iptal et</string>
+    <string name="pcv3_archive_cancel_requested">İptal istendi</string>
+    <string name="pcv3_recovery_result_close">Kurtarma sonucunu kapat</string>
+    <string name="pcv3_publication_close">Hedefe kaydetme sonucunu kapat</string>
+    <string name="pcv3_warning_cleanup_close">Temizlik uyarısını kapat</string>
+    <string name="pcv3_warning_cleanup_durability_close">Temizliğin kalıcılığıyla ilgili uyarıyı kapat</string>
+    <string name="pcv3_publication_uncertain_close">Kalıcılık uyarısını kapat</string>
+    <string name="pcv3_publication_indeterminate_close">Kaydetme uyarısını kapat</string>
+    <string name="pcv3_output_saved_title">Çıktı kaydedildi</string>
+    <string name="pcv3_output_saved_body">Seçilen çıktı kaydedildi. Aşağıdaki kimlik doğrulama ve kurtarma bildirimleri geçerliliğini koruyor.</string>
+    <string name="pcv3_output_saved_created_body">Şifreli birim seçilen konuma kaydedildi.</string>
+    <string name="pcv3_output_saved_cleanup_title">Çıktı kaydedildi, temizlik eksik</string>
+    <string name="pcv3_output_saved_cleanup_body">Seçilen çıktı kaydedildi ancak uygulamanın oluşturduğu geçici dosyaların temizlendiği doğrulanamadı.</string>
+    <string name="pcv3_output_save_failed_title">Çıktı kaydedilemedi</string>
+    <string name="pcv3_output_save_failed_body">Çıktının seçilen hedefte bulunduğu doğrulanamadı. Kaynak dosyaları saklayın.</string>
+    <string name="pcv3_output_save_failed_cleanup_title">Kaydetme başarısız, temizlik eksik</string>
+    <string name="pcv3_output_save_failed_cleanup_body">Çıktının hedefte bulunduğu ve uygulamanın oluşturduğu geçici dosyaların temizlendiği doğrulanamadı.</string>
+    <string name="pcv3_output_discarded_title">Kurtarma dosyası silindi</string>
+    <string name="pcv3_output_discarded_body">Uygulamaya ait kurtarma dosyası kaldırıldı. Şifreli kaynak korundu.</string>
+    <string name="pcv3_output_discard_cleanup_title">Kurtarma dosyası temizliği eksik</string>
+    <string name="pcv3_output_discard_cleanup_body">Uygulama kendisine ait kurtarma dosyasının kaldırıldığını doğrulayamadı. Şifreli kaynağı saklayın.</string>
+    <string name="pcv3_output_expired_title">Çıktı işleminin süresi doldu</string>
+    <string name="pcv3_output_expired_body">Kaydet veya Sil işlemi artık geçerli değildi. Yeni bir hedef veya kaldırma işlemi doğrulanmadı.</string>
+    <string name="pcv3_output_unknown_title">Çıktı işleminin sonucu bilinmiyor</string>
+    <string name="pcv3_output_unknown_body">Uygulama Kaydet veya Sil işleminin sonucunu doğrulayamadı. Kaynak dosyaları saklayın ve çıktının kaydedildiğini veya kaldırıldığını varsaymayın.</string>
+    <string name="pcv3_output_saved_close">Kaydetme sonucunu kapat</string>
+    <string name="pcv3_output_save_failed_close">Kaydetme hatasını kapat</string>
+    <string name="pcv3_output_discarded_close">Silme sonucunu kapat</string>
+    <string name="pcv3_output_expired_close">Süresi dolan çıktı işlemini kapat</string>
+    <string name="pcv3_output_unknown_close">Çıktı işlemi uyarısını kapat</string>
+    <string name="pcv3_save_decrypted_output">Şifresi çözülmüş çıktıyı kaydet</string>
+    <string name="pcv3_save_created_volume">Oluşturulan birimi kaydet</string>
+    <string name="pcv3_save_recovery_artifact">Kurtarma dosyasını kaydet</string>
+    <string name="pcv3_inspect_recovery_artifact">Kurtarma dosyasını incele</string>
+    <string name="pcv3_discard_artifact_title">Kurtarma dosyası silinsin mi?</string>
+    <string name="pcv3_discard_artifact_body">Bu işlem uygulamaya ait kurtarma dosyasını kaldırır ve geri alınamaz. Kaynak birim korunur.</string>
+    <string name="pcv3_discard_recovery_artifact">Kurtarma dosyasını sil</string>
+    <string name="pcv3_keep_recovery_artifact">Kurtarma dosyasını sakla</string>
+    <string name="pcv3_artifact_details_title">Kurtarma dosyası ayrıntıları</string>
+    <string name="pcv3_artifact_details_close">Kurtarma ayrıntılarını kapat</string>
+    <string name="pcv3_artifact_loading">Kurtarma ayrıntıları yükleniyor…</string>
+    <string name="pcv3_artifact_load_failed">Kurtarma ayrıntıları yüklenemedi</string>
+    <string name="pcv3_artifact_no_ranges">Kurtarılabilir aralık kaydedilmedi.</string>
+    <string name="pcv3_artifact_kind">Kurtarma dosyası türü: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">Kısmi kurtarma</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">Doğrulanmamış adli kurtarma</string>
+    <string name="pcv3_artifact_role">Fiziksel kaynak: %1$s</string>
+    <string name="pcv3_artifact_role_none">Fiziksel kaynak kaydedilmedi</string>
+    <string name="pcv3_artifact_plaintext_length">Açık metin uzunluğu: %1$s</string>
+    <string name="pcv3_artifact_final_status">Son kaydın durumu: %1$s</string>
+    <string name="pcv3_artifact_verified_count">Doğrulanan aralıklar: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">Doğrulanmayan aralıklar: %1$s</string>
+    <string name="pcv3_artifact_missing_count">Eksik aralıklar: %1$s</string>
+    <string name="pcv3_artifact_status_verified">Doğrulandı</string>
+    <string name="pcv3_artifact_status_unverified">Doğrulanmadı</string>
+    <string name="pcv3_artifact_status_missing">Eksik</string>
+    <string name="pcv3_artifact_row">Kayıt %1$s, %2$s ile %3$s arasındaki baytlar, %4$s</string>
+    <string name="pcv3_artifact_previous_page">Önceki aralıklar</string>
+    <string name="pcv3_artifact_next_page">Sonraki aralıklar</string>
+    <string name="pcv3_output_provider_unsupported">Bu sağlayıcı bu çıktının kaydedilmesini desteklemiyor. Başka bir hedef seçin. Saklanan çıktı hâlâ kullanılabilir.</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">Seçim veya yorum desteklenen sınırları aşıyor. Daha az öğe veya daha kısa bir yorum seçin.</string>
+    <string name="pcv3_compress_name_unavailable">Sıkıştırmayı kapatın veya adı ZIP ile uyumlu bir dosya seçin.</string>
+    <string name="pcv3_discard_retained_title">Çıktı silinsin mi?</string>
+    <string name="pcv3_discard_retained_body">Bu işlem uygulamaya ait çıktıyı kaldırır ve geri alınamaz. Özgün dosyalarınız korunur.</string>
+    <string name="pcv3_retained_discarded_title">Çıktı silindi</string>
+    <string name="pcv3_retained_discarded_body">Uygulamaya ait çıktı kaldırıldı. Özgün dosyalarınız korundu.</string>
+    <string name="pcv3_retained_discard_cleanup_title">Çıktı temizliği eksik</string>
+    <string name="pcv3_retained_discard_cleanup_body">Uygulama kendisine ait çıktının kaldırıldığını doğrulayamadı. Özgün dosyalarınızı saklayın.</string>
+    <string name="pcv3_resource_limit_title">Kaynak sınırına ulaşıldı</string>
+    <string name="pcv3_resource_limit_body">İşleme kaynaklarından birinin sınırına ulaşıldığı için işlem durdu.</string>
+    <string name="pcv3_d1_profile_heading">Kurtarma profili</string>
+    <string name="pcv3_d1_profile_auto">Otomatik</string>
+    <string name="pcv3_d1_profile_standard">Standart</string>
+    <string name="pcv3_outcome_d1_profile_required_title">Kurtarma profilini seçin</string>
+    <string name="pcv3_outcome_d1_profile_required_body">Bu birim oluşturulurken kullanılan Standart veya Paranoyak profili seçip yeniden deneyin. Hedefe çıktı kaydedilmedi.</string>
+    <string name="comments_unverified">Yorumlar (doğrulanmadı)</string>
+    <string name="comment_authenticity_authenticated">Birim yorumunun özgünlüğü doğrulandı.</string>
+    <string name="comment_authenticity_unverified">Birim yorumu doğrulanmadı.</string>
+    <string name="legacy_v1_security_warning">Eski v1 biçiminde üst bilginin veya yorumun özgünlüğü doğrulanmaz. Yorum değiştirilmiş olabilir. PCV3 ile yeniden şifreleyin.</string>
+    <string name="legacy_v2_security_warning">Eski v2 biçiminde üst bilginin özgünlüğü yalnızca parolayla doğrulanır. Anahtar dosyaları üst bilginin doğrulanmasında kullanılmaz. PCV3 ile yeniden şifreleyin.</string>
+    <string name="selection_direct_archive">Depolama alanı azalıyor. Bu klasörü akış hâlinde işlemek için “Makul inkâr” ve “Sıkıştır” seçeneklerini kapatın.</string>
+</resources>

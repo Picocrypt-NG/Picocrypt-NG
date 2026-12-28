@@ -1,0 +1,1 @@
+Mã hóa tệp ngoại tuyến bằng XChaCha20 và Argon2id

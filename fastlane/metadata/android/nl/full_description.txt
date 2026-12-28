@@ -1,0 +1,7 @@
+Picocrypt NG versleutelt bestanden en mappen op je apparaat. De app vereist geen account of toestemming voor internettoegang en verstuurt geen telemetrie. Gebruik een wachtwoord, sleutelbestanden of beide.
+
+Nieuwe volumes gebruiken PCV3 met XChaCha20 en Argon2id. Je kunt v1/v2-volumes nog steeds ontsleutelen. Beschikbare opties zijn compressie, Reed-Solomon-foutcorrectie en de paranoïde modus.
+
+In de normale modus en oudere formaten worden opmerkingen niet versleuteld. D1 versleutelt opmerkingen, maar bestandsnamen en bestandsgroottes blijven zichtbaar. Vertrouw nooit op niet-geverifieerde uitvoer van een herstelbewerking.
+
+Vereist Android 8.0 of hoger. Voor alleen al de sleutelafleiding heeft PCV3 1 GiB RAM nodig.

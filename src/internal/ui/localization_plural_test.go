@@ -33,6 +33,16 @@ func TestTargetLocalePluralRulesAtRuntime(t *testing.T) {
 			},
 		},
 		{
+			code:  "it",
+			forms: []string{"one", "many", "other"},
+			probes: map[int]string{
+				0:       "other",
+				1:       "one",
+				2:       "other",
+				1000000: "many",
+			},
+		},
+		{
 			code:  "es",
 			forms: []string{"one", "many", "other"},
 			probes: map[int]string{
@@ -100,6 +110,125 @@ func TestTargetLocalePluralRulesAtRuntime(t *testing.T) {
 				1: "one",
 				2: "other",
 			},
+		},
+		{
+			code:  "fi",
+			forms: []string{"one", "other"},
+			probes: map[int]string{
+				0: "other",
+				1: "one",
+				2: "other",
+			},
+		},
+		{
+			code:  "pt-BR",
+			forms: []string{"one", "many", "other"},
+			probes: map[int]string{
+				0:       "one",
+				1:       "one",
+				2:       "other",
+				1000000: "many",
+			},
+		},
+		{
+			code:  "ja",
+			forms: []string{"other"},
+			probes: map[int]string{
+				0: "other",
+				1: "other",
+				2: "other",
+			},
+		},
+		{
+			code:  "pl",
+			forms: []string{"one", "few", "many", "other"},
+			probes: map[int]string{
+				0:  "many",
+				1:  "one",
+				2:  "few",
+				5:  "many",
+				12: "many",
+				21: "many",
+				22: "few",
+			},
+		},
+		{
+			code:  "uk",
+			forms: []string{"one", "few", "many", "other"},
+			probes: map[int]string{
+				0:  "many",
+				1:  "one",
+				2:  "few",
+				5:  "many",
+				11: "many",
+				21: "one",
+				22: "few",
+			},
+		},
+		{
+			code:   "tr",
+			forms:  []string{"one", "other"},
+			probes: map[int]string{0: "other", 1: "one", 2: "other"},
+		},
+		{
+			code:   "zh-Hant",
+			forms:  []string{"other"},
+			probes: map[int]string{0: "other", 1: "other", 2: "other"},
+		},
+		{
+			code:   "nl",
+			forms:  []string{"one", "other"},
+			probes: map[int]string{0: "other", 1: "one", 2: "other"},
+		},
+		{
+			code:   "id",
+			forms:  []string{"other"},
+			probes: map[int]string{0: "other", 1: "other", 2: "other"},
+		},
+		{
+			code:   "fa",
+			forms:  []string{"one", "other"},
+			probes: map[int]string{0: "one", 1: "one", 2: "other"},
+		},
+		{
+			code:   "vi",
+			forms:  []string{"one", "other"},
+			probes: map[int]string{0: "one", 1: "one", 2: "other"},
+		},
+		{
+			code:   "pt-PT",
+			forms:  []string{"one", "many", "other"},
+			probes: map[int]string{0: "other", 1: "one", 2: "other", 1000000: "many"},
+		},
+		{
+			code:   "cs",
+			forms:  []string{"one", "few", "many", "other"},
+			probes: map[int]string{0: "other", 1: "one", 2: "few", 4: "few", 5: "other"},
+		},
+		{
+			code:   "sv",
+			forms:  []string{"one", "other"},
+			probes: map[int]string{0: "other", 1: "one", 2: "other"},
+		},
+		{
+			code:   "he",
+			forms:  []string{"one", "two", "other"},
+			probes: map[int]string{0: "other", 1: "one", 2: "two", 3: "other"},
+		},
+		{
+			code:   "bn",
+			forms:  []string{"one", "other"},
+			probes: map[int]string{0: "one", 1: "one", 2: "other"},
+		},
+		{
+			code:   "th",
+			forms:  []string{"other"},
+			probes: map[int]string{0: "other", 1: "other", 2: "other"},
+		},
+		{
+			code:   "ro",
+			forms:  []string{"one", "few", "other"},
+			probes: map[int]string{0: "few", 1: "one", 2: "few", 19: "few", 20: "other", 101: "few"},
 		},
 	}
 

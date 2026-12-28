@@ -1,0 +1,7 @@
+Picocrypt NG dosyaları ve klasörleri cihazınızda şifreler. Hesap veya internet izni gerektirmez ve telemetri göndermez. Parola, anahtar dosyaları veya her ikisini kullanabilirsiniz.
+
+Yeni birimlerde PCV3 ile birlikte XChaCha20 ve Argon2id kullanılır. v1/v2 birimlerinin şifresini çözmeye devam edebilirsiniz. Seçenekler arasında sıkıştırma, Reed-Solomon hata düzeltmesi ve Paranoyak mod bulunur.
+
+Normal modda ve eski biçimlerde yorumlar şifrelenmez. D1 yorumları şifreler ancak dosya adları ve boyutları görünür kalır. Doğrulanmamış kurtarma çıktısına asla güvenmeyin.
+
+Android 8.0 veya üzeri gereklidir. PCV3 yalnızca anahtar türetmek için bile 1 GiB RAM gerektirir.

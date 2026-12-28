@@ -29,6 +29,8 @@
   "batch.group_retry": "Vali nurjunud ja lõpetamata failid",
   "batch.group_keyfile_limit": "Saad kasutada kuni {{.Count}} võtmefaili.",
   "language.menu": "Keel",
+  "language.search": "Otsi keelt",
+  "language.empty": "Keeli ei leitud",
   "start.hint.noFiles": "Jätkamiseks lisa faile või kaustu.",
   "start.hint.scanning": "Faile vaadatakse läbi. Oota enne alustamist.",
   "start.hint.enterPassword": "Jätkamiseks sisesta parool.",

@@ -88,7 +88,7 @@
     <string name="data_corruption_detected">检测到数据损坏</string>
     <string name="force_decrypt_warning">加密卷未通过完整性检查。强制解密会保留未经验证的输出，该输出可能部分或完全损坏。</string>
     <string name="force_decrypt">强制解密</string>
-    <string name="authentication_error">身份验证错误</string>
+    <string name="authentication_error">认证错误</string>
     <string name="retry">重试</string>
     <string name="error">错误</string>
     <string name="unknown_error_occurred">发生未知错误</string>
@@ -154,7 +154,7 @@
         <item quantity="other">%1$d/%2$d 项</item>
     </plurals>
     <!-- Stable error display boundary -->
-    <string name="error_auth_failed">身份验证失败。请检查密码、密钥文件及其顺序。</string>
+    <string name="error_auth_failed">认证失败。请检查密码、密钥文件及其顺序。</string>
     <string name="error_data_corrupted">完整性检查失败。输出未经验证，可能已损坏。</string>
     <string name="error_corrupt_header">加密卷标头已损坏或无效。</string>
     <string name="error_pcv_unavailable">此版本不支持该 PCV 卷。请保留原始文件；未创建任何输出文件。</string>
@@ -198,13 +198,13 @@
     <string name="pcv3_action_decrypt">解密</string>
     <string name="pcv3_action_recovery">恢复</string>
     <string name="pcv3_action_force_recovery">强制恢复</string>
-    <string name="pcv3_credential_policy_heading">凭据策略</string>
+    <string name="pcv3_credential_policy_heading">解锁方式</string>
     <string name="pcv3_credential_policy_unset_hint">请选择用于此次操作的凭据策略。</string>
     <string name="pcv3_factor_password_only">仅密码</string>
     <string name="pcv3_factor_keyfiles_only">仅密钥文件</string>
     <string name="pcv3_factor_combined">密码和密钥文件</string>
     <string name="pcv3_keyfile_order_heading">密钥文件顺序</string>
-    <string name="pcv3_keyfile_order_selected">使用所选顺序</string>
+    <string name="pcv3_keyfile_order_selected">所选顺序</string>
     <string name="pcv3_keyfile_order_any">任意顺序</string>
     <string name="pcv3_password_not_allowed">请移除密码或选择组合凭据策略。</string>
     <string name="pcv3_create">创建 PCV3</string>
@@ -222,7 +222,7 @@
     <string name="pcv3_cancel_creation">取消创建</string>
 
     <string name="pcv3_consent_title">要恢复未经验证的数据吗？</string>
-    <string name="pcv3_consent_body">此操作可能保存未经身份验证的字节。这些字节可能不完整、已损坏或打开后有危险。请选择要使用的确切物理源。</string>
+    <string name="pcv3_consent_body">此操作可能保存未经认证的字节。这些字节可能不完整、已损坏或打开后有危险。请选择要使用的确切物理源。</string>
     <string name="pcv3_consent_role_primary">主胶囊</string>
     <string name="pcv3_consent_role_backup">备用胶囊</string>
     <string name="pcv3_consent_role_d1_front">前部引导区</string>
@@ -235,7 +235,7 @@
     <string name="pcv3_progress_checking_factors">正在检查凭据策略…</string>
     <string name="pcv3_progress_checking_resources">正在检查设备资源…</string>
     <string name="pcv3_progress_deriving_key">正在派生密钥…</string>
-    <string name="pcv3_progress_authenticating">正在对卷进行身份验证…</string>
+    <string name="pcv3_progress_authenticating">正在对卷进行认证…</string>
     <string name="pcv3_progress_recovering">正在恢复可用范围…</string>
     <string name="pcv3_progress_preparing_artifact">正在准备恢复产物…</string>
     <string name="pcv3_progress_publishing">正在发布输出…</string>
@@ -252,23 +252,23 @@
     <string name="pcv3_unavailable_device_build">此设备上的这个应用版本无法使用 PCV3。请保留原始文件；未创建任何输出。</string>
 
     <string name="pcv3_outcome_success_title">解密完成</string>
-    <string name="pcv3_outcome_success_body">输出已通过完整的身份验证。</string>
+    <string name="pcv3_outcome_success_body">输出已通过完整的认证。</string>
     <string name="pcv3_create_outcome_title">PCV3 卷已创建</string>
     <string name="pcv3_create_outcome_body">加密卷已就绪。请选择保存位置。</string>
     <string name="pcv3_create_outcome_complete_body">加密已完成。</string>
-    <string name="pcv3_outcome_archive_pending_title">已通过身份验证的归档可供提取</string>
-    <string name="pcv3_outcome_archive_pending_body">归档载荷已通过完整的身份验证。请选择新的提取文件夹。加密源将保留。存储服务可能会在解压时更改文件的修改时间。</string>
+    <string name="pcv3_outcome_archive_pending_title">已通过认证的归档可供提取</string>
+    <string name="pcv3_outcome_archive_pending_body">归档载荷已通过完整的认证。请选择新的提取文件夹。加密源将保留。存储服务可能会在解压时更改文件的修改时间。</string>
     <string name="pcv3_outcome_degraded_title">已恢复通过认证的数据</string>
-    <string name="pcv3_outcome_degraded_body">输出已通过身份验证，但恢复冗余数据已损坏。请保留原始卷。</string>
+    <string name="pcv3_outcome_degraded_body">输出已通过认证，但恢复冗余数据已损坏。请保留原始卷。</string>
     <string name="pcv3_outcome_force_partial_title">部分恢复</string>
     <string name="pcv3_outcome_force_partial_body">文件尚未完全验证。数据可能缺失或未经验证。</string>
     <string name="pcv3_outcome_force_unverified_title">未验证恢复</string>
     <string name="pcv3_outcome_force_unverified_body">无法验证完整性。请勿将此文件视为可信内容。</string>
     <string name="pcv3_outcome_credentials_or_damage_title">无法验证凭据或恢复数据</string>
     <string name="pcv3_outcome_credentials_or_damage_body">请检查所选凭据策略、密钥文件及其顺序。未发布任何输出。</string>
-    <string name="pcv3_outcome_authentication_failed_title">身份验证失败</string>
+    <string name="pcv3_outcome_authentication_failed_title">认证失败</string>
     <string name="pcv3_outcome_authentication_failed_body">未发布任何输出。恢复操作未自动启动。</string>
-    <string name="pcv3_outcome_ambiguous_title">已通过身份验证的恢复数据相互冲突</string>
+    <string name="pcv3_outcome_ambiguous_title">已通过认证的恢复数据相互冲突</string>
     <string name="pcv3_outcome_ambiguous_body">未发布任何输出。请保留原始卷，不要在应用中选择任何候选项。</string>
     <string name="pcv3_outcome_unsupported_title">不支持的 PCV3 格式</string>
     <string name="pcv3_outcome_unsupported_body">没有创建任何输出，也未尝试将此文件作为旧格式卷处理。</string>
@@ -283,7 +283,7 @@
     <string name="pcv3_outcome_generic_check_publication_body">请保留源文件，并按照输出状态提示操作。</string>
 
     <string name="pcv3_publication_not_requested_title">未请求任何输出</string>
-    <string name="pcv3_publication_not_requested_body">已通过身份验证的归档在未提取的情况下关闭。加密源已保留。</string>
+    <string name="pcv3_publication_not_requested_body">已通过认证的归档在未提取的情况下关闭。加密源已保留。</string>
     <string name="pcv3_publication_not_published_title">未发布任何输出</string>
     <string name="pcv3_publication_not_published_body">源文件已保留。</string>
     <string name="pcv3_publication_durable_body">输出已持久发布。</string>
@@ -328,7 +328,7 @@
     <string name="pcv3_publication_uncertain_close">关闭持久性警告</string>
     <string name="pcv3_publication_indeterminate_close">关闭发布警告</string>
     <string name="pcv3_output_saved_title">输出已保存</string>
-    <string name="pcv3_output_saved_body">所选输出已保存。下方显示的身份验证和恢复提示仍然适用。</string>
+    <string name="pcv3_output_saved_body">所选输出已保存。下方显示的认证和恢复提示仍然适用。</string>
     <string name="pcv3_output_saved_created_body">加密卷已保存到所选位置。</string>
     <string name="pcv3_output_saved_cleanup_title">输出已保存；清理未完成</string>
     <string name="pcv3_output_saved_cleanup_body">所选输出已保存，但无法确认应用临时文件的清理情况。</string>
@@ -399,7 +399,7 @@
     <string name="comments_unverified">备注（未经验证）</string>
     <string name="comment_authenticity_authenticated">卷备注已通过认证。</string>
     <string name="comment_authenticity_unverified">卷备注未经验证。</string>
-    <string name="legacy_v1_security_warning">旧版 v1 不验证文件头或注释的真实性。注释可能已被篡改。请使用 PCV3 重新加密数据。</string>
+    <string name="legacy_v1_security_warning">旧版 v1 不验证文件头或备注的真实性。备注可能已被篡改。请使用 PCV3 重新加密数据。</string>
     <string name="legacy_v2_security_warning">旧版 v2 仅使用密码验证文件头；密钥文件不参与文件头的真实性验证。请使用 PCV3 重新加密数据。</string>
     <string name="selection_direct_archive">存储空间不足。请关闭“可否认性”和“压缩”，以直接处理此文件夹。</string>
 </resources>

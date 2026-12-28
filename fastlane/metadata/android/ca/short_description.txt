@@ -1,0 +1,1 @@
+Xifratge de fitxers sense connexió amb XChaCha20 i Argon2id

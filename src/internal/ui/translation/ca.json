@@ -29,6 +29,8 @@
   "batch.group_retry": "Selecciona els fitxers amb errors i els pendents",
   "batch.group_keyfile_limit": "Podeu utilitzar fins a {{.Count}} fitxers de clau.",
   "language.menu": "Llengua",
+  "language.search": "Cerca un idioma",
+  "language.empty": "No s’ha trobat cap idioma",
   "start.hint.noFiles": "Afegiu fitxers o carpetes per continuar.",
   "start.hint.scanning": "S’estan examinant els fitxers. Espereu abans de començar.",
   "start.hint.enterPassword": "Introduïu una contrasenya per continuar.",
@@ -265,7 +267,7 @@
     "many": "{{.Count}} d’intervals de recuperació",
     "other": "{{.Count}} intervals de recuperació"
   },
-  "pcv3.recovery.range_row": "Registre {{.Index}} · bytes {{.Start}}–{{.End}} · {{.Status}}",
+  "pcv3.recovery.range_row": "Registre {{.Index}}: bytes {{.Start}}–{{.End}} — {{.Status}}",
   "pcv3.recovery.summary.kind": "Tipus d’artefacte",
   "pcv3.recovery.summary.role": "Font física",
   "pcv3.recovery.summary.length": "Longitud del text en clar",

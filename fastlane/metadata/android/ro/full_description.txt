@@ -1,0 +1,7 @@
+Picocrypt NG criptează fișiere și dosare pe dispozitiv. Nu necesită cont sau permisiune de acces la internet și nu trimite date de telemetrie. Folosește o parolă, fișiere-cheie sau ambele.
+
+Volumele noi folosesc PCV3 cu XChaCha20 și Argon2id. Poți decripta în continuare volume v1/v2. Opțiunile includ comprimarea, corectarea erorilor Reed-Solomon și modul paranoic.
+
+Comentariile din modul normal și din formatele vechi nu sunt criptate. D1 criptează comentariile, dar numele și dimensiunile fișierelor rămân vizibile. Nu te baza niciodată pe rezultate de recuperare neverificate.
+
+Necesită Android 8.0 sau o versiune ulterioară. PCV3 necesită 1 GiB de RAM doar pentru derivarea cheii.

@@ -1,0 +1,7 @@
+O Picocrypt NG criptografa arquivos e pastas no seu dispositivo. Não exige conta nem permissão de acesso à internet e não envia telemetria. Use uma senha, arquivos de chave ou ambos.
+
+Os novos volumes usam PCV3 com XChaCha20 e Argon2id. Você ainda pode descriptografar volumes v1/v2. As opções incluem compactação, correção de erros Reed-Solomon e modo paranoico.
+
+No modo Normal e nos formatos antigos, os comentários não são criptografados. O D1 criptografa os comentários, mas os nomes e tamanhos dos arquivos continuam visíveis. Nunca confie em resultados de recuperação não verificados.
+
+Requer Android 8.0 ou posterior. O PCV3 exige 1 GiB de RAM só para a derivação da chave.
