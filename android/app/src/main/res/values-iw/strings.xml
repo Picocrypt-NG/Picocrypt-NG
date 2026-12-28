@@ -1,0 +1,427 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">בחירת קובץ</string>
+    <string name="copying_file">הקובץ מועתק…</string>
+    <string name="choose_file_description">בחירת קובץ</string>
+    <string name="choose_single_file">קובץ יחיד</string>
+    <string name="choose_multiple_files">כמה קבצים</string>
+    <string name="choose_folder">תיקייה</string>
+    <string name="selection_review_title">סקירת תוכן הארכיון</string>
+    <string name="selection_counts">קבצים: %1$d, תיקיות ריקות: %2$d\nשונה שמם של %3$d פריטים, דילוג על %4$d פריטים</string>
+    <string name="selection_unknown_lengths">קבצים שהספק לא דיווח על גודלם (%1$d).</string>
+    <string name="selection_omissions">פריטים שלא נכללו בארכיון\nמסמכים וירטואליים: %1$d\nללא שם: %2$d\nללא סוג MIME: %3$d\nגם התוכן של תיקיות שדולגו לא נכלל.</string>
+    <string name="selection_accept_partial">המשך ללא פריטים אלו</string>
+    <string name="selection_accept_renamed">אישור פריטים ששמם שונה</string>
+    <string name="selection_virtual">מסמך וירטואלי %1$s</string>
+    <string name="selection_missing_name">חסר שם ב־%1$s</string>
+    <string name="selection_missing_type">חסר סוג MIME עבור %1$s</string>
+    <string name="selection_rename">שינוי השם מ־%1$s ל־%2$s</string>
+    <plurals name="selected_files_count">
+        <item quantity="one">מספר הקבצים שנבחרו: %1$d</item>
+        <item quantity="two">נבחרו %1$d קבצים</item>
+        <item quantity="other">נבחרו %1$d קבצים</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">סיסמה</string>
+    <string name="confirm_password">אישור סיסמה</string>
+    <string name="enter_password">הזנת סיסמה</string>
+    <string name="deniability_password_required">במצב הכחשה סבירה הסיסמה אינה יכולה להיות ריקה</string>
+    <string name="passwords_must_match">הסיסמאות חייבות להיות זהות</string>
+    <string name="hide_password">הסתרת הסיסמה</string>
+    <string name="show_password">הצגת הסיסמה</string>
+
+    <!-- Comments Card -->
+    <string name="comments">הערות</string>
+    <string name="comments_not_readable">אין תצוגה מקדימה של הערות במצב הכחשה סבירה</string>
+    <string name="comments_encrypted">הערות מוצפנות (D1)</string>
+    <string name="comments_switch_warning">במצב רגיל ההערות נשמרות כטקסט גלוי. למחוק את ההערה ולעבור למצב רגיל?</string>
+    <string name="comments_stay_d1">להישאר ב־D1</string>
+    <string name="comments_clear_switch">מחיקה ומעבר למצב רגיל</string>
+    <string name="comments_plaintext_warning">ההערות הן נתוני מטא בטקסט גלוי. אין להזין כאן מידע סודי.</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">קובצי מפתח</string>
+    <plurals name="keyfiles_count">
+        <item quantity="one">מספר קובצי המפתח: %1$d</item>
+        <item quantity="two">%1$d קובצי מפתח</item>
+        <item quantity="other">%1$d קובצי מפתח</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="one">מספר קובצי המפתח הנדרשים: %1$d</item>
+        <item quantity="two">נדרשים %1$d קובצי מפתח</item>
+        <item quantity="other">נדרשים %1$d קובצי מפתח</item>
+    </plurals>
+    <string name="add">הוספה</string>
+    <string name="clear">ניקוי</string>
+    <string name="copying">מתבצעת העתקה…</string>
+    <string name="require_this_order">דרישת סדר זה</string>
+    <string name="error_creating_keyfile">שגיאה ביצירת קובץ מפתח</string>
+    <string name="keyfiles_required_warning">למכל זה נדרשים קובצי מפתח</string>
+    <string name="keyfile_order_matters">יש להשתמש בקובצי המפתח בסדר הנדרש</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">הגדרות מתקדמות (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">פרנואידי</string>
+    <string name="deniability">הכחשה סבירה</string>
+    <string name="compress">דחיסה</string>
+    <string name="expand_or_collapse">הרחבה או כיווץ</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">אפשרויות פענוח (%1$d)</string>
+    <string name="verify_first">אימות השלמות תחילה</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">הגדרות הצפנה</string>
+    <string name="keyfiles_section">קובצי מפתח</string>
+    <string name="required">נדרשים: %1$s</string>
+    <string name="yes">כן</string>
+    <string name="no">לא</string>
+    <string name="order_matters">הסדר חשוב: %1$s</string>
+    <string name="advanced_settings_section">הגדרות מתקדמות</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">הכחשה סבירה: %1$s</string>
+    <string name="paranoid_mode_status">מצב פרנואידי: %1$s</string>
+    <string name="enabled">פעיל</string>
+    <string name="disabled">לא פעיל</string>
+    <string name="unknown">לא ידוע</string>
+    <string name="deniability_note">מכל זה משתמש במצב הכחשה סבירה. לא ניתן לצפות מראש בנתוני המטא של הכותרת לפני הפענוח ולכן חלק מההגדרות אינן ידועות.</string>
+    <string name="comments_section">הערות</string>
+    <string name="no_comments">אין הערות</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">הצפנת קובץ</string>
+    <string name="decrypt_file">פענוח קובץ</string>
+    <string name="processing">מתבצע עיבוד…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">מתבצעת הצפנה…</string>
+    <string name="decrypting">מתבצע פענוח…</string>
+    <string name="cancel">ביטול</string>
+    <string name="data_corruption_detected">זוהו נתונים פגומים</string>
+    <string name="force_decrypt_warning">בדיקת השלמות של המכל המוצפן נכשלה. פענוח כפוי שומר פלט לא מאומת שעלול להיות פגום בחלקו או במלואו.</string>
+    <string name="force_decrypt">פענוח כפוי</string>
+    <string name="authentication_error">שגיאת אימות</string>
+    <string name="retry">ניסיון נוסף</string>
+    <string name="error">שגיאה</string>
+    <string name="unknown_error_occurred">אירעה שגיאה לא ידועה</string>
+    <string name="close">סגירה</string>
+    <string name="operation_cancelled">הפעולה בוטלה</string>
+    <string name="operation_cancelled_message">יצירת הפלט לא הושלמה. הקבצים הזמניים יימחקו.</string>
+    <string name="encryption_complete">ההצפנה הושלמה</string>
+    <string name="decryption_complete">הפענוח הושלם</string>
+    <string name="operation_completed_successfully">הפעולה הושלמה. כדי לשמור את הפלט יש לבחור בשמירה.</string>
+    <string name="error_saving_file">שגיאה בשמירת הקובץ: %1$s</string>
+    <string name="save">שמירה</string>
+    <string name="discard_output">השלכת הפלט</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">אישור</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">סמל הלוגו</string>
+    <string name="logo_text">טקסט הלוגו</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">פרטיות ואבטחה</string>
+    <string name="prevent_screenshots">מניעת צילומי מסך</string>
+    <string name="prevent_screenshots_description">חסימת צילומי מסך והקלטת מסך והסתרת תוכן היישום בתצוגה המקדימה של היישומים האחרונים.</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">התקדמות הפעולה</string>
+    <string name="fgs_encrypting">מתבצעת הצפנה</string>
+    <string name="fgs_decrypting">מתבצע פענוח</string>
+    <string name="fgs_working">בעבודה…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">מתחיל…</string>
+    <string name="status_completed">הושלם</string>
+    <string name="status_cancelled">בוטל</string>
+    <string name="status_error">שגיאה</string>
+    <string name="status_compressing_files">הקבצים נדחסים…</string>
+    <string name="status_preparing_archive">הארכיון בהכנה…</string>
+    <string name="status_generating_values">נוצרים ערכים…</string>
+    <string name="status_deriving_key">מתבצעת גזירת מפתח…</string>
+    <string name="status_reading_keyfiles">קובצי המפתח נקראים…</string>
+    <string name="status_calculating_values">הערכים מחושבים…</string>
+    <string name="status_writing_values">הערכים נכתבים…</string>
+    <string name="status_splitting">מתבצע פיצול…</string>
+    <string name="status_recombining_chunks">החלקים מאוחדים מחדש…</string>
+    <string name="status_reading_values">הערכים נקראים…</string>
+    <string name="status_duplicate_keyfiles_warning">אזהרה: זוהו קובצי מפתח כפולים (המפתחות מבטלים זה את זה)…</string>
+    <string name="status_verifying_integrity">מתבצע אימות שלמות (מעבר 1 מתוך 2)…</string>
+    <string name="status_mac_verification_failed_continuing">אימות MAC נכשל, העיבוד ממשיך למרות זאת…</string>
+    <string name="status_repairing_verifying">מתבצע תיקון (אימות)…</string>
+    <string name="status_integrity_verified_decrypting">השלמות אומתה, מתבצע פענוח…</string>
+    <string name="status_comparing_values">הערכים מושווים…</string>
+    <string name="status_unzipping">מתבצע חילוץ…</string>
+    <string name="status_adding_plausible_deniability">נוספת הגנת הכחשה סבירה…</string>
+    <string name="status_removing_deniability_protection">הגנת ההכחשה הסבירה מוסרת…</string>
+    <string name="status_compressing_rate">דחיסה בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">הצפנה בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_splitting_rate">פיצול בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_recombining_rate">איחוד מחדש בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_verifying_rate">אימות בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">פענוח בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_repairing_rate">תיקון בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">חילוץ בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">הוספת הכחשה סבירה בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">הסרת הכחשה סבירה בקצב %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="one">פריט %1$d מתוך %2$d</item>
+        <item quantity="two">פריט %1$d מתוך %2$d</item>
+        <item quantity="other">פריט %1$d מתוך %2$d</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">האימות נכשל. יש לבדוק את הסיסמה, את קובצי המפתח ואת סדר קובצי המפתח.</string>
+    <string name="error_data_corrupted">בדיקת השלמות נכשלה. הפלט אינו מאומת ועלול להיות פגום.</string>
+    <string name="error_corrupt_header">כותרת המכל המוצפן פגומה או לא תקינה.</string>
+    <string name="error_pcv_unavailable">גרסה זו אינה תומכת במכל PCV זה. יש לשמור את הקובץ המקורי. לא נוצר פלט.</string>
+    <string name="error_file_not_found">הקובץ לא נמצא או שלא ניתן לגשת אליו.</string>
+    <string name="error_operation_failed">הפעולה נכשלה.</string>
+    <string name="error_unknown">אירעה שגיאה לא ידועה.</string>
+    <string name="error_reason_permission_denied">הגישה נדחתה.</string>
+    <string name="error_reason_file_not_found">הקובץ לא נמצא.</string>
+    <string name="error_reason_insufficient_storage">אין מספיק שטח אחסון.</string>
+    <string name="error_reason_io">שגיאת קלט או פלט.</string>
+    <string name="error_reason_unknown">הסיבה אינה ידועה.</string>
+    <string name="error_operation_start_failed">הפעלת הפעולה נכשלה.</string>
+    <string name="error_no_active_operation">אין פעולה פעילה.</string>
+    <string name="error_operation_data_unavailable">נתוני הפעולה אינם זמינים לניסיון נוסף.</string>
+    <string name="error_decrypt_retry_only">רק פעולות פענוח ניתנות לניסיון חוזר באמצעות פענוח כפוי.</string>
+    <string name="error_no_file_selected">יש לבחור קובץ.</string>
+    <string name="error_invalid_password">יש להזין סיסמה.</string>
+    <string name="error_keyfile_writes_disabled">מכלים חדשים בפורמט v2 אינם יכולים להשתמש בקובצי מפתח. יש לבחור במפורש ביצירת PCV3 במקום זאת. עדיין ניתן לפענח מכלים קיימים עם קובצי מפתח.</string>
+    <string name="error_passwords_mismatch">הסיסמאות אינן תואמות.</string>
+    <string name="error_split_volume_not_supported">אין תמיכה במכלים מפוצלים ב־Android. תחילה יש לאחד את החלקים במחשב ולאחר מכן להעביר את קובץ ה־%1$s היחיד שנוצר.</string>
+    <string name="error_copy_failed">העתקת הקובץ נכשלה.</string>
+    <string name="error_save_failed">שמירת הקובץ נכשלה.</string>
+    <string name="error_delete_failed">מחיקת הקובץ נכשלה.</string>
+    <string name="error_insufficient_storage">אין מספיק מקום פנוי באחסון הפנימי. נדרשים %1$.2f GiB, זמינים %2$.2f GiB.</string>
+    <string name="error_could_not_open_folder">לא ניתן לפתוח את התיקייה.</string>
+    <string name="error_selected_folder_empty">אין פריטים שניתן להוסיף לארכיון. הספק החזיר רק מסמכים וירטואליים או פריטים ללא שם או ללא סוג MIME.</string>
+    <string name="error_read_folder_failed">קריאת התיקייה נכשלה: %1$s</string>
+    <string name="error_could_not_open_selected_file">לא ניתן לפתוח את אחד הקבצים שנבחרו.</string>
+    <string name="error_no_files_selected">לא נבחרו קבצים.</string>
+    <string name="error_selected_files_unusable">אין קבצים שמישים בבחירה הנוכחית.</string>
+    <string name="error_copy_files_failed">העתקת הקבצים נכשלה: %1$s</string>
+    <string name="error_detect_operation_type_failed">זיהוי סוג הפעולה נכשל.</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">הקובץ שנבחר נבדק…</string>
+    <string name="pcv3_selected_file">קובץ PCV3 שנבחר</string>
+    <string name="pcv3_format_normal">פורמט: PCV3 רגיל</string>
+    <string name="pcv3_format_d1">פורמט: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">פתיחה בתור PCV3 D1</string>
+    <string name="pcv3_decrypt_options">אפשרויות פענוח PCV3</string>
+    <string name="pcv3_operation_heading">פעולת PCV3</string>
+    <string name="pcv3_action_decrypt">פענוח</string>
+    <string name="pcv3_action_recovery">שחזור</string>
+    <string name="pcv3_action_force_recovery">שחזור כפוי</string>
+    <string name="pcv3_credential_policy_heading">פתיחת נעילה באמצעות</string>
+    <string name="pcv3_credential_policy_unset_hint">יש לבחור את מדיניות פרטי הגישה לפעולה זו.</string>
+    <string name="pcv3_factor_password_only">סיסמה בלבד</string>
+    <string name="pcv3_factor_keyfiles_only">קובצי מפתח בלבד</string>
+    <string name="pcv3_factor_combined">סיסמה וקובצי מפתח</string>
+    <string name="pcv3_keyfile_order_heading">סדר קובצי המפתח</string>
+    <string name="pcv3_keyfile_order_selected">לפי סדר הבחירה</string>
+    <string name="pcv3_keyfile_order_any">בכל סדר</string>
+    <string name="pcv3_password_not_allowed">יש למחוק את הסיסמה או לבחור במדיניות פרטי גישה משולבת.</string>
+    <string name="pcv3_create">יצירת PCV3</string>
+    <string name="pcv3_start_decrypt">פענוח PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">פענוח באמצעות סיסמה</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">פענוח באמצעות קובצי מפתח</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">פענוח באמצעות סיסמה וקובצי מפתח</string>
+    <string name="pcv3_add_keyfile">הוספת קובץ מפתח</string>
+    <string name="pcv3_keyfile_shortcut_count">קובצי מפתח %1$d מתוך %2$d (כותרת לא מאומתת)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">יש להוסיף את קובצי המפתח באותו סדר ששימש להצפנה.</string>
+    <string name="pcv3_start_recovery">התחלת השחזור</string>
+    <string name="pcv3_start_force_recovery">התחלת שחזור כפוי</string>
+    <string name="pcv3_cancel_decryption">ביטול הפענוח</string>
+    <string name="pcv3_cancel_recovery">ביטול השחזור</string>
+    <string name="pcv3_cancel_creation">ביטול היצירה</string>
+
+    <string name="pcv3_consent_title">לשחזר נתונים שלא אומתו?</string>
+    <string name="pcv3_consent_body">פעולה זו עשויה לשמור נתונים שלא אומתו. הם עלולים להיות חלקיים, פגומים או מסוכנים לפתיחה. יש לבחור במדויק את המקור הפיזי לשימוש.</string>
+    <string name="pcv3_consent_role_primary">כמוסה ראשית</string>
+    <string name="pcv3_consent_role_backup">כמוסת גיבוי</string>
+    <string name="pcv3_consent_role_d1_front">מקטע אתחול בתחילה</string>
+    <string name="pcv3_consent_role_d1_tail">מקטע אתחול בסוף</string>
+    <string name="pcv3_consent_acknowledgement">ברור לי שפלט זה אינו מאומת.</string>
+    <string name="pcv3_consent_confirm">שחזור ללא אימות</string>
+    <string name="pcv3_consent_cancel">ביטול השחזור</string>
+
+    <string name="pcv3_progress_checking_request">הפעולה נבדקת…</string>
+    <string name="pcv3_progress_checking_factors">מדיניות פרטי הגישה נבדקת…</string>
+    <string name="pcv3_progress_checking_resources">משאבי המכשיר נבדקים…</string>
+    <string name="pcv3_progress_deriving_key">מתבצעת גזירת מפתח…</string>
+    <string name="pcv3_progress_authenticating">המכל עובר אימות…</string>
+    <string name="pcv3_progress_recovering">הטווחים הזמינים משוחזרים…</string>
+    <string name="pcv3_progress_preparing_artifact">קובץ השחזור בהכנה…</string>
+    <string name="pcv3_progress_publishing">הפלט מועבר ליעד…</string>
+    <string name="pcv3_progress_confirming_durability">מתבצעת בדיקה שהפלט נשמר באופן קבוע…</string>
+    <string name="pcv3_progress_working">בעבודה…</string>
+
+    <string name="pcv3_resource_busy_title">פעולת אבטחה אחרת מתבצעת</string>
+    <string name="pcv3_resource_busy_body">יש להמתין לסיומה. פעולה זו לא התחילה ולא נוצר פלט.</string>
+    <string name="pcv3_resource_insufficient_title">המשאבים הנדרשים אינם זמינים</string>
+    <string name="pcv3_resource_insufficient_body">המכשיר אינו יכול להפעיל כרגע את פרופיל האבטחה הקבוע. רמת האבטחה לא הורדה ולא נוצר פלט.</string>
+    <string name="pcv3_resource_unknown_title">לא ניתן לאמת את משאבי המכשיר</string>
+    <string name="pcv3_resource_unknown_body">הפעולה נעצרה לפני גזירת המפתח. לא נוצר פלט.</string>
+    <string name="pcv3_resource_close">סגירת הודעת המשאבים</string>
+    <string name="pcv3_unavailable_device_build">PCV3 אינו זמין בגרסה המותקנת במכשיר זה. יש לשמור את הקובץ המקורי. לא נוצר פלט.</string>
+
+    <string name="pcv3_outcome_success_title">הפענוח הושלם</string>
+    <string name="pcv3_outcome_success_body">כל הפלט אומת.</string>
+    <string name="pcv3_create_outcome_title">נוצר מכל PCV3</string>
+    <string name="pcv3_create_outcome_body">המכל המוצפן מוכן. יש לבחור היכן לשמור אותו.</string>
+    <string name="pcv3_create_outcome_complete_body">ההצפנה הושלמה.</string>
+    <string name="pcv3_outcome_archive_pending_title">הארכיון המאומת מוכן לחילוץ</string>
+    <string name="pcv3_outcome_archive_pending_body">כל תוכן הארכיון אומת. יש לבחור תיקיית חילוץ חדשה. המקור המוצפן יישמר. ספק האחסון עשוי לשנות את זמני השינוי של הקבצים.</string>
+    <string name="pcv3_outcome_degraded_title">נתונים מאומתים שוחזרו</string>
+    <string name="pcv3_outcome_degraded_body">הפלט אומת, אך נתוני היתירות לשחזור פגומים. יש לשמור את המכל המקורי.</string>
+    <string name="pcv3_outcome_force_partial_title">שחזור חלקי</string>
+    <string name="pcv3_outcome_force_partial_body">הקובץ לא אומת במלואו. ייתכן שחלק מהנתונים חסרים או לא אומתו.</string>
+    <string name="pcv3_outcome_force_unverified_title">שחזור ללא אימות</string>
+    <string name="pcv3_outcome_force_unverified_body">לא ניתן לאמת את השלמות. אין לסמוך על קובץ זה.</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">לא ניתן לאמת את פרטי הגישה או את נתוני השחזור</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">יש לבדוק את מדיניות פרטי הגישה שנבחרה, את קובצי המפתח ואת הסדר שלהם. לא הועבר פלט ליעד.</string>
+    <string name="pcv3_outcome_authentication_failed_title">האימות נכשל</string>
+    <string name="pcv3_outcome_authentication_failed_body">לא הועבר פלט ליעד. השחזור לא הופעל אוטומטית.</string>
+    <string name="pcv3_outcome_ambiguous_title">סתירה בין נתוני שחזור מאומתים</string>
+    <string name="pcv3_outcome_ambiguous_body">לא הועבר פלט ליעד. יש לשמור את המכל המקורי ולא לבחור באף מועמד ביישום.</string>
+    <string name="pcv3_outcome_unsupported_title">פורמט PCV3 שאינו נתמך</string>
+    <string name="pcv3_outcome_unsupported_body">לא נוצר פלט ולא נעשה ניסיון לפתוח את הקובץ כמכל בפורמט הישן.</string>
+    <string name="pcv3_outcome_invalid_structure_title">מבנה PCV3 אינו תקין או פגום</string>
+    <string name="pcv3_outcome_invalid_structure_body">הפעולה נעצרה לפני עיבוד פרטי הגישה ויצירת הפלט.</string>
+    <string name="pcv3_outcome_credential_mismatch_title">מדיניות פרטי הגישה אינה תואמת</string>
+    <string name="pcv3_outcome_credential_mismatch_body">יש לבדוק את אופן השימוש בסיסמה ובקובצי המפתח, את מספר קובצי המפתח ואת הסדר שלהם. גזירת המפתח ויצירת הפלט טרם החלו.</string>
+    <string name="pcv3_outcome_cancelled_title">הפעולה בוטלה</string>
+    <string name="pcv3_outcome_cancelled_body">לא דווח על השלמת הפלט. קובצי המקור נשמרו.</string>
+    <string name="pcv3_outcome_generic_title">הפעולה נכשלה ונעצרה בבטחה</string>
+    <string name="pcv3_outcome_generic_body">לא הועבר פלט ליעד. יש לשמור את המקור ולבדוק את המצב שדווח.</string>
+    <string name="pcv3_outcome_generic_check_publication_body">יש לשמור את קובצי המקור ולפעול לפי ההוראות המוצגות עבור מצב הפלט.</string>
+
+    <string name="pcv3_publication_not_requested_title">לא התבקש פלט</string>
+    <string name="pcv3_publication_not_requested_body">הארכיון המאומת נסגר ללא חילוץ. המקור המוצפן נשמר.</string>
+    <string name="pcv3_publication_not_published_title">לא הועבר פלט ליעד</string>
+    <string name="pcv3_publication_not_published_body">קובצי המקור נשמרו.</string>
+    <string name="pcv3_publication_durable_body">הפלט נשמר באופן קבוע ביעד.</string>
+    <string name="pcv3_publication_uncertain_title">לא ניתן לוודא שהפלט נשמר באופן קבוע</string>
+    <string name="pcv3_publication_uncertain_body">ייתכן שהפלט נמצא ביעד, אך לא ניתן לוודא שנשמר באופן קבוע במערכת הקבצים. יש לשמור את כל המקורות ואת היעד. אין לנסות שוב, להחליף, למחוק או לנקות את קובצי הפעולה.</string>
+    <string name="pcv3_create_staging_uncertain_body">היישום לא הצליח לוודא שהמכל המוצפן הזמני יישמר במקרה של הפסקת חשמל. יש לשמור את קובצי המקור. לפני הצפנה חוזרת יש לבדוק אם המכל נשמר.</string>
+    <string name="pcv3_publication_indeterminate_title">מצב הפלט אינו ידוע</string>
+    <string name="pcv3_publication_indeterminate_body">היישום אינו יכול לקבוע אם העברת הפלט ליעד הושלמה סופית. יש להשאיר את כל המקורות ואת היעד ללא שינוי. אין לחזור על הפעולה או לנקות את הקבצים שלה.</string>
+    <string name="pcv3_warning_archive_subset_title">הארכיון מכיל רק חלק מהפריטים</string>
+    <string name="pcv3_warning_archive_subset_body">הארכיון מכיל רק את הפריטים שאושרו. יש לשמור את המקור של הפריטים שלא נכללו.</string>
+    <string name="pcv3_archive_authenticated_body">הארכיון פוענח ואומת.</string>
+    <string name="pcv3_archive_match_title">הקבצים ששוחזרו אומתו</string>
+    <string name="pcv3_archive_match_body">התוכן ששוחזר תואם לארכיון.</string>
+    <string name="pcv3_restored_archive_readback_title">ייתכנו הבדלים בין הקבצים לארכיון</string>
+    <string name="pcv3_archive_storage_title">לא ניתן לקבל אישור על האחסון</string>
+    <string name="pcv3_archive_storage_body">ספק האחסון אינו יכול לאשר שהקבצים יישמרו במקרה של הפסקת חשמל. יש לשמור את הארכיון המוצפן ואת הקבצים ששוחזרו. אין לנסות שוב לחלץ, להחליף קבצים או למחוק אותם.</string>
+    <string name="pcv3_warning_archive_metadata_title">תאריכי שינוי</string>
+    <string name="pcv3_warning_archive_metadata_body">לא ניתן לשחזר חלק מהתאריכים המקוריים. אם תאריכים אלו נחוצים, יש לשמור את המקור.</string>
+    <string name="info_pcv3_input_workspace_preserved">היישום הפסיק להשתמש במרחב עבודה זמני מפני שלא ניתן לאמת אותו. אפשר לבחור שוב קבצים.</string>
+    <string name="pcv3_warning_archive_readback_title">לא ניתן לאמת את הקבצים</string>
+    <string name="pcv3_warning_archive_readback_body">יש לבדוק את הקבצים ששוחזרו לפני השימוש בהם.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">האימות נקטע</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">יש לבדוק את הקבצים שכבר הועברו לפני השימוש בהם.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">הקבצים ששוחזרו שונים מהארכיון</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">אין להשתמש בקבצים המושפעים. יש לשמור את הארכיון המוצפן.</string>
+    <string name="pcv3_warning_cleanup_title">לא ניתן לאשר שהניקוי הושלם</string>
+    <string name="pcv3_warning_cleanup_body">היישום לא הצליח לוודא שכל הקבצים הזמניים שנוצרו בפעולה זו נמחקו. יש לשמור את קובצי המקור ולא למחוק קבצים על סמך תוצאה זו.</string>
+    <string name="pcv3_warning_cleanup_durability_title">ייתכן שהניקוי לא יישמר במקרה של הפסקת חשמל</string>
+    <string name="pcv3_warning_cleanup_durability_body">היישום לא הצליח לוודא שקבצים זמניים שנמחקו לא יופיעו מחדש לאחר הפסקת חשמל. יש לשמור את קובצי המקור.</string>
+    <string name="pcv3_warning_callback_title">אישור השחזור נכשל</string>
+    <string name="pcv3_warning_callback_body">לא ניתן להשלים את אישור השחזור בזמן אמת. לא ניתנה הרשאה ליצירת פלט לא מאומת.</string>
+    <string name="pcv3_warning_unknown_title">אזהרה נוספת לגבי הפעולה</string>
+    <string name="pcv3_warning_unknown_body">דווחה אזהרה נוספת במהלך הפעולה. יש לשמור את המקור ולא להסיק שניתנה הרשאה לניקוי או למחיקה.</string>
+    <string name="pcv3_archive_close">סגירה ללא חילוץ</string>
+    <string name="pcv3_archive_exporting">הארכיון מיוצא כעת</string>
+    <string name="pcv3_archive_cancel_export">ביטול הייצוא</string>
+    <string name="pcv3_archive_cancel_requested">התקבלה בקשת ביטול</string>
+    <string name="pcv3_recovery_result_close">סגירת תוצאת השחזור</string>
+    <string name="pcv3_publication_close">סגירת תוצאת העברת הפלט</string>
+    <string name="pcv3_warning_cleanup_close">סגירת אזהרת הניקוי</string>
+    <string name="pcv3_warning_cleanup_durability_close">סגירת האזהרה על שמירת תוצאות הניקוי</string>
+    <string name="pcv3_publication_uncertain_close">סגירת אזהרת שמירת הקבע</string>
+    <string name="pcv3_publication_indeterminate_close">סגירת אזהרת העברת הפלט</string>
+    <string name="pcv3_output_saved_title">הפלט נשמר</string>
+    <string name="pcv3_output_saved_body">הפלט שנבחר נשמר. הודעות האימות והשחזור שלהלן עדיין חלות.</string>
+    <string name="pcv3_output_saved_created_body">המכל המוצפן נשמר במיקום שנבחר.</string>
+    <string name="pcv3_output_saved_cleanup_title">הפלט נשמר, הניקוי לא הושלם</string>
+    <string name="pcv3_output_saved_cleanup_body">הפלט שנבחר נשמר, אך לא ניתן לאשר שהקבצים הזמניים שיצר היישום נוקו.</string>
+    <string name="pcv3_output_save_failed_title">לא ניתן לשמור את הפלט</string>
+    <string name="pcv3_output_save_failed_body">לא ניתן לאשר שהפלט נמצא ביעד שנבחר. יש לשמור את קובצי המקור.</string>
+    <string name="pcv3_output_save_failed_cleanup_title">השמירה נכשלה, הניקוי לא הושלם</string>
+    <string name="pcv3_output_save_failed_cleanup_body">לא ניתן לאשר שהפלט נמצא ביעד או שהקבצים הזמניים שיצר היישום נוקו.</string>
+    <string name="pcv3_output_discarded_title">קובץ השחזור הושלך</string>
+    <string name="pcv3_output_discarded_body">קובץ השחזור שבניהול היישום נמחק. המקור המוצפן נשמר.</string>
+    <string name="pcv3_output_discard_cleanup_title">ניקוי קובץ השחזור לא הושלם</string>
+    <string name="pcv3_output_discard_cleanup_body">היישום לא הצליח לוודא שקובץ השחזור שבניהולו נמחק. יש לשמור את המקור המוצפן.</string>
+    <string name="pcv3_output_expired_title">פג תוקף פעולת הפלט</string>
+    <string name="pcv3_output_expired_body">פעולת השמירה או ההשלכה כבר אינה בתוקף. לא התקבל אישור ליעד חדש או להסרה.</string>
+    <string name="pcv3_output_unknown_title">תוצאת פעולת הפלט אינה ידועה</string>
+    <string name="pcv3_output_unknown_body">היישום לא הצליח לאמת את תוצאת השמירה או ההשלכה. יש לשמור את קובצי המקור ולא להניח שהפלט נשמר או נמחק.</string>
+    <string name="pcv3_output_saved_close">סגירת תוצאת שמירת הפלט</string>
+    <string name="pcv3_output_save_failed_close">סגירת הודעת הכשל בשמירה</string>
+    <string name="pcv3_output_discarded_close">סגירת תוצאת ההשלכה</string>
+    <string name="pcv3_output_expired_close">סגירת פעולת הפלט שפג תוקפה</string>
+    <string name="pcv3_output_unknown_close">סגירת אזהרת פעולת הפלט</string>
+    <string name="pcv3_save_decrypted_output">שמירת הפלט המפוענח</string>
+    <string name="pcv3_save_created_volume">שמירת המכל שנוצר</string>
+    <string name="pcv3_save_recovery_artifact">שמירת קובץ השחזור</string>
+    <string name="pcv3_inspect_recovery_artifact">בדיקת קובץ השחזור</string>
+    <string name="pcv3_discard_artifact_title">להשליך את קובץ השחזור?</string>
+    <string name="pcv3_discard_artifact_body">פעולה זו תמחק את קובץ השחזור שבניהול היישום ולא ניתן לבטל אותה. מכל המקור יישמר.</string>
+    <string name="pcv3_discard_recovery_artifact">השלכת קובץ השחזור</string>
+    <string name="pcv3_keep_recovery_artifact">השארת קובץ השחזור</string>
+    <string name="pcv3_artifact_details_title">פרטי קובץ השחזור</string>
+    <string name="pcv3_artifact_details_close">סגירת פרטי השחזור</string>
+    <string name="pcv3_artifact_loading">פרטי השחזור נטענים…</string>
+    <string name="pcv3_artifact_load_failed">לא ניתן לטעון את פרטי השחזור</string>
+    <string name="pcv3_artifact_no_ranges">לא נרשמו טווחים הניתנים לשחזור.</string>
+    <string name="pcv3_artifact_kind">סוג קובץ השחזור: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">שחזור חלקי</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">שחזור פורנזי ללא אימות</string>
+    <string name="pcv3_artifact_role">מקור פיזי: %1$s</string>
+    <string name="pcv3_artifact_role_none">לא נרשם מקור פיזי</string>
+    <string name="pcv3_artifact_plaintext_length">אורך המידע הגלוי: %1$s</string>
+    <string name="pcv3_artifact_final_status">מצב הרשומה האחרונה: %1$s</string>
+    <string name="pcv3_artifact_verified_count">טווחים מאומתים: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">טווחים שלא אומתו: %1$s</string>
+    <string name="pcv3_artifact_missing_count">טווחים חסרים: %1$s</string>
+    <string name="pcv3_artifact_status_verified">מאומת</string>
+    <string name="pcv3_artifact_status_unverified">לא מאומת</string>
+    <string name="pcv3_artifact_status_missing">חסר</string>
+    <string name="pcv3_artifact_row">רשומה %1$s, בתים %2$s עד %3$s, %4$s</string>
+    <string name="pcv3_artifact_previous_page">הטווחים הקודמים</string>
+    <string name="pcv3_artifact_next_page">הטווחים הבאים</string>
+    <string name="pcv3_output_provider_unsupported">ספק זה אינו תומך בשמירת הפלט הזה. יש לבחור יעד אחר. הפלט שנשמר ביישום עדיין זמין.</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">הבחירה או ההערה חורגת מהמגבלות הנתמכות. יש לבחור פחות פריטים או לקצר את ההערה.</string>
+    <string name="pcv3_compress_name_unavailable">יש לכבות את הדחיסה או לבחור קובץ ששמו נתמך בפורמט ZIP.</string>
+    <string name="pcv3_discard_retained_title">להשליך את הפלט?</string>
+    <string name="pcv3_discard_retained_body">פעולה זו תמחק את הפלט שבניהול היישום ולא ניתן לבטל אותה. הקבצים המקוריים יישמרו.</string>
+    <string name="pcv3_retained_discarded_title">הפלט הושלך</string>
+    <string name="pcv3_retained_discarded_body">הפלט שבניהול היישום נמחק. הקבצים המקוריים נשמרו.</string>
+    <string name="pcv3_retained_discard_cleanup_title">ניקוי הפלט לא הושלם</string>
+    <string name="pcv3_retained_discard_cleanup_body">היישום לא הצליח לוודא שהפלט שבניהולו נמחק. יש לשמור את הקבצים המקוריים.</string>
+    <string name="pcv3_resource_limit_title">הגעת למגבלת המשאבים</string>
+    <string name="pcv3_resource_limit_body">הפעולה נעצרה עקב הגעה למגבלת משאבי העיבוד.</string>
+    <string name="pcv3_d1_profile_heading">פרופיל שחזור</string>
+    <string name="pcv3_d1_profile_auto">אוטומטי</string>
+    <string name="pcv3_d1_profile_standard">רגיל</string>
+    <string name="pcv3_outcome_d1_profile_required_title">בחירת פרופיל שחזור</string>
+    <string name="pcv3_outcome_d1_profile_required_body">יש לבחור את הפרופיל הרגיל או הפרנואידי ששימש ליצירת המכל הזה ולנסות שוב. לא הועבר פלט ליעד.</string>
+    <string name="comments_unverified">הערות (לא אומתו)</string>
+    <string name="comment_authenticity_authenticated">הערת המכל אומתה.</string>
+    <string name="comment_authenticity_unverified">הערת המכל לא אומתה.</string>
+    <string name="legacy_v1_security_warning">הפורמט הישן v1 אינו מאמת את הכותרת או את ההערה. ייתכן שההערה שונתה. יש להצפין מחדש בפורמט PCV3.</string>
+    <string name="legacy_v2_security_warning">הפורמט הישן v2 מאמת את הכותרת באמצעות הסיסמה בלבד. קובצי מפתח אינם משתתפים באימות הכותרת. יש להצפין מחדש בפורמט PCV3.</string>
+    <string name="selection_direct_archive">נותר מעט מקום באחסון. כדי לעבד את התיקייה בהזרמה יש לכבות את האפשרויות „הכחשה סבירה” ו„דחיסה”.</string>
+</resources>

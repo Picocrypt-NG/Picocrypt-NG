@@ -1,0 +1,1 @@
+XChaCha20과 Argon2id를 사용한 오프라인 파일 암호화

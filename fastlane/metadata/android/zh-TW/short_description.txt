@@ -1,0 +1,1 @@
+使用 XChaCha20 和 Argon2id 離線加密檔案

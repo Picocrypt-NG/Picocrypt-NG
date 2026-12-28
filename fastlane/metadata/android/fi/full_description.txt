@@ -1,0 +1,7 @@
+Picocrypt NG salaa tiedostot ja kansiot laitteellasi. Se ei edellytä käyttäjätiliä tai internetin käyttöoikeutta eikä lähetä telemetriatietoja. Käytä salasanaa, avaintiedostoja tai molempia.
+
+Uudet säilöt käyttävät PCV3-muotoa sekä XChaCha20- ja Argon2id-menetelmiä. Voit edelleen purkaa v1/v2-säilöjen salauksen. Valittavissa ovat pakkaus, Reed-Solomon-virheenkorjaus ja paranoidi tila.
+
+Normaalitilassa ja vanhoissa muodoissa kommentteja ei salata. D1 salaa kommentit, mutta tiedostojen nimet ja koot jäävät näkyviin. Älä koskaan luota varmentamattomaan palautustulokseen.
+
+Edellyttää Android 8.0 -versiota tai uudempaa. PCV3 tarvitsee pelkkään avaimenjohdantaan 1 GiB RAM-muistia.

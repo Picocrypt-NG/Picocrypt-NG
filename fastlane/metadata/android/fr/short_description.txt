@@ -1,0 +1,1 @@
+Chiffrement de fichiers hors ligne avec XChaCha20 et Argon2id

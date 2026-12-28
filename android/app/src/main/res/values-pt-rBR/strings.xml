@@ -1,0 +1,427 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">Escolha um arquivo</string>
+    <string name="copying_file">Copiando arquivo…</string>
+    <string name="choose_file_description">Escolher arquivo</string>
+    <string name="choose_single_file">Um arquivo</string>
+    <string name="choose_multiple_files">Vários arquivos</string>
+    <string name="choose_folder">Pasta</string>
+    <string name="selection_review_title">Conferir conteúdo do arquivo</string>
+    <string name="selection_counts">Arquivos: %1$d, pastas vazias: %2$d\nRenomeados: %3$d, ignorados: %4$d</string>
+    <string name="selection_unknown_lengths">Arquivos cujo tamanho não foi informado pelo provedor (%1$d).</string>
+    <string name="selection_omissions">Itens omitidos do arquivo\nDocumentos virtuais: %1$d\nSem nome: %2$d\nSem tipo MIME: %3$d\nO conteúdo das pastas ignoradas também será omitido.</string>
+    <string name="selection_accept_partial">Continuar com as omissões</string>
+    <string name="selection_accept_renamed">Aceitar itens renomeados</string>
+    <string name="selection_virtual">Documento virtual %1$s</string>
+    <string name="selection_missing_name">Nome ausente em %1$s</string>
+    <string name="selection_missing_type">Tipo MIME ausente para %1$s</string>
+    <string name="selection_rename">Renomear %1$s para %2$s</string>
+    <plurals name="selected_files_count">
+        <item quantity="one">%1$d arquivo selecionado</item>
+        <item quantity="many">%1$d arquivos selecionados</item>
+        <item quantity="other">%1$d arquivos selecionados</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">Senha</string>
+    <string name="confirm_password">Confirmar senha</string>
+    <string name="enter_password">Digite uma senha</string>
+    <string name="deniability_password_required">A negação plausível exige uma senha não vazia</string>
+    <string name="passwords_must_match">As senhas devem coincidir</string>
+    <string name="hide_password">Ocultar senha</string>
+    <string name="show_password">Mostrar senha</string>
+
+    <!-- Comments Card -->
+    <string name="comments">Comentários</string>
+    <string name="comments_not_readable">Não é possível visualizar os comentários antes da descriptografia no modo de negação plausível</string>
+    <string name="comments_encrypted">Comentários criptografados (D1)</string>
+    <string name="comments_switch_warning">O modo Normal salva os comentários em texto claro. Apagar este comentário e mudar para o modo Normal?</string>
+    <string name="comments_stay_d1">Permanecer em D1</string>
+    <string name="comments_clear_switch">Apagar e mudar para o modo Normal</string>
+    <string name="comments_plaintext_warning">Os comentários são metadados em texto claro. Não inclua informações secretas aqui.</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">Arquivos de chave</string>
+    <plurals name="keyfiles_count">
+        <item quantity="one">%1$d arquivo de chave</item>
+        <item quantity="many">%1$d arquivos de chave</item>
+        <item quantity="other">%1$d arquivos de chave</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="one">%1$d arquivo de chave obrigatório</item>
+        <item quantity="many">%1$d arquivos de chave obrigatórios</item>
+        <item quantity="other">%1$d arquivos de chave obrigatórios</item>
+    </plurals>
+    <string name="add">Adicionar</string>
+    <string name="clear">Limpar</string>
+    <string name="copying">Copiando…</string>
+    <string name="require_this_order">Exigir esta ordem</string>
+    <string name="error_creating_keyfile">Erro ao criar o arquivo de chave</string>
+    <string name="keyfiles_required_warning">Este volume exige arquivos de chave</string>
+    <string name="keyfile_order_matters">Use os arquivos de chave na ordem exigida</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">Configurações avançadas (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">Paranoico</string>
+    <string name="deniability">Negação plausível</string>
+    <string name="compress">Compactar</string>
+    <string name="expand_or_collapse">Expandir ou recolher</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">Opções de descriptografia (%1$d)</string>
+    <string name="verify_first">Verificar a integridade antes</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">Configurações de criptografia</string>
+    <string name="keyfiles_section">Arquivos de chave</string>
+    <string name="required">Obrigatórios: %1$s</string>
+    <string name="yes">Sim</string>
+    <string name="no">Não</string>
+    <string name="order_matters">A ordem importa: %1$s</string>
+    <string name="advanced_settings_section">Configurações avançadas</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">Negação plausível: %1$s</string>
+    <string name="paranoid_mode_status">Modo paranoico: %1$s</string>
+    <string name="enabled">Ativado</string>
+    <string name="disabled">Desativado</string>
+    <string name="unknown">Desconhecido</string>
+    <string name="deniability_note">Este volume usa o modo de negação plausível. Não é possível visualizar os metadados do cabeçalho antes da descriptografia. Algumas configurações são desconhecidas.</string>
+    <string name="comments_section">Comentários</string>
+    <string name="no_comments">Sem comentários</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">Criptografar arquivo</string>
+    <string name="decrypt_file">Descriptografar arquivo</string>
+    <string name="processing">Processando…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">Criptografando…</string>
+    <string name="decrypting">Descriptografando…</string>
+    <string name="cancel">Cancelar</string>
+    <string name="data_corruption_detected">Corrupção de dados detectada</string>
+    <string name="force_decrypt_warning">O volume criptografado não passou na verificação de integridade. “Forçar descriptografia” mantém o resultado não verificado, que pode estar parcial ou totalmente corrompido.</string>
+    <string name="force_decrypt">Forçar descriptografia</string>
+    <string name="authentication_error">Erro de autenticação</string>
+    <string name="retry">Tentar novamente</string>
+    <string name="error">Erro</string>
+    <string name="unknown_error_occurred">Ocorreu um erro desconhecido</string>
+    <string name="close">Fechar</string>
+    <string name="operation_cancelled">Operação cancelada</string>
+    <string name="operation_cancelled_message">Nenhum arquivo de saída foi concluído. Os arquivos temporários serão removidos.</string>
+    <string name="encryption_complete">Criptografia concluída</string>
+    <string name="decryption_complete">Descriptografia concluída</string>
+    <string name="operation_completed_successfully">Operação concluída. Salve o resultado para mantê-lo.</string>
+    <string name="error_saving_file">Erro ao salvar o arquivo: %1$s</string>
+    <string name="save">Salvar</string>
+    <string name="discard_output">Descartar resultado</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">OK</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">ícone do logotipo</string>
+    <string name="logo_text">texto do logotipo</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">Privacidade e segurança</string>
+    <string name="prevent_screenshots">Impedir capturas de tela</string>
+    <string name="prevent_screenshots_description">Bloqueia capturas e gravações de tela e oculta o conteúdo do app nas prévias dos apps recentes.</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">Progresso da operação</string>
+    <string name="fgs_encrypting">Criptografando</string>
+    <string name="fgs_decrypting">Descriptografando</string>
+    <string name="fgs_working">Processando…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">Iniciando…</string>
+    <string name="status_completed">Concluído</string>
+    <string name="status_cancelled">Cancelado</string>
+    <string name="status_error">Erro</string>
+    <string name="status_compressing_files">Compactando arquivos…</string>
+    <string name="status_preparing_archive">Preparando o arquivo…</string>
+    <string name="status_generating_values">Gerando valores…</string>
+    <string name="status_deriving_key">Derivando a chave…</string>
+    <string name="status_reading_keyfiles">Lendo arquivos de chave…</string>
+    <string name="status_calculating_values">Calculando valores…</string>
+    <string name="status_writing_values">Gravando valores…</string>
+    <string name="status_splitting">Dividindo…</string>
+    <string name="status_recombining_chunks">Reunindo as partes…</string>
+    <string name="status_reading_values">Lendo valores…</string>
+    <string name="status_duplicate_keyfiles_warning">Aviso: arquivos de chave duplicados detectados (as chaves se anulam)…</string>
+    <string name="status_verifying_integrity">Verificando a integridade (etapa 1 de 2)…</string>
+    <string name="status_mac_verification_failed_continuing">Falha na verificação do MAC. Continuando mesmo assim…</string>
+    <string name="status_repairing_verifying">Reparando (em verificação)…</string>
+    <string name="status_integrity_verified_decrypting">Integridade verificada. Descriptografando…</string>
+    <string name="status_comparing_values">Comparando valores…</string>
+    <string name="status_unzipping">Extraindo o arquivo…</string>
+    <string name="status_adding_plausible_deniability">Adicionando negação plausível…</string>
+    <string name="status_removing_deniability_protection">Removendo a proteção de negação plausível…</string>
+    <string name="status_compressing_rate">Compactando a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">Criptografando a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_splitting_rate">Dividindo a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_recombining_rate">Reunindo as partes a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_verifying_rate">Verificando a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">Descriptografando a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_repairing_rate">Reparando a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">Extraindo a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">Adicionando negação plausível a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">Removendo negação plausível a %1$.2f MiB/s (ETA: %2$s)</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="one">%1$d de %2$d item</item>
+        <item quantity="many">%1$d de %2$d itens</item>
+        <item quantity="other">%1$d de %2$d itens</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">Falha na autenticação. Confira a senha, os arquivos de chave e a ordem deles.</string>
+    <string name="error_data_corrupted">Falha na verificação de integridade. O resultado não foi verificado e pode estar corrompido.</string>
+    <string name="error_corrupt_header">O cabeçalho do volume criptografado está danificado ou é inválido.</string>
+    <string name="error_pcv_unavailable">Esta versão não oferece suporte a este volume PCV. Mantenha o arquivo original. Nenhum arquivo de saída foi criado.</string>
+    <string name="error_file_not_found">Arquivo não encontrado ou inacessível.</string>
+    <string name="error_operation_failed">Falha na operação.</string>
+    <string name="error_unknown">Ocorreu um erro desconhecido.</string>
+    <string name="error_reason_permission_denied">Permissão negada.</string>
+    <string name="error_reason_file_not_found">Arquivo não encontrado.</string>
+    <string name="error_reason_insufficient_storage">Espaço de armazenamento insuficiente.</string>
+    <string name="error_reason_io">Erro de entrada e saída.</string>
+    <string name="error_reason_unknown">Causa desconhecida.</string>
+    <string name="error_operation_start_failed">Falha ao iniciar a operação.</string>
+    <string name="error_no_active_operation">Nenhuma operação ativa.</string>
+    <string name="error_operation_data_unavailable">Os dados da operação não estão disponíveis para uma nova tentativa.</string>
+    <string name="error_decrypt_retry_only">Somente operações de descriptografia podem ser repetidas com “Forçar descriptografia”.</string>
+    <string name="error_no_file_selected">Selecione um arquivo.</string>
+    <string name="error_invalid_password">Digite uma senha.</string>
+    <string name="error_keyfile_writes_disabled">Novos volumes v2 não podem usar arquivos de chave. Selecione explicitamente a criação de um volume PCV3. Ainda é possível descriptografar volumes existentes que usam arquivos de chave.</string>
+    <string name="error_passwords_mismatch">As senhas não coincidem.</string>
+    <string name="error_split_volume_not_supported">O Android não oferece suporte a volumes divididos. Primeiro reúna as partes no computador e depois transfira o único arquivo %1$s resultante.</string>
+    <string name="error_copy_failed">Falha ao copiar o arquivo.</string>
+    <string name="error_save_failed">Falha ao salvar o arquivo.</string>
+    <string name="error_delete_failed">Falha ao excluir o arquivo.</string>
+    <string name="error_insufficient_storage">Espaço livre insuficiente no armazenamento interno. São necessários %1$.2f GiB e há %2$.2f GiB disponíveis.</string>
+    <string name="error_could_not_open_folder">Não foi possível abrir a pasta.</string>
+    <string name="error_selected_folder_empty">Não há itens que possam ser arquivados. O provedor retornou apenas documentos virtuais ou itens sem nome ou tipo MIME.</string>
+    <string name="error_read_folder_failed">Falha ao ler a pasta: %1$s</string>
+    <string name="error_could_not_open_selected_file">Não foi possível abrir um dos arquivos selecionados.</string>
+    <string name="error_no_files_selected">Nenhum arquivo selecionado.</string>
+    <string name="error_selected_files_unusable">Nenhum arquivo utilizável na seleção.</string>
+    <string name="error_copy_files_failed">Falha ao copiar os arquivos: %1$s</string>
+    <string name="error_detect_operation_type_failed">Falha ao detectar o tipo de operação.</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">Verificando o arquivo selecionado…</string>
+    <string name="pcv3_selected_file">Arquivo PCV3 selecionado</string>
+    <string name="pcv3_format_normal">Formato: PCV3 Normal</string>
+    <string name="pcv3_format_d1">Formato: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">Abrir como PCV3 D1</string>
+    <string name="pcv3_decrypt_options">Opções de descriptografia PCV3</string>
+    <string name="pcv3_operation_heading">Operação PCV3</string>
+    <string name="pcv3_action_decrypt">Descriptografar</string>
+    <string name="pcv3_action_recovery">Recuperação</string>
+    <string name="pcv3_action_force_recovery">Forçar recuperação</string>
+    <string name="pcv3_credential_policy_heading">Desbloquear com</string>
+    <string name="pcv3_credential_policy_unset_hint">Escolha a política de credenciais usada nesta operação.</string>
+    <string name="pcv3_factor_password_only">Somente senha</string>
+    <string name="pcv3_factor_keyfiles_only">Somente arquivos de chave</string>
+    <string name="pcv3_factor_combined">Senha e arquivos de chave</string>
+    <string name="pcv3_keyfile_order_heading">Ordem dos arquivos de chave</string>
+    <string name="pcv3_keyfile_order_selected">Ordem selecionada</string>
+    <string name="pcv3_keyfile_order_any">Qualquer ordem</string>
+    <string name="pcv3_password_not_allowed">Remova a senha ou escolha a política de credenciais combinadas.</string>
+    <string name="pcv3_create">Criar PCV3</string>
+    <string name="pcv3_start_decrypt">Descriptografar PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">Descriptografar com senha</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">Descriptografar com arquivos de chave</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">Descriptografar com senha e arquivos de chave</string>
+    <string name="pcv3_add_keyfile">Adicionar arquivo de chave</string>
+    <string name="pcv3_keyfile_shortcut_count">Arquivos de chave: %1$d/%2$d (cabeçalho não verificado)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">Adicione os arquivos de chave na mesma ordem usada na criptografia.</string>
+    <string name="pcv3_start_recovery">Iniciar recuperação</string>
+    <string name="pcv3_start_force_recovery">Iniciar recuperação forçada</string>
+    <string name="pcv3_cancel_decryption">Cancelar descriptografia</string>
+    <string name="pcv3_cancel_recovery">Cancelar recuperação</string>
+    <string name="pcv3_cancel_creation">Cancelar criação</string>
+
+    <string name="pcv3_consent_title">Recuperar dados não verificados?</string>
+    <string name="pcv3_consent_body">Esta operação pode salvar bytes não autenticados. Os dados podem estar incompletos ou corrompidos, e abri-los pode ser perigoso. Escolha a origem física exata a ser usada.</string>
+    <string name="pcv3_consent_role_primary">Cápsula principal</string>
+    <string name="pcv3_consent_role_backup">Cápsula de reserva</string>
+    <string name="pcv3_consent_role_d1_front">Bootstrap inicial</string>
+    <string name="pcv3_consent_role_d1_tail">Bootstrap final</string>
+    <string name="pcv3_consent_acknowledgement">Entendo que este resultado não foi verificado.</string>
+    <string name="pcv3_consent_confirm">Recuperar sem verificação</string>
+    <string name="pcv3_consent_cancel">Cancelar recuperação</string>
+
+    <string name="pcv3_progress_checking_request">Verificando a operação…</string>
+    <string name="pcv3_progress_checking_factors">Verificando a política de credenciais…</string>
+    <string name="pcv3_progress_checking_resources">Verificando os recursos do dispositivo…</string>
+    <string name="pcv3_progress_deriving_key">Derivando a chave…</string>
+    <string name="pcv3_progress_authenticating">Autenticando o volume…</string>
+    <string name="pcv3_progress_recovering">Recuperando os intervalos disponíveis…</string>
+    <string name="pcv3_progress_preparing_artifact">Preparando o arquivo de recuperação…</string>
+    <string name="pcv3_progress_publishing">Salvando no destino…</string>
+    <string name="pcv3_progress_confirming_durability">Confirmando a persistência dos dados salvos…</string>
+    <string name="pcv3_progress_working">Processando…</string>
+
+    <string name="pcv3_resource_busy_title">Outra operação segura está em andamento</string>
+    <string name="pcv3_resource_busy_body">Aguarde a conclusão da outra operação. Esta operação não foi iniciada e nenhum arquivo de saída foi criado.</string>
+    <string name="pcv3_resource_insufficient_title">Recursos necessários indisponíveis</string>
+    <string name="pcv3_resource_insufficient_body">No momento, este dispositivo não pode executar o perfil de segurança fixo. O nível de segurança não foi reduzido e nenhum arquivo de saída foi criado.</string>
+    <string name="pcv3_resource_unknown_title">Não foi possível verificar os recursos do dispositivo</string>
+    <string name="pcv3_resource_unknown_body">A operação foi interrompida antes da derivação da chave. Nenhum arquivo de saída foi criado.</string>
+    <string name="pcv3_resource_close">Fechar aviso de recursos</string>
+    <string name="pcv3_unavailable_device_build">O PCV3 não está disponível nesta versão para o seu dispositivo. Mantenha o arquivo original. Nenhum arquivo de saída foi criado.</string>
+
+    <string name="pcv3_outcome_success_title">Descriptografia concluída</string>
+    <string name="pcv3_outcome_success_body">O resultado está totalmente autenticado.</string>
+    <string name="pcv3_create_outcome_title">Volume PCV3 criado</string>
+    <string name="pcv3_create_outcome_body">O volume criptografado está pronto. Escolha onde salvá-lo.</string>
+    <string name="pcv3_create_outcome_complete_body">Criptografia concluída.</string>
+    <string name="pcv3_outcome_archive_pending_title">Arquivo autenticado pronto para extração</string>
+    <string name="pcv3_outcome_archive_pending_body">O conteúdo do arquivo está totalmente autenticado. Escolha uma nova pasta para extração. O original criptografado será mantido. O provedor de armazenamento pode alterar as datas de modificação dos arquivos.</string>
+    <string name="pcv3_outcome_degraded_title">Dados autenticados recuperados</string>
+    <string name="pcv3_outcome_degraded_body">O resultado está autenticado, mas os dados redundantes para recuperação estão danificados. Mantenha o volume original.</string>
+    <string name="pcv3_outcome_force_partial_title">Recuperação parcial</string>
+    <string name="pcv3_outcome_force_partial_body">O arquivo não foi verificado por completo. Pode haver dados ausentes ou não verificados.</string>
+    <string name="pcv3_outcome_force_unverified_title">Recuperação não verificada</string>
+    <string name="pcv3_outcome_force_unverified_body">Não foi possível verificar a integridade. Não considere este arquivo confiável.</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">Não foi possível verificar as credenciais ou os dados de recuperação</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">Confira a política de credenciais selecionada, os arquivos de chave e a ordem deles. Nenhum resultado foi salvo no destino.</string>
+    <string name="pcv3_outcome_authentication_failed_title">Falha na autenticação</string>
+    <string name="pcv3_outcome_authentication_failed_body">Nenhum resultado foi salvo no destino. A recuperação não foi iniciada automaticamente.</string>
+    <string name="pcv3_outcome_ambiguous_title">Conflito entre dados de recuperação autenticados</string>
+    <string name="pcv3_outcome_ambiguous_body">Nenhum resultado foi salvo no destino. Mantenha o volume original e não escolha nenhum candidato no app.</string>
+    <string name="pcv3_outcome_unsupported_title">Formato PCV3 incompatível</string>
+    <string name="pcv3_outcome_unsupported_body">Nenhum arquivo de saída foi criado e não houve tentativa de abrir o arquivo como volume de formato antigo.</string>
+    <string name="pcv3_outcome_invalid_structure_title">Estrutura PCV3 inválida ou danificada</string>
+    <string name="pcv3_outcome_invalid_structure_body">A operação foi interrompida antes do processamento das credenciais e da criação do arquivo de saída.</string>
+    <string name="pcv3_outcome_credential_mismatch_title">A política de credenciais não corresponde</string>
+    <string name="pcv3_outcome_credential_mismatch_body">Confira o modo de senha e arquivos de chave, a quantidade e a ordem dos arquivos de chave. A derivação da chave e a criação do arquivo de saída não foram iniciadas.</string>
+    <string name="pcv3_outcome_cancelled_title">Operação cancelada</string>
+    <string name="pcv3_outcome_cancelled_body">Não houve confirmação de saída concluída. Os arquivos de origem foram mantidos.</string>
+    <string name="pcv3_outcome_generic_title">A operação falhou de forma segura</string>
+    <string name="pcv3_outcome_generic_body">Nenhum resultado foi salvo no destino. Mantenha o original e confira o estado informado.</string>
+    <string name="pcv3_outcome_generic_check_publication_body">Mantenha os arquivos de origem. Siga as instruções exibidas para o estado do resultado.</string>
+
+    <string name="pcv3_publication_not_requested_title">Nenhum resultado solicitado</string>
+    <string name="pcv3_publication_not_requested_body">O arquivo autenticado foi fechado sem extração. O original criptografado foi mantido.</string>
+    <string name="pcv3_publication_not_published_title">Nenhum resultado salvo no destino</string>
+    <string name="pcv3_publication_not_published_body">Os arquivos de origem foram mantidos.</string>
+    <string name="pcv3_publication_durable_body">A persistência do resultado salvo foi confirmada.</string>
+    <string name="pcv3_publication_uncertain_title">Persistência dos dados não confirmada</string>
+    <string name="pcv3_publication_uncertain_body">O resultado pode estar no destino, mas não foi possível confirmar sua persistência no sistema de arquivos. Mantenha todos os originais e o destino. Não tente novamente, não substitua nem exclua arquivos e não faça a limpeza desta operação.</string>
+    <string name="pcv3_create_staging_uncertain_body">O app não pôde confirmar que o volume criptografado temporário seria preservado após uma queda de energia. Mantenha os arquivos de origem. Confira se o volume foi salvo antes de criptografar novamente.</string>
+    <string name="pcv3_publication_indeterminate_title">Estado da saída desconhecido</string>
+    <string name="pcv3_publication_indeterminate_body">O aplicativo não consegue determinar se o salvamento no destino foi concluído. Mantenha todos os originais e o destino exatamente como estão. Não tente novamente nem faça a limpeza desta operação.</string>
+    <string name="pcv3_warning_archive_subset_title">O arquivo contém apenas parte dos itens</string>
+    <string name="pcv3_warning_archive_subset_body">O arquivo contém somente os itens aprovados. Mantenha os originais dos itens omitidos.</string>
+    <string name="pcv3_archive_authenticated_body">O arquivo foi descriptografado e autenticado.</string>
+    <string name="pcv3_archive_match_title">Arquivos restaurados verificados</string>
+    <string name="pcv3_archive_match_body">O conteúdo restaurado corresponde ao do arquivo original.</string>
+    <string name="pcv3_restored_archive_readback_title">Os arquivos podem ser diferentes dos contidos no arquivo original</string>
+    <string name="pcv3_archive_storage_title">Confirmação do armazenamento indisponível</string>
+    <string name="pcv3_archive_storage_body">O provedor de armazenamento não pode confirmar que os arquivos serão preservados após uma queda de energia. Mantenha o arquivo criptografado e os arquivos restaurados. Não repita a extração, não substitua nem exclua arquivos.</string>
+    <string name="pcv3_warning_archive_metadata_title">Datas de modificação</string>
+    <string name="pcv3_warning_archive_metadata_body">Não foi possível restaurar algumas datas originais. Mantenha os originais se precisar dessas datas.</string>
+    <string name="info_pcv3_input_workspace_preserved">O app deixou de usar uma área de trabalho temporária porque não conseguiu verificá-la. Você pode selecionar os arquivos novamente.</string>
+    <string name="pcv3_warning_archive_readback_title">Não foi possível verificar os arquivos</string>
+    <string name="pcv3_warning_archive_readback_body">Confira os arquivos restaurados antes de usá-los.</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">Verificação interrompida</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">Confira os arquivos já transferidos antes de usá-los.</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">Os arquivos restaurados são diferentes dos contidos no arquivo original</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">Não use os arquivos afetados. Mantenha o arquivo criptografado.</string>
+    <string name="pcv3_warning_cleanup_title">Não foi possível confirmar a limpeza</string>
+    <string name="pcv3_warning_cleanup_body">O app não pôde confirmar a remoção de todos os arquivos temporários criados nesta operação. Mantenha os arquivos de origem e não exclua arquivos com base neste resultado.</string>
+    <string name="pcv3_warning_cleanup_durability_title">Os arquivos excluídos podem reaparecer após uma queda de energia</string>
+    <string name="pcv3_warning_cleanup_durability_body">O aplicativo não pôde confirmar que os arquivos temporários excluídos continuarão excluídos após uma queda de energia. Mantenha os arquivos de origem.</string>
+    <string name="pcv3_warning_callback_title">Falha na confirmação da recuperação</string>
+    <string name="pcv3_warning_callback_body">Não foi possível concluir a confirmação interativa da recuperação. Não foi autorizada a geração de resultados não verificados.</string>
+    <string name="pcv3_warning_unknown_title">Aviso adicional da operação</string>
+    <string name="pcv3_warning_unknown_body">A operação gerou outro aviso. Mantenha o original. Este aviso não autoriza a limpeza nem a exclusão de arquivos.</string>
+    <string name="pcv3_archive_close">Fechar sem extrair</string>
+    <string name="pcv3_archive_exporting">Exportando arquivo</string>
+    <string name="pcv3_archive_cancel_export">Cancelar exportação</string>
+    <string name="pcv3_archive_cancel_requested">Cancelamento solicitado</string>
+    <string name="pcv3_recovery_result_close">Fechar resultado da recuperação</string>
+    <string name="pcv3_publication_close">Fechar resultado do salvamento no destino</string>
+    <string name="pcv3_warning_cleanup_close">Fechar aviso de limpeza</string>
+    <string name="pcv3_warning_cleanup_durability_close">Fechar aviso de persistência da limpeza</string>
+    <string name="pcv3_publication_uncertain_close">Fechar aviso de persistência</string>
+    <string name="pcv3_publication_indeterminate_close">Fechar aviso de salvamento</string>
+    <string name="pcv3_output_saved_title">Resultado salvo</string>
+    <string name="pcv3_output_saved_body">O resultado selecionado foi salvo. Os avisos de autenticação e recuperação abaixo continuam válidos.</string>
+    <string name="pcv3_output_saved_created_body">O volume criptografado foi salvo no local selecionado.</string>
+    <string name="pcv3_output_saved_cleanup_title">Resultado salvo, limpeza incompleta</string>
+    <string name="pcv3_output_saved_cleanup_body">O resultado selecionado foi salvo, mas não foi possível confirmar a limpeza dos arquivos temporários criados pelo app.</string>
+    <string name="pcv3_output_save_failed_title">Não foi possível salvar o resultado</string>
+    <string name="pcv3_output_save_failed_body">Não foi possível confirmar a presença do resultado no destino selecionado. Mantenha os arquivos de origem.</string>
+    <string name="pcv3_output_save_failed_cleanup_title">Falha ao salvar, limpeza incompleta</string>
+    <string name="pcv3_output_save_failed_cleanup_body">Não foi possível confirmar a presença do resultado no destino nem a limpeza dos arquivos temporários criados pelo app.</string>
+    <string name="pcv3_output_discarded_title">Arquivo de recuperação descartado</string>
+    <string name="pcv3_output_discarded_body">O arquivo de recuperação gerenciado pelo app foi removido. O original criptografado foi mantido.</string>
+    <string name="pcv3_output_discard_cleanup_title">Limpeza do arquivo de recuperação incompleta</string>
+    <string name="pcv3_output_discard_cleanup_body">Não foi possível confirmar a remoção do arquivo de recuperação gerenciado pelo app. Mantenha o original criptografado.</string>
+    <string name="pcv3_output_expired_title">A ação sobre o resultado expirou</string>
+    <string name="pcv3_output_expired_body">A ação de salvar ou descartar não era mais válida. Nenhum novo destino ou remoção foi confirmado.</string>
+    <string name="pcv3_output_unknown_title">O resultado da ação é desconhecido</string>
+    <string name="pcv3_output_unknown_body">O app não conseguiu verificar o resultado da ação de salvar ou descartar. Mantenha os arquivos de origem e não presuma que o resultado foi salvo ou removido.</string>
+    <string name="pcv3_output_saved_close">Fechar resultado do salvamento</string>
+    <string name="pcv3_output_save_failed_close">Fechar aviso de falha ao salvar</string>
+    <string name="pcv3_output_discarded_close">Fechar resultado do descarte</string>
+    <string name="pcv3_output_expired_close">Fechar ação expirada sobre o resultado</string>
+    <string name="pcv3_output_unknown_close">Fechar aviso de ação sobre o resultado</string>
+    <string name="pcv3_save_decrypted_output">Salvar resultado descriptografado</string>
+    <string name="pcv3_save_created_volume">Salvar volume criado</string>
+    <string name="pcv3_save_recovery_artifact">Salvar arquivo de recuperação</string>
+    <string name="pcv3_inspect_recovery_artifact">Inspecionar arquivo de recuperação</string>
+    <string name="pcv3_discard_artifact_title">Descartar arquivo de recuperação?</string>
+    <string name="pcv3_discard_artifact_body">Esta ação remove o arquivo de recuperação gerenciado pelo app e não pode ser desfeita. O volume de origem será mantido.</string>
+    <string name="pcv3_discard_recovery_artifact">Descartar arquivo de recuperação</string>
+    <string name="pcv3_keep_recovery_artifact">Manter arquivo de recuperação</string>
+    <string name="pcv3_artifact_details_title">Detalhes do arquivo de recuperação</string>
+    <string name="pcv3_artifact_details_close">Fechar detalhes da recuperação</string>
+    <string name="pcv3_artifact_loading">Carregando detalhes da recuperação…</string>
+    <string name="pcv3_artifact_load_failed">Não foi possível carregar os detalhes da recuperação</string>
+    <string name="pcv3_artifact_no_ranges">Nenhum intervalo recuperável foi registrado.</string>
+    <string name="pcv3_artifact_kind">Tipo de arquivo de recuperação: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">Recuperação parcial</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">Recuperação forense não verificada</string>
+    <string name="pcv3_artifact_role">Origem física: %1$s</string>
+    <string name="pcv3_artifact_role_none">Nenhuma origem física registrada</string>
+    <string name="pcv3_artifact_plaintext_length">Tamanho dos dados em texto claro: %1$s</string>
+    <string name="pcv3_artifact_final_status">Estado do registro final: %1$s</string>
+    <string name="pcv3_artifact_verified_count">Intervalos verificados: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">Intervalos não verificados: %1$s</string>
+    <string name="pcv3_artifact_missing_count">Intervalos ausentes: %1$s</string>
+    <string name="pcv3_artifact_status_verified">Verificado</string>
+    <string name="pcv3_artifact_status_unverified">Não verificado</string>
+    <string name="pcv3_artifact_status_missing">Ausente</string>
+    <string name="pcv3_artifact_row">Registro %1$s, bytes de %2$s a %3$s, %4$s</string>
+    <string name="pcv3_artifact_previous_page">Intervalos anteriores</string>
+    <string name="pcv3_artifact_next_page">Próximos intervalos</string>
+    <string name="pcv3_output_provider_unsupported">Este provedor não permite salvar o resultado. Escolha outro destino. O resultado mantido continua disponível.</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">A seleção ou o comentário ultrapassa os limites permitidos. Escolha menos itens ou um comentário mais curto.</string>
+    <string name="pcv3_compress_name_unavailable">Desative a compactação ou escolha um arquivo com nome compatível com ZIP.</string>
+    <string name="pcv3_discard_retained_title">Descartar o resultado?</string>
+    <string name="pcv3_discard_retained_body">Esta ação remove o resultado gerenciado pelo app e não pode ser desfeita. Os arquivos originais serão mantidos.</string>
+    <string name="pcv3_retained_discarded_title">Resultado descartado</string>
+    <string name="pcv3_retained_discarded_body">O resultado gerenciado pelo app foi removido. Os arquivos originais foram mantidos.</string>
+    <string name="pcv3_retained_discard_cleanup_title">Limpeza do resultado incompleta</string>
+    <string name="pcv3_retained_discard_cleanup_body">Não foi possível confirmar a remoção do resultado gerenciado pelo app. Mantenha os arquivos originais.</string>
+    <string name="pcv3_resource_limit_title">Limite de recursos atingido</string>
+    <string name="pcv3_resource_limit_body">A operação foi interrompida porque um limite de recursos de processamento foi atingido.</string>
+    <string name="pcv3_d1_profile_heading">Perfil de recuperação</string>
+    <string name="pcv3_d1_profile_auto">Automático</string>
+    <string name="pcv3_d1_profile_standard">Padrão</string>
+    <string name="pcv3_outcome_d1_profile_required_title">Escolha o perfil de recuperação</string>
+    <string name="pcv3_outcome_d1_profile_required_body">Selecione o perfil Padrão ou Paranoico usado para criar este volume e tente novamente. Nenhum resultado foi salvo no destino.</string>
+    <string name="comments_unverified">Comentários (não verificados)</string>
+    <string name="comment_authenticity_authenticated">Comentário do volume autenticado.</string>
+    <string name="comment_authenticity_unverified">Comentário do volume não verificado.</string>
+    <string name="legacy_v1_security_warning">O formato antigo v1 não autentica o cabeçalho nem o comentário. O comentário pode ter sido alterado. Criptografe novamente com PCV3.</string>
+    <string name="legacy_v2_security_warning">O formato antigo v2 autentica o cabeçalho apenas com a senha. Os arquivos de chave não participam da autenticação do cabeçalho. Criptografe novamente com PCV3.</string>
+    <string name="selection_direct_archive">Pouco espaço de armazenamento. Desative “Negação plausível” e “Compactar” para processar esta pasta em fluxo contínuo.</string>
+</resources>

@@ -1,0 +1,1 @@
+Kryptera filer offline med XChaCha20 och Argon2id

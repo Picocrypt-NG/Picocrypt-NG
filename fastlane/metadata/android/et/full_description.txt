@@ -1,0 +1,7 @@
+Picocrypt NG krüpteerib failid ja kaustad sinu seadmes. See ei vaja kontot ega interneti kasutamise luba ega saada telemeetriaandmeid. Kasuta parooli, võtmefaile või mõlemat.
+
+Uued köited kasutavad PCV3-vormingut koos algoritmidega XChaCha20 ja Argon2id. Endiselt saad dekrüpteerida v1/v2-köiteid. Valikute hulgas on tihendamine, Reed-Solomon-veaparandus ja paranoiarežiim.
+
+Tavarežiimis ja vanades vormingutes kommentaare ei krüpteerita. D1 krüpteerib kommentaarid, kuid failinimed ja suurused jäävad nähtavaks. Ära kunagi usalda kontrollimata taastamistulemust.
+
+Nõuab süsteemi Android 8.0 või uuemat. PCV3 vajab ainuüksi võtme tuletamiseks 1 GiB muutmälu.

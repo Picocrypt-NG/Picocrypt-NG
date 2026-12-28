@@ -1,0 +1,7 @@
+Picocrypt NG mã hóa tệp và thư mục trên thiết bị của bạn. Ứng dụng không cần tài khoản, không yêu cầu quyền truy cập Internet và không gửi dữ liệu đo lường từ xa. Dùng mật khẩu, tệp khóa hoặc cả hai.
+
+Các tệp mã hóa mới dùng PCV3 với XChaCha20 và Argon2id. Bạn vẫn có thể giải mã các tệp v1/v2. Các tùy chọn gồm nén, sửa lỗi Reed-Solomon và chế độ hoài nghi.
+
+Chế độ Thường và các định dạng cũ không mã hóa ghi chú. D1 mã hóa ghi chú nhưng tên và kích thước tệp vẫn hiển thị. Không bao giờ tin cậy đầu ra khôi phục chưa được xác minh.
+
+Yêu cầu Android 8.0 trở lên. Riêng việc dẫn xuất khóa của PCV3 đã cần 1 GiB RAM.

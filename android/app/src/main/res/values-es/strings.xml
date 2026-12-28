@@ -206,13 +206,13 @@
     <string name="pcv3_action_decrypt">Descifrar</string>
     <string name="pcv3_action_recovery">Recuperar</string>
     <string name="pcv3_action_force_recovery">Forzar recuperación</string>
-    <string name="pcv3_credential_policy_heading">Política de credenciales</string>
+    <string name="pcv3_credential_policy_heading">Desbloquear con</string>
     <string name="pcv3_credential_policy_unset_hint">Elige la política de credenciales que se usará para esta operación.</string>
     <string name="pcv3_factor_password_only">Solo contraseña</string>
     <string name="pcv3_factor_keyfiles_only">Solo archivos de clave</string>
     <string name="pcv3_factor_combined">Contraseña y archivos de clave</string>
     <string name="pcv3_keyfile_order_heading">Orden de los archivos de clave</string>
-    <string name="pcv3_keyfile_order_selected">Usar el orden seleccionado</string>
+    <string name="pcv3_keyfile_order_selected">Orden seleccionado</string>
     <string name="pcv3_keyfile_order_any">Cualquier orden</string>
     <string name="pcv3_password_not_allowed">Quita la contraseña o elige la política de credenciales combinada.</string>
     <string name="pcv3_create">Crear PCV3</string>

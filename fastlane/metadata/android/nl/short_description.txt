@@ -1,0 +1,1 @@
+Offline bestandsversleuteling met XChaCha20 en Argon2id

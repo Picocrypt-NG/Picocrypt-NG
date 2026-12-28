@@ -17,8 +17,8 @@ integrity, password, keyfile, corruption, and deletion concepts.
 
 | Surface | Current state | Translation path |
 |---|---|---|
-| Desktop Fyne UI | Complete bundled application catalogs exist for English, Russian, German, French, Spanish, Simplified Chinese, Hindi, Korean, Arabic, Catalan, and Estonian under `src/internal/ui/translation`. Fyne-owned dialogs and raw backend status text may remain English. | Use the live Weblate Desktop app component and keep the project `tr`/`trn` wrappers. Weblate uses the native go-i18n v2 JSON format; repository tests remain authoritative for keys, placeholders, plural shapes, and runtime registration. |
-| Android app | Release resources package the same eleven languages. Raw Go/runtime details are not translator source copy. | Use the live Weblate Android app component, Android string resources, and explicit semantic display-boundary mappings. Repository tests keep resource files, release filters, generated LocaleConfig, and semantic checks in lockstep. |
+| Desktop Fyne UI | Complete bundled application catalogs exist for English, Russian, German, French, Spanish, Simplified Chinese, Hindi, Korean, Arabic, Catalan, Estonian, Finnish, Italian, Brazilian Portuguese, Japanese, Polish, Ukrainian, Turkish, Traditional Chinese, Dutch, Indonesian, Persian, Vietnamese, European Portuguese, Czech, Swedish, Hebrew, Bengali, Thai, and Romanian under `src/internal/ui/translation`. Fyne-owned dialogs and raw backend status text may remain English. | Use the live Weblate Desktop app component and keep the project `tr`/`trn` wrappers. Weblate uses the native go-i18n v2 JSON format; repository tests remain authoritative for keys, placeholders, plural shapes, and runtime registration. |
+| Android app | Release resources package the same 30 locales. Raw Go/runtime details are not translator source copy. | Use the live Weblate Android app component, Android string resources, and explicit semantic display-boundary mappings. Repository tests keep resource files, release filters, generated LocaleConfig, and semantic checks in lockstep. |
 | CLI | Cobra help, prompts, warnings, and errors are hard-coded Go strings. | Do not localize CLI output, command names, flags, or examples. Keep CLI English-only. |
 | Web/WASM | The Go WASM bridge exports functions and numeric error codes; it does not own the hosted web UI copy. | Localize the web frontend separately if/when that source is brought into scope. |
 
@@ -96,33 +96,39 @@ Picocrypt-NG keeps Fyne/Weblate-shaped flat JSON catalogs under
   utility row. The closed control shows a short code such as `en`; the popup
   menu shows native language names. Do not use flags.
 - The selected desktop UI language is stored in Fyne preferences under
-  `ui.language`.
+  `ui.language`. Tags absent from version 3.1 are also saved in
+  `ui.language.extended` because 3.1 resets unknown tags to English.
+  Selecting English in the current version clears this backup. A switch
+  to English in 3.1 cannot be distinguished from its automatic fallback.
 - Only complete embedded Fyne catalogs appear in the selector. Registered
   desktop codes are `en`, `ru`, `de`, `fr`, `it`, `es`, `zh-Hans`, `hi`,
-  `ko`, `ar`, `ca`, and `et`.
+  `ko`, `ar`, `ca`, `et`, `fi`, `pt-BR`, `ja`, `pl`, `uk`, `tr`, `zh-Hant`, `nl`, `id`,
+  `fa`, `vi`, `pt-PT`, `cs`, `sv`, `he`, `bn`, `th`, and `ro`.
   `zh-Hans` is the catalog filename stem and stored preference, with the open
   menu label `简体中文`; `hi` uses the open-menu label `हिन्दी`; `ko` uses
-  `한국어`. Only the closed selector abbreviates `zh-Hans` to `zh`. The open menu
-  uses native names and no flags.
-  Registration without a catalog does not claim that a locale has shipped:
-  `it` remains registered for future work, but `it.json` is absent and Italian
-  is not in the bundled selector set.
+  `한국어`. The closed selector shows `zh` for both Chinese scripts and `pt`
+  for both Portuguese variants. Store the full tag in preferences. The menu marks the selected
+  language with a check mark and distinguishes `简体中文` from `繁體中文`.
+  Filter by tag, native name, English name, or name in the active UI language.
+  Only search text is folded for case and accents. Never apply this to credentials.
 - Every embedded non-English catalog must exactly match `en.json` message IDs,
   singular/plural shapes, and template placeholders, while using the exact
   plural forms required by the pinned go-i18n version. The current contract is:
 
   | Locale | Required plural forms |
   |---|---|
-  | `en`, `de`, `hi`, `et` | `one`, `other` |
-  | `fr`, `es`, `ca` | `one`, `many`, `other` |
-  | `ru` | `one`, `few`, `many`, `other` |
+  | `en`, `de`, `hi`, `et`, `fi`, `tr`, `nl`, `fa`, `vi`, `sv`, `bn` | `one`, `other` |
+  | `fr`, `es`, `ca`, `it`, `pt-BR`, `pt-PT` | `one`, `many`, `other` |
+  | `he` | `one`, `two`, `other` |
+  | `ro` | `one`, `few`, `other` |
+  | `ru`, `pl`, `uk`, `cs` | `one`, `few`, `many`, `other` |
   | `ar` | `zero`, `one`, `two`, `few`, `many`, `other` |
-  | `zh-Hans`, `ko` | `other` |
+  | `zh-Hans`, `zh-Hant`, `ko`, `ja`, `id`, `th` | `other` |
 
-  In go-i18n 2.7.0, French and Hindi use `one` for integer zero. French,
-  Spanish, and Catalan use `many` for values such as one million. Runtime tests
-  verify the current rules. A future Italian catalog
-  would require `one`, `many`, and `other`, but is not a shipped row.
+  In go-i18n 2.7.0, zero selects `one` for Brazilian Portuguese and `other`
+  for European Portuguese. Both select `many` for one million. The pinned
+  desktop runtime selects `one` for Vietnamese zero and one, while Android
+  Vietnamese resources use only `other`. Test each platform separately.
 - UI state must store semantic display state for labels and UI-owned statuses.
   Do not store translated strings as durable state when the text must relocalize
   after a runtime language switch.
@@ -155,10 +161,10 @@ bundle or download fonts, install operating-system packages, hard-code font
 paths, or set `FYNE_FONT`. Nerd Fonts are not a CJK or Devanagari solution.
 
 Fyne's embedded Latin font covers the catalog text required by German, French,
-and Spanish. Simplified Chinese, Korean, and Hindi depend on suitable fonts
+and Spanish. Both Chinese scripts, Japanese, Korean, Hindi, Bengali, Thai, Hebrew, and Persian depend on suitable fonts
 already available to the operating system. Fyne shapes text with HarfBuzz, but
 its preferred system face follows the operating-system locale rather than the
-language selected inside Picocrypt-NG. Therefore `zh-Hans`, `ko`, and `hi`
+language selected inside Picocrypt-NG. Therefore `zh-Hans`, `zh-Hant`, `ja`, `ko`, and `hi`
 benefit from packaged-build review with matching and non-matching OS locales.
 
 Treat screenshots containing any of the following as rendering defects: tofu,
@@ -181,15 +187,20 @@ Android must use native string resources.
   resource-backed Android UI strings.
 - The complete translated directories are `values-ru`, `values-de`, `values-fr`,
   `values-es`, `values-b+zh+Hans`, `values-hi`, `values-ko`, `values-ar`,
-  `values-ca`, and `values-et`. Korean uses the
+  `values-ca`, `values-et`, `values-fi`, `values-it`, `values-pt-rBR`, `values-ja`,
+  `values-pl`, `values-uk`, `values-tr`, `values-b+zh+Hant`, `values-nl`, `values-in`,
+  `values-fa`, `values-vi`, `values-pt-rPT`, `values-cs`, `values-sv`, `values-iw`,
+  `values-bn`, `values-th`, and `values-ro`. Korean uses the
   generic `ko` language tag with contemporary neutral South Korean wording.
-  Italian is not packaged.
 - AGP generates the per-app locale configuration with
   `androidResources.generateLocaleConfig = true` and filters release resources
   to `en`, `ru`, `de`, `fr`, `es`, `b+zh+Hans`, `hi`, `ko`, `ar`, `ca`,
-  and `et` through
+  `et`, `fi`, `it`, `pt-rBR`, `ja`, `pl`, `uk`, `tr`, `b+zh+Hant`, `nl`, `in`,
+  `fa`, `vi`, `pt-rPT`, `cs`, `sv`, `iw`, `bn`, `th`, and `ro` through
   `androidResources.localeFilters`. `resources.properties` declares base
-  `unqualifiedResLocale=en`; generated output exposes Chinese as `zh-Hans`.
+  `unqualifiedResLocale=en`; generated output exposes Chinese as
+  `zh-Hans` and `zh-Hant` and Portuguese as `pt-BR` and `pt-PT`. Android uses
+  legacy resource qualifiers `in` for Indonesian (`id`) and `iw` for Hebrew (`he`).
   Debug `en-XA`/`ar-XB` pseudolocales are not release locales.
 - Before enabling an Android locale, remove or map remaining hard-coded
   user-facing Kotlin messages for that localized surface. Do not translate raw
@@ -277,6 +288,7 @@ Language-specific voice:
 | French | Use `vous` in instructions. Use natural French security terms, not literal English calques. |
 | German | Use formal-neutral `Sie` in instructions. Avoid English Title Case. Split long compounds with hyphens when readability suffers. |
 | Spanish | Use neutral international Spanish. Avoid regional-only terms and avoid relying on either `tú` or `usted` where an impersonal UI phrase works. |
+| Finnish | Use short commands such as `Salaa` and `Pura salaus`. Distinguish `salasana` (password) from `avaintiedosto` (keyfile). |
 | Italian | Use concise UI actions and impersonal wording. Prefer short labels; use longer technical forms in explanatory text when needed. |
 | Simplified Chinese | Use concise Simplified Chinese and review regional glyph forms. Security terms such as deniability need an explanatory tooltip, not only a short label. |
 | Hindi | Use concise contemporary technical Hindi. Review conjuncts and matras visually; do not accept code-point presence as shaping proof. |
@@ -338,7 +350,7 @@ Do not use these unless a maintainer explicitly approves the exception.
 | Decrypt | open, unlock, apri, sblocca, décrypter, decodificar | Decryption is not ordinary opening; French `décrypter` can imply breaking without the key. |
 | Password | key, code, clave, clé, chiave | Passwords and keyfiles are different credentials. |
 | Keyfile | key, llave, Schlüssel, ключ | A keyfile is a user-provided file, not only a cryptographic key. |
-| Comments | secret notes, private comments | Picocrypt-NG comments are plaintext header metadata. |
+| Legacy and Normal comments | secret notes, private comments | These comments are plaintext header metadata. |
 | Plaintext metadata | public data, unprotected data | "Public" and "unprotected" overstate or blur the format nuance. |
 | Deniability | anonymity, invisibility, hidden mode | Deniability is not anonymity and not a guarantee of being unnoticed. |
 | Paranoid mode | maximum security, ultra secure | The mode adds defense in depth; it does not guarantee absolute security. |
@@ -375,11 +387,14 @@ Never say the output was recovered safely.
 
 ### Comments
 
-Comments stored in volumes are plaintext header metadata. Do not call them
-secret, private, encrypted, or protected. Current v2 volumes authenticate header
-metadata, including comments, but that does not make comments confidential.
+Legacy and Normal PCV3 comments are plaintext metadata. Mark previews as
+unverified. Authentication of v2 header metadata does not make it confidential.
 
-Preferred short pattern:
+D1 encrypts comments and displays them only after verification. When leaving
+D1, make clear that switching to Normal clears the existing comment and that
+the user can stay in D1 instead.
+
+Preferred short warning for plaintext comments:
 
 > Comments are plaintext metadata. Do not put secrets here.
 
@@ -462,7 +477,7 @@ answer these checks:
    distinct?
 3. Does any string overpromise confidentiality, recovery, deniability, or
    security?
-4. Are comments described as plaintext metadata?
+4. Does the translation distinguish plaintext Legacy and Normal comments from encrypted D1 comments?
 5. Does force decrypt clearly say the output is unverified and may be corrupted?
 6. Are destructive actions explicit about what gets deleted?
 7. Are all placeholders preserved and ordered correctly?
@@ -476,7 +491,7 @@ answer these checks:
 14. For a Fyne desktop locale, does the complete catalog pass exact key,
     placeholder, message-shape, and locale-plural validation?
 15. Has the real packaged desktop UI been checked at its default width in light and dark
-    mode? For `zh-Hans`, `ko`, and `hi`, was shaping checked with both matching
+    mode? For `zh-Hans`, `zh-Hant`, `ja`, `ko`, and `hi`, was shaping checked with both matching
     and non-matching operating-system locales?
 16. Are Android build and pseudolocale checks requested only when Android
     resources are actually part of the localization change?

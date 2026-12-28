@@ -420,7 +420,8 @@ func TestDesktopUILayoutKeepsCompactWidthAfterLanguageSwitch(t *testing.T) {
 				a.initializeDesktopWindow()
 			})
 
-			for _, code := range []LanguageCode{"ru", "ar", "ca", "et"} {
+			for _, option := range bundledLanguageOptions() {
+				code := option.Code
 				t.Run(string(code), func(t *testing.T) {
 					var min, size fyne.Size
 					var switchErr error

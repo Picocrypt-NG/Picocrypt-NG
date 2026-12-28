@@ -1,0 +1,7 @@
+Picocrypt NG szyfruje pliki i foldery na urządzeniu. Nie wymaga konta ani uprawnień do korzystania z internetu i nie wysyła danych telemetrycznych. Użyj hasła, plików klucza lub obu metod.
+
+Nowe woluminy używają formatu PCV3 z XChaCha20 i Argon2id. Nadal można odszyfrowywać woluminy v1/v2. Dostępne opcje obejmują kompresję, korekcję błędów Reed-Solomon i tryb paranoiczny.
+
+W trybie normalnym i w starszych formatach komentarze nie są szyfrowane. D1 szyfruje komentarze, ale nazwy i rozmiary plików pozostają widoczne. Nigdy nie ufaj niezweryfikowanym wynikom odzyskiwania.
+
+Wymaga systemu Android 8.0 lub nowszego. PCV3 potrzebuje 1 GiB pamięci RAM na samo wyprowadzenie klucza.

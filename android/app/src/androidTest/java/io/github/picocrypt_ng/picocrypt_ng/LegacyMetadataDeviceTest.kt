@@ -55,7 +55,12 @@ class LegacyMetadataDeviceTest {
             setLocale(Locale.forLanguageTag(tag))
         })
         val english = localized("en")
-        for (tag in listOf("en", "ru", "de", "fr", "es", "zh-Hans", "hi", "ko")) {
+        val locales = listOf(
+            "en", "ru", "de", "fr", "es", "zh-Hans", "hi", "ko", "ar", "ca", "et", "fi", "it",
+            "pt-BR", "ja", "pl", "uk", "tr", "zh-Hant", "nl", "id",
+            "fa", "vi", "pt-PT", "cs", "sv", "he", "bn", "th", "ro",
+        )
+        for (tag in locales) {
             val context = localized(tag)
             for (resource in resources) {
                 val text = context.getString(resource)

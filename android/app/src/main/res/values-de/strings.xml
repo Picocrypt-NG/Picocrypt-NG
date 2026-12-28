@@ -30,7 +30,7 @@
     <string name="show_password">Passwort anzeigen</string>
     <!-- Comments Card -->
     <string name="comments">Kommentare</string>
-    <string name="comments_not_readable">Kommentare können im Abstreitbarkeitsmodus nicht angezeigt werden</string>
+    <string name="comments_not_readable">Im Abstreitbarkeitsmodus ist keine Vorschau der Kommentare möglich.</string>
     <string name="comments_encrypted">Verschlüsselte Kommentare (D1)</string>
     <string name="comments_switch_warning">Im Normalmodus werden Kommentare im Klartext gespeichert. Diesen Kommentar löschen und in den Normalmodus wechseln?</string>
     <string name="comments_stay_d1">Im D1-Modus bleiben</string>

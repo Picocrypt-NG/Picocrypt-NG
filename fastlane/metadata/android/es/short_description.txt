@@ -1,0 +1,1 @@
+Cifrado de archivos sin conexión con XChaCha20 y Argon2id

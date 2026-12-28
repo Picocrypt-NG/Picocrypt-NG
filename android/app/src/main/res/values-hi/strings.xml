@@ -202,7 +202,7 @@
     <string name="pcv3_action_decrypt">डिक्रिप्ट करें</string>
     <string name="pcv3_action_recovery">पुनर्प्राप्ति</string>
     <string name="pcv3_action_force_recovery">बलपूर्वक पुनर्प्राप्ति</string>
-    <string name="pcv3_credential_policy_heading">प्रमाणीकरण कारक नीति</string>
+    <string name="pcv3_credential_policy_heading">वॉल्यूम खोलने का तरीका</string>
     <string name="pcv3_credential_policy_unset_hint">इस कार्रवाई के लिए प्रमाणीकरण कारक नीति चुनें।</string>
     <string name="pcv3_factor_password_only">केवल पासवर्ड</string>
     <string name="pcv3_factor_keyfiles_only">केवल कुंजी फ़ाइलें</string>

@@ -1,0 +1,419 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">選取檔案</string>
+    <string name="copying_file">正在複製檔案…</string>
+    <string name="choose_file_description">選取檔案</string>
+    <string name="choose_single_file">單一檔案</string>
+    <string name="choose_multiple_files">多個檔案</string>
+    <string name="choose_folder">資料夾</string>
+    <string name="selection_review_title">檢查封存檔內容</string>
+    <string name="selection_counts">檔案 %1$d 個，空資料夾 %2$d 個\n已重新命名 %3$d 個，已略過 %4$d 個</string>
+    <string name="selection_unknown_lengths">提供者未回報大小的檔案（%1$d 個）。</string>
+    <string name="selection_omissions">封存檔排除的項目\n虛擬文件 %1$d 個\n沒有名稱 %2$d 個\n沒有 MIME 類型 %3$d 個\n已略過的資料夾內容也會排除。</string>
+    <string name="selection_accept_partial">略過這些項目並繼續</string>
+    <string name="selection_accept_renamed">接受重新命名的項目</string>
+    <string name="selection_virtual">虛擬文件 %1$s</string>
+    <string name="selection_missing_name">%1$s 中缺少名稱</string>
+    <string name="selection_missing_type">%1$s 缺少 MIME 類型</string>
+    <string name="selection_rename">將 %1$s 重新命名為 %2$s</string>
+    <plurals name="selected_files_count">
+        <item quantity="other">已選取 %1$d 個檔案</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">密碼</string>
+    <string name="confirm_password">確認密碼</string>
+    <string name="enter_password">輸入密碼</string>
+    <string name="deniability_password_required">使用合理否認功能時，密碼不可留空</string>
+    <string name="passwords_must_match">兩次輸入的密碼必須相符</string>
+    <string name="hide_password">隱藏密碼</string>
+    <string name="show_password">顯示密碼</string>
+
+    <!-- Comments Card -->
+    <string name="comments">備註</string>
+    <string name="comments_not_readable">合理否認模式下無法預覽備註</string>
+    <string name="comments_encrypted">加密備註（D1）</string>
+    <string name="comments_switch_warning">一般模式會以明文儲存備註。要清除此備註並切換到一般模式嗎？</string>
+    <string name="comments_stay_d1">保留 D1 模式</string>
+    <string name="comments_clear_switch">清除並切換到一般模式</string>
+    <string name="comments_plaintext_warning">備註是明文中繼資料。請勿在此輸入機密資訊。</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">金鑰檔</string>
+    <plurals name="keyfiles_count">
+        <item quantity="other">%1$d 個金鑰檔</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="other">需要 %1$d 個金鑰檔</item>
+    </plurals>
+    <string name="add">加入</string>
+    <string name="clear">清除</string>
+    <string name="copying">正在複製…</string>
+    <string name="require_this_order">必須依照此順序</string>
+    <string name="error_creating_keyfile">建立金鑰檔時發生錯誤</string>
+    <string name="keyfiles_required_warning">這個容器需要金鑰檔</string>
+    <string name="keyfile_order_matters">請依照指定順序使用金鑰檔</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">進階設定（%1$d）</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">極度謹慎</string>
+    <string name="deniability">合理否認</string>
+    <string name="compress">壓縮</string>
+    <string name="expand_or_collapse">展開或收合</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">解密選項（%1$d）</string>
+    <string name="verify_first">先驗證完整性</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">加密設定</string>
+    <string name="keyfiles_section">金鑰檔</string>
+    <string name="required">是否需要：%1$s</string>
+    <string name="yes">是</string>
+    <string name="no">否</string>
+    <string name="order_matters">順序必須相符：%1$s</string>
+    <string name="advanced_settings_section">進階設定</string>
+    <string name="reed_solomon_status">Reed-Solomon：%1$s</string>
+    <string name="deniability_status">合理否認：%1$s</string>
+    <string name="paranoid_mode_status">極度謹慎模式：%1$s</string>
+    <string name="enabled">已啟用</string>
+    <string name="disabled">已停用</string>
+    <string name="unknown">不明</string>
+    <string name="deniability_note">此容器使用合理否認模式。解密前無法預覽標頭的中繼資料，因此部分設定不明。</string>
+    <string name="comments_section">備註</string>
+    <string name="no_comments">沒有備註</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">加密檔案</string>
+    <string name="decrypt_file">解密檔案</string>
+    <string name="processing">正在處理…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">正在加密…</string>
+    <string name="decrypting">正在解密…</string>
+    <string name="cancel">取消</string>
+    <string name="data_corruption_detected">偵測到資料損毀</string>
+    <string name="force_decrypt_warning">加密容器未通過完整性檢查。強制解密會保留未經驗證的輸出，內容可能部分或全部損毀。</string>
+    <string name="force_decrypt">強制解密</string>
+    <string name="authentication_error">真偽驗證錯誤</string>
+    <string name="retry">重試</string>
+    <string name="error">錯誤</string>
+    <string name="unknown_error_occurred">發生不明錯誤</string>
+    <string name="close">關閉</string>
+    <string name="operation_cancelled">操作已取消</string>
+    <string name="operation_cancelled_message">輸出尚未完成，系統將清除暫存檔。</string>
+    <string name="encryption_complete">加密完成</string>
+    <string name="decryption_complete">解密完成</string>
+    <string name="operation_completed_successfully">操作完成。若要保留輸出，請先儲存。</string>
+    <string name="error_saving_file">儲存檔案時發生錯誤：%1$s</string>
+    <string name="save">儲存</string>
+    <string name="discard_output">捨棄輸出</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">確定</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">標誌圖示</string>
+    <string name="logo_text">標誌文字</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">隱私權與安全性</string>
+    <string name="prevent_screenshots">防止螢幕截圖</string>
+    <string name="prevent_screenshots_description">禁止螢幕截圖和螢幕錄影，並在最近使用的應用程式預覽中隱藏此應用程式的內容。</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">操作進度</string>
+    <string name="fgs_encrypting">正在加密</string>
+    <string name="fgs_decrypting">正在解密</string>
+    <string name="fgs_working">正在處理…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">正在啟動…</string>
+    <string name="status_completed">已完成</string>
+    <string name="status_cancelled">已取消</string>
+    <string name="status_error">錯誤</string>
+    <string name="status_compressing_files">正在壓縮檔案…</string>
+    <string name="status_preparing_archive">正在準備封存檔…</string>
+    <string name="status_generating_values">正在產生數值…</string>
+    <string name="status_deriving_key">正在衍生金鑰…</string>
+    <string name="status_reading_keyfiles">正在讀取金鑰檔…</string>
+    <string name="status_calculating_values">正在計算數值…</string>
+    <string name="status_writing_values">正在寫入數值…</string>
+    <string name="status_splitting">正在分割…</string>
+    <string name="status_recombining_chunks">正在合併分割檔…</string>
+    <string name="status_reading_values">正在讀取數值…</string>
+    <string name="status_duplicate_keyfiles_warning">警告：偵測到重複的金鑰檔，金鑰會互相抵銷…</string>
+    <string name="status_verifying_integrity">正在驗證完整性（第 1 輪，共 2 輪）…</string>
+    <string name="status_mac_verification_failed_continuing">MAC 驗證失敗，仍繼續處理…</string>
+    <string name="status_repairing_verifying">正在修復（驗證中）…</string>
+    <string name="status_integrity_verified_decrypting">已驗證完整性，正在解密…</string>
+    <string name="status_comparing_values">正在比對數值…</string>
+    <string name="status_unzipping">正在解壓縮…</string>
+    <string name="status_adding_plausible_deniability">正在加入合理否認保護…</string>
+    <string name="status_removing_deniability_protection">正在移除合理否認保護…</string>
+    <string name="status_compressing_rate">正在壓縮，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_encrypting_rate">正在加密，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_splitting_rate">正在分割，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_recombining_rate">正在合併，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_verifying_rate">正在驗證，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_decrypting_rate">正在解密，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_repairing_rate">正在修復，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_unpacking_rate">正在解壓縮，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_adding_deniability_rate">正在加入合理否認保護，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="status_removing_deniability_rate">正在移除合理否認保護，速度 %1$.2f MiB/s（ETA：%2$s）</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="other">第 %1$d 項，共 %2$d 項</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">真偽驗證失敗。請檢查密碼、金鑰檔及金鑰檔順序。</string>
+    <string name="error_data_corrupted">完整性檢查失敗。輸出未經驗證，可能已損毀。</string>
+    <string name="error_corrupt_header">加密容器的標頭已損毀或無效。</string>
+    <string name="error_pcv_unavailable">此版本不支援這個 PCV 容器。請保留原始檔案。未建立任何輸出。</string>
+    <string name="error_file_not_found">找不到檔案或無法存取檔案。</string>
+    <string name="error_operation_failed">操作失敗。</string>
+    <string name="error_unknown">發生不明錯誤。</string>
+    <string name="error_reason_permission_denied">存取遭拒。</string>
+    <string name="error_reason_file_not_found">找不到檔案。</string>
+    <string name="error_reason_insufficient_storage">儲存空間不足。</string>
+    <string name="error_reason_io">輸入或輸出錯誤。</string>
+    <string name="error_reason_unknown">原因不明。</string>
+    <string name="error_operation_start_failed">無法開始操作。</string>
+    <string name="error_no_active_operation">目前沒有執行中的操作。</string>
+    <string name="error_operation_data_unavailable">沒有可供重試的操作資料。</string>
+    <string name="error_decrypt_retry_only">只有解密操作才能使用強制解密重試。</string>
+    <string name="error_no_file_selected">請選取檔案。</string>
+    <string name="error_invalid_password">請輸入密碼。</string>
+    <string name="error_keyfile_writes_disabled">新的 v2 容器無法使用金鑰檔。請明確指定建立 PCV3 容器。使用金鑰檔的現有容器仍可解密。</string>
+    <string name="error_passwords_mismatch">兩次輸入的密碼不相符。</string>
+    <string name="error_split_volume_not_supported">Android 不支援分割容器。請先在電腦上合併分割檔，再傳輸合併後的單一 %1$s 檔案。</string>
+    <string name="error_copy_failed">無法複製檔案。</string>
+    <string name="error_save_failed">無法儲存檔案。</string>
+    <string name="error_delete_failed">無法刪除檔案。</string>
+    <string name="error_insufficient_storage">內部儲存空間不足。需要 %1$.2f GiB，目前可用 %2$.2f GiB。</string>
+    <string name="error_could_not_open_folder">無法開啟資料夾。</string>
+    <string name="error_selected_folder_empty">沒有可封存的項目。提供者只傳回虛擬文件或缺少名稱或 MIME 類型的項目。</string>
+    <string name="error_read_folder_failed">無法讀取資料夾：%1$s</string>
+    <string name="error_could_not_open_selected_file">無法開啟選取的檔案。</string>
+    <string name="error_no_files_selected">尚未選取檔案。</string>
+    <string name="error_selected_files_unusable">選取的項目中沒有可用的檔案。</string>
+    <string name="error_copy_files_failed">無法複製檔案：%1$s</string>
+    <string name="error_detect_operation_type_failed">無法判斷操作類型。</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">正在檢查所選檔案…</string>
+    <string name="pcv3_selected_file">所選的 PCV3 檔案</string>
+    <string name="pcv3_format_normal">格式：一般 PCV3</string>
+    <string name="pcv3_format_d1">格式：PCV3 D1</string>
+    <string name="pcv3_open_as_d1">以 PCV3 D1 格式開啟</string>
+    <string name="pcv3_decrypt_options">PCV3 解密選項</string>
+    <string name="pcv3_operation_heading">PCV3 操作</string>
+    <string name="pcv3_action_decrypt">解密</string>
+    <string name="pcv3_action_recovery">復原</string>
+    <string name="pcv3_action_force_recovery">強制復原</string>
+    <string name="pcv3_credential_policy_heading">解鎖方式</string>
+    <string name="pcv3_credential_policy_unset_hint">請選取這項操作使用的驗證方式。</string>
+    <string name="pcv3_factor_password_only">僅使用密碼</string>
+    <string name="pcv3_factor_keyfiles_only">僅使用金鑰檔</string>
+    <string name="pcv3_factor_combined">密碼和金鑰檔</string>
+    <string name="pcv3_keyfile_order_heading">金鑰檔順序</string>
+    <string name="pcv3_keyfile_order_selected">依選取順序</string>
+    <string name="pcv3_keyfile_order_any">不限順序</string>
+    <string name="pcv3_password_not_allowed">請移除密碼，或選取同時使用密碼和金鑰檔的驗證方式。</string>
+    <string name="pcv3_create">建立 PCV3</string>
+    <string name="pcv3_start_decrypt">解密 PCV3</string>
+    <string name="pcv3_start_decrypt_with_password">使用密碼解密</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">使用金鑰檔解密</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">使用密碼和金鑰檔解密</string>
+    <string name="pcv3_add_keyfile">加入金鑰檔</string>
+    <string name="pcv3_keyfile_shortcut_count">金鑰檔 %1$d/%2$d（標頭未經驗證）</string>
+    <string name="pcv3_keyfile_shortcut_ordered">請依照加密時使用的順序加入金鑰檔。</string>
+    <string name="pcv3_start_recovery">開始復原</string>
+    <string name="pcv3_start_force_recovery">開始強制復原</string>
+    <string name="pcv3_cancel_decryption">取消解密</string>
+    <string name="pcv3_cancel_recovery">取消復原</string>
+    <string name="pcv3_cancel_creation">取消建立</string>
+
+    <string name="pcv3_consent_title">要復原未經驗證的資料嗎？</string>
+    <string name="pcv3_consent_body">這項操作可能會儲存未驗證真偽的資料。資料可能不完整、已損毀，或在開啟時造成風險。請明確選取要使用的實體來源。</string>
+    <string name="pcv3_consent_role_primary">主要膠囊</string>
+    <string name="pcv3_consent_role_backup">備份膠囊</string>
+    <string name="pcv3_consent_role_d1_front">前端啟動區</string>
+    <string name="pcv3_consent_role_d1_tail">尾端啟動區</string>
+    <string name="pcv3_consent_acknowledgement">我瞭解這份輸出未經驗證。</string>
+    <string name="pcv3_consent_confirm">復原未經驗證的資料</string>
+    <string name="pcv3_consent_cancel">取消復原</string>
+
+    <string name="pcv3_progress_checking_request">正在檢查操作…</string>
+    <string name="pcv3_progress_checking_factors">正在檢查驗證方式…</string>
+    <string name="pcv3_progress_checking_resources">正在檢查裝置資源…</string>
+    <string name="pcv3_progress_deriving_key">正在衍生金鑰…</string>
+    <string name="pcv3_progress_authenticating">正在驗證容器真偽…</string>
+    <string name="pcv3_progress_recovering">正在復原可用的區段…</string>
+    <string name="pcv3_progress_preparing_artifact">正在準備復原檔案…</string>
+    <string name="pcv3_progress_publishing">正在將輸出寫入目的地…</string>
+    <string name="pcv3_progress_confirming_durability">正在確認輸出是否已永久寫入…</string>
+    <string name="pcv3_progress_working">正在處理…</string>
+
+    <string name="pcv3_resource_busy_title">另一項安全性操作正在執行</string>
+    <string name="pcv3_resource_busy_body">請等候該操作完成。這項操作尚未開始，未建立任何輸出。</string>
+    <string name="pcv3_resource_insufficient_title">無法使用所需的資源</string>
+    <string name="pcv3_resource_insufficient_body">這部裝置目前無法套用固定的安全性設定檔。未降低安全性設定，也未建立任何輸出。</string>
+    <string name="pcv3_resource_unknown_title">無法確認裝置資源</string>
+    <string name="pcv3_resource_unknown_body">已在衍生金鑰前停止操作。未建立任何輸出。</string>
+    <string name="pcv3_resource_close">關閉資源通知</string>
+    <string name="pcv3_unavailable_device_build">此裝置的版本無法使用 PCV3。請保留原始檔案。未建立任何輸出。</string>
+
+    <string name="pcv3_outcome_success_title">解密完成</string>
+    <string name="pcv3_outcome_success_body">輸出已全部通過真偽驗證。</string>
+    <string name="pcv3_create_outcome_title">已建立 PCV3 容器</string>
+    <string name="pcv3_create_outcome_body">加密容器已準備就緒。請選取儲存位置。</string>
+    <string name="pcv3_create_outcome_complete_body">加密完成。</string>
+    <string name="pcv3_outcome_archive_pending_title">可以解壓縮已驗證的封存檔</string>
+    <string name="pcv3_outcome_archive_pending_body">封存檔的內容已全部通過真偽驗證。請選取新的解壓縮資料夾。原始加密檔會保留。儲存空間提供者可能會變更檔案的修改時間。</string>
+    <string name="pcv3_outcome_degraded_title">已復原通過真偽驗證的資料</string>
+    <string name="pcv3_outcome_degraded_body">輸出已通過真偽驗證，但復原用的備援資料已損毀。請保留原始容器。</string>
+    <string name="pcv3_outcome_force_partial_title">部分復原</string>
+    <string name="pcv3_outcome_force_partial_body">檔案尚未完整驗證。部分資料可能遺失或未經驗證。</string>
+    <string name="pcv3_outcome_force_unverified_title">未經驗證的復原</string>
+    <string name="pcv3_outcome_force_unverified_body">無法驗證完整性。請勿信任這個檔案。</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">無法驗證解鎖資訊或復原資料</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">請檢查選取的驗證方式、金鑰檔及其順序。未將任何輸出寫入目的地。</string>
+    <string name="pcv3_outcome_authentication_failed_title">真偽驗證失敗</string>
+    <string name="pcv3_outcome_authentication_failed_body">未將任何輸出寫入目的地。未自動開始復原。</string>
+    <string name="pcv3_outcome_ambiguous_title">已通過真偽驗證的復原資料互相衝突</string>
+    <string name="pcv3_outcome_ambiguous_body">未將任何輸出寫入目的地。請保留原始容器，不要在應用程式中選取候選項目。</string>
+    <string name="pcv3_outcome_unsupported_title">不支援的 PCV3 格式</string>
+    <string name="pcv3_outcome_unsupported_body">未建立任何輸出，也未嘗試將這個檔案當作舊版容器開啟。</string>
+    <string name="pcv3_outcome_invalid_structure_title">PCV3 結構無效或已損毀</string>
+    <string name="pcv3_outcome_invalid_structure_body">已在處理解鎖資訊及建立輸出前停止操作。</string>
+    <string name="pcv3_outcome_credential_mismatch_title">驗證方式不符</string>
+    <string name="pcv3_outcome_credential_mismatch_body">請檢查密碼與金鑰檔的使用模式、金鑰檔數量及順序。尚未開始衍生金鑰或輸出資料。</string>
+    <string name="pcv3_outcome_cancelled_title">操作已取消</string>
+    <string name="pcv3_outcome_cancelled_body">未收到輸出完成的回報。原始檔案已保留。</string>
+    <string name="pcv3_outcome_generic_title">操作失敗，已安全停止</string>
+    <string name="pcv3_outcome_generic_body">未將任何輸出寫入目的地。請保留原始檔案並查看回報的狀態。</string>
+    <string name="pcv3_outcome_generic_check_publication_body">請保留原始檔案，並按照輸出狀態所顯示的指示操作。</string>
+
+    <string name="pcv3_publication_not_requested_title">未要求輸出</string>
+    <string name="pcv3_publication_not_requested_body">已關閉通過真偽驗證的封存檔，未解壓縮。原始加密檔已保留。</string>
+    <string name="pcv3_publication_not_published_title">未將任何輸出寫入目的地</string>
+    <string name="pcv3_publication_not_published_body">原始檔案已保留。</string>
+    <string name="pcv3_publication_durable_body">輸出已永久寫入目的地。</string>
+    <string name="pcv3_publication_uncertain_title">無法確認輸出是否已永久寫入</string>
+    <string name="pcv3_publication_uncertain_body">目的地可能已有輸出，但無法確認檔案系統是否已永久寫入資料。請保留所有原始檔案及目的地。請勿重試、取代、刪除或清理這項操作的檔案。</string>
+    <string name="pcv3_create_staging_uncertain_body">應用程式無法確認暫存的加密容器在斷電後是否仍會保留。請保留原始檔案。再次加密前，請先檢查容器是否已儲存。</string>
+    <string name="pcv3_publication_indeterminate_title">輸出狀態不明</string>
+    <string name="pcv3_publication_indeterminate_body">應用程式無法判斷輸出是否已正式寫入目的地。請將所有原始檔案及目的地維持原狀。請勿重試或清理這項操作的檔案。</string>
+    <string name="pcv3_warning_archive_subset_title">封存檔僅包含部分項目</string>
+    <string name="pcv3_warning_archive_subset_body">封存檔只包含已核准的項目。請保留已排除項目的原始檔案。</string>
+    <string name="pcv3_archive_authenticated_body">封存檔已解密並通過真偽驗證。</string>
+    <string name="pcv3_archive_match_title">已驗證還原的檔案</string>
+    <string name="pcv3_archive_match_body">還原的內容與封存檔相符。</string>
+    <string name="pcv3_restored_archive_readback_title">檔案內容可能與封存檔不同</string>
+    <string name="pcv3_archive_storage_title">無法確認儲存狀態</string>
+    <string name="pcv3_archive_storage_body">儲存空間提供者無法確認檔案在斷電後是否仍會保留。請保留加密封存檔及還原的檔案。請勿重試解壓縮、取代或刪除檔案。</string>
+    <string name="pcv3_warning_archive_metadata_title">修改日期</string>
+    <string name="pcv3_warning_archive_metadata_body">無法還原部分原始日期。若您需要這些日期，請保留原始檔案。</string>
+    <string name="info_pcv3_input_workspace_preserved">應用程式無法驗證暫存工作區，因此已停止使用該工作區。您可以重新選取檔案。</string>
+    <string name="pcv3_warning_archive_readback_title">無法驗證檔案</string>
+    <string name="pcv3_warning_archive_readback_body">請先檢查還原的檔案再使用。</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">驗證中斷</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">請先檢查已傳輸的檔案再使用。</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">還原的檔案與封存檔不符</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">請勿使用受影響的檔案。請保留加密封存檔。</string>
+    <string name="pcv3_warning_cleanup_title">無法確認清理是否完成</string>
+    <string name="pcv3_warning_cleanup_body">應用程式無法確認這項操作建立的暫存檔是否已全部刪除。請保留原始檔案，不要根據此結果刪除檔案。</string>
+    <string name="pcv3_warning_cleanup_durability_title">斷電後清理結果可能會遺失</string>
+    <string name="pcv3_warning_cleanup_durability_body">應用程式無法確認已刪除的暫存檔在斷電後是否仍會維持刪除狀態。請保留原始檔案。</string>
+    <string name="pcv3_warning_callback_title">復原確認失敗</string>
+    <string name="pcv3_warning_callback_body">無法完成即時復原確認。未授權輸出未經驗證的資料。</string>
+    <string name="pcv3_warning_unknown_title">其他操作警告</string>
+    <string name="pcv3_warning_unknown_body">這項操作回報了其他警告。請保留原始檔案，切勿據此認定已獲得清理或刪除的授權。</string>
+    <string name="pcv3_archive_close">不解壓縮，直接關閉</string>
+    <string name="pcv3_archive_exporting">正在匯出封存檔</string>
+    <string name="pcv3_archive_cancel_export">取消匯出</string>
+    <string name="pcv3_archive_cancel_requested">已要求取消</string>
+    <string name="pcv3_recovery_result_close">關閉復原結果</string>
+    <string name="pcv3_publication_close">關閉寫入結果</string>
+    <string name="pcv3_warning_cleanup_close">關閉清理警告</string>
+    <string name="pcv3_warning_cleanup_durability_close">關閉清理結果保存警告</string>
+    <string name="pcv3_publication_uncertain_close">關閉永久寫入警告</string>
+    <string name="pcv3_publication_indeterminate_close">關閉輸出寫入警告</string>
+    <string name="pcv3_output_saved_title">輸出已儲存</string>
+    <string name="pcv3_output_saved_body">已儲存所選輸出。下方的真偽驗證和復原注意事項仍然適用。</string>
+    <string name="pcv3_output_saved_created_body">已將加密容器儲存到選取的位置。</string>
+    <string name="pcv3_output_saved_cleanup_title">輸出已儲存，清理尚未完成</string>
+    <string name="pcv3_output_saved_cleanup_body">已儲存所選輸出，但無法確認應用程式建立的暫存檔是否已清除。</string>
+    <string name="pcv3_output_save_failed_title">無法儲存輸出</string>
+    <string name="pcv3_output_save_failed_body">無法確認所選目的地是否已有輸出。請保留原始檔案。</string>
+    <string name="pcv3_output_save_failed_cleanup_title">儲存失敗，清理尚未完成</string>
+    <string name="pcv3_output_save_failed_cleanup_body">無法確認目的地是否已有輸出，也無法確認應用程式建立的暫存檔是否已清除。</string>
+    <string name="pcv3_output_discarded_title">已捨棄復原檔案</string>
+    <string name="pcv3_output_discarded_body">已刪除應用程式管理的復原檔案。原始加密檔已保留。</string>
+    <string name="pcv3_output_discard_cleanup_title">復原檔案尚未清理完畢</string>
+    <string name="pcv3_output_discard_cleanup_body">無法確認應用程式管理的復原檔案是否已刪除。請保留原始加密檔。</string>
+    <string name="pcv3_output_expired_title">輸出操作已逾期</string>
+    <string name="pcv3_output_expired_body">儲存或捨棄操作已失效。未確認新的目的地，也未確認檔案已刪除。</string>
+    <string name="pcv3_output_unknown_title">輸出操作結果不明</string>
+    <string name="pcv3_output_unknown_body">應用程式無法驗證儲存或捨棄的結果。請保留原始檔案，不要假定輸出已儲存或刪除。</string>
+    <string name="pcv3_output_saved_close">關閉輸出儲存結果</string>
+    <string name="pcv3_output_save_failed_close">關閉儲存失敗通知</string>
+    <string name="pcv3_output_discarded_close">關閉捨棄結果</string>
+    <string name="pcv3_output_expired_close">關閉已逾期的輸出操作</string>
+    <string name="pcv3_output_unknown_close">關閉輸出操作警告</string>
+    <string name="pcv3_save_decrypted_output">儲存解密後的輸出</string>
+    <string name="pcv3_save_created_volume">儲存已建立的容器</string>
+    <string name="pcv3_save_recovery_artifact">儲存復原檔案</string>
+    <string name="pcv3_inspect_recovery_artifact">檢查復原檔案</string>
+    <string name="pcv3_discard_artifact_title">要捨棄復原檔案嗎？</string>
+    <string name="pcv3_discard_artifact_body">這會刪除應用程式管理的復原檔案，且無法復原此操作。原始容器會保留。</string>
+    <string name="pcv3_discard_recovery_artifact">捨棄復原檔案</string>
+    <string name="pcv3_keep_recovery_artifact">保留復原檔案</string>
+    <string name="pcv3_artifact_details_title">復原檔案詳細資料</string>
+    <string name="pcv3_artifact_details_close">關閉復原詳細資料</string>
+    <string name="pcv3_artifact_loading">正在載入復原詳細資料…</string>
+    <string name="pcv3_artifact_load_failed">無法載入復原詳細資料</string>
+    <string name="pcv3_artifact_no_ranges">未記錄任何可復原的區段。</string>
+    <string name="pcv3_artifact_kind">復原檔案類型：%1$s</string>
+    <string name="pcv3_artifact_kind_partial">部分復原</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">未經驗證的鑑識復原</string>
+    <string name="pcv3_artifact_role">實體來源：%1$s</string>
+    <string name="pcv3_artifact_role_none">未記錄實體來源</string>
+    <string name="pcv3_artifact_plaintext_length">明文長度：%1$s</string>
+    <string name="pcv3_artifact_final_status">最後一筆記錄的狀態：%1$s</string>
+    <string name="pcv3_artifact_verified_count">已驗證的區段：%1$s</string>
+    <string name="pcv3_artifact_unverified_count">未驗證的區段：%1$s</string>
+    <string name="pcv3_artifact_missing_count">遺失的區段：%1$s</string>
+    <string name="pcv3_artifact_status_verified">已驗證</string>
+    <string name="pcv3_artifact_status_unverified">未經驗證</string>
+    <string name="pcv3_artifact_status_missing">遺失</string>
+    <string name="pcv3_artifact_row">記錄 %1$s，位元組 %2$s 至 %3$s，%4$s</string>
+    <string name="pcv3_artifact_previous_page">上一組區段</string>
+    <string name="pcv3_artifact_next_page">下一組區段</string>
+    <string name="pcv3_output_provider_unsupported">此提供者不支援儲存這份輸出。請選取其他目的地。保留的輸出仍可使用。</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">所選項目或備註超出上限。請減少選取的項目或縮短備註。</string>
+    <string name="pcv3_compress_name_unavailable">請關閉壓縮功能，或選取檔名符合 ZIP 規範的檔案。</string>
+    <string name="pcv3_discard_retained_title">要捨棄輸出嗎？</string>
+    <string name="pcv3_discard_retained_body">這會刪除應用程式管理的輸出，且無法復原此操作。原始檔案會保留。</string>
+    <string name="pcv3_retained_discarded_title">已捨棄輸出</string>
+    <string name="pcv3_retained_discarded_body">已刪除應用程式管理的輸出。原始檔案已保留。</string>
+    <string name="pcv3_retained_discard_cleanup_title">輸出尚未清理完畢</string>
+    <string name="pcv3_retained_discard_cleanup_body">無法確認應用程式管理的輸出是否已刪除。請保留原始檔案。</string>
+    <string name="pcv3_resource_limit_title">已達資源上限</string>
+    <string name="pcv3_resource_limit_body">處理所需的資源已達上限，因此操作已停止。</string>
+    <string name="pcv3_d1_profile_heading">復原設定檔</string>
+    <string name="pcv3_d1_profile_auto">自動</string>
+    <string name="pcv3_d1_profile_standard">標準</string>
+    <string name="pcv3_outcome_d1_profile_required_title">選取復原設定檔</string>
+    <string name="pcv3_outcome_d1_profile_required_body">請選取建立這個容器時使用的「標準」或「極度謹慎」設定檔，然後再試。未將任何輸出寫入目的地。</string>
+    <string name="comments_unverified">備註（未經驗證）</string>
+    <string name="comment_authenticity_authenticated">容器備註已通過真偽驗證。</string>
+    <string name="comment_authenticity_unverified">容器備註未經驗證。</string>
+    <string name="legacy_v1_security_warning">舊版 v1 不驗證標頭或備註的真偽。備註可能已遭竄改。請使用 PCV3 重新加密。</string>
+    <string name="legacy_v2_security_warning">舊版 v2 只使用密碼驗證標頭的真偽，金鑰檔不參與標頭驗證。請使用 PCV3 重新加密。</string>
+    <string name="selection_direct_archive">儲存空間不足。請關閉「合理否認」及「壓縮」，以串流方式處理這個資料夾。</string>
+</resources>

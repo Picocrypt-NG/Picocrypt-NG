@@ -1,0 +1,1 @@
+Cifragem de ficheiros sem ligação à Internet com XChaCha20 e Argon2id

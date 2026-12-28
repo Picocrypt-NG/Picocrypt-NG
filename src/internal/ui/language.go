@@ -8,7 +8,10 @@ type LanguageOption struct {
 	ButtonLabel string
 }
 
-const languagePreferenceKey = "ui.language"
+const (
+	languagePreferenceKey         = "ui.language"
+	extendedLanguagePreferenceKey = "ui.language.extended"
+)
 
 var knownLanguageOptions = []LanguageOption{
 	{Code: "en", Name: "English"},
@@ -23,6 +26,24 @@ var knownLanguageOptions = []LanguageOption{
 	{Code: "ar", Name: "العربية"},
 	{Code: "ca", Name: "Català"},
 	{Code: "et", Name: "Eesti"},
+	{Code: "fi", Name: "Suomi"},
+	{Code: "pt-BR", Name: "Português (Brasil)", ButtonLabel: "pt"},
+	{Code: "ja", Name: "日本語"},
+	{Code: "pl", Name: "Polski"},
+	{Code: "uk", Name: "Українська"},
+	{Code: "tr", Name: "Türkçe"},
+	{Code: "zh-Hant", Name: "繁體中文", ButtonLabel: "zh"},
+	{Code: "nl", Name: "Nederlands"},
+	{Code: "id", Name: "Bahasa Indonesia"},
+	{Code: "fa", Name: "فارسی"},
+	{Code: "vi", Name: "Tiếng Việt"},
+	{Code: "pt-PT", Name: "Português (Portugal)", ButtonLabel: "pt"},
+	{Code: "cs", Name: "Čeština"},
+	{Code: "sv", Name: "Svenska"},
+	{Code: "he", Name: "עברית"},
+	{Code: "bn", Name: "বাংলা"},
+	{Code: "th", Name: "ไทย"},
+	{Code: "ro", Name: "Română"},
 }
 
 func languageButtonLabel(code LanguageCode) string {

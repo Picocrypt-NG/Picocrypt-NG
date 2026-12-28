@@ -1,0 +1,423 @@
+<resources>
+    <!-- File Card -->
+    <string name="choose_file">ফাইল বেছে নিন</string>
+    <string name="copying_file">ফাইল কপি হচ্ছে…</string>
+    <string name="choose_file_description">ফাইল বেছে নিন</string>
+    <string name="choose_single_file">একটি ফাইল</string>
+    <string name="choose_multiple_files">একাধিক ফাইল</string>
+    <string name="choose_folder">ফোল্ডার</string>
+    <string name="selection_review_title">আর্কাইভের বিষয়বস্তু দেখুন</string>
+    <string name="selection_counts">ফাইল %1$d, খালি ফোল্ডার %2$d\nনাম বদলেছে %3$dটির, এড়িয়ে যাওয়া হয়েছে %4$dটি</string>
+    <string name="selection_unknown_lengths">প্রদানকারী যে ফাইলগুলোর আকার জানায়নি (%1$dটি)।</string>
+    <string name="selection_omissions">আর্কাইভ থেকে বাদ দেওয়া হয়েছে\nভার্চুয়াল ডকুমেন্ট %1$d\nনাম নেই %2$d\nMIME ধরন নেই %3$d\nএড়িয়ে যাওয়া ফোল্ডারের ভেতরের আইটেমও বাদ দেওয়া হয়েছে।</string>
+    <string name="selection_accept_partial">এগুলো বাদ দিয়ে এগোন</string>
+    <string name="selection_accept_renamed">বদলানো নাম মেনে নিন</string>
+    <string name="selection_virtual">ভার্চুয়াল ডকুমেন্ট %1$s</string>
+    <string name="selection_missing_name">%1$s-এ নাম নেই</string>
+    <string name="selection_missing_type">%1$s-এর MIME ধরন নেই</string>
+    <string name="selection_rename">%1$s-এর নাম বদলে %2$s করুন</string>
+    <plurals name="selected_files_count">
+        <item quantity="one">%1$dটি ফাইল বাছাই করা হয়েছে</item>
+        <item quantity="other">%1$dটি ফাইল বাছাই করা হয়েছে</item>
+    </plurals>
+
+    <!-- Password Card -->
+    <string name="password">পাসওয়ার্ড</string>
+    <string name="confirm_password">পাসওয়ার্ড নিশ্চিত করুন</string>
+    <string name="enter_password">পাসওয়ার্ড লিখুন</string>
+    <string name="deniability_password_required">অস্বীকারযোগ্যতা চালু থাকলে পাসওয়ার্ড ফাঁকা রাখা যায় না</string>
+    <string name="passwords_must_match">পাসওয়ার্ড দুটো মিলতে হবে</string>
+    <string name="hide_password">পাসওয়ার্ড লুকান</string>
+    <string name="show_password">পাসওয়ার্ড দেখান</string>
+
+    <!-- Comments Card -->
+    <string name="comments">মন্তব্য</string>
+    <string name="comments_not_readable">অস্বীকারযোগ্যতা মোডে মন্তব্যের প্রিভিউ দেখা যায় না</string>
+    <string name="comments_encrypted">এনক্রিপ্ট করা মন্তব্য (D1)</string>
+    <string name="comments_switch_warning">সাধারণ মোডে মন্তব্য সরাসরি পাঠযোগ্য অবস্থায় রাখা হয়। এই মন্তব্য মুছে সাধারণ মোডে যাবেন?</string>
+    <string name="comments_stay_d1">D1 মোডে থাকুন</string>
+    <string name="comments_clear_switch">মুছে সাধারণ মোডে যান</string>
+    <string name="comments_plaintext_warning">মন্তব্য সরাসরি পাঠযোগ্য মেটাডেটা। এখানে গোপন তথ্য লিখবেন না।</string>
+
+    <!-- Keyfile Card -->
+    <string name="keyfiles">কী ফাইল</string>
+    <plurals name="keyfiles_count">
+        <item quantity="one">%1$dটি কী ফাইল</item>
+        <item quantity="other">%1$dটি কী ফাইল</item>
+    </plurals>
+    <plurals name="keyfiles_required_count">
+        <item quantity="one">%1$dটি কী ফাইল প্রয়োজন</item>
+        <item quantity="other">%1$dটি কী ফাইল প্রয়োজন</item>
+    </plurals>
+    <string name="add">যোগ করুন</string>
+    <string name="clear">মুছুন</string>
+    <string name="copying">কপি হচ্ছে…</string>
+    <string name="require_this_order">এই ক্রম আবশ্যক</string>
+    <string name="error_creating_keyfile">কী ফাইল তৈরি করতে ত্রুটি</string>
+    <string name="keyfiles_required_warning">এই ভলিউমের জন্য কী ফাইল প্রয়োজন</string>
+    <string name="keyfile_order_matters">নির্ধারিত ক্রমে কী ফাইল ব্যবহার করুন</string>
+
+    <!-- Advanced Card -->
+    <string name="advanced_settings">উন্নত সেটিংস (%1$d)</string>
+    <string name="reed_solomon">Reed-Solomon</string>
+    <string name="paranoid">অতি সতর্ক</string>
+    <string name="deniability">অস্বীকারযোগ্যতা</string>
+    <string name="compress">সংকুচিত করুন</string>
+    <string name="expand_or_collapse">খুলুন বা গুটিয়ে নিন</string>
+
+    <!-- Decrypt Options Card -->
+    <string name="decrypt_options">ডিক্রিপশনের বিকল্প (%1$d)</string>
+    <string name="verify_first">আগে অখণ্ডতা যাচাই করুন</string>
+
+    <!-- Decryption Info Card -->
+    <string name="encryption_settings">এনক্রিপশনের সেটিংস</string>
+    <string name="keyfiles_section">কী ফাইল</string>
+    <string name="required">প্রয়োজন: %1$s</string>
+    <string name="yes">হ্যাঁ</string>
+    <string name="no">না</string>
+    <string name="order_matters">ক্রম গুরুত্বপূর্ণ: %1$s</string>
+    <string name="advanced_settings_section">উন্নত সেটিংস</string>
+    <string name="reed_solomon_status">Reed-Solomon: %1$s</string>
+    <string name="deniability_status">অস্বীকারযোগ্যতা: %1$s</string>
+    <string name="paranoid_mode_status">অতি সতর্ক মোড: %1$s</string>
+    <string name="enabled">চালু</string>
+    <string name="disabled">বন্ধ</string>
+    <string name="unknown">অজানা</string>
+    <string name="deniability_note">এই ভলিউমে অস্বীকারযোগ্যতা মোড চালু। ডিক্রিপ্ট করার আগে হেডারের মেটাডেটার প্রিভিউ দেখা যায় না, তাই কিছু সেটিংস অজানা।</string>
+    <string name="comments_section">মন্তব্য</string>
+    <string name="no_comments">মন্তব্য নেই</string>
+
+    <!-- Work Button -->
+    <string name="encrypt_file">ফাইল এনক্রিপ্ট করুন</string>
+    <string name="decrypt_file">ফাইল ডিক্রিপ্ট করুন</string>
+    <string name="processing">প্রক্রিয়া চলছে…</string>
+
+    <!-- Progress Card -->
+    <string name="encrypting">এনক্রিপ্ট করা হচ্ছে…</string>
+    <string name="decrypting">ডিক্রিপ্ট করা হচ্ছে…</string>
+    <string name="cancel">বাতিল</string>
+    <string name="data_corruption_detected">ডেটায় ক্ষতি শনাক্ত হয়েছে</string>
+    <string name="force_decrypt_warning">এনক্রিপ্ট করা ভলিউম অখণ্ডতা পরীক্ষায় ব্যর্থ হয়েছে। জোর করে ডিক্রিপ্ট করলে যাচাই না করা আউটপুট রেখে দেওয়া হয়, যা আংশিক বা সম্পূর্ণ ক্ষতিগ্রস্ত হতে পারে।</string>
+    <string name="force_decrypt">জোর করে ডিক্রিপ্ট</string>
+    <string name="authentication_error">প্রামাণিকতা যাচাইয়ের ত্রুটি</string>
+    <string name="retry">আবার চেষ্টা করুন</string>
+    <string name="error">ত্রুটি</string>
+    <string name="unknown_error_occurred">অজানা ত্রুটি ঘটেছে</string>
+    <string name="close">বন্ধ করুন</string>
+    <string name="operation_cancelled">কাজ বাতিল হয়েছে</string>
+    <string name="operation_cancelled_message">কোনো আউটপুট সম্পন্ন হয়নি। অস্থায়ী ফাইল পরিষ্কার করা হবে।</string>
+    <string name="encryption_complete">এনক্রিপশন সম্পন্ন</string>
+    <string name="decryption_complete">ডিক্রিপশন সম্পন্ন</string>
+    <string name="operation_completed_successfully">কাজ সম্পন্ন। আউটপুট রাখতে সংরক্ষণ করুন।</string>
+    <string name="error_saving_file">ফাইল সংরক্ষণে ত্রুটি: %1$s</string>
+    <string name="save">সংরক্ষণ করুন</string>
+    <string name="discard_output">আউটপুট ফেলে দিন</string>
+
+    <!-- Error Dialog -->
+    <string name="ok">ঠিক আছে</string>
+
+    <!-- Logo Bar -->
+    <string name="logo_icon">লোগোর আইকন</string>
+    <string name="logo_text">লোগোর লেখা</string>
+
+    <!-- Privacy & Security -->
+    <string name="privacy_security">গোপনীয়তা ও নিরাপত্তা</string>
+    <string name="prevent_screenshots">স্ক্রিনশট প্রতিরোধ</string>
+    <string name="prevent_screenshots_description">স্ক্রিনশট ও স্ক্রিন রেকর্ডিং বন্ধ করে এবং সাম্প্রতিক অ্যাপের প্রিভিউতে অ্যাপের বিষয়বস্তু লুকায়।</string>
+
+    <!-- Foreground Service -->
+    <string name="fgs_channel_name">কাজের অগ্রগতি</string>
+    <string name="fgs_encrypting">এনক্রিপ্ট করা হচ্ছে</string>
+    <string name="fgs_decrypting">ডিক্রিপ্ট করা হচ্ছে</string>
+    <string name="fgs_working">কাজ চলছে…</string>
+
+    <!-- Operation status display text keyed by stable mobile status codes. -->
+    <string name="status_starting">শুরু হচ্ছে…</string>
+    <string name="status_completed">সম্পন্ন</string>
+    <string name="status_cancelled">বাতিল হয়েছে</string>
+    <string name="status_error">ত্রুটি</string>
+    <string name="status_compressing_files">ফাইল সংকুচিত করা হচ্ছে…</string>
+    <string name="status_preparing_archive">আর্কাইভ প্রস্তুত হচ্ছে…</string>
+    <string name="status_generating_values">মান তৈরি হচ্ছে…</string>
+    <string name="status_deriving_key">কী নির্ণয় করা হচ্ছে…</string>
+    <string name="status_reading_keyfiles">কী ফাইল পড়া হচ্ছে…</string>
+    <string name="status_calculating_values">মান গণনা হচ্ছে…</string>
+    <string name="status_writing_values">মান লেখা হচ্ছে…</string>
+    <string name="status_splitting">ভাগ করা হচ্ছে…</string>
+    <string name="status_recombining_chunks">অংশগুলো আবার জোড়া হচ্ছে…</string>
+    <string name="status_reading_values">মান পড়া হচ্ছে…</string>
+    <string name="status_duplicate_keyfiles_warning">সতর্কতা: একই কী ফাইল একাধিকবার পাওয়া গেছে (কীগুলো পরস্পরের প্রভাব বাতিল করে)…</string>
+    <string name="status_verifying_integrity">অখণ্ডতা যাচাই হচ্ছে (2টি ধাপের 1ম ধাপ)…</string>
+    <string name="status_mac_verification_failed_continuing">MAC যাচাই ব্যর্থ হয়েছে, তা সত্ত্বেও কাজ চলছে…</string>
+    <string name="status_repairing_verifying">মেরামত করা হচ্ছে (যাচাই চলছে)…</string>
+    <string name="status_integrity_verified_decrypting">অখণ্ডতা যাচাই হয়েছে, ডিক্রিপ্ট করা হচ্ছে…</string>
+    <string name="status_comparing_values">মান তুলনা করা হচ্ছে…</string>
+    <string name="status_unzipping">ফাইল বের করা হচ্ছে…</string>
+    <string name="status_adding_plausible_deniability">অস্বীকারযোগ্যতা যোগ করা হচ্ছে…</string>
+    <string name="status_removing_deniability_protection">অস্বীকারযোগ্যতার সুরক্ষা সরানো হচ্ছে…</string>
+    <string name="status_compressing_rate">%1$.2f MiB/s গতিতে সংকুচিত করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_encrypting_rate">%1$.2f MiB/s গতিতে এনক্রিপ্ট করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_splitting_rate">%1$.2f MiB/s গতিতে ভাগ করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_recombining_rate">%1$.2f MiB/s গতিতে জোড়া করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_verifying_rate">%1$.2f MiB/s গতিতে যাচাই করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_decrypting_rate">%1$.2f MiB/s গতিতে ডিক্রিপ্ট করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_repairing_rate">%1$.2f MiB/s গতিতে মেরামত করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_unpacking_rate">%1$.2f MiB/s গতিতে ফাইল বের করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_adding_deniability_rate">%1$.2f MiB/s গতিতে অস্বীকারযোগ্যতা যোগ করা হচ্ছে (ETA: %2$s)</string>
+    <string name="status_removing_deniability_rate">%1$.2f MiB/s গতিতে অস্বীকারযোগ্যতা অপসারণ করা হচ্ছে (ETA: %2$s)</string>
+    <string name="progress_percent">%1$.2f%%</string>
+    <plurals name="progress_item_count">
+        <item quantity="one">%2$dটি আইটেমের মধ্যে %1$d নম্বর</item>
+        <item quantity="other">%2$dটি আইটেমের মধ্যে %1$d নম্বর</item>
+    </plurals>
+
+    <!-- Stable error display boundary -->
+    <string name="error_auth_failed">প্রামাণিকতা যাচাই ব্যর্থ হয়েছে। পাসওয়ার্ড, কী ফাইল ও কী ফাইলের ক্রম পরীক্ষা করুন।</string>
+    <string name="error_data_corrupted">অখণ্ডতা পরীক্ষা ব্যর্থ হয়েছে। আউটপুট যাচাই করা হয়নি এবং তা ক্ষতিগ্রস্ত হতে পারে।</string>
+    <string name="error_corrupt_header">এনক্রিপ্ট করা ভলিউমের হেডার ক্ষতিগ্রস্ত বা অবৈধ।</string>
+    <string name="error_pcv_unavailable">এই সংস্করণে এই PCV ভলিউম সমর্থিত নয়। মূল ফাইল রেখে দিন। কোনো আউটপুট তৈরি হয়নি।</string>
+    <string name="error_file_not_found">ফাইল পাওয়া যায়নি বা তাতে প্রবেশ করা যাচ্ছে না।</string>
+    <string name="error_operation_failed">কাজ ব্যর্থ হয়েছে।</string>
+    <string name="error_unknown">অজানা ত্রুটি ঘটেছে।</string>
+    <string name="error_reason_permission_denied">অনুমতি নেই।</string>
+    <string name="error_reason_file_not_found">ফাইল পাওয়া যায়নি।</string>
+    <string name="error_reason_insufficient_storage">স্টোরেজে পর্যাপ্ত জায়গা নেই।</string>
+    <string name="error_reason_io">ইনপুট বা আউটপুটে ত্রুটি।</string>
+    <string name="error_reason_unknown">কারণ অজানা।</string>
+    <string name="error_operation_start_failed">কাজ শুরু করা যায়নি।</string>
+    <string name="error_no_active_operation">কোনো কাজ চলছে না।</string>
+    <string name="error_operation_data_unavailable">আবার চেষ্টা করার জন্য কাজের ডেটা পাওয়া যাচ্ছে না।</string>
+    <string name="error_decrypt_retry_only">শুধু ডিক্রিপশনের কাজেই জোর করে ডিক্রিপ্ট করার চেষ্টা আবার করা যায়।</string>
+    <string name="error_no_file_selected">ফাইল বেছে নিন।</string>
+    <string name="error_invalid_password">পাসওয়ার্ড লিখুন।</string>
+    <string name="error_keyfile_writes_disabled">নতুন v2 ভলিউমে কী ফাইল ব্যবহার করা যায় না। পরিবর্তে সরাসরি PCV3 তৈরির বিকল্প বেছে নিন। কী ফাইল ব্যবহার করা পুরোনো ভলিউম এখনও ডিক্রিপ্ট করা যায়।</string>
+    <string name="error_passwords_mismatch">পাসওয়ার্ড মিলছে না।</string>
+    <string name="error_split_volume_not_supported">Android-এ বিভক্ত ভলিউম সমর্থিত নয়। আগে কম্পিউটারে অংশগুলো জোড়া দিন, তারপর একক %1$s ফাইলটি স্থানান্তর করুন।</string>
+    <string name="error_copy_failed">ফাইল কপি করা যায়নি।</string>
+    <string name="error_save_failed">ফাইল সংরক্ষণ করা যায়নি।</string>
+    <string name="error_delete_failed">ফাইল মোছা যায়নি।</string>
+    <string name="error_insufficient_storage">অভ্যন্তরীণ স্টোরেজে পর্যাপ্ত জায়গা নেই। প্রয়োজন %1$.2f GiB, খালি আছে %2$.2f GiB।</string>
+    <string name="error_could_not_open_folder">ফোল্ডার খোলা যায়নি।</string>
+    <string name="error_selected_folder_empty">আর্কাইভ করার মতো আইটেম নেই। প্রদানকারী শুধু ভার্চুয়াল ডকুমেন্ট বা নাম কিংবা MIME ধরনহীন আইটেম দিয়েছে।</string>
+    <string name="error_read_folder_failed">ফোল্ডার পড়া যায়নি: %1$s</string>
+    <string name="error_could_not_open_selected_file">বাছাই করা একটি ফাইল খোলা যায়নি।</string>
+    <string name="error_no_files_selected">ফাইল বাছাই করা হয়নি।</string>
+    <string name="error_selected_files_unusable">নির্বাচিত আইটেমে ব্যবহারযোগ্য ফাইল নেই।</string>
+    <string name="error_copy_files_failed">ফাইল কপি করা যায়নি: %1$s</string>
+    <string name="error_detect_operation_type_failed">কাজের ধরন শনাক্ত করা যায়নি।</string>
+    <!-- PCV3 read and recovery surface -->
+    <string name="pcv3_checking_selected_file">নির্বাচিত ফাইল পরীক্ষা করা হচ্ছে…</string>
+    <string name="pcv3_selected_file">নির্বাচিত PCV3 ফাইল</string>
+    <string name="pcv3_format_normal">ফরম্যাট: সাধারণ PCV3</string>
+    <string name="pcv3_format_d1">ফরম্যাট: PCV3 D1</string>
+    <string name="pcv3_open_as_d1">PCV3 D1 হিসেবে খুলুন</string>
+    <string name="pcv3_decrypt_options">PCV3 ডিক্রিপশনের বিকল্প</string>
+    <string name="pcv3_operation_heading">PCV3-এর কাজ</string>
+    <string name="pcv3_action_decrypt">ডিক্রিপ্ট করুন</string>
+    <string name="pcv3_action_recovery">পুনরুদ্ধার</string>
+    <string name="pcv3_action_force_recovery">জোর করে পুনরুদ্ধার</string>
+    <string name="pcv3_credential_policy_heading">আনলক করার উপায়</string>
+    <string name="pcv3_credential_policy_unset_hint">এই কাজে ব্যবহারের জন্য প্রবেশের তথ্য সংক্রান্ত নীতি বেছে নিন।</string>
+    <string name="pcv3_factor_password_only">শুধু পাসওয়ার্ড</string>
+    <string name="pcv3_factor_keyfiles_only">শুধু কী ফাইল</string>
+    <string name="pcv3_factor_combined">পাসওয়ার্ড ও কী ফাইল</string>
+    <string name="pcv3_keyfile_order_heading">কী ফাইলের ক্রম</string>
+    <string name="pcv3_keyfile_order_selected">বাছাইয়ের ক্রম</string>
+    <string name="pcv3_keyfile_order_any">যেকোনো ক্রম</string>
+    <string name="pcv3_password_not_allowed">পাসওয়ার্ড সরান অথবা প্রবেশের তথ্যের সম্মিলিত নীতি বেছে নিন।</string>
+    <string name="pcv3_create">PCV3 তৈরি করুন</string>
+    <string name="pcv3_start_decrypt">PCV3 ডিক্রিপ্ট করুন</string>
+    <string name="pcv3_start_decrypt_with_password">পাসওয়ার্ড দিয়ে ডিক্রিপ্ট করুন</string>
+    <string name="pcv3_start_decrypt_with_keyfiles">কী ফাইল দিয়ে ডিক্রিপ্ট করুন</string>
+    <string name="pcv3_start_decrypt_with_password_and_keyfiles">পাসওয়ার্ড ও কী ফাইল দিয়ে ডিক্রিপ্ট করুন</string>
+    <string name="pcv3_add_keyfile">কী ফাইল যোগ করুন</string>
+    <string name="pcv3_keyfile_shortcut_count">কী ফাইল %1$d/%2$d (হেডার যাচাই করা হয়নি)</string>
+    <string name="pcv3_keyfile_shortcut_ordered">এনক্রিপ্ট করার সময় যে ক্রমে কী ফাইল ব্যবহার করেছিলেন, সেই ক্রমে যোগ করুন।</string>
+    <string name="pcv3_start_recovery">পুনরুদ্ধার শুরু করুন</string>
+    <string name="pcv3_start_force_recovery">জোর করে পুনরুদ্ধার শুরু করুন</string>
+    <string name="pcv3_cancel_decryption">ডিক্রিপশন বাতিল করুন</string>
+    <string name="pcv3_cancel_recovery">পুনরুদ্ধার বাতিল করুন</string>
+    <string name="pcv3_cancel_creation">তৈরি বাতিল করুন</string>
+
+    <string name="pcv3_consent_title">যাচাই না করা ডেটা পুনরুদ্ধার করবেন?</string>
+    <string name="pcv3_consent_body">এই কাজ এমন ডেটা সংরক্ষণ করতে পারে যার প্রামাণিকতা যাচাই করা হয়নি। ডেটা অসম্পূর্ণ বা ক্ষতিগ্রস্ত হতে পারে এবং খুললে ঝুঁকি থাকতে পারে। কোন ভৌত উৎস ব্যবহার করবেন তা নির্দিষ্ট করে দিন।</string>
+    <string name="pcv3_consent_role_primary">প্রধান ক্যাপসুল</string>
+    <string name="pcv3_consent_role_backup">ব্যাকআপ ক্যাপসুল</string>
+    <string name="pcv3_consent_role_d1_front">শুরুর বুটস্ট্র্যাপ</string>
+    <string name="pcv3_consent_role_d1_tail">শেষের বুটস্ট্র্যাপ</string>
+    <string name="pcv3_consent_acknowledgement">আমি বুঝেছি যে এই আউটপুট যাচাই করা হয়নি।</string>
+    <string name="pcv3_consent_confirm">যাচাই ছাড়া পুনরুদ্ধার করুন</string>
+    <string name="pcv3_consent_cancel">পুনরুদ্ধার বাতিল করুন</string>
+
+    <string name="pcv3_progress_checking_request">কাজ পরীক্ষা করা হচ্ছে…</string>
+    <string name="pcv3_progress_checking_factors">প্রবেশের নীতি পরীক্ষা করা হচ্ছে…</string>
+    <string name="pcv3_progress_checking_resources">ডিভাইসের রিসোর্স পরীক্ষা করা হচ্ছে…</string>
+    <string name="pcv3_progress_deriving_key">কী নির্ণয় করা হচ্ছে…</string>
+    <string name="pcv3_progress_authenticating">ভলিউমের প্রামাণিকতা যাচাই করা হচ্ছে…</string>
+    <string name="pcv3_progress_recovering">উপলব্ধ অংশ পুনরুদ্ধার করা হচ্ছে…</string>
+    <string name="pcv3_progress_preparing_artifact">পুনরুদ্ধার ফাইল প্রস্তুত করা হচ্ছে…</string>
+    <string name="pcv3_progress_publishing">গন্তব্যে আউটপুট রাখা হচ্ছে…</string>
+    <string name="pcv3_progress_confirming_durability">আউটপুট স্থায়ীভাবে লেখা হয়েছে কি না পরীক্ষা করা হচ্ছে…</string>
+    <string name="pcv3_progress_working">কাজ চলছে…</string>
+
+    <string name="pcv3_resource_busy_title">অন্য নিরাপত্তা প্রক্রিয়া চলছে</string>
+    <string name="pcv3_resource_busy_body">সেটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন। এই কাজ শুরু হয়নি এবং কোনো আউটপুট তৈরি হয়নি।</string>
+    <string name="pcv3_resource_insufficient_title">প্রয়োজনীয় রিসোর্স পাওয়া যাচ্ছে না</string>
+    <string name="pcv3_resource_insufficient_body">এই ডিভাইস এখন নির্দিষ্ট নিরাপত্তা প্রোফাইলটি চালাতে পারছে না। নিরাপত্তার মাত্রা কমানো হয়নি এবং কোনো আউটপুট তৈরি হয়নি।</string>
+    <string name="pcv3_resource_unknown_title">ডিভাইসের রিসোর্স যাচাই করা যায়নি</string>
+    <string name="pcv3_resource_unknown_body">কী নির্ণয়ের আগেই কাজ থেমে গেছে। কোনো আউটপুট তৈরি হয়নি।</string>
+    <string name="pcv3_resource_close">রিসোর্সের নোটিশ বন্ধ করুন</string>
+    <string name="pcv3_unavailable_device_build">এই ডিভাইসের জন্য তৈরি সংস্করণে PCV3 পাওয়া যাচ্ছে না। মূল ফাইল রেখে দিন। কোনো আউটপুট তৈরি হয়নি।</string>
+
+    <string name="pcv3_outcome_success_title">ডিক্রিপশন সম্পন্ন</string>
+    <string name="pcv3_outcome_success_body">পুরো আউটপুটের প্রামাণিকতা যাচাই করা হয়েছে।</string>
+    <string name="pcv3_create_outcome_title">PCV3 ভলিউম তৈরি হয়েছে</string>
+    <string name="pcv3_create_outcome_body">এনক্রিপ্ট করা ভলিউম প্রস্তুত। কোথায় সংরক্ষণ করবেন বেছে নিন।</string>
+    <string name="pcv3_create_outcome_complete_body">এনক্রিপশন সম্পন্ন হয়েছে।</string>
+    <string name="pcv3_outcome_archive_pending_title">প্রামাণিকতা যাচাই করা আর্কাইভ থেকে ফাইল বের করা যাবে</string>
+    <string name="pcv3_outcome_archive_pending_body">আর্কাইভের সব ডেটার প্রামাণিকতা যাচাই করা হয়েছে। ফাইল বের করতে নতুন ফোল্ডার বেছে নিন। এনক্রিপ্ট করা উৎস রেখে দেওয়া হবে। স্টোরেজ প্রদানকারী ফাইলের পরিবর্তনের সময় বদলে দিতে পারে।</string>
+    <string name="pcv3_outcome_degraded_title">প্রামাণিকতা যাচাই করা ডেটা পুনরুদ্ধার করা হয়েছে</string>
+    <string name="pcv3_outcome_degraded_body">আউটপুটের প্রামাণিকতা যাচাই করা হয়েছে, তবে পুনরুদ্ধারের জন্য রাখা অতিরিক্ত ডেটা ক্ষতিগ্রস্ত। মূল ভলিউম রেখে দিন।</string>
+    <string name="pcv3_outcome_force_partial_title">আংশিক পুনরুদ্ধার</string>
+    <string name="pcv3_outcome_force_partial_body">ফাইলটি সম্পূর্ণ যাচাই করা হয়নি। কিছু ডেটা অনুপস্থিত বা যাচাই না করা থাকতে পারে।</string>
+    <string name="pcv3_outcome_force_unverified_title">যাচাই ছাড়া পুনরুদ্ধার</string>
+    <string name="pcv3_outcome_force_unverified_body">অখণ্ডতা যাচাই করা যায়নি। এই ফাইলকে বিশ্বাস করবেন না।</string>
+    <string name="pcv3_outcome_credentials_or_damage_title">প্রবেশের তথ্য বা পুনরুদ্ধারের ডেটা যাচাই করা যায়নি</string>
+    <string name="pcv3_outcome_credentials_or_damage_body">নির্বাচিত প্রবেশের নীতি, কী ফাইল এবং কী ফাইলের ক্রম পরীক্ষা করুন। গন্তব্যে কোনো আউটপুট রাখা হয়নি।</string>
+    <string name="pcv3_outcome_authentication_failed_title">প্রামাণিকতা যাচাই ব্যর্থ হয়েছে</string>
+    <string name="pcv3_outcome_authentication_failed_body">গন্তব্যে কোনো আউটপুট রাখা হয়নি। পুনরুদ্ধার স্বয়ংক্রিয়ভাবে শুরু হয়নি।</string>
+    <string name="pcv3_outcome_ambiguous_title">প্রামাণিকতা যাচাই করা পুনরুদ্ধারের ডেটায় অমিল রয়েছে</string>
+    <string name="pcv3_outcome_ambiguous_body">গন্তব্যে কোনো আউটপুট রাখা হয়নি। মূল ভলিউম রেখে দিন এবং অ্যাপে কোনো বিকল্প বাছাই করবেন না।</string>
+    <string name="pcv3_outcome_unsupported_title">অসমর্থিত PCV3 ফরম্যাট</string>
+    <string name="pcv3_outcome_unsupported_body">কোনো আউটপুট তৈরি হয়নি এবং পুরোনো ভলিউম হিসেবে ফাইল খোলার চেষ্টাও করা হয়নি।</string>
+    <string name="pcv3_outcome_invalid_structure_title">PCV3 কাঠামো অবৈধ বা ক্ষতিগ্রস্ত</string>
+    <string name="pcv3_outcome_invalid_structure_body">প্রবেশের তথ্য প্রক্রিয়া করা ও আউটপুট তৈরি করার আগেই কাজ থেমে গেছে।</string>
+    <string name="pcv3_outcome_credential_mismatch_title">প্রবেশের নীতি মিলছে না</string>
+    <string name="pcv3_outcome_credential_mismatch_body">পাসওয়ার্ড ও কী ফাইলের মোড, কী ফাইলের সংখ্যা এবং ক্রম পরীক্ষা করুন। কী নির্ণয় বা আউটপুট তৈরি শুরু হয়নি।</string>
+    <string name="pcv3_outcome_cancelled_title">কাজ বাতিল হয়েছে</string>
+    <string name="pcv3_outcome_cancelled_body">আউটপুট সম্পন্ন হওয়ার কোনো খবর পাওয়া যায়নি। মূল ফাইল রেখে দেওয়া হয়েছে।</string>
+    <string name="pcv3_outcome_generic_title">কাজ ব্যর্থ হয়ে নিরাপদে থেমেছে</string>
+    <string name="pcv3_outcome_generic_body">গন্তব্যে কোনো আউটপুট রাখা হয়নি। উৎস রেখে দিন এবং দেখানো অবস্থা পরীক্ষা করুন।</string>
+    <string name="pcv3_outcome_generic_check_publication_body">মূল ফাইল রেখে দিন। আউটপুটের অবস্থা অনুযায়ী দেখানো নির্দেশনা অনুসরণ করুন।</string>
+
+    <string name="pcv3_publication_not_requested_title">কোনো আউটপুট চাওয়া হয়নি</string>
+    <string name="pcv3_publication_not_requested_body">প্রামাণিকতা যাচাই করা আর্কাইভ থেকে ফাইল বের না করেই সেটি বন্ধ করা হয়েছে। এনক্রিপ্ট করা উৎস রাখা হয়েছে।</string>
+    <string name="pcv3_publication_not_published_title">গন্তব্যে কোনো আউটপুট রাখা হয়নি</string>
+    <string name="pcv3_publication_not_published_body">মূল ফাইল রেখে দেওয়া হয়েছে।</string>
+    <string name="pcv3_publication_durable_body">আউটপুট গন্তব্যে স্থায়ীভাবে লেখা হয়েছে।</string>
+    <string name="pcv3_publication_uncertain_title">আউটপুট স্থায়ীভাবে সংরক্ষিত কি না নিশ্চিত নয়</string>
+    <string name="pcv3_publication_uncertain_body">গন্তব্যে আউটপুট থাকতে পারে, তবে ফাইল সিস্টেমে স্থায়ীভাবে লেখা হয়েছে কি না নিশ্চিত করা যায়নি। সব উৎস ও গন্তব্য রেখে দিন। আবার চেষ্টা করবেন না, ফাইল প্রতিস্থাপন বা মুছবেন না এবং এই কাজের অবশিষ্ট ফাইলও পরিষ্কার করবেন না।</string>
+    <string name="pcv3_create_staging_uncertain_body">বিদ্যুৎ চলে গেলে অস্থায়ী এনক্রিপ্ট করা ভলিউম থাকবে কি না অ্যাপ নিশ্চিত করতে পারেনি। মূল ফাইল রেখে দিন। আবার এনক্রিপ্ট করার আগে ভলিউম সংরক্ষিত হয়েছে কি না দেখুন।</string>
+    <string name="pcv3_publication_indeterminate_title">আউটপুটের অবস্থা অজানা</string>
+    <string name="pcv3_publication_indeterminate_body">গন্তব্যে আউটপুট রাখা চূড়ান্ত হয়েছে কি না অ্যাপ নির্ধারণ করতে পারছে না। সব উৎস ও গন্তব্য অপরিবর্তিত রাখুন। এই কাজ আবার চেষ্টা করবেন না বা এর ফাইল পরিষ্কার করবেন না।</string>
+    <string name="pcv3_warning_archive_subset_title">আর্কাইভে কিছু আইটেম রয়েছে</string>
+    <string name="pcv3_warning_archive_subset_body">আর্কাইভে শুধু অনুমোদিত আইটেম রয়েছে। বাদ দেওয়া আইটেমের মূল কপি রেখে দিন।</string>
+    <string name="pcv3_archive_authenticated_body">আর্কাইভ ডিক্রিপ্ট করা হয়েছে এবং প্রামাণিকতা যাচাই করা হয়েছে।</string>
+    <string name="pcv3_archive_match_title">ফিরিয়ে আনা ফাইল যাচাই করা হয়েছে</string>
+    <string name="pcv3_archive_match_body">ফিরিয়ে আনা বিষয়বস্তু আর্কাইভের সঙ্গে মিলছে।</string>
+    <string name="pcv3_restored_archive_readback_title">ফাইল ও আর্কাইভের মধ্যে অমিল থাকতে পারে</string>
+    <string name="pcv3_archive_storage_title">সংরক্ষণ নিশ্চিত করা যাচ্ছে না</string>
+    <string name="pcv3_archive_storage_body">বিদ্যুৎ চলে গেলে ফাইল থাকবে কি না স্টোরেজ প্রদানকারী নিশ্চিত করতে পারছে না। এনক্রিপ্ট করা আর্কাইভ ও ফিরিয়ে আনা ফাইল রাখুন। ফাইল আবার বের করার চেষ্টা করবেন না, প্রতিস্থাপন বা মুছবেন না।</string>
+    <string name="pcv3_warning_archive_metadata_title">পরিবর্তনের তারিখ</string>
+    <string name="pcv3_warning_archive_metadata_body">কিছু মূল তারিখ ফিরিয়ে আনা যায়নি। তারিখগুলো প্রয়োজন হলে মূল ফাইল রাখুন।</string>
+    <string name="info_pcv3_input_workspace_preserved">অস্থায়ী কাজের স্থান যাচাই করা যায়নি বলে অ্যাপ সেটির ব্যবহার বন্ধ করেছে। আপনি আবার ফাইল বেছে নিতে পারেন।</string>
+    <string name="pcv3_warning_archive_readback_title">ফাইল যাচাই করা যায়নি</string>
+    <string name="pcv3_warning_archive_readback_body">ফিরিয়ে আনা ফাইল ব্যবহারের আগে পরীক্ষা করুন।</string>
+    <string name="pcv3_warning_archive_readback_cancelled_title">যাচাই বাধাগ্রস্ত হয়েছে</string>
+    <string name="pcv3_warning_archive_readback_cancelled_body">যেসব ফাইল ইতিমধ্যে স্থানান্তরিত হয়েছে সেগুলো ব্যবহারের আগে পরীক্ষা করুন।</string>
+    <string name="pcv3_warning_archive_readback_mismatch_title">ফিরিয়ে আনা ফাইল আর্কাইভের সঙ্গে মিলছে না</string>
+    <string name="pcv3_warning_archive_readback_mismatch_body">প্রভাবিত ফাইল ব্যবহার করবেন না। এনক্রিপ্ট করা আর্কাইভ রেখে দিন।</string>
+    <string name="pcv3_warning_cleanup_title">পরিষ্কার করা নিশ্চিত করা যায়নি</string>
+    <string name="pcv3_warning_cleanup_body">এই কাজে তৈরি সব অস্থায়ী ফাইল মোছা হয়েছে কি না অ্যাপ নিশ্চিত করতে পারেনি। মূল ফাইল রেখে দিন এবং এই ফলাফলের ভিত্তিতে ফাইল মুছবেন না।</string>
+    <string name="pcv3_warning_cleanup_durability_title">বিদ্যুৎ চলে গেলে মোছা ফাইল আবার দেখা দিতে পারে</string>
+    <string name="pcv3_warning_cleanup_durability_body">বিদ্যুৎ চলে গেলে মোছা অস্থায়ী ফাইল আর ফিরে আসবে না, এমন নিশ্চয়তা অ্যাপ দিতে পারেনি। মূল ফাইল রেখে দিন।</string>
+    <string name="pcv3_warning_callback_title">পুনরুদ্ধার নিশ্চিত করা যায়নি</string>
+    <string name="pcv3_warning_callback_body">কাজ চলাকালে পুনরুদ্ধারের সম্মতি নিশ্চিত করা যায়নি। যাচাই না করা আউটপুট তৈরির অনুমতি দেওয়া হয়নি।</string>
+    <string name="pcv3_warning_unknown_title">কাজের অতিরিক্ত সতর্কতা</string>
+    <string name="pcv3_warning_unknown_body">কাজ চলাকালে অতিরিক্ত সতর্কতা পাওয়া গেছে। উৎস রেখে দিন। পরিষ্কার বা মোছার অনুমতি আছে বলে ধরে নেবেন না।</string>
+    <string name="pcv3_archive_close">ফাইল বের না করে বন্ধ করুন</string>
+    <string name="pcv3_archive_exporting">আর্কাইভ রপ্তানি হচ্ছে</string>
+    <string name="pcv3_archive_cancel_export">রপ্তানি বাতিল করুন</string>
+    <string name="pcv3_archive_cancel_requested">বাতিলের অনুরোধ করা হয়েছে</string>
+    <string name="pcv3_recovery_result_close">পুনরুদ্ধারের ফলাফল বন্ধ করুন</string>
+    <string name="pcv3_publication_close">গন্তব্যে রাখার ফলাফল বন্ধ করুন</string>
+    <string name="pcv3_warning_cleanup_close">পরিষ্কারের সতর্কতা বন্ধ করুন</string>
+    <string name="pcv3_warning_cleanup_durability_close">স্থায়ীভাবে মোছার সতর্কতা বন্ধ করুন</string>
+    <string name="pcv3_publication_uncertain_close">স্থায়ী সংরক্ষণের সতর্কতা বন্ধ করুন</string>
+    <string name="pcv3_publication_indeterminate_close">আউটপুট রাখার সতর্কতা বন্ধ করুন</string>
+    <string name="pcv3_output_saved_title">আউটপুট সংরক্ষিত হয়েছে</string>
+    <string name="pcv3_output_saved_body">নির্বাচিত আউটপুট সংরক্ষিত হয়েছে। নিচে দেখানো প্রামাণিকতা যাচাই ও পুনরুদ্ধার সংক্রান্ত নোটিশ এখনও প্রযোজ্য।</string>
+    <string name="pcv3_output_saved_created_body">এনক্রিপ্ট করা ভলিউম নির্বাচিত স্থানে সংরক্ষিত হয়েছে।</string>
+    <string name="pcv3_output_saved_cleanup_title">আউটপুট সংরক্ষিত, পরিষ্কার করা অসম্পূর্ণ</string>
+    <string name="pcv3_output_saved_cleanup_body">নির্বাচিত আউটপুট সংরক্ষিত হয়েছে, তবে অ্যাপের তৈরি অস্থায়ী ফাইল পরিষ্কার হয়েছে কি না নিশ্চিত করা যায়নি।</string>
+    <string name="pcv3_output_save_failed_title">আউটপুট সংরক্ষণ করা যায়নি</string>
+    <string name="pcv3_output_save_failed_body">নির্বাচিত গন্তব্যে আউটপুট আছে কি না নিশ্চিত করা যায়নি। মূল ফাইল রেখে দিন।</string>
+    <string name="pcv3_output_save_failed_cleanup_title">সংরক্ষণ ব্যর্থ, পরিষ্কার করা অসম্পূর্ণ</string>
+    <string name="pcv3_output_save_failed_cleanup_body">গন্তব্যে আউটপুট আছে কি না এবং অ্যাপের তৈরি অস্থায়ী ফাইল পরিষ্কার হয়েছে কি না নিশ্চিত করা যায়নি।</string>
+    <string name="pcv3_output_discarded_title">পুনরুদ্ধার ফাইল ফেলে দেওয়া হয়েছে</string>
+    <string name="pcv3_output_discarded_body">অ্যাপের নিজস্ব পুনরুদ্ধার ফাইল মোছা হয়েছে। এনক্রিপ্ট করা উৎস রাখা হয়েছে।</string>
+    <string name="pcv3_output_discard_cleanup_title">পুনরুদ্ধার ফাইল পরিষ্কার করা অসম্পূর্ণ</string>
+    <string name="pcv3_output_discard_cleanup_body">অ্যাপের নিজস্ব পুনরুদ্ধার ফাইল মোছা হয়েছে কি না নিশ্চিত করা যায়নি। এনক্রিপ্ট করা উৎস রেখে দিন।</string>
+    <string name="pcv3_output_expired_title">আউটপুটের কাজের মেয়াদ শেষ</string>
+    <string name="pcv3_output_expired_body">সংরক্ষণ বা ফেলে দেওয়ার নির্দেশ আর কার্যকর ছিল না। নতুন গন্তব্য বা মুছে ফেলার বিষয়টি নিশ্চিত করা হয়নি।</string>
+    <string name="pcv3_output_unknown_title">আউটপুটের কাজের ফলাফল অজানা</string>
+    <string name="pcv3_output_unknown_body">সংরক্ষণ বা ফেলে দেওয়ার ফলাফল অ্যাপ যাচাই করতে পারেনি। মূল ফাইল রেখে দিন। আউটপুট সংরক্ষণ বা মোছা হয়েছে বলে ধরে নেবেন না।</string>
+    <string name="pcv3_output_saved_close">সংরক্ষণের ফলাফল বন্ধ করুন</string>
+    <string name="pcv3_output_save_failed_close">সংরক্ষণ ব্যর্থতার বার্তা বন্ধ করুন</string>
+    <string name="pcv3_output_discarded_close">ফেলে দেওয়ার ফলাফল বন্ধ করুন</string>
+    <string name="pcv3_output_expired_close">মেয়াদোত্তীর্ণ আউটপুটের কাজ বন্ধ করুন</string>
+    <string name="pcv3_output_unknown_close">আউটপুটের কাজের সতর্কতা বন্ধ করুন</string>
+    <string name="pcv3_save_decrypted_output">ডিক্রিপ্ট করা আউটপুট সংরক্ষণ করুন</string>
+    <string name="pcv3_save_created_volume">তৈরি করা ভলিউম সংরক্ষণ করুন</string>
+    <string name="pcv3_save_recovery_artifact">পুনরুদ্ধার ফাইল সংরক্ষণ করুন</string>
+    <string name="pcv3_inspect_recovery_artifact">পুনরুদ্ধার ফাইল পরীক্ষা করুন</string>
+    <string name="pcv3_discard_artifact_title">পুনরুদ্ধার ফাইল ফেলে দেবেন?</string>
+    <string name="pcv3_discard_artifact_body">এতে অ্যাপের নিজস্ব পুনরুদ্ধার ফাইল মুছে যাবে। এই কাজ ফিরিয়ে নেওয়া যাবে না। মূল ভলিউম রেখে দেওয়া হবে।</string>
+    <string name="pcv3_discard_recovery_artifact">পুনরুদ্ধার ফাইল ফেলে দিন</string>
+    <string name="pcv3_keep_recovery_artifact">পুনরুদ্ধার ফাইল রাখুন</string>
+    <string name="pcv3_artifact_details_title">পুনরুদ্ধার ফাইলের বিবরণ</string>
+    <string name="pcv3_artifact_details_close">পুনরুদ্ধারের বিবরণ বন্ধ করুন</string>
+    <string name="pcv3_artifact_loading">পুনরুদ্ধারের বিবরণ লোড হচ্ছে…</string>
+    <string name="pcv3_artifact_load_failed">পুনরুদ্ধারের বিবরণ লোড করা যায়নি</string>
+    <string name="pcv3_artifact_no_ranges">পুনরুদ্ধারযোগ্য কোনো পরিসর নথিভুক্ত হয়নি।</string>
+    <string name="pcv3_artifact_kind">পুনরুদ্ধার ফাইলের ধরন: %1$s</string>
+    <string name="pcv3_artifact_kind_partial">আংশিক পুনরুদ্ধার</string>
+    <string name="pcv3_artifact_kind_unverified_forensic">যাচাই ছাড়া ফরেনসিক পুনরুদ্ধার</string>
+    <string name="pcv3_artifact_role">ভৌত উৎস: %1$s</string>
+    <string name="pcv3_artifact_role_none">ভৌত উৎস নথিভুক্ত হয়নি</string>
+    <string name="pcv3_artifact_plaintext_length">এনক্রিপশনহীন ডেটার দৈর্ঘ্য: %1$s</string>
+    <string name="pcv3_artifact_final_status">শেষ রেকর্ডের অবস্থা: %1$s</string>
+    <string name="pcv3_artifact_verified_count">যাচাইকৃত পরিসর: %1$s</string>
+    <string name="pcv3_artifact_unverified_count">যাচাই না করা পরিসর: %1$s</string>
+    <string name="pcv3_artifact_missing_count">অনুপস্থিত পরিসর: %1$s</string>
+    <string name="pcv3_artifact_status_verified">যাচাইকৃত</string>
+    <string name="pcv3_artifact_status_unverified">যাচাই করা হয়নি</string>
+    <string name="pcv3_artifact_status_missing">অনুপস্থিত</string>
+    <string name="pcv3_artifact_row">রেকর্ড %1$s, বাইট %2$s থেকে %3$s, %4$s</string>
+    <string name="pcv3_artifact_previous_page">আগের পরিসরগুলো</string>
+    <string name="pcv3_artifact_next_page">পরের পরিসরগুলো</string>
+    <string name="pcv3_output_provider_unsupported">এই প্রদানকারী এই আউটপুট সংরক্ষণ সমর্থন করে না। অন্য গন্তব্য বেছে নিন। রেখে দেওয়া আউটপুট এখনও পাওয়া যাচ্ছে।</string>
+
+    <!-- Retained output and bounded creation request feedback. -->
+    <string name="pcv3_request_too_large">নির্বাচিত আইটেম বা মন্তব্য সমর্থিত সীমা ছাড়িয়েছে। কম আইটেম বেছে নিন বা মন্তব্য ছোট করুন।</string>
+    <string name="pcv3_compress_name_unavailable">সংকোচন বন্ধ করুন বা ZIP সমর্থিত নামের ফাইল বেছে নিন।</string>
+    <string name="pcv3_discard_retained_title">আউটপুট ফেলে দেবেন?</string>
+    <string name="pcv3_discard_retained_body">এতে অ্যাপের নিজস্ব আউটপুট মুছে যাবে। এই কাজ ফিরিয়ে নেওয়া যাবে না। মূল ফাইল রেখে দেওয়া হবে।</string>
+    <string name="pcv3_retained_discarded_title">আউটপুট ফেলে দেওয়া হয়েছে</string>
+    <string name="pcv3_retained_discarded_body">অ্যাপের নিজস্ব আউটপুট মোছা হয়েছে। মূল ফাইল রেখে দেওয়া হয়েছে।</string>
+    <string name="pcv3_retained_discard_cleanup_title">আউটপুট পরিষ্কার করা অসম্পূর্ণ</string>
+    <string name="pcv3_retained_discard_cleanup_body">অ্যাপের নিজস্ব আউটপুট মোছা হয়েছে কি না নিশ্চিত করা যায়নি। মূল ফাইল রেখে দিন।</string>
+    <string name="pcv3_resource_limit_title">রিসোর্সের সীমায় পৌঁছেছে</string>
+    <string name="pcv3_resource_limit_body">প্রক্রিয়াকরণের রিসোর্স নির্ধারিত সীমায় পৌঁছানোয় কাজ বন্ধ হয়েছে।</string>
+    <string name="pcv3_d1_profile_heading">পুনরুদ্ধার প্রোফাইল</string>
+    <string name="pcv3_d1_profile_auto">স্বয়ংক্রিয়</string>
+    <string name="pcv3_d1_profile_standard">মানক</string>
+    <string name="pcv3_outcome_d1_profile_required_title">পুনরুদ্ধার প্রোফাইল বেছে নিন</string>
+    <string name="pcv3_outcome_d1_profile_required_body">এই ভলিউম তৈরির সময় ব্যবহৃত মানক বা অতি সতর্ক প্রোফাইল বেছে নিয়ে আবার চেষ্টা করুন। গন্তব্যে কোনো আউটপুট রাখা হয়নি।</string>
+    <string name="comments_unverified">মন্তব্য (যাচাই করা হয়নি)</string>
+    <string name="comment_authenticity_authenticated">ভলিউমের মন্তব্যের প্রামাণিকতা যাচাই হয়েছে।</string>
+    <string name="comment_authenticity_unverified">ভলিউমের মন্তব্য যাচাই করা হয়নি।</string>
+    <string name="legacy_v1_security_warning">পুরোনো v1 ফরম্যাট হেডার বা মন্তব্যের প্রামাণিকতা যাচাই করে না। মন্তব্য বদলে থাকতে পারে। PCV3 দিয়ে আবার এনক্রিপ্ট করুন।</string>
+    <string name="legacy_v2_security_warning">পুরোনো v2 ফরম্যাট শুধুমাত্র পাসওয়ার্ড দিয়ে হেডারের প্রামাণিকতা যাচাই করে। হেডার যাচাইয়ে কী ফাইলের ভূমিকা নেই। PCV3 দিয়ে আবার এনক্রিপ্ট করুন।</string>
+    <string name="selection_direct_archive">স্টোরেজে জায়গা কম। এই ফোল্ডার স্ট্রিম করতে “অস্বীকারযোগ্যতা” এবং “সংকুচিত করুন” বন্ধ করুন।</string>
+</resources>

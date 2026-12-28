@@ -269,10 +269,19 @@ func NewApp(version string) (*App, error) {
 
 func (a *App) loadPreferredLanguage(p fyne.Preferences) error {
 	code := LanguageCode(p.StringWithFallback(languagePreferenceKey, string(activeLanguage())))
-	if code == "" {
-		code = "en"
+	// 3.1 writes "en" at startup when it cannot load a newer catalog.
+	extended := LanguageCode(p.String(extendedLanguagePreferenceKey))
+	if code == "en" && extended != "" && setActiveLanguage(extended) == nil {
+		p.SetString(languagePreferenceKey, string(extended))
+		return nil
 	}
-	return setActiveLanguage(code)
+	if err := setActiveLanguage(code); err != nil {
+		return err
+	}
+	if extended != "" && extended != code {
+		p.RemoveValue(extendedLanguagePreferenceKey)
+	}
+	return nil
 }
 
 func (a *App) SwitchLanguage(code LanguageCode) error {
@@ -280,7 +289,16 @@ func (a *App) SwitchLanguage(code LanguageCode) error {
 		return err
 	}
 	if a.fyneApp != nil {
-		a.fyneApp.Preferences().SetString(languagePreferenceKey, string(code))
+		p := a.fyneApp.Preferences()
+		// Only back up tags absent from the 3.1 catalog set. A deliberate
+		// return to a shared language must supersede the newer selection.
+		switch code {
+		case "", "en", "ru", "de", "fr", "es", "zh-Hans", "hi", "ko", "ar", "ca", "et":
+			p.RemoveValue(extendedLanguagePreferenceKey)
+		default:
+			p.SetString(extendedLanguagePreferenceKey, string(code))
+		}
+		p.SetString(languagePreferenceKey, string(code))
 	}
 	a.refreshLocalizedText()
 	if a.passwordContainer != nil {
@@ -440,7 +458,6 @@ func (a *App) Run(startupPaths []string, intent StartupIntent) {
 	a.fyneApp = fyneApp.NewWithID(runtimeAppID())
 	if err := a.loadPreferredLanguage(a.fyneApp.Preferences()); err != nil {
 		_ = setActiveLanguage("en")
-		a.fyneApp.Preferences().SetString(languagePreferenceKey, "en")
 	}
 
 	// Clean up any leftover temp files from previous sessions (mobile only)

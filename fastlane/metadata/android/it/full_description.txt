@@ -1,0 +1,7 @@
+Picocrypt NG cifra file e cartelle sul dispositivo. Non richiede un account né l’autorizzazione ad accedere a Internet e non invia dati di telemetria. È possibile usare una password, file chiave o entrambi.
+
+I nuovi volumi usano PCV3 con XChaCha20 e Argon2id. È ancora possibile decifrare i volumi v1/v2. Le opzioni includono compressione, correzione degli errori Reed-Solomon e modalità paranoica.
+
+In modalità Normale e nei vecchi formati i commenti non sono cifrati. D1 cifra i commenti, ma i nomi e le dimensioni dei file restano visibili. Non fidarsi mai dei risultati di un recupero non verificato.
+
+Richiede Android 8.0 o versioni successive. PCV3 richiede 1 GiB di RAM per la sola derivazione della chiave.

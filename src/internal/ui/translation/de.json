@@ -29,6 +29,8 @@
   "batch.group_retry": "Fehlgeschlagene und nicht abgeschlossene Dateien auswählen",
   "batch.group_keyfile_limit": "Es sind höchstens {{.Count}} Schlüsseldateien möglich.",
   "language.menu": "Sprache",
+  "language.search": "Sprachen suchen",
+  "language.empty": "Keine Sprachen gefunden",
   "start.hint.noFiles": "Fügen Sie Dateien oder Ordner hinzu, um fortzufahren.",
   "start.hint.scanning": "Dateien werden gescannt; warten Sie vor dem Start.",
   "start.hint.enterPassword": "Geben Sie ein Passwort ein, um fortzufahren.",

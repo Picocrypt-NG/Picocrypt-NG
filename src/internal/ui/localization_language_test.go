@@ -92,6 +92,7 @@ func TestRequestedDesktopLocalesHaveStableMetadata(t *testing.T) {
 	want := map[LanguageCode]LanguageOption{
 		"de":      {Code: "de", Name: "Deutsch"},
 		"fr":      {Code: "fr", Name: "Français"},
+		"it":      {Code: "it", Name: "Italiano"},
 		"es":      {Code: "es", Name: "Español"},
 		"zh-Hans": {Code: "zh-Hans", Name: "简体中文", ButtonLabel: "zh"},
 		"hi":      {Code: "hi", Name: "हिन्दी"},
@@ -99,6 +100,24 @@ func TestRequestedDesktopLocalesHaveStableMetadata(t *testing.T) {
 		"ar":      {Code: "ar", Name: "العربية"},
 		"ca":      {Code: "ca", Name: "Català"},
 		"et":      {Code: "et", Name: "Eesti"},
+		"fi":      {Code: "fi", Name: "Suomi"},
+		"pt-BR":   {Code: "pt-BR", Name: "Português (Brasil)", ButtonLabel: "pt"},
+		"ja":      {Code: "ja", Name: "日本語"},
+		"pl":      {Code: "pl", Name: "Polski"},
+		"uk":      {Code: "uk", Name: "Українська"},
+		"tr":      {Code: "tr", Name: "Türkçe"},
+		"zh-Hant": {Code: "zh-Hant", Name: "繁體中文", ButtonLabel: "zh"},
+		"nl":      {Code: "nl", Name: "Nederlands"},
+		"id":      {Code: "id", Name: "Bahasa Indonesia"},
+		"fa":      {Code: "fa", Name: "فارسی"},
+		"vi":      {Code: "vi", Name: "Tiếng Việt"},
+		"pt-PT":   {Code: "pt-PT", Name: "Português (Portugal)", ButtonLabel: "pt"},
+		"cs":      {Code: "cs", Name: "Čeština"},
+		"sv":      {Code: "sv", Name: "Svenska"},
+		"he":      {Code: "he", Name: "עברית"},
+		"bn":      {Code: "bn", Name: "বাংলা"},
+		"th":      {Code: "th", Name: "ไทย"},
+		"ro":      {Code: "ro", Name: "Română"},
 	}
 
 	for _, option := range bundledLanguageOptions() {

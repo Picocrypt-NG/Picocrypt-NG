@@ -3,6 +3,35 @@
   <id>io.github.picocrypt_ng.Picocrypt-NG</id>
   <name>Picocrypt NG</name>
   <summary>A very small, very simple, yet very secure encryption tool</summary>
+  <summary xml:lang="ru">Шифрование файлов без подключения к сети</summary>
+  <summary xml:lang="de">Dateien offline verschlüsseln</summary>
+  <summary xml:lang="fr">Chiffrez des fichiers hors ligne</summary>
+  <summary xml:lang="it">Cifra i file offline</summary>
+  <summary xml:lang="es">Cifra archivos sin conexión</summary>
+  <summary xml:lang="zh_CN">离线加密文件</summary>
+  <summary xml:lang="hi">फ़ाइलें ऑफ़लाइन एन्क्रिप्ट करें</summary>
+  <summary xml:lang="ko">오프라인 파일 암호화</summary>
+  <summary xml:lang="ar">تشفير الملفات دون اتصال</summary>
+  <summary xml:lang="ca">Xifreu fitxers sense connexió</summary>
+  <summary xml:lang="et">Krüpteeri faile võrguühenduseta</summary>
+  <summary xml:lang="fi">Salaa tiedostoja ilman verkkoyhteyttä</summary>
+  <summary xml:lang="pt_BR">Criptografe arquivos offline</summary>
+  <summary xml:lang="ja">ファイルをオフラインで暗号化</summary>
+  <summary xml:lang="pl">Szyfruj pliki bez dostępu do sieci</summary>
+  <summary xml:lang="uk">Шифруйте файли без підключення до мережі</summary>
+  <summary xml:lang="tr">Dosyaları çevrimdışı şifreleyin</summary>
+  <summary xml:lang="zh_TW">離線加密檔案</summary>
+  <summary xml:lang="nl">Bestanden offline versleutelen</summary>
+  <summary xml:lang="id">Enkripsi berkas secara luring</summary>
+  <summary xml:lang="fa">رمزگذاری آفلاین فایل‌ها</summary>
+  <summary xml:lang="vi">Mã hóa tệp ngoại tuyến</summary>
+  <summary xml:lang="pt_PT">Cifre ficheiros sem ligação à Internet</summary>
+  <summary xml:lang="cs">Šifrování souborů offline</summary>
+  <summary xml:lang="sv">Kryptera filer offline</summary>
+  <summary xml:lang="he">הצפנת קבצים ללא חיבור לרשת</summary>
+  <summary xml:lang="bn">অফলাইনে ফাইল এনক্রিপ্ট করুন</summary>
+  <summary xml:lang="th">เข้ารหัสไฟล์แบบออฟไลน์</summary>
+  <summary xml:lang="ro">Criptează fișiere offline</summary>
   <developer id="io.github.picocrypt_ng">
     <name>Picocrypt NG developers</name>
   </developer>
@@ -16,9 +45,67 @@
     <p>Picocrypt NG is a small, simple, yet very secure file encryption tool.
     It uses XChaCha20 for encryption and Argon2id for key derivation, with
     optional cascaded Serpent encryption in paranoid mode.</p>
+    <p xml:lang="ru">Picocrypt NG шифрует файлы на вашем устройстве с помощью XChaCha20. Ключи формируются с помощью Argon2id. В параноидальном режиме дополнительно применяется Serpent.</p>
+    <p xml:lang="de">Picocrypt NG verschlüsselt Dateien lokal mit XChaCha20 und leitet Schlüssel mit Argon2id ab. Der Paranoid-Modus fügt eine Serpent-Verschlüsselung hinzu.</p>
+    <p xml:lang="fr">Picocrypt NG chiffre les fichiers localement avec XChaCha20 et dérive les clés avec Argon2id. Le mode paranoïaque ajoute le chiffrement Serpent.</p>
+    <p xml:lang="it">Picocrypt NG cifra i file in locale con XChaCha20 e deriva le chiavi con Argon2id. La modalità paranoica aggiunge la cifratura Serpent.</p>
+    <p xml:lang="es">Picocrypt NG cifra archivos localmente con XChaCha20 y deriva claves con Argon2id. El modo paranoico añade el cifrado Serpent.</p>
+    <p xml:lang="zh_CN">Picocrypt NG 在本地使用 XChaCha20 加密文件，并通过 Argon2id 派生密钥。偏执模式额外使用 Serpent 加密。</p>
+    <p xml:lang="hi">Picocrypt NG आपके डिवाइस पर XChaCha20 से फ़ाइलें एन्क्रिप्ट करता है और Argon2id से कुंजियाँ व्युत्पन्न करता है। पैरानॉइड मोड में Serpent एन्क्रिप्शन भी जुड़ता है।</p>
+    <p xml:lang="ko">Picocrypt NG는 기기에서 XChaCha20으로 파일을 암호화하고 Argon2id로 키를 파생합니다. 패러노이드 모드에서는 Serpent 암호화를 추가합니다.</p>
+    <p xml:lang="ar">يشفّر Picocrypt NG الملفات محليًا باستخدام XChaCha20 ويشتق المفاتيح باستخدام Argon2id. يضيف وضع الحذر الشديد تشفير Serpent.</p>
+    <p xml:lang="ca">El Picocrypt NG xifra fitxers localment amb XChaCha20 i deriva claus amb Argon2id. El mode paranoic afegeix el xifratge Serpent.</p>
+    <p xml:lang="et">Picocrypt NG krüpteerib faile kohapeal algoritmiga XChaCha20 ja tuletab võtmed algoritmiga Argon2id. Paranoiarežiim lisab Serpent-krüpteeringu.</p>
+    <p xml:lang="fi">Picocrypt NG salaa tiedostot paikallisesti XChaCha20-salauksella ja johtaa avaimet Argon2id-menetelmällä. Paranoidi tila lisää Serpent-salauksen.</p>
+    <p xml:lang="pt_BR">O Picocrypt NG criptografa arquivos localmente com XChaCha20 e deriva chaves com Argon2id. O modo paranoico adiciona a criptografia Serpent.</p>
+    <p xml:lang="ja">Picocrypt NGは端末上でXChaCha20を使ってファイルを暗号化し、Argon2idで鍵を導出します。パラノイドモードではSerpentによる暗号化を追加します。</p>
+    <p xml:lang="pl">Picocrypt NG szyfruje pliki lokalnie za pomocą XChaCha20 i wyprowadza klucze za pomocą Argon2id. Tryb paranoiczny dodaje szyfrowanie Serpent.</p>
+    <p xml:lang="uk">Picocrypt NG локально шифрує файли за допомогою XChaCha20 і виводить ключі за допомогою Argon2id. Параноїдальний режим додає шифрування Serpent.</p>
+    <p xml:lang="tr">Picocrypt NG dosyaları yerel olarak XChaCha20 ile şifreler ve Argon2id ile anahtar türetir. Paranoyak mod Serpent şifrelemesi ekler.</p>
+    <p xml:lang="zh_TW">Picocrypt NG 在本機以 XChaCha20 加密檔案，並使用 Argon2id 衍生金鑰。極度謹慎模式會額外使用 Serpent 加密。</p>
+    <p xml:lang="nl">Picocrypt NG versleutelt bestanden lokaal met XChaCha20 en leidt sleutels af met Argon2id. De paranoïde modus voegt Serpent-versleuteling toe.</p>
+    <p xml:lang="id">Picocrypt NG mengenkripsi berkas secara lokal dengan XChaCha20 dan menurunkan kunci dengan Argon2id. Mode paranoid menambahkan enkripsi Serpent.</p>
+    <p xml:lang="fa">Picocrypt NG فایل‌ها را به‌صورت محلی با XChaCha20 رمزگذاری می‌کند و کلیدها را با Argon2id مشتق می‌کند. حالت فوق‌محتاط لایهٔ رمزگذاری Serpent را می‌افزاید.</p>
+    <p xml:lang="vi">Picocrypt NG mã hóa tệp ngay trên thiết bị bằng XChaCha20 và dẫn xuất khóa bằng Argon2id. Chế độ hoài nghi bổ sung mã hóa Serpent.</p>
+    <p xml:lang="pt_PT">O Picocrypt NG cifra ficheiros localmente com XChaCha20 e deriva chaves com Argon2id. O modo paranoico acrescenta a cifra Serpent.</p>
+    <p xml:lang="cs">Picocrypt NG šifruje soubory místně pomocí XChaCha20 a odvozuje klíče pomocí Argon2id. Paranoidní režim přidává šifrování Serpent.</p>
+    <p xml:lang="sv">Picocrypt NG krypterar filer lokalt med XChaCha20 och härleder nycklar med Argon2id. Paranoidläget lägger till Serpent-kryptering.</p>
+    <p xml:lang="he">Picocrypt NG מצפין קבצים מקומית באמצעות XChaCha20 וגוזר מפתחות באמצעות Argon2id. מצב פרנואידי מוסיף הצפנת Serpent.</p>
+    <p xml:lang="bn">Picocrypt NG আপনার ডিভাইসেই XChaCha20 দিয়ে ফাইল এনক্রিপ্ট করে এবং Argon2id দিয়ে কী নির্ণয় করে। অতি সতর্ক মোডে Serpent এনক্রিপশন যোগ হয়।</p>
+    <p xml:lang="th">Picocrypt NG เข้ารหัสไฟล์ในอุปกรณ์ด้วย XChaCha20 และสร้างกุญแจจากข้อมูลต้นทางด้วย Argon2id โหมดระแวดระวังเพิ่มการเข้ารหัสด้วย Serpent</p>
+    <p xml:lang="ro">Picocrypt NG criptează fișiere local cu XChaCha20 și derivă chei cu Argon2id. Modul paranoic adaugă criptarea Serpent.</p>
     <p>Features include Reed-Solomon error correction for data recovery,
     keyfile support, volume splitting, and a full command-line interface
     for scripting and automation.</p>
+    <p xml:lang="ru">Используйте ключ-файлы, разделяйте тома на части, включайте коррекцию ошибок Reed-Solomon или автоматизируйте задачи через командную строку.</p>
+    <p xml:lang="de">Verwenden Sie Schlüsseldateien, teilen Sie Volumes auf, ergänzen Sie die Reed-Solomon-Fehlerkorrektur oder automatisieren Sie Aufgaben über die Befehlszeile.</p>
+    <p xml:lang="fr">Utilisez des fichiers-clés, fractionnez des volumes, ajoutez la correction d’erreurs Reed-Solomon ou automatisez des tâches en ligne de commande.</p>
+    <p xml:lang="it">Usa file chiave, dividi volumi, aggiungi la correzione degli errori Reed-Solomon o automatizza le operazioni dalla riga di comando.</p>
+    <p xml:lang="es">Usa archivos de clave, divide volúmenes, añade corrección de errores Reed-Solomon o automatiza tareas con la interfaz de línea de comandos.</p>
+    <p xml:lang="zh_CN">您可以使用密钥文件、拆分加密卷、添加 Reed-Solomon 纠错功能，或通过命令行界面自动执行任务。</p>
+    <p xml:lang="hi">कुंजी फ़ाइलें इस्तेमाल करें, वॉल्यूम बाँटें, Reed-Solomon त्रुटि सुधार जोड़ें या कमांड लाइन इंटरफ़ेस से काम स्वचालित करें।</p>
+    <p xml:lang="ko">키 파일을 사용하고, 볼륨을 분할하고, Reed-Solomon 오류 정정을 추가하거나 명령줄 인터페이스에서 작업을 자동화할 수 있습니다.</p>
+    <p xml:lang="ar">استخدم ملفات المفاتيح، أو قسّم الحاويات، أو أضف تصحيح الأخطاء باستخدام Reed-Solomon، أو أتمت المهام عبر واجهة سطر الأوامر.</p>
+    <p xml:lang="ca">Feu servir fitxers de clau, dividiu volums, afegiu correcció d’errors Reed-Solomon o automatitzeu tasques amb la interfície de línia d’ordres.</p>
+    <p xml:lang="et">Kasuta võtmefaile, jaga köiteid osadeks, lisa Reed-Solomon-veaparandus või automatiseeri toiminguid käsurealiidese abil.</p>
+    <p xml:lang="fi">Käytä avaintiedostoja, jaa säilöjä osiin, lisää Reed-Solomon-virheenkorjaus tai automatisoi tehtäviä komentorivillä.</p>
+    <p xml:lang="pt_BR">Use arquivos de chave, divida volumes, adicione correção de erros Reed-Solomon ou automatize tarefas pela interface de linha de comando.</p>
+    <p xml:lang="ja">キーファイルの使用、ボリュームの分割、Reed-Solomonによる誤り訂正の追加、コマンドラインでの処理の自動化が可能です。</p>
+    <p xml:lang="pl">Używaj plików klucza, dziel woluminy, dodawaj korekcję błędów Reed-Solomon lub automatyzuj zadania z wiersza poleceń.</p>
+    <p xml:lang="uk">Використовуйте файли ключів, діліть томи на частини, додавайте виправлення помилок Reed-Solomon або автоматизуйте завдання через командний рядок.</p>
+    <p xml:lang="tr">Anahtar dosyaları kullanın, birimleri bölün, Reed-Solomon hata düzeltmesi ekleyin veya komut satırı arayüzüyle görevleri otomatikleştirin.</p>
+    <p xml:lang="zh_TW">您可以使用金鑰檔、分割容器、加入 Reed-Solomon 錯誤更正功能，或透過命令列介面自動執行工作。</p>
+    <p xml:lang="nl">Gebruik sleutelbestanden, splits volumes, voeg Reed-Solomon-foutcorrectie toe of automatiseer taken via de opdrachtregel.</p>
+    <p xml:lang="id">Gunakan berkas kunci, bagi volume, tambahkan koreksi kesalahan Reed-Solomon, atau otomatiskan tugas melalui antarmuka baris perintah.</p>
+    <p xml:lang="fa">از فایل‌های کلید استفاده کنید، محفظه‌ها را به چند بخش تقسیم کنید، تصحیح خطای Reed-Solomon را بیفزایید یا با رابط خط فرمان کارها را خودکار کنید.</p>
+    <p xml:lang="vi">Dùng tệp khóa, chia tệp mã hóa thành nhiều phần, thêm khả năng sửa lỗi Reed-Solomon hoặc tự động hóa tác vụ qua giao diện dòng lệnh.</p>
+    <p xml:lang="pt_PT">Utilize ficheiros de chave, divida volumes, adicione correção de erros Reed-Solomon ou automatize tarefas através da interface de linha de comandos.</p>
+    <p xml:lang="cs">Používejte soubory klíče, rozdělujte svazky, přidejte opravu chyb Reed-Solomon nebo automatizujte úlohy pomocí příkazového řádku.</p>
+    <p xml:lang="sv">Använd nyckelfiler, dela upp volymer, lägg till felkorrigering med Reed-Solomon eller automatisera uppgifter via kommandoraden.</p>
+    <p xml:lang="he">ניתן להשתמש בקובצי מפתח, לפצל מכלים, להוסיף תיקון שגיאות מסוג Reed-Solomon או להפוך משימות לאוטומטיות באמצעות שורת הפקודה.</p>
+    <p xml:lang="bn">কী ফাইল ব্যবহার করুন, ভলিউম ভাগ করুন, Reed-Solomon ত্রুটি সংশোধন যোগ করুন বা কমান্ড লাইন ইন্টারফেস দিয়ে কাজ স্বয়ংক্রিয় করুন।</p>
+    <p xml:lang="th">ใช้ไฟล์กุญแจ แบ่งชุดข้อมูลเป็นส่วน เพิ่มการแก้ไขข้อผิดพลาดด้วย Reed-Solomon หรือสั่งงานอัตโนมัติผ่านบรรทัดคำสั่ง</p>
+    <p xml:lang="ro">Folosește fișiere-cheie, împarte volumele, adaugă corectarea erorilor Reed-Solomon sau automatizează sarcini din linia de comandă.</p>
   </description>
   <categories>
     <category>Utility</category>
@@ -32,6 +119,35 @@
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/Picocrypt-NG/Picocrypt-NG/main/images/screenshot.png</image>
       <caption>Main window</caption>
+      <caption xml:lang="ru">Главное окно</caption>
+      <caption xml:lang="de">Hauptfenster</caption>
+      <caption xml:lang="fr">Fenêtre principale</caption>
+      <caption xml:lang="it">Finestra principale</caption>
+      <caption xml:lang="es">Ventana principal</caption>
+      <caption xml:lang="zh_CN">主窗口</caption>
+      <caption xml:lang="hi">मुख्य विंडो</caption>
+      <caption xml:lang="ko">기본 창</caption>
+      <caption xml:lang="ar">النافذة الرئيسية</caption>
+      <caption xml:lang="ca">Finestra principal</caption>
+      <caption xml:lang="et">Peaaken</caption>
+      <caption xml:lang="fi">Pääikkuna</caption>
+      <caption xml:lang="pt_BR">Janela principal</caption>
+      <caption xml:lang="ja">メインウィンドウ</caption>
+      <caption xml:lang="pl">Okno główne</caption>
+      <caption xml:lang="uk">Головне вікно</caption>
+      <caption xml:lang="tr">Ana pencere</caption>
+      <caption xml:lang="zh_TW">主視窗</caption>
+      <caption xml:lang="nl">Hoofdvenster</caption>
+      <caption xml:lang="id">Jendela utama</caption>
+      <caption xml:lang="fa">پنجرهٔ اصلی</caption>
+      <caption xml:lang="vi">Cửa sổ chính</caption>
+      <caption xml:lang="pt_PT">Janela principal</caption>
+      <caption xml:lang="cs">Hlavní okno</caption>
+      <caption xml:lang="sv">Huvudfönster</caption>
+      <caption xml:lang="he">חלון ראשי</caption>
+      <caption xml:lang="bn">প্রধান উইন্ডো</caption>
+      <caption xml:lang="th">หน้าต่างหลัก</caption>
+      <caption xml:lang="ro">Fereastra principală</caption>
     </screenshot>
   </screenshots>
   <releases>

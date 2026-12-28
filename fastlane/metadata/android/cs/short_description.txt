@@ -1,0 +1,1 @@
+Šifrování souborů offline pomocí XChaCha20 a Argon2id
